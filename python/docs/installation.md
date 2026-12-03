@@ -2,7 +2,7 @@
 
 ```sh
 pip install simulancer            # or: uv add simulancer
-pip install "simulancer[plot]"    # with matplotlib, for the V-graph (coming)
+pip install "simulancer[plot]"    # with matplotlib, for charts (coming)
 ```
 
 

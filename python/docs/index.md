@@ -4,13 +4,13 @@
 
 **SimuLancer from Python.**
 
-Run and compare [SimuLancer](https://simulancer.github.io/simulancer/) models from a notebook or a script, with results as pandas DataFrames, and design production lines by the V-graph: the line's machines in order, their rates rising away from the bottleneck, and buffers sized to cover each stop. SimuLancer is the engine and draws the line; this package prepares the models, runs them and reads the results.
+Run and compare [SimuLancer](https://simulancer.github.io/simulancer/) models from a notebook or a script, with results as pandas DataFrames. The package is an interface: SimuLancer's binary simulates, and every number comes from it, the same as in its reports and its web app. The package prepares the models, runs them and reads the results.
 
 [![Test](https://github.com/SimuLancer/simulancer-python/actions/workflows/test.yml/badge.svg)](https://github.com/SimuLancer/simulancer-python/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue)](about.md#license)
 
 !!! warning "Early development"
-    The package is being rebuilt from `siamese-optimizer`, one phase at a time. Running and comparing models works; the V-graph and the optimizer come next.
+    The package was rebuilt from `siamese-optimizer`, a line simulator on SimPy. Running and comparing models works; more of SimuLancer comes as SimuLancer grows.
 
 ```python
 import simulancer
@@ -28,8 +28,8 @@ comparison.measures  # each result's difference, its confidence interval and a v
 
 ## What comes next
 
-- **See a line's V-graph.** Rates per machine (nominal, after failures, measured), the bottleneck, and each buffer in minutes of the bottleneck's output, with the checks the V-graph's rules call for ([phase 2](https://github.com/SimuLancer/simulancer-python/issues/3)).
-- **Optimize speeds and buffers.** Start from the V-graph's rules and search by simulation for the cheapest line that meets a target ([phase 3](https://github.com/SimuLancer/simulancer-python/issues/4)).
+- **A line's V-graph.** SimuLancer will compute it for a production line ([SimuLancer#158](https://github.com/SimuLancer/simulancer/issues/158)): rates per machine, the bottleneck, and each buffer in minutes of the bottleneck's output. The package will read it as DataFrames and draw it in a notebook ([#7](https://github.com/SimuLancer/simulancer-python/issues/7)).
+- **Optimizing decisions.** SimuLancer will search for the best values of several decisions, such as machine speeds and buffer sizes ([SimuLancer#159](https://github.com/SimuLancer/simulancer/issues/159)), and the package will call it.
 
 ## Where to go next
 
