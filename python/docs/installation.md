@@ -1,13 +1,30 @@
 # Installation
 
-Nothing is on PyPI yet. Once the first release is out:
-
 ```sh
 pip install simulancer            # or: uv add simulancer
-pip install "simulancer[plot]"    # with matplotlib, for the V-graph
+pip install "simulancer[plot]"    # with matplotlib, for the V-graph (coming)
 ```
 
-The package runs the `simulancer` binary, which it finds on `PATH` or at `SIMULANCER_BIN`. Install it from [SimuLancer's releases](https://simulancer.github.io/simulancer/getting-started/). A helper that downloads the right release for your platform and checks its checksum, `simulancer.install()`, comes with [phase 1](https://github.com/SimuLancer/simulancer-python/issues/2).
+
+## The SimuLancer binary
+
+The package runs SimuLancer's `simulancer` binary. It looks for it, in order:
+
+1. at `SIMULANCER_BIN`, if set;
+2. on `PATH`;
+3. where `simulancer.install()` puts it.
+
+The easiest is to let the package download it:
+
+```python
+import simulancer
+
+simulancer.install()  # the release this package is tested with, for this computer
+```
+
+`install` downloads the release archive from [GitHub](https://github.com/SimuLancer/simulancer/releases), checks it against its published SHA-256, and keeps only the binary in your cache folder (`~/.cache/simulancer` on Linux, `~/Library/Caches/simulancer` on macOS, `%LOCALAPPDATA%\simulancer` on Windows, or `SIMULANCER_CACHE`). Releases exist for Linux (x86_64), Windows (x86_64) and macOS (Intel and Apple silicon); elsewhere, [build SimuLancer from source](https://simulancer.github.io/simulancer/getting-started/) and set `SIMULANCER_BIN`.
+
+The package needs SimuLancer 0.3.0 or later. A newer release than the one it was tested with works with a warning: until SimuLancer 1.0, its file formats may change.
 
 ## From the repository
 
@@ -15,5 +32,5 @@ The package runs the `simulancer` binary, which it finds on `PATH` or at `SIMULA
 git clone https://github.com/SimuLancer/simulancer-python.git
 cd simulancer-python
 uv sync --dev
-uv run pytest
+uv run pytest      # downloads the binary on the first run, unless one is found
 ```

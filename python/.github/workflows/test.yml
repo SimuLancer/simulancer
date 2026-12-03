@@ -23,6 +23,22 @@ jobs:
       - run: uv run --frozen ruff format --check .
       - run: uv run --frozen pytest
 
+  # The release binary the package downloads, on the other platforms it exists for.
+  other-platforms:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --frozen --dev
+      - run: uv run --frozen pytest
+
   docs:
     runs-on: ubuntu-latest
     steps:

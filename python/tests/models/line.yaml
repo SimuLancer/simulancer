@@ -1,0 +1,29 @@
+# A two-machine line with a buffer between them: the tests' model.
+format: simulancer/0.1
+name: line
+entities:
+  part: {}
+sources:
+  arrivals:
+    creates: part
+    interarrival: "exponential(1 min)"
+servers:
+  cutter:
+    process_time: "40 s"   # faster than the press
+    failures:
+      - name: breakdown
+        uptime: "exponential(2 h)"
+        downtime: "exponential(10 min)"
+  press:
+    process_time: "50 s"
+queues:
+  to_cutter: { from: arrivals, to: cutter }
+  buffer: { from: cutter, to: press, capacity: 5 }
+  to_shipping: { from: press, to: shipping }
+sinks:
+  shipping: {}
+experiment:
+  replications: 5
+  run_length: "1 d"
+  warmup: "2 h"
+  seed: 42

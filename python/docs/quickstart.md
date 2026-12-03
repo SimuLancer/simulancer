@@ -1,0 +1,70 @@
+# Quick start
+
+A model is a SimuLancer YAML file. This one is a two-machine line with a buffer between them (it's the package's test model, [`tests/models/line.yaml`](https://github.com/SimuLancer/simulancer-python/blob/main/tests/models/line.yaml)):
+
+```yaml
+format: simulancer/0.1
+name: line
+entities:
+  part: {}
+sources:
+  arrivals: { creates: part, interarrival: "exponential(1 min)" }
+servers:
+  cutter:
+    process_time: "40 s"
+    failures:
+      - { name: breakdown, uptime: "exponential(2 h)", downtime: "exponential(10 min)" }
+  press: { process_time: "50 s" }
+queues:
+  to_cutter: { from: arrivals, to: cutter }
+  buffer: { from: cutter, to: press, capacity: 5 }
+  to_shipping: { from: press, to: shipping }
+sinks:
+  shipping: {}
+experiment: { replications: 5, run_length: "1 d", warmup: "2 h", seed: 42 }
+```
+
+## Run it
+
+```python
+import simulancer
+
+line = simulancer.Model("line.yaml")
+results = line.run(replications=30)
+
+results.measures  # one row per object and measure: mean, half_width, sd, min, max
+results.replications  # one row per replication, object and measure
+results.mean("shipping", "throughput")  # parts per hour
+results.report  # the HTML report, to open in a browser
+```
+
+`run` finds the `simulancer` binary on its own (see [Installation](installation.md)), writes SimuLancer's files to a temporary folder (or `output_dir=`) and reads them back. `seed=` and `replications=` override the model's experiment.
+
+## Change it
+
+Changes use the same dotted paths as a [scenario file](https://simulancer.github.io/simulancer/scenarios/). The model file isn't touched: to run, the changes go to a scenario whose base is the model, so its data files and layout still work.
+
+```python
+line.get("queues.buffer.capacity")  # 5
+bigger = line.with_changes({"queues.buffer.capacity": 20})
+bigger.run().mean("cutter", "blocked")  # the cutter waits less for room
+
+line.set("servers.press.capacity", 2)  # changes this model, and returns it
+line.save("line-two-presses.yaml")  # the whole model, comments and order kept
+```
+
+A wrong path fails at once and says what exists: ``KeyError: `servers` has no `presss` (it has: cutter, press)``.
+
+## Compare
+
+```python
+comparison = simulancer.compare(line, {"servers.press.process_time": "30 s"})
+comparison.measures  # base, scenario, difference, half_width and verdict per measure
+print(comparison.text)
+```
+
+Both run the same replications on the same random numbers, so each difference has a narrow confidence interval and a verdict: *higher*, *lower*, *no clear difference* or *identical*. See [Comparing scenarios](https://simulancer.github.io/simulancer/methods/comparisons/) for how this works.
+
+## Errors
+
+When SimuLancer refuses a model, `run`, `compare` and `validate` raise `simulancer.ModelError` with SimuLancer's own message, which names the field and the line.

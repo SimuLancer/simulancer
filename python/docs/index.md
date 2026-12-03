@@ -10,16 +10,31 @@ Run and compare [SimuLancer](https://simulancer.github.io/simulancer/) models fr
 [![License](https://img.shields.io/badge/license-MIT-blue)](about.md#license)
 
 !!! warning "Early development"
-    Nothing is released yet. The package is being rebuilt from `siamese-optimizer`, one phase at a time.
+    The package is being rebuilt from `siamese-optimizer`, one phase at a time. Running and comparing models works; the V-graph and the optimizer come next.
 
-## What it will do
+```python
+import simulancer
 
-- **Run SimuLancer models from Python.** Open a model, change it by the same paths a scenario uses, run it, and get one row per replication, object and measure as a DataFrame ([phase 1](https://github.com/SimuLancer/simulancer-python/issues/2)).
+line = simulancer.Model("line.yaml")
+line.run(replications=30).mean("shipping", "throughput")  # parts per hour
+
+comparison = simulancer.compare(line, {"queues.buffer.capacity": 20})
+comparison.measures  # each result's difference, its confidence interval and a verdict
+```
+
+## What it does
+
+- **Run SimuLancer models from Python.** Open a model, change it by the same paths a scenario uses, run it, and get the results as DataFrames: the mean of each measure with its confidence interval, or one row per replication. Compare two models on common random numbers. The binary is found on its own, or downloaded and checked by `simulancer.install()`.
+
+## What comes next
+
 - **See a line's V-graph.** Rates per machine (nominal, after failures, measured), the bottleneck, and each buffer in minutes of the bottleneck's output, with the checks the V-graph's rules call for ([phase 2](https://github.com/SimuLancer/simulancer-python/issues/3)).
 - **Optimize speeds and buffers.** Start from the V-graph's rules and search by simulation for the cheapest line that meets a target ([phase 3](https://github.com/SimuLancer/simulancer-python/issues/4)).
 
 ## Where to go next
 
 - [Installation](installation.md): the package and the SimuLancer binary it runs.
+- [Quick start](quickstart.md): run, change and compare a model.
+- [Reference](reference.md): every class and function.
 - [SimuLancer's documentation](https://simulancer.github.io/simulancer/): the model format, the methods and the web app.
 - [About](about.md): license, history and how to contribute.
