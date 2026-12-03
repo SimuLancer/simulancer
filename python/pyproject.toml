@@ -1,6 +1,6 @@
 [project]
 name = "simulancer"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "SimuLancer from Python: run and compare discrete event simulation models, and design production lines."
 readme = "README.md"
 license = "MIT"
@@ -12,7 +12,7 @@ dependencies = [
     "ruamel.yaml>=0.18",
 ]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 3 - Alpha",
     "Intended Audience :: Manufacturing",
     "Intended Audience :: Science/Research",
     "License :: OSI Approved :: MIT License",

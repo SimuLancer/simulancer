@@ -1,0 +1,34 @@
+"""The documentation's examples run, and its model is the test model."""
+
+import re
+import shutil
+from pathlib import Path
+
+import pytest
+from ruamel.yaml import YAML
+
+import simulancer
+
+ROOT = Path(__file__).parent.parent
+MODELS = Path(__file__).parent / "models"
+
+
+def blocks(page: str, language: str) -> list[str]:
+    text = (ROOT / "docs" / page).read_text(encoding="utf-8")
+    return re.findall(rf"```{language}\n(.*?)```", text, flags=re.S)
+
+
+def test_the_quick_starts_model_is_the_test_model():
+    (shown,) = blocks("quickstart.md", "yaml")
+    tested = simulancer.Model(MODELS / "line.yaml").tree()
+    assert YAML(typ="safe").load(shown) == tested
+
+
+@pytest.mark.parametrize("page", ["index.md", "quickstart.md"])
+def test_the_examples_run(page, engine, tmp_path, monkeypatch):
+    shutil.copy(MODELS / "line.yaml", tmp_path)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("SIMULANCER_BIN", str(engine.path))
+    namespace: dict = {}
+    for code in blocks(page, "python"):
+        exec(code, namespace)

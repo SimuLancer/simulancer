@@ -1,12 +1,41 @@
 """SimuLancer from Python.
 
-Run and compare SimuLancer models with the ``simulancer`` binary as the engine, and
-design production lines by the V-graph. The plan, one phase at a time, is in the
-repository's issues; this release only sets the package up.
+Run and compare SimuLancer models with the ``simulancer`` binary as the engine, and get
+the results as pandas DataFrames.
 """
 
 from importlib.metadata import version
 
+from ._engine import (
+    MIN_VERSION,
+    TESTED_VERSION,
+    Engine,
+    EngineError,
+    EngineNotFound,
+    ModelError,
+    SimulancerError,
+    find_engine,
+)
+from ._install import cache_dir, install
+from ._model import Model, compare
+from ._results import Comparison, Results
+
 __version__ = version("simulancer")
 
-__all__ = ["__version__"]
+__all__ = [
+    "MIN_VERSION",
+    "TESTED_VERSION",
+    "Comparison",
+    "Engine",
+    "EngineError",
+    "EngineNotFound",
+    "Model",
+    "ModelError",
+    "Results",
+    "SimulancerError",
+    "__version__",
+    "cache_dir",
+    "compare",
+    "find_engine",
+    "install",
+]

@@ -39,6 +39,8 @@ theme:
 nav:
   - Home: index.md
   - Installation: installation.md
+  - Quick start: quickstart.md
+  - Reference: reference.md
   - About: about.md
 
 plugins:

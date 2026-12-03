@@ -1,0 +1,5 @@
+format: simulancer-scenario/0.1
+name: bigger-buffer
+base: line.yaml
+changes:
+  queues.buffer.capacity: 20
