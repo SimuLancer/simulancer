@@ -1,5 +1,7 @@
 # Publishes to PyPI when a GitHub release is published, through PyPI's trusted
 # publishing: PyPI trusts this workflow in the `pypi` environment, so no token is stored.
+# Windows and macOS run the tests first (only here, not on pull requests), with the
+# SimuLancer release that simulancer.install() downloads for them.
 name: Publish
 
 on:
@@ -7,7 +9,23 @@ on:
     types: [published]
 
 jobs:
+  other-platforms:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen --dev
+      - run: uv run --frozen pytest
+
   publish:
+    # Nothing is uploaded unless Windows and macOS pass.
+    needs: other-platforms
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
