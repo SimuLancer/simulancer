@@ -1,41 +1,24 @@
-<div align="center">
-  <img src="https://raw.githubusercontent.com/GusFurtado/siamese-optimizer/main/assets/logo.png"><br>
-</div>
+<p align="center"><img src="https://raw.githubusercontent.com/SimuLancer/simulancer-python/main/.github/readme-banner.webp" alt="SimuLancer" width="100%"></p>
 
----
+**SimuLancer from Python.** Run and compare [SimuLancer](https://github.com/SimuLancer/simulancer) models from a notebook, with results as pandas DataFrames, and design production lines (machine speeds and the buffers between them) by the V-graph, with SimuLancer as the engine.
 
-**SIAMESE** - Simulation of Assembly and Manufacturing Lines
+> **Early development.** This repository was [`siamese-optimizer`](https://pypi.org/project/siamese-optimizer/), a line simulator on SimPy (2022). It restarts as `simulancer`, built on SimuLancer instead of its own engine. Nothing is released yet. The plan, one phase at a time:
+>
+> 1. [Restart the repository as the `simulancer` package](https://github.com/SimuLancer/simulancer-python/issues/1)
+> 2. [Run and compare SimuLancer models from Python](https://github.com/SimuLancer/simulancer-python/issues/2)
+> 3. [The line and its V-graph](https://github.com/SimuLancer/simulancer-python/issues/3)
+> 4. [Optimize machine speeds and buffers](https://github.com/SimuLancer/simulancer-python/issues/4)
 
-*- yeah, silly acronym, I know...*
+**Documentation:** [simulancer.github.io/simulancer-python](https://simulancer.github.io/simulancer-python/)
 
-## Instalation
+## Development
 
-- `pip install siamese-optimizer`
+```sh
+uv sync --dev
+uv run ruff check . && uv run ruff format --check .
+uv run pytest
+```
 
-## Documentation
+## License
 
-- [Getting started](examples/Getting%20Started.ipynb)
-- [Examples folder](examples)
-- Docstrings are available in every main object.
-
-## What can this package do now?
-
-- Build a manufacturing line using machines and buffers instances;
-- Simulate the line with Simpy;
-- Generate plot and reports of results;
-- Draw the line with NetworkX.
-
-## What will this do in the future?
-
-- Otimizations and suggestions, such as changing buffer capacity or machine speed.
-
-## What are the next steps?
-
-- Create an official `Sink` object;
-- Finish `CountFailure` object;
-- Create objects the combine and duplicate entities.
-
-
-## Could you please explain the underlying theory?
-
-- Sure, but I'm kinda busy right now. I'll do it in a probably-near future.
+MIT. SimuLancer itself is licensed under Apache 2.0 or MIT.
