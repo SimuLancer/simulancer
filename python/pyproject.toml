@@ -5,7 +5,7 @@ description = "SimuLancer from Python: run and compare discrete event simulation
 readme = "README.md"
 license = "MIT"
 authors = [{ name = "Gustavo Furtado" }]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "pandas>=2.0",
     "pyarrow>=14",
@@ -17,7 +17,6 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
