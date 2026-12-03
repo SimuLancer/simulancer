@@ -1,5 +1,5 @@
 site_name: SimuLancer for Python
-site_description: Run and compare SimuLancer models from Python, and design production lines by the V-graph.
+site_description: Run and compare SimuLancer models from Python, with results as pandas DataFrames.
 site_url: https://simulancer.github.io/simulancer-python/
 repo_url: https://github.com/SimuLancer/simulancer-python
 repo_name: SimuLancer/simulancer-python
