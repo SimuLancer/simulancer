@@ -71,10 +71,10 @@ When the model is a serial line, as this one is, SimuLancer computes its [V-grap
 
 ```python
 line_graph = results.line
-line_graph.bottleneck     # "press"
-line_graph.machines       # rate while working and after failures, availability, measured shares
-line_graph.buffers        # capacity, time, the machine whose stops it absorbs, covered, in_time
-line_graph.plot()         # with matplotlib: pip install "simulancer[plot]"
+line_graph.bottleneck  # "press"
+line_graph.machines  # rate while working and after failures, availability, measured shares
+line_graph.buffers  # capacity, time, the machine whose stops it absorbs, covered, in_time
+line_graph.plot()  # with matplotlib: pip install "simulancer[plot]"
 ```
 
 ![line.plot() for SimuLancer's bottling-line example](images/plot-vgraph.webp)
