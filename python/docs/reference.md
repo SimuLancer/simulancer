@@ -12,6 +12,8 @@
 
 ::: simulancer.Comparison
 
+::: simulancer.Line
+
 ## The engine
 
 ::: simulancer.find_engine

@@ -36,6 +36,7 @@ SimuLancer = "https://simulancer.github.io/simulancer/"
 
 [dependency-groups]
 dev = [
+    "matplotlib>=3.7",
     "pytest>=8",
     "pytest-cov>=6",
     "ruff>=0.8",

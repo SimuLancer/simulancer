@@ -65,6 +65,22 @@ print(comparison.text)
 
 Both run the same replications on the same random numbers, so each difference has a narrow confidence interval and a verdict: *higher*, *lower*, *no clear difference* or *identical*. See [Comparing scenarios](https://simulancer.github.io/simulancer/methods/comparisons/) for how this works.
 
+## A line's V-graph
+
+When the model is a serial line, as this one is, SimuLancer computes its [V-graph](https://simulancer.github.io/simulancer/methods/v-graph/) (from SimuLancer 0.4.0): each machine's rate, the bottleneck, and each buffer in time of the bottleneck's output, with whether it covers an average stop of the machine beside it. `results.line` reads it; for any other model it's `None`.
+
+```python
+line_graph = results.line
+line_graph.bottleneck  # "press"
+line_graph.machines  # rate while working and after failures, availability, measured shares
+line_graph.buffers  # capacity, time, the machine whose stops it absorbs, covered, in_time
+line_graph.plot()  # with matplotlib: pip install "simulancer[plot]"
+```
+
+![line.plot() for SimuLancer's bottling-line example](images/plot-vgraph.webp)
+
+The package computes nothing here: the numbers are SimuLancer's, the same as in its report.
+
 ## Errors
 
 When SimuLancer refuses a model, `run`, `compare` and `validate` raise `simulancer.ModelError` with SimuLancer's own message, which names the field and the line.

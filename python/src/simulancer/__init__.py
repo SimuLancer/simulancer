@@ -17,6 +17,7 @@ from ._engine import (
     find_engine,
 )
 from ._install import cache_dir, install
+from ._line import Line
 from ._model import Model, compare
 from ._results import Comparison, Results
 
@@ -27,6 +28,7 @@ __all__ = [
     "TESTED_VERSION",
     "Comparison",
     "Engine",
+    "Line",
     "EngineError",
     "EngineNotFound",
     "Model",
