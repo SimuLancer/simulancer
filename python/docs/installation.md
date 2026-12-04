@@ -2,7 +2,7 @@
 
 ```sh
 pip install simulancer            # or: uv add simulancer
-pip install "simulancer[plot]"    # with matplotlib, for charts (coming)
+pip install "simulancer[plot]"    # with matplotlib, to draw a line's V-graph
 ```
 
 
@@ -24,7 +24,7 @@ simulancer.install()  # the release this package is tested with, for this comput
 
 `install` downloads the release archive from [GitHub](https://github.com/SimuLancer/simulancer/releases), checks it against its published SHA-256, and keeps only the binary in your cache folder (`~/.cache/simulancer` on Linux, `~/Library/Caches/simulancer` on macOS, `%LOCALAPPDATA%\simulancer` on Windows, or `SIMULANCER_CACHE`). Releases exist for Linux (x86_64), Windows (x86_64) and macOS (Intel and Apple silicon); elsewhere, [build SimuLancer from source](https://simulancer.github.io/simulancer/getting-started/) and set `SIMULANCER_BIN`.
 
-The package needs SimuLancer 0.3.0 or later. A newer release than the one it was tested with works with a warning: until SimuLancer 1.0, its file formats may change.
+The package needs SimuLancer 0.3.0 or later, and 0.4.0 for a line's V-graph (`results.line`). `install()` downloads 0.4.0. A newer release than the one it was tested with works with a warning: until SimuLancer 1.0, its file formats may change.
 
 ## From the repository
 

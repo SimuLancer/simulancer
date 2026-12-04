@@ -25,10 +25,10 @@ comparison.measures  # each result's difference, its confidence interval and a v
 ## What it does
 
 - **Run SimuLancer models from Python.** Open a model, change it by the same paths a scenario uses, run it, and get the results as DataFrames: the mean of each measure with its confidence interval, or one row per replication. Compare two models on common random numbers. The binary is found on its own, or downloaded and checked by `simulancer.install()`.
+- **A line's V-graph.** For a production line, SimuLancer computes its [V-graph](https://simulancer.github.io/simulancer/methods/v-graph/): rates per machine, the bottleneck, and each buffer in minutes of the bottleneck's output. `results.line` reads it as DataFrames and `results.line.plot()` draws it in a notebook.
 
 ## What comes next
 
-- **A line's V-graph.** SimuLancer will compute it for a production line ([SimuLancer#158](https://github.com/SimuLancer/simulancer/issues/158)): rates per machine, the bottleneck, and each buffer in minutes of the bottleneck's output. The package will read it as DataFrames and draw it in a notebook ([#7](https://github.com/SimuLancer/simulancer-python/issues/7)).
 - **Optimizing decisions.** SimuLancer will search for the best values of several decisions, such as machine speeds and buffer sizes ([SimuLancer#159](https://github.com/SimuLancer/simulancer/issues/159)), and the package will call it.
 
 ## Where to go next

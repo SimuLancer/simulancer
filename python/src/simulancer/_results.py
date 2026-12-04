@@ -9,6 +9,8 @@ from typing import Any
 
 import pandas as pd
 
+from ._line import Line
+
 
 class Results:
     """The results of a run, read from the files SimuLancer wrote.
@@ -41,6 +43,13 @@ class Results:
     def replications(self) -> pd.DataFrame:
         """One row per replication, object and measure, with its value."""
         return pd.read_parquet(self.output_dir / "replications.parquet")
+
+    @cached_property
+    def line(self) -> Line | None:
+        """The line's V-graph, when the model is a serial line (SimuLancer 0.4.0 or
+        later computes it); ``None`` otherwise."""
+        data = self.summary.get("line")
+        return Line(data) if data else None
 
     @property
     def report(self) -> Path:
