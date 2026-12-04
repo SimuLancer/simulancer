@@ -77,6 +77,8 @@ line_graph.buffers        # capacity, time, the machine whose stops it absorbs, 
 line_graph.plot()         # with matplotlib: pip install "simulancer[plot]"
 ```
 
+![line.plot() for SimuLancer's bottling-line example](images/plot-vgraph.webp)
+
 The package computes nothing here: the numbers are SimuLancer's, the same as in its report.
 
 ## Errors
