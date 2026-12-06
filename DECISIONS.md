@@ -1095,10 +1095,10 @@ The user's concern: the pages could fill up as features are added one by one, th
 
 - **The regions:**
   - **Activity bar and left panel** (Modeling): lists of what the model has: *Components*, *Definitions* (data files among them), *Decisions*, *History* (runs and saved versions).
-  - **The middle** (Modeling): the diagram, with Save, Publish and Run above it; a run's report, opened from *History*, takes its place until it's closed (#168). No tabs since #170.
+  - **The middle** (Modeling): the diagram, with Save, Publish and Run above it; a run's report, opened from *History*, takes its place until it's closed (#168). No tabs since #170. Since 2026-12-06 (the user's direction) the diagram fills it down to the bottom of the window, with no title above it (the model's name is in the top bar, and it's renamed and described on the projects page) and no hint under it (a line shows only while connecting, saying what to click next); a run's report keeps its title.
   - **The Documentation page** (2026-12-04, #169): a project's README, a third door beside Modeling and Simulation. It's a page and not a tab because it isn't modeling, and the people who decide, who never open Modeling, should read it. Opens on the published version; engineers edit the working copy, and saving makes a version of its own. The **?** link in the top bars is now called *Help*, so it isn't mistaken for it.
   - **The panel on the right** (Modeling): the properties of what's selected: an object, a connection, a definition or a decision.
-  - **The diagram's own buttons:** actions on what's drawn (Delete, Undo, Redo).
+  - **The diagram's own buttons:** actions on what's drawn (Delete, Undo, Redo). Undo and Redo are arrows alone: the direction says which is which, and the tooltip and the screen reader name them.
   - **The report:** every result.
   - **The Simulation page:** for people who decide: decisions and key results, nothing else.
 - **Placement by kind:** a property goes in the panel on the right; something the model names (a schedule, a part type, a measure) is a definition; a result goes in the report and can be made a key result; an action on the diagram goes with the diagram's buttons.

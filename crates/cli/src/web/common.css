@@ -208,7 +208,7 @@
   .tabs button.current { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent); font-weight: 600; }
   .card { background: var(--surface); border-radius: 12px; box-shadow: 0 0 0 1px var(--ring); padding: 16px; }
   .editor { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
-  .diagram svg { display: block; width: 100%; height: auto; touch-action: none; }
+  .diagram > svg { display: block; width: 100%; height: auto; touch-action: none; }
   /* No font-size here: the diagram is drawn in meters, and each label sets its own size. */
   .diagram text { fill: var(--ink-2); pointer-events: none; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 0.16; stroke-linejoin: round; }
   .diagram .hit { cursor: pointer; }
@@ -472,8 +472,16 @@
   /* /modeling: drawing the model. */
   .toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
   .toolbar button { padding: 5px 10px; font-size: 13px; }
-  .diagram svg .object { cursor: grab; }
-  .diagram svg.connecting .object { cursor: crosshair; }
+  .toolbar .icon-btn { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; }
+  .toolbar .icon-btn svg.icon { margin: 0; width: 17px; height: 17px; stroke-width: 1.8; }
+  /* The model on /modeling: the diagram fills the body down to the bottom of the window. */
+  main.canvas { display: flex; flex-direction: column; padding-bottom: 16px; }
+  main.canvas > #content { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  main.canvas .diagram { flex: 1; display: flex; flex-direction: column; min-height: 360px; margin-top: 14px; }
+  main.canvas .diagram > svg { flex: 1; min-height: 0; height: 100%; }
+  main.canvas .diagram .hint { margin: 8px 0 0; }
+  .diagram > svg .object { cursor: grab; }
+  .diagram > svg.connecting .object { cursor: crosshair; }
   /* Dragging a new object from the Components panel onto the diagram. */
   #side button.component[data-add]:not(:disabled) { cursor: grab; touch-action: none; }
   .diagram.drop-target { box-shadow: inset 0 0 0 2px var(--accent); }

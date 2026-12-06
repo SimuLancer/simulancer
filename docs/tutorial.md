@@ -47,7 +47,7 @@ Finally, click *packer* and set its **Process time** to *Exponential* with a mea
 ![The finished line, with the packer selected](images/tutorial/drawn.webp){ .shot }
 
 !!! tip "Undo"
-    Every edit, moves included, can be undone and redone with the buttons above the diagram.
+    Every edit, moves included, can be undone and redone with the arrows above the diagram (or Ctrl+Z and Ctrl+Shift+Z).
 
 ## 3. Save a version and run it
 

@@ -29,7 +29,7 @@ def click_in_diagram(title):
 
 def drag_obj(name, dx_m, dz_m=0):
     b.js(f"""
-      const r = {obj(name)}, box = r.getBoundingClientRect(), px = document.querySelector('.diagram svg').getScreenCTM().a;
+      const r = {obj(name)}, box = r.getBoundingClientRect(), px = document.querySelector('.diagram > svg').getScreenCTM().a;
       const at = (dx, dz) => ({{ clientX: box.x + box.width / 2 + dx * px, clientY: box.y + box.height / 2 + dz * px, bubbles: true, button: 0 }});
       r.dispatchEvent(new PointerEvent('pointerdown', at(0, 0)));
       window.dispatchEvent(new PointerEvent('pointermove', at({dx_m / 2}, {dz_m / 2})));
@@ -67,7 +67,7 @@ if b.js("return document.getElementById('new-name') === null"):
     b.wait("return document.getElementById('new-name') !== null")
 set_value("new-name", "Packing line", "input")
 b.js("document.getElementById('create-project').click()")
-b.wait("return document.querySelector('.head h2')?.textContent === 'Packing line' && document.querySelector('.diagram svg') !== null", 10)
+b.wait("return document.getElementById('project-name')?.textContent === 'Packing line' && document.querySelector('.diagram > svg') !== null", 10)
 shot("blank")
 
 # 2. A packer between the machine and shipping.
@@ -77,7 +77,7 @@ b.wait("return document.querySelector('.panel h3')?.textContent === 'c2'")
 b.js("document.getElementById('delete').click()")
 b.wait("return ![...document.querySelectorAll('.diagram title')].some(t => t.textContent.startsWith('conveyor c2:'))")
 b.js("""
-  const s = document.querySelector('.diagram svg'), m = document.querySelector('[data-object="machine"]').getBoundingClientRect(),
+  const s = document.querySelector('.diagram > svg'), m = document.querySelector('[data-object="machine"]').getBoundingClientRect(),
         sh = document.querySelector('[data-object="shipping"]').getBoundingClientRect();
   const [cx, cy] = [(m.x + m.width / 2 + sh.x + sh.width / 2) / 2, m.y + m.height / 2];
   const src = document.getElementById('add-server'), from = src.getBoundingClientRect();
@@ -128,7 +128,7 @@ shot("animation")
 
 # 4. The packer's capacity as a decision; publish.
 b.js("document.getElementById('close-run')?.click()")
-b.wait("return document.querySelector('.diagram svg') !== null")
+b.wait("return document.querySelector('.diagram > svg') !== null")
 click_obj("packer")
 b.wait("return document.querySelector('.panel h3')?.textContent === 'packer'")
 b.js("document.querySelector('[data-expose=\"servers.packer.capacity\"]').click()")
@@ -149,7 +149,7 @@ b.wait("return document.querySelector('.status.ok')?.textContent.startsWith('Pub
 
 # 5. Simulation: a scenario with two packers, compared with now.
 b.go(url + "/simulation?project=packing-line")
-b.wait("return document.querySelector('.head h2')?.textContent === 'Packing line'")
+b.wait("return document.getElementById('project-name')?.textContent === 'Packing line'")
 b.js("document.getElementById('new-scenario').click()")
 b.wait("return document.getElementById('scenario-form') !== null")
 b.js("const c = document.querySelector('[data-decision=packer_capacity]'); c.value = '2'; c.dispatchEvent(new Event('change'))")
