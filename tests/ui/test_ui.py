@@ -97,9 +97,16 @@ b.js("document.getElementById('new-project').click()")
 b.wait("return document.getElementById('new-name') !== null")
 set_value("new-name", "Packing line", "input")
 b.js("document.getElementById('create-project').click()")
-b.wait("return document.querySelector('.head h2')?.textContent === 'Packing line' && document.querySelector('.diagram svg') !== null", 10)
+b.wait("return document.getElementById('project-name')?.textContent === 'Packing line' && document.querySelector('.diagram > svg') !== null", 10)
 check(b.js("return document.getElementById('project-name').textContent") == "Packing line", "project in the top bar")
 check(b.js("return document.getElementById('projects')") is None, "no list of other projects while editing")
+# The diagram takes the body: no title above it, no hint under it, down to the window's bottom.
+check(b.js("return document.querySelector('#main .head')") is None, "no title and description above the diagram")
+check(b.js("return document.querySelector('.diagram .hint')") is None, "no hint under the diagram")
+check(b.js("const r = document.querySelector('.diagram').getBoundingClientRect(); return window.innerHeight - r.bottom < 40"),
+      "the diagram fills the body down to the bottom")
+check(b.js("return ['undo', 'redo'].every(id => document.getElementById(id).textContent === '' && document.getElementById(id).getAttribute('aria-label'))"),
+      "undo and redo are arrows, named for screen readers")
 
 b.js("document.getElementById('add-server').click()")
 b.wait(f"return {obj('machine_2')} !== null")
@@ -120,7 +127,7 @@ for a, z in [("machine", "packer"), ("packer", "shipping")]:
 before = conveyor_length("c_machine_packer")
 # Drag the packer 4 m to the right: the conveyor's length follows the drawing.
 b.js(f"""
-  const r = {obj('packer')}, box = r.getBoundingClientRect(), px = document.querySelector('.diagram svg').getScreenCTM().a;
+  const r = {obj('packer')}, box = r.getBoundingClientRect(), px = document.querySelector('.diagram > svg').getScreenCTM().a;
   const at = (dx) => ({{ clientX: box.x + box.width / 2 + dx, clientY: box.y + box.height / 2, bubbles: true, button: 0 }});
   r.dispatchEvent(new PointerEvent('pointerdown', at(0)));
   window.dispatchEvent(new PointerEvent('pointermove', at(2 * px)));
@@ -140,7 +147,7 @@ def drag_new(button):
     """Presses `button` and moves to a point on the diagram, without letting go.
     Returns that point in meters, snapped, and whether the drop target shows."""
     return b.js(f"""
-      const s = document.querySelector('.diagram svg'), box = s.getBoundingClientRect();
+      const s = document.querySelector('.diagram > svg'), box = s.getBoundingClientRect();
       const [cx, cy] = [box.x + box.width * 0.3, box.y + box.height * 0.8];
       const pt = s.createSVGPoint(); pt.x = cx; pt.y = cy;
       const p = pt.matrixTransform(s.getScreenCTM().inverse());
@@ -179,7 +186,7 @@ check(b.js(f"return {obj('exit')} === null && document.querySelector('.add-ghost
 def drag_connection(a, z, then=""):
     """Drags from `a`'s handle onto `z` (or onto empty space if z is None) and lets go.
     Returns whether a dashed preview showed and `z` was marked as the target."""
-    to = f"{obj(z)}.getBoundingClientRect()" if z else "(() => { const b = document.querySelector('.diagram svg').getBoundingClientRect(); return { x: b.x + 4, y: b.bottom - 14, width: 0, height: 0 }; })()"
+    to = f"{obj(z)}.getBoundingClientRect()" if z else "(() => { const b = document.querySelector('.diagram > svg').getBoundingClientRect(); return { x: b.x + 4, y: b.bottom - 14, width: 0, height: 0 }; })()"
     return b.js(f"""
       const h = document.querySelector('[data-handle="{a}"]'), hb = h.getBoundingClientRect(), tb = {to};
       const at = (x, y) => ({{ clientX: x, clientY: y, bubbles: true, button: 0 }});
@@ -307,7 +314,7 @@ b.wait("return document.querySelector('[data-expose=\"resources.operator.capacit
 b.js("document.querySelector('[data-expose=\"resources.operator.capacity\"]').click()")
 b.wait("return document.querySelector('[data-decision-id=operator_units_available]') !== null", 10)
 b.js("document.getElementById('close-run')?.click()")
-b.wait("return document.querySelector('.diagram svg') !== null")
+b.wait("return document.querySelector('.diagram > svg') !== null")
 b.wait("return document.querySelector('.field.error') === null && !document.querySelector('.status:not(.ok)')", 10)
 # A day shift for the packer.
 define("schedules")
@@ -335,7 +342,7 @@ b.js(f"{section('resources')}.open = true")
 time.sleep(0.2)
 b.screenshot(f"{out}/2e-sections.png")
 # Hiding the panel gives the diagram the width; a double click brings it back.
-width = "document.querySelector('.diagram svg').getBoundingClientRect().width"
+width = "document.querySelector('.diagram > svg').getBoundingClientRect().width"
 before = b.js(f"return {width}")
 b.js("document.getElementById('panel-close').click()")
 b.wait("return document.getElementById('properties') && getComputedStyle(document.getElementById('properties')).display === 'none'")
@@ -371,7 +378,7 @@ check(b.js("return document.getElementById('properties').hidden && document.getE
 b.js("document.getElementById('show-runs').click()")
 check(b.js("return document.getElementById('side').hidden && document.querySelector('iframe.report') !== null"), "the report stays without the side panel")
 b.js("document.getElementById('close-run').click()")
-b.wait("return document.querySelector('.diagram svg') !== null && document.querySelector('iframe.report') === null", 10)
+b.wait("return document.querySelector('.diagram > svg') !== null && document.querySelector('iframe.report') === null", 10)
 b.js("document.getElementById('show-runs').click()")
 b.wait("return document.querySelector('#runs .run-item button:not(.trash)') !== null", 10)
 check(b.js("return document.querySelector('#runs .run-item button.current') === null"), "nothing selected once the report is closed")
@@ -391,7 +398,7 @@ click_text(".results-bar button", "Animation")
 b.wait("return document.querySelector('.animation canvas') !== null", 30)
 # Without recording, the Animation tab says how to turn it on.
 b.js("document.getElementById('close-run')?.click()")
-b.wait("return document.querySelector('.diagram svg') !== null")
+b.wait("return document.querySelector('.diagram > svg') !== null")
 define("experiment")
 b.wait("return document.getElementById('f-event-log')?.checked === true")
 b.js("const c = document.getElementById('f-event-log'); c.checked = false; c.dispatchEvent(new Event('change'))")
@@ -414,7 +421,7 @@ check(b.js("return document.querySelector('[data-project=packing-line] a[href^=s
 b.go(url + "/simulation?project=packing-line")
 b.wait("return document.body.textContent.includes(\"Packing line isn't published yet\")")
 b.go(url + "/modeling?project=bike-assembly")
-b.wait("return document.querySelector('.head h2')?.textContent === 'Bike assembly' && document.querySelector('.diagram svg') !== null")
+b.wait("return document.getElementById('project-name')?.textContent === 'Bike assembly' && document.querySelector('.diagram > svg') !== null")
 click_obj("assembly")
 b.wait("return document.querySelector('[data-kit=wheel]') !== null")
 check(b.js("return document.querySelector('[data-kit=wheel]').value") == "2", "two wheels per kit")
@@ -425,7 +432,7 @@ b.screenshot(f"{out}/2c-bikes.png")
 b.go(url + "/")
 b.wait("return document.querySelector('[data-project=two-cells]') !== null")
 click_text("[data-project=two-cells] a", "Modeling")
-b.wait("return document.querySelector('.head h2')?.textContent === 'Two cells' && document.querySelector('.diagram svg') !== null")
+b.wait("return document.getElementById('project-name')?.textContent === 'Two cells' && document.querySelector('.diagram > svg') !== null")
 check("published v1" in b.js("return document.querySelector('.versions').textContent"), "v1 in versions")
 b.screenshot(f"{out}/2-modeling.png")
 
@@ -467,7 +474,7 @@ b.wait("return document.querySelector('[data-decision-id=mill_a_capacity]') !== 
 
 # Offer a faster shipping conveyor as an option instead of changing the model.
 b.js("document.getElementById('close-run')?.click()")
-b.wait("return document.querySelector('.diagram svg') !== null")
+b.wait("return document.querySelector('.diagram > svg') !== null")
 click_in_diagram("conveyor c_ship:")
 b.wait("return document.querySelector('.panel h3')?.textContent === 'c_ship'")
 b.js("const i = document.getElementById('f-conveyors-c_ship-speed'); i.value = '0.6 m/s'; i.dispatchEvent(new Event('change'))")
@@ -530,7 +537,7 @@ b.wait("return document.querySelector('[data-project=two-cells]') !== null")
 card = b.js("return document.querySelector('[data-project=two-cells]').textContent")
 check("Published v2" in card, f"the list shows v2: {card}")
 click_text("[data-project=two-cells] a", "Simulation")
-b.wait("return document.querySelector('.head h2')?.textContent === 'Two cells'")
+b.wait("return document.getElementById('project-name')?.textContent === 'Two cells'")
 check("Mill A capacity and shipping belt" in b.js("return document.getElementById('version').textContent"), "version message shown")
 check(b.js("return document.querySelector('.diagram, #save, #publish')") is None, "no engineer tools on the manager page")
 listed = b.js("return document.querySelector('dl.decisions').textContent")
@@ -620,7 +627,7 @@ b.wait("return document.querySelector('[data-from=\"template:bank-branch\"]') !=
 b.js("document.querySelector('[data-from=\"template:bank-branch\"]').click()")
 b.wait("return document.getElementById('new-name').placeholder === 'Bank branch'")
 b.js("document.getElementById('create-project').click()")
-b.wait("return location.search === '?project=bank-branch-2' && document.querySelector('.diagram svg') !== null", 10)
+b.wait("return location.search === '?project=bank-branch-2' && document.querySelector('.diagram > svg') !== null", 10)
 check("published v1" in b.js("return document.querySelector('.versions').textContent"), "templates start published")
 b.go(url + "/simulation?project=bank-branch-2")
 b.wait("return document.querySelector('dl.decisions')?.textContent.includes('Tellers on duty')")
@@ -640,13 +647,13 @@ b.js("document.querySelector('[data-take=technician]').closest('.field').querySe
 b.wait("return document.getElementById('pending')?.textContent === 'all changes saved'", 10)
 for template in ["assembly-line", "bank-branch", "warehouse"]:
     b.go(url + f"/modeling?project={template}")
-    b.wait("return document.querySelector('.diagram svg') !== null && document.querySelector('.versions') !== null", 10)
+    b.wait("return document.querySelector('.diagram > svg') !== null && document.querySelector('.versions') !== null", 10)
     b.screenshot(f"{out}/13-{template}.png")
 check(b.js("return document.getElementById('f-throughput-per').value") == "operations", "throughput per working hour of the warehouse's operations")
 check(b.js("return document.querySelector('.panel h3').textContent") == "Experiment", "the page opens on the experiment")
 click_obj("trucks")
 b.wait("return document.querySelector('.panel h3')?.textContent === 'trucks'")
-b.js("document.querySelector('.diagram svg').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
+b.js("document.querySelector('.diagram > svg').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
 time.sleep(0.3)
 check(b.js("return document.querySelector('.panel h3').textContent") == "trucks", "clicking empty space keeps what's open")
 click_obj("trucks")
@@ -658,7 +665,7 @@ b.wait("return document.getElementById('f-keeps-clock')?.value === 'order'")
 b.js("document.querySelector('[data-connection=to_racks]').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
 b.wait("return document.querySelector('.panel .kind')?.textContent === 'Transport'")
 check(b.js("return document.getElementById('f-transports-to_racks-by').value") == "forklifts", "carried by forklifts")
-check("to_racks · forklifts, 60 m" in b.js("return document.querySelector('.diagram svg').textContent"), "transport on the diagram")
+check("to_racks · forklifts, 60 m" in b.js("return document.querySelector('.diagram > svg').textContent"), "transport on the diagram")
 # The three forklifts are parked at their home on the diagram; clicking them
 # opens the Vehicles definition, where their look is chosen (a layout change).
 parked = "return [document.querySelector('[data-vehicles=forklifts]')?.dataset.model, document.querySelectorAll('[data-vehicles=forklifts] > g.art').length]"
@@ -681,7 +688,7 @@ b.wait("return document.querySelector('[data-connection=teller_line]') !== null"
 # A server with capacity 5 is five counters, without "×5" in its name.
 units = "return document.querySelector('[data-object=%s]').parentNode.querySelectorAll(':scope > g.art > g.art').length"
 check(b.js(units % "tellers") == 5 and b.js(units % "advisors") == 3, "servers drawn as their units")
-check(b.js("return [...document.querySelectorAll('.diagram svg text')].map(t => t.textContent).filter(t => t.startsWith('tellers'))") == ["tellers"], "no ×N where units are drawn")
+check(b.js("return [...document.querySelectorAll('.diagram > svg text')].map(t => t.textContent).filter(t => t.startsWith('tellers'))") == ["tellers"], "no ×N where units are drawn")
 # Tellers and advisors are drawn as clerks where they wait; clicking them opens
 # Resources, where "Not drawn" takes them off (a layout change, undoable).
 crew = "return [...document.querySelectorAll('[data-crew]')].map(g => [g.dataset.crew, g.dataset.model, g.querySelectorAll(':scope > g.art').length])"
@@ -739,9 +746,9 @@ b.js("document.querySelector('[data-connection=teller_line]').dispatchEvent(new 
 b.wait("return document.querySelector('.panel .kind')?.textContent === 'Queue'")
 check(b.js("return document.getElementById('f-capacity').value") == "15", "queue capacity shown")
 check(b.js("return document.getElementById('f-queues-teller_line-patience').value") == "exponential(20 min)", "patience shown")
-check("teller_line · 15" in b.js("return document.querySelector('.diagram svg').textContent"), "capacity on the diagram")
+check("teller_line · 15" in b.js("return document.querySelector('.diagram > svg').textContent"), "capacity on the diagram")
 b.js(f"""
-  const r = {obj('tellers')}, box = r.getBoundingClientRect(), px = document.querySelector('.diagram svg').getScreenCTM().a;
+  const r = {obj('tellers')}, box = r.getBoundingClientRect(), px = document.querySelector('.diagram > svg').getScreenCTM().a;
   const at = (dx) => ({{ clientX: box.x + box.width / 2 + dx, clientY: box.y + box.height / 2, bubbles: true, button: 0 }});
   r.dispatchEvent(new PointerEvent('pointerdown', at(0)));
   window.dispatchEvent(new PointerEvent('pointermove', at(3 * px)));
@@ -752,7 +759,7 @@ b.wait("return document.getElementById('pending')?.textContent === 'unsaved layo
 b.js("document.querySelector('[data-connection=teller_line]').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
 b.wait("return document.getElementById('f-capacity') !== null")
 set_value("f-capacity", "")
-b.wait("return document.querySelector('.diagram svg').textContent.includes('teller_line · ∞')", 10)
+b.wait("return document.querySelector('.diagram > svg').textContent.includes('teller_line · ∞')", 10)
 b.screenshot(f"{out}/14-queues.png")
 
 # --- Documentation: a page of its own (#169), read by everyone, edited by engineers.
@@ -781,7 +788,7 @@ check(b.js("return document.querySelector('#doc-view h2').textContent") == "Busi
 check(b.js("return document.getElementById('doc-version').value") == "working", "on the working copy, until it's published")
 check(not leaving_asks(), "nothing to ask once saved")
 b.go(url + "/modeling?project=bank-branch")
-b.wait("return document.querySelector('.diagram svg') !== null", 10)
+b.wait("return document.querySelector('.diagram > svg') !== null", 10)
 check("Explained the advisors" in b.js("return document.querySelector('.versions').textContent"), "a version of its own")
 
 # --- Side panels: each icon opens its panel, and clicking it again closes it.
@@ -899,7 +906,7 @@ check(model.get("measures") == expected, f"measures kept: {model.get('measures')
 
 # --- Costs: a closed section on each object, opened to set a rate.
 b.go(url + "/modeling?project=bank-branch")
-b.wait("return document.querySelector('.diagram svg') !== null", 10)
+b.wait("return document.querySelector('.diagram > svg') !== null", 10)
 define("resources")
 b.wait("return document.getElementById('f-resources-teller-cost-per_hour') !== null", 10)
 teller_cost = "document.getElementById('f-resources-teller-cost-per_hour').closest('details')"
@@ -927,7 +934,7 @@ measures = [(m["object"], m["measure"], m["unit"]) for m in detail.get("measures
 check(("teller", "cost", "cost/h") in measures and ("model", "total cost", "cost/h") in measures, f"cost results offered: {[m for m in measures if 'cost' in m[1]]}")
 # --- Data files: the Data tab lists them; a time and a source's arrivals read one.
 b.go(url + "/modeling?project=bank-branch")
-b.wait("return document.querySelector('.diagram svg') !== null", 10)
+b.wait("return document.querySelector('.diagram > svg') !== null", 10)
 define("data")
 b.wait("return document.getElementById('data-empty') !== null", 10)
 check(b.js("return document.getElementById('define-data').textContent") == "Data filesnone yet", "data files are a definition")
@@ -1044,7 +1051,7 @@ names = [(m["object"], m["measure"]) for m in detail.get("measures", [])]
 check(("exit", "value-added share") in names, f"value-added results offered: {[n for n in names if n[0] == 'exit']}")
 # --- Named distributions (#171): defined once, used by two machines, renamed everywhere.
 b.go(url + "/modeling?project=two-cells")
-b.wait("return document.querySelector('.diagram svg') !== null", 10)
+b.wait("return document.querySelector('.diagram > svg') !== null", 10)
 define("distributions")
 b.wait("return document.getElementById('add-distribution') !== null", 10)
 b.js("document.getElementById('add-distribution').click()")

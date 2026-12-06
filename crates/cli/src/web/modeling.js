@@ -288,19 +288,22 @@ const scheduleCheck = debounce(async () => {
 function render() {
   const main = document.getElementById("main");
   if (!state.detail) return;
-  const d = state.detail;
   const results = state.tab === "results" && state.run;
-  main.replaceChildren(
-    el("div", { class: "head" },
+  // The model's name is in the top bar, and it's renamed and described on the projects page:
+  // the diagram takes the whole body. A run's report keeps a title, to say which run it is.
+  main.classList.toggle("canvas", !results);
+  main.replaceChildren(...[
+    results ? el("div", { class: "head" },
       el("div", { class: "titles" },
-        el("h2", {}, results ? state.run.label : d?.name || state.project),
-        el("p", {}, results ? `Run of ${runDate(state.run)}` : d?.description || "")),
+        el("h2", {}, state.run.label),
+        el("p", {}, `Run of ${runDate(state.run)}`)),
       // A run's report stays open until it's closed (or the model is picked): hiding the side
       // panel doesn't close it, so a report can be read at full width.
-      results ? el("button", { id: "close-run", class: "close-run", onclick: closeRun, title: "Close the report and go back to the model (Esc)" },
-        svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: "M6 6l12 12M18 6 6 18" })), "Back to the model") : null,
-    ),
-    el("div", { id: "content" }));
+      el("button", { id: "close-run", class: "close-run", onclick: closeRun, title: "Close the report and go back to the model (Esc)" },
+        svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: "M6 6l12 12M18 6 6 18" })), "Back to the model"),
+    ) : null,
+    el("div", { id: "content" }),
+  ].filter(Boolean));
   if (results) {
     renderProperties();
     runResults(document.getElementById("content"), state.run, state.view, v => { state.view = v; render(); });
@@ -325,13 +328,10 @@ function renderEditor() {
     actionsBar(),
     state.offer ? offerForm() : null,
     statusBox(general),
-    el("div", { class: "stack", style: "margin-top: 14px" },
-        el("div", { class: "card diagram" }, diagramToolbar(), diagram(tree),
-          el("p", { class: "hint" }, state.connect
-            ? (state.connect.from ? say(`Now click where parts go from ${state.connect.from}.`) : say("Click the object parts come from."))
-            : state.panelClosed
-              ? "Double-click an object, conveyor or queue to edit it (the properties panel is hidden), and drag objects to move them. Drag from the dot on an object's edge to connect it. What applies to the whole model is under Definitions, in the bar on the left."
-              : "Click an object, conveyor or queue to edit it, and drag objects to move them. Drag from the dot on an object's edge to connect it. What applies to the whole model is under Definitions, in the bar on the left."))),
+    // Down to the bottom of the window. While connecting, a line says what to click next.
+    el("div", { class: "card diagram" }, diagramToolbar(), diagram(tree),
+      state.connect ? el("p", { class: "hint" }, state.connect.from
+        ? say(`Now click where parts go from ${state.connect.from}.`) : say("Click the object parts come from.")) : null),
   ].filter(Boolean));
 }
 
@@ -680,8 +680,11 @@ function diagramToolbar() {
   return el("div", { class: "toolbar" },
     tool("Delete", deleteSelected, { id: "delete", disabled: state.selected?.section ? null : true, title: "Delete the selected object or conveyor" }),
     el("span", { style: "flex: 1" }),
-    tool("↶ Undo", undo, { id: "undo", disabled: state.undo.length ? null : true, title: "Undo (Ctrl+Z)" }),
-    tool("↷ Redo", redo, { id: "redo", disabled: state.redo.length ? null : true, title: "Redo (Ctrl+Shift+Z)" }));
+    // Arrows alone: the direction says which is which, and the tooltip names it.
+    el("button", { class: "icon-btn", id: "undo", onclick: undo, disabled: state.undo.length ? null : true, title: "Undo (Ctrl+Z)", "aria-label": "Undo" },
+      svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: "M9 14 4 9l5-5" }), svg("path", { d: "M4 9h10.5a5.5 5.5 0 0 1 0 11H11" }))),
+    el("button", { class: "icon-btn", id: "redo", onclick: redo, disabled: state.redo.length ? null : true, title: "Redo (Ctrl+Shift+Z)", "aria-label": "Redo" },
+      svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: "m15 14 5-5-5-5" }), svg("path", { d: "M20 9H9.5a5.5 5.5 0 0 0 0 11H13" }))));
 }
 
 /** Whether the properties panel on the right is closed, remembered in this browser. At first,
@@ -853,7 +856,7 @@ function startAddDrag(e, section, label) {
   const start = [e.clientX, e.clientY];
   let ghost = null, target = null;
   addDrag = { section, moved: false, dropped: false };
-  const over = ev => document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".diagram svg") || null;
+  const over = ev => document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".diagram > svg") || null;
   const place = ev => { ghost.style.left = `${ev.clientX}px`; ghost.style.top = `${ev.clientY}px`; };
   const mark = svgEl => {
     if (svgEl === target) return;
@@ -866,7 +869,7 @@ function startAddDrag(e, section, label) {
     if (state.tab !== "model") { state.tab = "model"; render(); }
     // On a phone the panel covers the diagram: get it out of the way while dragging.
     if (narrow) side.hidden = true;
-    const svgEl = document.querySelector(".diagram svg");
+    const svgEl = document.querySelector(".diagram > svg");
     const scale = Math.max(12, svgEl?.getScreenCTM()?.a || 25);
     const look = artFor(section);
     const box = artBox(look, 0, 0);
@@ -1084,7 +1087,7 @@ function startConnectDrag(e, from) {
   const [x0, z0] = state.layout.positions[from];
   const start = [e.clientX, e.clientY];
   let line = null, moved = false;
-  const current = () => document.querySelector(".diagram svg");
+  const current = () => document.querySelector(".diagram > svg");
   const toModel = (s, ev) => {
     const pt = s.createSVGPoint();
     pt.x = ev.clientX; pt.y = ev.clientY;
@@ -1204,7 +1207,7 @@ function startDrag(e, root, name, how = {
     if (x === cx && z === cz) return;
     if (!drag.moved) { drag.moved = true; state.batching = true; }
     how.move(x, z);
-    const old = document.querySelector(".diagram svg");
+    const old = document.querySelector(".diagram > svg");
     if (old) {
       const fresh = diagram(currentTree());
       old.replaceWith(fresh);
