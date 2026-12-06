@@ -13,7 +13,7 @@ simulancer serve --data ./data --host 0.0.0.0       # other machines (put it beh
 
 ## Concepts
 
-- **Projects** live in `<data>/projects/<id>/`, each a git repository with `project.yaml` (name, description, model file), the model, its layout and its documentation (`README.md`, optional). A new data folder has none. Projects start blank, from a template (`GET /api/v1/templates`), or as a copy of another project.
+- **Projects** live in `<data>/projects/<id>/`, each a git repository with `project.yaml` (name, description, model file), the model, its layout and its documentation (`README.md`, the home page, and `docs/*.md`, the other pages; all optional). A new data folder has none. Projects start blank, from a template (`GET /api/v1/templates`), or as a copy of another project.
 - **Working copy** is the model as last saved on the Modeling page.
   - **Saving** applies changes and records a version (a git commit with a message).
   - **Publishing** marks the last saved version as `v1`, `v2`, … (a git tag).
@@ -146,7 +146,8 @@ The built-in templates, to pass as `template` when creating a project. Tags say 
 | `decision_problems` | What's wrong with them, as sentences. Empty when the version can be published. |
 | `project_file` | `project.yaml` as JSON, including the `decisions` and `results` as written. |
 | `measures` | What the model reports (`object_type`, `object`, `measure`, `unit`): what results can name. |
-| `documentation`, `documentation_html` | `README.md` in that version, as Markdown and rendered. Empty strings when there is none. The HTML is safe to show: HTML written in the Markdown comes out as text, links go only to `http`, `https`, `mailto` or within the page, and images become links. |
+| `documentation`, `documentation_html` | `README.md` in that version, as Markdown and rendered. Empty strings when there is none. The HTML is safe to show: HTML written in the Markdown comes out as text, links go only to `http`, `https`, `mailto`, within the page or to another page, and images become links. |
+| `pages` | The documentation's pages in that version: the home page (`README.md`, always there, even empty) first, then `docs/<page>.md` by title. Each has `page` (its name, `""` for the home page), `file`, `title` (its first `#` heading; `Home` or the name without one), `text`, `html` and `links` (the pages it links to). A relative link to another page (`[Shifts](docs/shifts.md)` from the home page, `[Shifts](shifts.md)` from a page) is rendered as `?page=shifts`, with its `#section`. |
 
 ### `PATCH /api/v1/projects/{id}`
 
@@ -175,7 +176,7 @@ Checks changes against the working copy. Nothing is saved.
 - **Pending decisions and results:** the body may also carry `decisions` and/or `results`, which replace `project.yaml`'s.
 - **Response:** `{ "ok": true, "errors": [], "decisions": [...], "results": [...], "decision_problems": [...] }`, where `decisions`, `results` and `decision_problems` are as in `GET /projects/{id}`.
 - **A new layout:** `layout` replaces the saved one, as the layout file or `layout.json` would hold it. This is for edits that add, remove or move objects.
-- **Documentation:** with `documentation` (Markdown), the response also has `documentation_html`, rendered as in `GET /projects/{id}`, for a preview.
+- **Documentation:** with `documentation` (Markdown), the response also has `documentation_html`, rendered as in `GET /projects/{id}`, for a preview. With `pages` (page name → Markdown), it has `pages`: page name → `html` and `links`.
 - **When the model itself has errors,** `ok` is false, `errors` lists them as above, and only the structure of the decisions is checked.
 
 ### `POST /api/v1/projects/{id}/save`
@@ -186,7 +187,7 @@ Checks changes against the working copy. Nothing is saved.
 
 Applies the changes to the working copy and saves a version.
 
-- **With `decisions` and/or `results`,** `project.yaml` is updated in the same version. With `layout`, so is the layout file. With `documentation`, so is `README.md`; an empty one removes it.
+- **With `decisions` and/or `results`,** `project.yaml` is updated in the same version. With `layout`, so is the layout file. With `documentation`, so is `README.md`; an empty one removes it. With `pages` (page name → Markdown, `""` for `README.md`), so is each page, however many: empty or `null` removes one. A page name is lowercase letters, digits, `-` and `_` (`400` otherwise).
 - **Formatting:** the files are rewritten in standard formatting, and comments in them aren't kept.
 
 Responses:
@@ -196,6 +197,14 @@ Responses:
 | `200` | `{ "ok": true, "saved": <commit>, "decision_problems": [...] }` |
 | `422` | the changes have errors (nothing is saved) |
 | `400` | no changes, decisions, results, layout or documentation |
+
+### `POST /api/v1/projects/{id}/pages/rename`
+
+```json
+{ "from": "tellers", "to": "teller-rules", "title": "Teller rules" }
+```
+
+Renames a documentation page and saves a version ("Renamed the page “Tellers” to “Teller rules”", unless a `message` is given): its file becomes `docs/<to>.md`, its first `#` heading becomes `title` (if given), and the links to it in the other pages are changed, sections kept. Returns `{ "ok": true, "saved": <commit>, "page": "teller-rules" }`. `400` for the home page or a name that isn't one, `404` if there's no such page, `409` if `to` is taken.
 
 ### `POST /api/v1/projects/{id}/publish`
 

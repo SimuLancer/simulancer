@@ -39,7 +39,9 @@ use crate::measures::{self, Measure};
 use crate::output::layout_json;
 use crate::plain;
 use crate::precision::KeyResult;
-use crate::projects::{self, DATA_DIR, DOCUMENTATION_FILE, PROJECT_FILE, ProjectFile, Projects};
+use crate::projects::{
+    self, DATA_DIR, DOCUMENTATION_FILE, PROJECT_FILE, ProjectFile, Projects, page_file, valid_page,
+};
 use crate::roles::{Role, Roles, decider_may};
 use crate::runner::{self, RunOptions};
 use crate::scenarios::Scenarios;
@@ -334,6 +336,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/projects/{id}/check", post(check))
         .route("/api/v1/projects/{id}/save", post(save))
         .route("/api/v1/projects/{id}/publish", post(publish))
+        .route("/api/v1/projects/{id}/pages/rename", post(rename_page))
         .route(
             "/api/v1/projects/{id}/data",
             get(list_data)
@@ -1467,6 +1470,9 @@ async fn create_project(
                     files.push((file, text));
                 }
             }
+            for (page, text) in state.projects.doc_pages(from, None).unwrap_or_default() {
+                files.push((page_file(&page), text));
+            }
             (files, format!("Created from {from}"))
         }
     };
@@ -1542,6 +1548,7 @@ async fn get_project(
         .unwrap_or_default();
     body["documentation_html"] = json!(markdown::to_html(&documentation));
     body["documentation"] = json!(documentation);
+    body["pages"] = pages_json(&state, &id, resolved.as_deref());
     let (exposed, problems, measures) = read_exposed(
         &project,
         &source,
@@ -1568,6 +1575,50 @@ async fn get_project(
     Json(body).into_response()
 }
 
+/// The documentation's pages: the home page (`README.md`, even when there's
+/// none yet), then the others by title.
+fn pages_json(state: &AppState, id: &str, version: Option<&str>) -> Value {
+    let home = state
+        .projects
+        .read_optional(id, version, DOCUMENTATION_FILE)
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let mut others: Vec<Value> = state
+        .projects
+        .doc_pages(id, version)
+        .unwrap_or_default()
+        .iter()
+        .map(|(page, text)| page_json(page, text))
+        .collect();
+    others.sort_by_key(|p| p["title"].as_str().unwrap_or_default().to_lowercase());
+    let mut pages = vec![page_json("", &home)];
+    pages.extend(others);
+    json!(pages)
+}
+
+/// A page: its name ("" for the home page), file, title, Markdown, HTML and
+/// the pages it links to.
+fn page_json(page: &str, text: &str) -> Value {
+    let file = page_file(page);
+    let rendered = markdown::render(text, &file);
+    let title = markdown::title(text).unwrap_or_else(|| {
+        if page.is_empty() {
+            "Home".into()
+        } else {
+            page.to_string()
+        }
+    });
+    json!({
+        "page": page,
+        "file": file,
+        "title": title,
+        "text": text,
+        "html": rendered.html,
+        "links": rendered.links,
+    })
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Changes {
@@ -1581,6 +1632,9 @@ struct Changes {
     layout: Option<Value>,
     /// New documentation (`README.md`, in Markdown); empty removes it.
     documentation: Option<String>,
+    /// New text for documentation pages: page name ("" for `README.md`) ->
+    /// Markdown; empty or null removes the page.
+    pages: Option<Map<String, Value>>,
     /// For saving: what changed, in a few words.
     #[serde(default)]
     message: String,
@@ -1599,6 +1653,29 @@ impl Changes {
 
     fn touches_project_file(&self) -> bool {
         self.decisions.is_some() || self.results.is_some()
+    }
+
+    /// The pages to change: (page, new text, or None to remove it).
+    fn page_edits(&self) -> Result<Vec<(String, Option<String>)>, String> {
+        let mut edits = Vec::new();
+        if let Some(text) = &self.documentation {
+            edits.push((String::new(), Some(text.clone())));
+        }
+        for (page, text) in self.pages.iter().flatten() {
+            if !page.is_empty() && !valid_page(page) {
+                return Err(format!(
+                    "`{page}` isn't a page name: lowercase letters, digits, `-` and `_`"
+                ));
+            }
+            let text = match text {
+                Value::String(t) => Some(t.clone()),
+                Value::Null => None,
+                _ => return Err(format!("the page `{page}` must be Markdown text, or null")),
+            };
+            edits.retain(|(p, _)| p != page);
+            edits.push((page.clone(), text));
+        }
+        Ok(edits)
     }
 }
 
@@ -1638,6 +1715,23 @@ async fn check(
     if let Some(text) = &body.documentation {
         response["documentation_html"] = json!(markdown::to_html(text));
     }
+    let edits = match body.page_edits() {
+        Ok(edits) => edits,
+        Err(e) => return error(StatusCode::BAD_REQUEST, e),
+    };
+    if body.pages.is_some() {
+        let pages: Map<String, Value> = edits
+            .iter()
+            .filter_map(|(page, text)| {
+                let rendered = markdown::render(text.as_deref()?, &page_file(page));
+                Some((
+                    page.clone(),
+                    json!({ "html": rendered.html, "links": rendered.links }),
+                ))
+            })
+            .collect();
+        response["pages"] = json!(pages);
+    }
     Json(response).into_response()
 }
 
@@ -1651,6 +1745,7 @@ async fn save(
         && !body.touches_project_file()
         && body.layout.is_none()
         && body.documentation.is_none()
+        && body.pages.as_ref().is_none_or(Map::is_empty)
     {
         return error(
             StatusCode::BAD_REQUEST,
@@ -1676,15 +1771,20 @@ async fn save(
     if let Some(text) = &layout_text {
         files.push((layout_file.as_str(), Some(text.as_str())));
     }
-    let documentation = body
-        .documentation
-        .as_deref()
-        .map(|text| text.trim_end().to_string() + "\n");
-    if let Some(text) = &documentation {
-        files.push((
-            DOCUMENTATION_FILE,
-            (text.trim() != "").then_some(text.as_str()),
-        ));
+    let pages: Vec<(String, Option<String>)> = match body.page_edits() {
+        Ok(edits) => edits
+            .into_iter()
+            .map(|(page, text)| {
+                let text = text
+                    .filter(|t| !t.trim().is_empty())
+                    .map(|t| t.trim_end().to_string() + "\n");
+                (page_file(&page), text)
+            })
+            .collect(),
+        Err(e) => return error(StatusCode::BAD_REQUEST, e),
+    };
+    for (file, text) in &pages {
+        files.push((file.as_str(), text.as_deref()));
     }
     match state.projects.save(&id, &files, &body.message) {
         Ok(commit) => {
@@ -1692,6 +1792,101 @@ async fn save(
             Json(json!({ "ok": true, "saved": commit, "decision_problems": problems }))
                 .into_response()
         }
+        Err(e) => error(StatusCode::CONFLICT, e),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RenamePage {
+    /// The page's name now (not the home page).
+    from: String,
+    /// Its new name: its file becomes `docs/<to>.md`.
+    to: String,
+    /// Its new title, written as its first heading.
+    title: Option<String>,
+    #[serde(default)]
+    message: String,
+}
+
+/// Renames a documentation page and saves a version: its file, its title, and
+/// the links to it in every other page.
+async fn rename_page(
+    State(state): State<Arc<AppState>>,
+    UrlPath(id): UrlPath<String>,
+    Json(body): Json<RenamePage>,
+) -> Response {
+    let (from, to) = (body.from.as_str(), body.to.as_str());
+    if from.is_empty() {
+        return error(
+            StatusCode::BAD_REQUEST,
+            "the home page (README.md) keeps its name",
+        );
+    }
+    for name in [from, to] {
+        if !valid_page(name) {
+            return error(
+                StatusCode::BAD_REQUEST,
+                format!("`{name}` isn't a page name: lowercase letters, digits, `-` and `_`"),
+            );
+        }
+    }
+    let pages = match state.projects.doc_pages(&id, None) {
+        Ok(pages) => pages,
+        Err(e) => return not_found_or_bad(e),
+    };
+    let Some((_, text)) = pages.iter().find(|(p, _)| p == from) else {
+        return error(StatusCode::NOT_FOUND, format!("there's no page `{from}`"));
+    };
+    if to != from && pages.iter().any(|(p, _)| p == to) {
+        return error(
+            StatusCode::CONFLICT,
+            format!("there's already a page `{to}`"),
+        );
+    }
+    let old_title = markdown::title(text).unwrap_or_else(|| from.to_string());
+    let mut own =
+        markdown::retarget_links(text, &page_file(from), from, to).unwrap_or_else(|| text.clone());
+    if let Some(title) = body
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+    {
+        own = markdown::retitle(&own, title);
+    }
+    let mut files: Vec<(String, Option<String>)> = Vec::new();
+    if to != from {
+        files.push((page_file(from), None));
+    }
+    files.push((page_file(to), Some(own.clone())));
+    let home = state
+        .projects
+        .read_optional(&id, None, DOCUMENTATION_FILE)
+        .ok()
+        .flatten();
+    let others = home
+        .map(|t| (String::new(), t))
+        .into_iter()
+        .chain(pages.iter().filter(|(p, _)| p != from).cloned());
+    for (page, text) in others {
+        let file = page_file(&page);
+        if let Some(fixed) = markdown::retarget_links(&text, &file, from, to) {
+            files.push((file, Some(fixed)));
+        }
+    }
+    let new_title = markdown::title(&own).unwrap_or_else(|| to.to_string());
+    let message = if body.message.trim().is_empty() {
+        format!("Renamed the page “{old_title}” to “{new_title}”")
+    } else {
+        body.message.clone()
+    };
+    let refs: Vec<(&str, Option<&str>)> = files
+        .iter()
+        .map(|(file, text)| (file.as_str(), text.as_deref()))
+        .collect();
+    match state.projects.save(&id, &refs, &message) {
+        Ok(commit) => Json(json!({ "ok": true, "saved": commit, "page": to })).into_response(),
         Err(e) => error(StatusCode::CONFLICT, e),
     }
 }
@@ -3852,6 +4047,125 @@ mod tests {
         assert!(!root.join("projects/bank-branch/README.md").exists());
         let (_, project) = call(&app, "GET", uri, None).await;
         assert_eq!(project["documentation"], "");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn documentation_has_pages_that_link_to_each_other() {
+        let (app, root) = app("doc-pages");
+        let uri = "/api/v1/projects/bank-branch";
+        let (_, project) = call(&app, "GET", uri, None).await;
+        let pages = project["pages"].as_array().unwrap();
+        assert_eq!(pages.len(), 1);
+        assert_eq!(pages[0]["page"], "");
+        assert_eq!(pages[0]["file"], "README.md");
+        assert_eq!(pages[0]["title"], "Bank branch");
+
+        // Several pages are saved as one version; the home page links to them.
+        let home = format!(
+            "{}\nSee [the tellers](docs/tellers.md#breaks).\n",
+            pages[0]["text"].as_str().unwrap()
+        );
+        let save = json!({
+            "pages": {
+                "": home,
+                "tellers": "# Tellers\n\nBack [home](../README.md), on to [Queues](queues.md).",
+                "queues": "# Queues\n\nOne line for all tellers.",
+            },
+            "message": "Wrote the pages",
+        });
+        let (status, saved) = call(&app, "POST", &format!("{uri}/save"), Some(save)).await;
+        assert_eq!(status, StatusCode::OK, "{saved}");
+        assert_eq!(saved["saved"]["message"], "Wrote the pages");
+        assert!(root.join("projects/bank-branch/docs/tellers.md").exists());
+        let (_, project) = call(&app, "GET", uri, None).await;
+        let pages = project["pages"].as_array().unwrap();
+        let titles: Vec<&str> = pages.iter().map(|p| p["title"].as_str().unwrap()).collect();
+        assert_eq!(
+            titles,
+            ["Bank branch", "Queues", "Tellers"],
+            "home first, then by title"
+        );
+        assert_eq!(pages[0]["links"], json!(["tellers"]));
+        assert!(
+            pages[0]["html"]
+                .as_str()
+                .unwrap()
+                .contains(r##"href="?page=tellers#breaks""##)
+        );
+        assert_eq!(pages[2]["links"], json!(["", "queues"]));
+        // The published version has only its own pages.
+        let (_, published) = call(&app, "GET", &format!("{uri}?version=v1"), None).await;
+        assert_eq!(published["pages"].as_array().unwrap().len(), 1);
+
+        // Checking renders the pages being edited.
+        let (_, checked) = call(
+            &app,
+            "POST",
+            &format!("{uri}/check"),
+            Some(json!({ "pages": { "queues": "[x](tellers.md)" } })),
+        )
+        .await;
+        assert_eq!(checked["pages"]["queues"]["links"], json!(["tellers"]));
+        let (status, _) = call(
+            &app,
+            "POST",
+            &format!("{uri}/save"),
+            Some(json!({ "pages": { "../x": "# X" } })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        // Renaming fixes the links to it, and its title.
+        let rename = json!({ "from": "tellers", "to": "teller-rules", "title": "Teller rules" });
+        let (status, renamed) =
+            call(&app, "POST", &format!("{uri}/pages/rename"), Some(rename)).await;
+        assert_eq!(status, StatusCode::OK, "{renamed}");
+        assert_eq!(
+            renamed["saved"]["message"],
+            "Renamed the page “Tellers” to “Teller rules”"
+        );
+        let (_, project) = call(&app, "GET", uri, None).await;
+        let page = |name: &str| {
+            project["pages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|p| p["page"] == name)
+                .cloned()
+        };
+        assert!(page("tellers").is_none());
+        let renamed = page("teller-rules").unwrap();
+        assert!(
+            renamed["text"]
+                .as_str()
+                .unwrap()
+                .starts_with("# Teller rules\n")
+        );
+        assert!(
+            page("").unwrap()["text"]
+                .as_str()
+                .unwrap()
+                .contains("(docs/teller-rules.md#breaks)")
+        );
+        let (status, _) = call(
+            &app,
+            "POST",
+            &format!("{uri}/pages/rename"),
+            Some(json!({ "from": "queues", "to": "teller-rules" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+
+        // A copy has the pages; a page is removed by saving it as null.
+        let copy = json!({ "id": "branch-2", "from": "bank-branch" });
+        call(&app, "POST", "/api/v1/projects", Some(copy)).await;
+        let (_, copied) = call(&app, "GET", "/api/v1/projects/branch-2", None).await;
+        assert_eq!(copied["pages"].as_array().unwrap().len(), 3);
+        let remove = json!({ "pages": { "queues": null }, "message": "Deleted the page Queues" });
+        let (status, _) = call(&app, "POST", &format!("{uri}/save"), Some(remove)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(!root.join("projects/bank-branch/docs/queues.md").exists());
         fs::remove_dir_all(root).unwrap();
     }
 

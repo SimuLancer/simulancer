@@ -70,7 +70,8 @@ The binary: the command line, the server and everything around a run.
     project.yaml          name, which file is the model, decisions and results
     model.yaml            the model
     model.layout.yaml     its drawing (optional)
-    README.md             its documentation (optional)
+    README.md             its documentation's home page (optional)
+    docs/*.md             its other pages (optional)
   projects/.archive/    archived projects
   scenarios/<id>.json   managers' scenarios for each project
   runs/<run>/           each run's result files and run.json

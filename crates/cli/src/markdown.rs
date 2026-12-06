@@ -5,17 +5,41 @@
 //! output is safe to put in a page: HTML written in the Markdown is shown as
 //! text, links go only to web pages, e-mail addresses or within the page,
 //! and images become links to them (the pages load nothing they don't ship).
+//!
+//! The documentation has pages (`README.md`, the home page, and
+//! `docs/<page>.md`) that link to each other with plain relative links, as on
+//! GitHub or in an editor: `[Shifts](docs/shifts.md)` from the home page,
+//! `[Shifts](shifts.md)` from another page. They're rendered as `?page=shifts`
+//! (with the `#section`, if any), for the page to complete with the project.
 
-use pulldown_cmark::{CowStr, Event, Options, Parser, Tag, TagEnd, html};
+use pulldown_cmark::{CowStr, Event, HeadingLevel, Options, Parser, Tag, TagEnd, html};
 
+use crate::projects::{page_file, page_of_file};
+
+const OPTIONS: Options = Options::ENABLE_TABLES
+    .union(Options::ENABLE_STRIKETHROUGH)
+    .union(Options::ENABLE_TASKLISTS);
+
+/// A documentation page, rendered: its HTML, and the pages it links to.
+pub struct Rendered {
+    pub html: String,
+    /// The pages linked to, in order, once each ("" is the home page).
+    pub links: Vec<String>,
+}
+
+/// The home page (`README.md`) as HTML.
 pub fn to_html(text: &str) -> String {
-    let options =
-        Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+    render(text, crate::projects::DOCUMENTATION_FILE).html
+}
+
+/// A page as HTML: `from` is its file, which relative links start from.
+pub fn render(text: &str, from: &str) -> Rendered {
+    let mut links: Vec<String> = Vec::new();
     // Links can't nest, so one flag per kind says which end to drop or rewrite.
     let mut dropped_link = false;
     let mut image_as_link = false;
     let mut in_link = false;
-    let events = Parser::new_ext(text, options).filter_map(|event| match event {
+    let events = Parser::new_ext(text, OPTIONS).filter_map(|event| match event {
         Event::Html(t) | Event::InlineHtml(t) => Some(Event::Text(t)),
         Event::Start(Tag::HtmlBlock) => Some(Event::Start(Tag::Paragraph)),
         Event::End(TagEnd::HtmlBlock) => Some(Event::End(TagEnd::Paragraph)),
@@ -27,6 +51,16 @@ pub fn to_html(text: &str) -> String {
         }) => {
             if safe_url(&dest_url) {
                 in_link = true;
+                let dest_url = match page_link(from, &dest_url) {
+                    Some((page, section)) => {
+                        if !links.contains(&page) {
+                            links.push(page.clone());
+                        }
+                        let section = section.map(|s| format!("#{s}")).unwrap_or_default();
+                        CowStr::from(format!("?page={page}{section}"))
+                    }
+                    None => dest_url,
+                };
                 Some(Event::Start(Tag::Link {
                     link_type,
                     dest_url,
@@ -73,7 +107,137 @@ pub fn to_html(text: &str) -> String {
     });
     let mut out = String::new();
     html::push_html(&mut out, events);
-    out
+    Rendered { html: out, links }
+}
+
+/// The page a link in `from` goes to, if it's a relative link to one of the
+/// documentation's pages: (page, section).
+pub fn page_link(from: &str, dest: &str) -> Option<(String, Option<String>)> {
+    let dest = dest.trim();
+    // Not a web address, an e-mail, a link within the page or from the root.
+    let scheme = dest
+        .find(':')
+        .is_some_and(|colon| !dest[..colon].contains(['/', '?', '#']));
+    if dest.is_empty() || scheme || dest.starts_with(['/', '#']) || dest.contains('?') {
+        return None;
+    }
+    let (path, section) = match dest.split_once('#') {
+        Some((path, section)) => (path, (!section.is_empty()).then(|| section.to_string())),
+        None => (dest, None),
+    };
+    let mut parts: Vec<&str> = from.split('/').collect();
+    parts.pop();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            _ => parts.push(part),
+        }
+    }
+    Some((page_of_file(&parts.join("/"))?, section))
+}
+
+/// How `from` links to `page`: a path relative to `from`'s folder.
+pub fn link_to(from: &str, page: &str) -> String {
+    let file = page_file(page);
+    match from.rsplit_once('/') {
+        // From a page in docs/: a sibling, or the home page one folder up.
+        Some((dir, _)) => file
+            .strip_prefix(&format!("{dir}/"))
+            .map_or_else(|| format!("../{file}"), str::to_string),
+        None => file,
+    }
+}
+
+/// The page's title: its first top-level heading, as text.
+pub fn title(text: &str) -> Option<String> {
+    let mut title: Option<String> = None;
+    for event in Parser::new_ext(text, OPTIONS) {
+        match event {
+            Event::Start(Tag::Heading {
+                level: HeadingLevel::H1,
+                ..
+            }) => {
+                title = Some(String::new());
+            }
+            Event::End(TagEnd::Heading(HeadingLevel::H1)) if title.is_some() => break,
+            Event::Text(t) | Event::Code(t) => {
+                if let Some(title) = &mut title {
+                    title.push_str(&t);
+                }
+            }
+            _ => {}
+        }
+    }
+    title
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty())
+}
+
+/// `text` with `title` as its first top-level heading, or a new heading on
+/// top if it has none.
+pub fn retitle(text: &str, title: &str) -> String {
+    let heading = Parser::new_ext(text, OPTIONS)
+        .into_offset_iter()
+        .find_map(|(event, range)| {
+            matches!(
+                event,
+                Event::Start(Tag::Heading {
+                    level: HeadingLevel::H1,
+                    ..
+                })
+            )
+            .then_some(range)
+        });
+    match heading {
+        Some(range) => {
+            let end = if text[range.clone()].ends_with('\n') {
+                "\n"
+            } else {
+                ""
+            };
+            let mut out = text.to_string();
+            out.replace_range(range, &format!("# {title}{end}"));
+            out
+        }
+        None => format!("# {title}\n\n{text}"),
+    }
+}
+
+/// `text` (the page in `from`) with its links to page `old` going to `new`
+/// instead, sections kept; `None` if it has none. Only inline links
+/// (`[text](address)`) are changed, which is how pages link to each other.
+pub fn retarget_links(text: &str, from: &str, old: &str, new: &str) -> Option<String> {
+    let mut edits = Vec::new();
+    for (event, range) in Parser::new_ext(text, OPTIONS).into_offset_iter() {
+        let Event::Start(Tag::Link { dest_url, .. }) = event else {
+            continue;
+        };
+        let Some((page, section)) = page_link(from, &dest_url) else {
+            continue;
+        };
+        let Some(at) = text[range.clone()].rfind(&*dest_url) else {
+            continue;
+        };
+        if page == old {
+            let section = section.map(|s| format!("#{s}")).unwrap_or_default();
+            edits.push((
+                range.start + at,
+                dest_url.len(),
+                format!("{}{section}", link_to(from, new)),
+            ));
+        }
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    let mut out = text.to_string();
+    for (at, len, with) in edits.into_iter().rev() {
+        out.replace_range(at..at + len, &with);
+    }
+    Some(out)
 }
 
 /// Web pages, e-mail, and addresses without a scheme (`#section`, `notes.md`).
@@ -93,7 +257,105 @@ fn safe_url(url: &CowStr) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::to_html;
+    use super::{link_to, page_link, render, retarget_links, title, to_html};
+
+    #[test]
+    fn links_between_pages_go_to_the_page() {
+        let home = render(
+            "[Shifts](docs/shifts.md) [rules](./docs/rules.md#night) [file](data/a.csv) [web](https://x.org/docs/a.md)",
+            "README.md",
+        );
+        assert!(
+            home.html.contains(r#"<a href="?page=shifts">Shifts</a>"#),
+            "{}",
+            home.html
+        );
+        assert!(
+            home.html
+                .contains(r##"<a href="?page=rules#night">rules</a>"##),
+            "{}",
+            home.html
+        );
+        assert!(home.html.contains(r#"href="data/a.csv""#), "{}", home.html);
+        assert!(
+            home.html.contains(r#"href="https://x.org/docs/a.md""#),
+            "{}",
+            home.html
+        );
+        assert_eq!(home.links, ["shifts", "rules"]);
+        let page = render(
+            "[Home](../README.md) [Rules](rules.md) [again](rules.md)",
+            "docs/shifts.md",
+        );
+        assert!(
+            page.html.contains(r#"<a href="?page=">Home</a>"#),
+            "{}",
+            page.html
+        );
+        assert_eq!(page.links, ["", "rules"]);
+    }
+
+    #[test]
+    fn only_pages_are_page_links() {
+        for (from, dest) in [
+            ("README.md", "docs/Shifts.md"),
+            ("README.md", "docs/a/b.md"),
+            ("README.md", "../docs/a.md"),
+            ("README.md", "/docs/a.md"),
+            ("README.md", "docs/a.md?x=1"),
+            ("README.md", "mailto:docs/a.md"),
+            ("docs/a.md", "a.txt"),
+        ] {
+            assert_eq!(page_link(from, dest), None, "{from} -> {dest}");
+        }
+        assert_eq!(
+            page_link("docs/a.md", "../docs/b.md#x"),
+            Some(("b".into(), Some("x".into())))
+        );
+    }
+
+    #[test]
+    fn a_page_links_back_relative_to_its_folder() {
+        assert_eq!(link_to("README.md", "shifts"), "docs/shifts.md");
+        assert_eq!(link_to("docs/a.md", "shifts"), "shifts.md");
+        assert_eq!(link_to("docs/a.md", ""), "../README.md");
+    }
+
+    #[test]
+    fn the_title_is_the_first_top_level_heading() {
+        assert_eq!(
+            title("Intro\n\n## Sub\n\n# The `night` *shift*\n\n# Other").as_deref(),
+            Some("The night shift")
+        );
+        assert_eq!(title("No heading"), None);
+    }
+
+    #[test]
+    fn retitling_replaces_the_first_heading() {
+        use super::retitle;
+        assert_eq!(
+            retitle("Intro\n\n# Old\n\nText\n", "New"),
+            "Intro\n\n# New\n\nText\n"
+        );
+        assert_eq!(retitle("Old\n===\n\nText", "New"), "# New\n\nText");
+        assert_eq!(retitle("Text", "New"), "# New\n\nText");
+    }
+
+    #[test]
+    fn renaming_a_page_fixes_the_links_to_it() {
+        let text = "See [shifts](docs/shifts.md#night), [rules](docs/rules.md) and [again](./docs/shifts.md).";
+        assert_eq!(
+            retarget_links(text, "README.md", "shifts", "shift-rules").as_deref(),
+            Some(
+                "See [shifts](docs/shift-rules.md#night), [rules](docs/rules.md) and [again](docs/shift-rules.md)."
+            )
+        );
+        assert_eq!(
+            retarget_links("[s](shifts.md)", "docs/rules.md", "shifts", "night").as_deref(),
+            Some("[s](night.md)")
+        );
+        assert_eq!(retarget_links(text, "README.md", "other", "x"), None);
+    }
 
     #[test]
     fn renders_headings_lists_tables_and_links() {
