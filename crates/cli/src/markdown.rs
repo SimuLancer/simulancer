@@ -11,6 +11,11 @@
 //! GitHub or in an editor: `[Shifts](docs/shifts.md)` from the home page,
 //! `[Shifts](shifts.md)` from another page. They're rendered as `?page=shifts`
 //! (with the `#section`, if any), for the page to complete with the project.
+//!
+//! A page can also link to something in the model, `[mill A](model:servers.mill_a)`
+//! (a section and a name, as in a scenario's `changes`; `decisions.<id>` for a
+//! decision). It's rendered as `?model=servers.mill_a`, which the page turns
+//! into a link to the Modeling page with it selected.
 
 use pulldown_cmark::{CowStr, Event, HeadingLevel, Options, Parser, Tag, TagEnd, html};
 
@@ -49,7 +54,15 @@ pub fn render(text: &str, from: &str) -> Rendered {
             title,
             id,
         }) => {
-            if safe_url(&dest_url) {
+            if let Some((section, name)) = model_link(&dest_url) {
+                in_link = true;
+                Some(Event::Start(Tag::Link {
+                    link_type,
+                    dest_url: CowStr::from(format!("?model={section}.{name}")),
+                    title,
+                    id,
+                }))
+            } else if safe_url(&dest_url) {
                 in_link = true;
                 let dest_url = match page_link(from, &dest_url) {
                     Some((page, section)) => {
@@ -137,6 +150,18 @@ pub fn page_link(from: &str, dest: &str) -> Option<(String, Option<String>)> {
         }
     }
     Some((page_of_file(&parts.join("/"))?, section))
+}
+
+/// A link to something in the model, `model:servers.mill_a`: (section, name).
+pub fn model_link(dest: &str) -> Option<(&str, &str)> {
+    let (section, name) = dest.trim().strip_prefix("model:")?.split_once('.')?;
+    let section_ok =
+        !section.is_empty() && section.chars().all(|c| c.is_ascii_lowercase() || c == '_');
+    let name_ok = name.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    (section_ok && name_ok).then_some((section, name))
 }
 
 /// How `from` links to `page`: a path relative to `from`'s folder.
@@ -293,6 +318,32 @@ mod tests {
             page.html
         );
         assert_eq!(page.links, ["", "rules"]);
+    }
+
+    #[test]
+    fn links_to_the_model_name_what_they_point_at() {
+        let page = render(
+            "[mill A](model:servers.mill_a) [cut](model:distributions.cut_time) [x](model:servers) [y](model:Servers.a) [z](model:servers.a b)",
+            "docs/a.md",
+        );
+        assert!(
+            page.html
+                .contains(r#"<a href="?model=servers.mill_a">mill A</a>"#),
+            "{}",
+            page.html
+        );
+        assert!(
+            page.html
+                .contains(r#"<a href="?model=distributions.cut_time">cut</a>"#),
+            "{}",
+            page.html
+        );
+        assert!(
+            page.html.contains(" x y "),
+            "malformed ones are text: {}",
+            page.html
+        );
+        assert!(page.links.is_empty());
     }
 
     #[test]

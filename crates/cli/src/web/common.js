@@ -227,6 +227,50 @@ function layoutOf(graph, layout) {
   return { ...autoLayout(graph), drawn, fleets, types, crews };
 }
 
+// --- links from the documentation to the model (#178) ------------------------------------------
+
+/** What a documentation page can link to, `[mill A](model:servers.mill_a)`: a section of the
+ *  model (or the project's decisions), what it's called, and what the Modeling page selects for
+ *  it: the object itself, or its definition's list. */
+const MODEL_LINK_SECTIONS = {
+  sources: ["Sources", { object: true }], servers: ["Servers", { object: true }], sinks: ["Sinks", { object: true }],
+  conveyors: ["Conveyors", { object: true }], queues: ["Queues", { object: true }], transports: ["Transports", { object: true }],
+  entities: ["Part types", { definition: "part-types" }], attributes: ["Part attributes", { definition: "attributes" }],
+  variables: ["Variables", { definition: "variables" }], resources: ["Resources", { definition: "resources" }],
+  vehicles: ["Vehicles", { definition: "vehicles" }], lines: ["Paced lines", { definition: "lines" }],
+  schedules: ["Schedules", { definition: "schedules" }], measures: ["Measures", { definition: "measures" }],
+  distributions: ["Distributions", { definition: "distributions" }], decisions: ["Decisions", { decision: true }],
+};
+
+/** `model:servers.mill_a` written anywhere in a page's Markdown: the section and name. */
+const MODEL_LINK = /model:([a-z_]+)\.([A-Za-z0-9_][A-Za-z0-9_-]*)/g;
+
+/** Everything in a model (and its project's decisions) a page can link to, section by section:
+ *  [section, label, names]. */
+function modelLinkTargets(tree, decisions = {}) {
+  return Object.entries(MODEL_LINK_SECTIONS).map(([section, [label]]) =>
+    [section, label, Object.keys((section === "decisions" ? decisions : tree?.[section]) || {})]).filter(([, , names]) => names.length);
+}
+
+/** Whether `section.name` is in the model (or its decisions). */
+function modelLinkExists(tree, decisions, section, name) {
+  if (!(section in MODEL_LINK_SECTIONS)) return false;
+  const where = section === "decisions" ? decisions : tree?.[section];
+  return !!where && Object.prototype.hasOwnProperty.call(where, name);
+}
+
+/** The Modeling page's selection for a link: an object, a definition's list or a decision. */
+function modelLinkSelection(section, name) {
+  const how = MODEL_LINK_SECTIONS[section]?.[1];
+  if (!how) return null;
+  if (how.object) return { section, name };
+  if (how.decision) return { decision: name };
+  return { definition: how.definition };
+}
+
+/** A heading's id on the Documentation page, as GitHub makes them. */
+const headingId = text => text.trim().toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, "").replace(/ /g, "-");
+
 /** The section ("sources", "servers" or "sinks") an object is in. */
 const sectionIn = (graph, name) => graph.sources.includes(name) ? "sources" : graph.servers.includes(name) ? "servers" : "sinks";
 

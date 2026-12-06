@@ -74,7 +74,7 @@ function setChange(path, value) {
 // --- undo and redo -------------------------------------------------------------------------
 
 function snapshot() {
-  return clone({ changes: state.changes, layout: state.layout, layoutChanged: state.layoutChanged, draft: state.draft, written: [...state.written], selected: state.selected });
+  return clone({ changes: state.changes, layout: state.layout, layoutChanged: state.layoutChanged, draft: state.draft, docs: state.docs, written: [...state.written], selected: state.selected });
 }
 
 function restore(snap) {
@@ -206,6 +206,7 @@ async function openProject(id, keepMessage = false) {
     written: new Set(),
     layout: data.tree ? layoutOf(graphOf(data.tree), data.layout) : null,
     layoutChanged: false,
+    docs: {},
     connect: null,
     undo: [], redo: [],
     exposed: { decisions: data.decisions, results: data.results, decision_problems: data.decision_problems },
@@ -226,7 +227,8 @@ function savedDraft(detail) {
 
 const draftChanged = () => state.draft && !equal(state.draft, savedDraft(state.detail));
 /** How many unsaved edits: model changes, plus decisions and layout as one each. */
-const unsaved = () => Object.keys(state.changes).length + (draftChanged() ? 1 : 0) + (state.layoutChanged ? 1 : 0);
+const unsaved = () => Object.keys(state.changes).length + (draftChanged() ? 1 : 0) + (state.layoutChanged ? 1 : 0)
+  + (Object.keys(state.docs || {}).length ? 1 : 0);
 
 // Leaving with unsaved edits (closing, reloading, ← Projects, Simulation) asks first.
 // Browsers show their own question; pages can't change its words.
@@ -241,6 +243,7 @@ function pending() {
   const body = { changes: state.changes };
   if (draftChanged()) Object.assign(body, state.draft);
   if (state.layoutChanged) body.layout = layoutTree();
+  if (Object.keys(state.docs).length) body.pages = state.docs;
   return body;
 }
 
@@ -350,7 +353,7 @@ function renderProperties() {
       el("h2", {}, "Properties"),
       el("button", { id: "panel-close", class: "pane-action", onclick: () => setPanel(false), title: "Close the properties panel (double-click an object to bring it back)", "aria-label": "Close the properties panel" },
         svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: "M6 6l12 12M18 6 6 18" })))),
-    el("div", { class: "panel" }, panel(currentTree())));
+    el("div", { class: "panel" }, panel(currentTree()), documentedIn()));
 }
 
 /** Save, publish, run, above the diagram. */
@@ -622,6 +625,69 @@ function renameInDraft(oldPrefix, newPrefix, oldName, newName) {
     }
   }
   if (oldName) for (const r of state.draft.results) if (r.object === oldName) r.object = newName;
+  renameInDocs(oldPrefix, newPrefix);
+}
+
+// --- the documentation's links to the model (#178) ------------------------------------------
+
+/** A documentation page's text, with the renames not saved yet. */
+const docText = p => state.docs[p.page] ?? p.text ?? "";
+
+/** Renaming `servers.mill_a` changes the documentation's links to it, saved with the model. */
+function renameInDocs(oldPrefix, newPrefix) {
+  const escaped = oldPrefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const link = new RegExp(`model:${escaped}(?![A-Za-z0-9_-])`, "g");
+  for (const p of state.detail.pages || []) {
+    const text = docText(p);
+    const fixed = text.replace(link, `model:${newPrefix}`);
+    if (fixed !== text) state.docs[p.page] = fixed;
+  }
+}
+
+/** Where the documentation links to the model: [{ target, page, title, heading }], in page order. */
+function docLinks() {
+  const found = [];
+  for (const p of state.detail.pages || []) {
+    let heading = null;
+    let fenced = false;
+    for (const line of docText(p).split("\n")) {
+      if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+      if (fenced) continue;
+      const h = /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
+      if (h) heading = h[1].replace(/[*_`]/g, "");
+      for (const m of line.matchAll(MODEL_LINK)) {
+        found.push({ target: `${m[1]}.${m[2]}`, page: p.page, title: p.page === "" ? "Home" : p.title, heading });
+      }
+    }
+  }
+  return found;
+}
+
+/** "Documented in", under what's selected: the pages (and their sections) that link to it. A
+ *  definition's list gathers the links to each of its items. Nothing when no page does. */
+function documentedIn() {
+  const sel = state.selected || {};
+  const sections = sel.definition
+    ? Object.entries(MODEL_LINK_SECTIONS).filter(([, [, how]]) => how.definition === sel.definition).map(([section]) => section)
+    : [];
+  const wanted = sel.decision !== undefined ? t => t === `decisions.${sel.decision}`
+    : sel.section ? t => t === `${sel.section}.${sel.name}`
+    : sections.length ? t => sections.includes(t.split(".")[0])
+    : () => false;
+  const links = docLinks().filter(l => wanted(l.target));
+  const seen = new Set();
+  const unique = links.filter(l => {
+    const key = `${l.target}|${l.page}|${l.heading}`;
+    return !seen.has(key) && seen.add(key);
+  });
+  if (!unique.length) return null;
+  const q = page => new URLSearchParams({ project: state.project, version: "working", ...(page ? { page } : {}) });
+  return el("div", { class: "group documented-in", id: "documented-in" },
+    el("div", { class: "group-title" }, "Documented in"),
+    el("ul", {}, unique.map(l => el("li", {},
+      sections.length ? el("span", { class: "doc-target" }, `${l.target.split(".")[1]}: `) : null,
+      el("a", { href: `documentation?${q(l.page)}${l.heading ? `#${headingId(l.heading)}` : ""}`, "data-doc-page": l.page },
+        l.heading && l.heading !== l.title ? `${l.title} › ${l.heading}` : l.title)))));
 }
 
 function rename(section, oldName, newName) {
@@ -2097,6 +2163,7 @@ function renameSchedule(oldName, newName) {
   }
   batch(() => {
     setChange("schedules", Object.fromEntries(Object.entries(tree.schedules).map(([k, v]) => [k === oldName ? newName : k, v])));
+    renameInDocs(`schedules.${oldName}`, `schedules.${newName}`);
     for (const [path, s] of scheduleUsers(tree)) if (s === oldName) setChange(path, newName);
   });
 }
@@ -2273,6 +2340,7 @@ function renameFleet(oldName, newName) {
   batch(() => {
     setChange(`vehicles.${oldName}`, null);
     setChange(`vehicles.${newName}`, clone(tree.vehicles[oldName]));
+    renameInDocs(`vehicles.${oldName}`, `vehicles.${newName}`);
     for (const [t, tr] of Object.entries(tree.transports || {})) if (tr.by === oldName) setChange(`transports.${t}.by`, newName);
     if (state.layout.fleets?.[oldName]) {
       state.layout.fleets[newName] = state.layout.fleets[oldName];
@@ -2418,6 +2486,7 @@ function renamePartType(oldName, newName) {
   const renameKey = obj => Object.fromEntries(Object.entries(obj).map(([k, v]) => [k === oldName ? newName : k, v]));
   batch(() => {
     setChange("entities", renameKey(tree.entities));
+    renameInDocs(`entities.${oldName}`, `entities.${newName}`);
     if (state.layout.types?.[oldName]) {
       state.layout.types[newName] = state.layout.types[oldName];
       delete state.layout.types[oldName];
@@ -3582,8 +3651,25 @@ function closeRun() {
 state.project = pageProject();
 renderSide();
 if (state.project) {
-  openProject(state.project);
+  // From a link in the documentation (#178): `?select=servers.mill_a` opens with it selected.
+  const select = new URLSearchParams(location.search).get("select");
+  openProject(state.project).then(() => { if (select) selectFromLink(select); });
   loadRuns();
+}
+
+/** Selects what a documentation link points at, and opens the panel to show it. */
+function selectFromLink(target) {
+  history.replaceState(null, "", `modeling?project=${encodeURIComponent(state.project)}`);
+  if (!state.baseTree) return;
+  const at = target.indexOf(".");
+  const [section, name] = [target.slice(0, at), target.slice(at + 1)];
+  if (at < 0 || !modelLinkExists(state.baseTree, state.draft.decisions, section, name)) {
+    state.message = { kind: "error", text: `The documentation links to ${target}, which isn't in the model (anymore).` };
+    return renderEditor();
+  }
+  state.selected = modelLinkSelection(section, name);
+  setPanel(true, false);
+  renderEditor();
 }
 setInterval(() => { if (state.runs.some(r => r.status === "queued" || r.status === "running")) loadRuns(); }, 2000);
 // Another tool's terms picked in the theme picker: show them now.
