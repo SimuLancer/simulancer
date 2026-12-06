@@ -743,6 +743,12 @@ A model says what happens, not why. Saving from the Modeling page rewrites the m
   - **On the Modeling page,** *Documented in* closes the properties panel: the pages, and the section (the heading above the link), that link to what's selected; for a definition's list, to each of its items. Nothing shows when no page does, so it never nags.
   - **Renaming in Modeling changes the links** in the pages, as it changes decisions and measures, and the pages are saved in the same version as the model (`pages` in `save`). Undo takes it back with the rest.
   - **Not done:** *Documented in* in a run's report.
+- **Images (2026-12-06, #179).** A model's documentation asks for a photo of the line or a sketch of the layout; until now an image became a link to it, since the pages load only what they ship.
+  - **Images are files of the project,** in `docs/images/`, versioned and published with the pages. `![Front door](docs/images/front-door.jpg)` (`images/…` from a page) works on the page, on GitHub and in an editor.
+  - **The server serves them,** from the working copy or a published version's tag, from the same origin. They're sent only if their first bytes are the image their name says, with `nosniff` and a `default-src 'none'` policy. Images from elsewhere still become links: the pages still load nothing from outside.
+  - **PNG, JPEG, GIF and WebP. SVG is refused:** it can carry scripts, and serving it safely (as an `<img>` only, with a policy) is a rule easy to break later for little gain. A diagram can be exported as PNG.
+  - **Limits:** 5 MB per image and 50 MB for a project's images together, so the repository (copied with every project and cloned whole) stays small. A big photo is refused with a message ("1600 px wide is plenty"), not shrunk: shrinking would need an image library in the server, for a case a phone's share sheet already handles.
+  - **On the Documentation page:** **Add image** in the editor, or pasting or dropping one in the text, adds it as a version of its own (like a data file) and writes it at the cursor as a paragraph of its own, named after the file (a pasted one after the page). Its place in the page is saved with the page. *Images no page shows* lists, under the pages, those to remove (asks first). A copy of a project copies its images.
 
 ## Paced lines (implemented 2026-10-21, issue #33)
 

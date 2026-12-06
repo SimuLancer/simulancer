@@ -13,7 +13,7 @@ simulancer serve --data ./data --host 0.0.0.0       # other machines (put it beh
 
 ## Concepts
 
-- **Projects** live in `<data>/projects/<id>/`, each a git repository with `project.yaml` (name, description, model file), the model, its layout and its documentation (`README.md`, the home page, and `docs/*.md`, the other pages; all optional). A new data folder has none. Projects start blank, from a template (`GET /api/v1/templates`), or as a copy of another project.
+- **Projects** live in `<data>/projects/<id>/`, each a git repository with `project.yaml` (name, description, model file), the model, its layout and its documentation (`README.md`, the home page, `docs/*.md`, the other pages, and `docs/images/`, the images they show; all optional). A new data folder has none. Projects start blank, from a template (`GET /api/v1/templates`), or as a copy of another project.
 - **Working copy** is the model as last saved on the Modeling page.
   - **Saving** applies changes and records a version (a git commit with a message).
   - **Publishing** marks the last saved version as `v1`, `v2`, … (a git tag).
@@ -147,7 +147,7 @@ The built-in templates, to pass as `template` when creating a project. Tags say 
 | `project_file` | `project.yaml` as JSON, including the `decisions` and `results` as written. |
 | `measures` | What the model reports (`object_type`, `object`, `measure`, `unit`): what results can name. |
 | `documentation`, `documentation_html` | `README.md` in that version, as Markdown and rendered. Empty strings when there is none. The HTML is safe to show: HTML written in the Markdown comes out as text, links go only to `http`, `https`, `mailto`, within the page or to another page, and images become links. |
-| `pages` | The documentation's pages in that version: the home page (`README.md`, always there, even empty) first, then `docs/<page>.md` by title. Each has `page` (its name, `""` for the home page), `file`, `title` (its first `#` heading; `Home` or the name without one), `text`, `html` and `links` (the pages it links to). A relative link to another page (`[Shifts](docs/shifts.md)` from the home page, `[Shifts](shifts.md)` from a page) is rendered as `?page=shifts`, with its `#section`. A link to something in the model, `[mill A](model:servers.mill_a)` (a section and a name; `decisions.<id>` for a decision), is rendered as `?model=servers.mill_a`. |
+| `pages` | The documentation's pages in that version: the home page (`README.md`, always there, even empty) first, then `docs/<page>.md` by title. Each has `page` (its name, `""` for the home page), `file`, `title` (its first `#` heading; `Home` or the name without one), `text`, `html` and `links` (the pages it links to). A relative link to another page (`[Shifts](docs/shifts.md)` from the home page, `[Shifts](shifts.md)` from a page) is rendered as `?page=shifts`, with its `#section`. A link to something in the model, `[mill A](model:servers.mill_a)` (a section and a name; `decisions.<id>` for a decision), is rendered as `?model=servers.mill_a`. An image of the project (`![Front door](docs/images/front-door.jpg)` from the home page, `images/…` from a page) is shown, from `api/v1/projects/{id}/images/<name>` (with `?version=` for a published version); `images` lists those a page shows. Other images become links. |
 
 ### `PATCH /api/v1/projects/{id}`
 
@@ -197,6 +197,18 @@ Responses:
 | `200` | `{ "ok": true, "saved": <commit>, "decision_problems": [...] }` |
 | `422` | the changes have errors (nothing is saved) |
 | `400` | no changes, decisions, results, layout or documentation |
+
+### Images: `/api/v1/projects/{id}/images`
+
+The documentation's images, in `docs/images/` in the project's repository, versioned with the pages.
+
+- **`GET …/images`:** the working copy's images (`name`, `size` in bytes), and the limits: `limit` (bytes per image) and `project_limit` (all the project's images together).
+- **`GET …/images/{name}`:** the image, from the working copy or, with `?version=v3`, as published. Sent with its type, `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'none'`, and only if its first bytes are the image its name says.
+- **`PUT …/images/{name}`:** the body is the image. It's added (or replaced) and saved as a version ("Added docs/images/front-door.png"). Returns `{ "ok": true, "saved": <commit>, "name": … }`.
+  - A name is lowercase letters, digits, `-` and `_`, then `.png`, `.jpg`/`.jpeg`, `.gif` or `.webp`. SVG isn't taken, since it can carry scripts (`400`).
+  - A file that isn't the image its name says is `415`.
+  - An image over 5 MB, or one that would take the project's images over 50 MB, is `413`, with a message saying so.
+- **`DELETE …/images/{name}`:** removes it and saves a version. Published versions keep it.
 
 ### `POST /api/v1/projects/{id}/pages/rename`
 

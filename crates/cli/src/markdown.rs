@@ -4,7 +4,8 @@
 //! The documentation is shared with everyone who opens the project, so the
 //! output is safe to put in a page: HTML written in the Markdown is shown as
 //! text, links go only to web pages, e-mail addresses or within the page,
-//! and images become links to them (the pages load nothing they don't ship).
+//! and images become links to them (the pages load nothing they don't ship),
+//! except the project's own (`docs/images/`, #179), which the server serves.
 //!
 //! The documentation has pages (`README.md`, the home page, and
 //! `docs/<page>.md`) that link to each other with plain relative links, as on
@@ -19,7 +20,7 @@
 
 use pulldown_cmark::{CowStr, Event, HeadingLevel, Options, Parser, Tag, TagEnd, html};
 
-use crate::projects::{page_file, page_of_file};
+use crate::projects::{IMAGES_DIR, image_type, page_file, page_of_file};
 
 const OPTIONS: Options = Options::ENABLE_TABLES
     .union(Options::ENABLE_STRIKETHROUGH)
@@ -30,16 +31,24 @@ pub struct Rendered {
     pub html: String,
     /// The pages linked to, in order, once each ("" is the home page).
     pub links: Vec<String>,
+    /// The project's images shown, in order, once each.
+    pub images: Vec<String>,
 }
+
+/// Where the page gets an image of the project from: its name -> address.
+pub type ImageUrl<'a> = &'a dyn Fn(&str) -> String;
 
 /// The home page (`README.md`) as HTML.
 pub fn to_html(text: &str) -> String {
-    render(text, crate::projects::DOCUMENTATION_FILE).html
+    render(text, crate::projects::DOCUMENTATION_FILE, None).html
 }
 
-/// A page as HTML: `from` is its file, which relative links start from.
-pub fn render(text: &str, from: &str) -> Rendered {
+/// A page as HTML: `from` is its file, which relative links start from. With
+/// `image_url`, the project's images are shown, from there.
+pub fn render(text: &str, from: &str, image_url: Option<ImageUrl>) -> Rendered {
     let mut links: Vec<String> = Vec::new();
+    let mut images: Vec<String> = Vec::new();
+    let mut shown_image = false;
     // Links can't nest, so one flag per kind says which end to drop or rewrite.
     let mut dropped_link = false;
     let mut image_as_link = false;
@@ -101,6 +110,18 @@ pub fn render(text: &str, from: &str) -> Rendered {
             title,
             id,
         }) => {
+            if let (Some(url_of), Some(name)) = (image_url, project_image(from, &dest_url)) {
+                if !images.contains(&name) {
+                    images.push(name.clone());
+                }
+                shown_image = true;
+                return Some(Event::Start(Tag::Image {
+                    link_type,
+                    dest_url: CowStr::from(url_of(&name)),
+                    title,
+                    id,
+                }));
+            }
             if in_link || dropped_link || !safe_url(&dest_url) {
                 None
             } else {
@@ -114,18 +135,40 @@ pub fn render(text: &str, from: &str) -> Rendered {
             }
         }
         Event::End(TagEnd::Image) => {
-            std::mem::take(&mut image_as_link).then_some(Event::End(TagEnd::Link))
+            if std::mem::take(&mut shown_image) {
+                Some(Event::End(TagEnd::Image))
+            } else {
+                std::mem::take(&mut image_as_link).then_some(Event::End(TagEnd::Link))
+            }
         }
         other => Some(other),
     });
     let mut out = String::new();
     html::push_html(&mut out, events);
-    Rendered { html: out, links }
+    Rendered {
+        html: out,
+        links,
+        images,
+    }
+}
+
+/// The image of the project an image in `from` shows, if it's one:
+/// `docs/images/line.png` from the home page, `images/line.png` from a page.
+pub fn project_image(from: &str, dest: &str) -> Option<String> {
+    let (path, _) = resolve(from, dest)?;
+    let name = path.strip_prefix(IMAGES_DIR)?.strip_prefix('/')?;
+    image_type(name).map(|_| name.to_string())
 }
 
 /// The page a link in `from` goes to, if it's a relative link to one of the
 /// documentation's pages: (page, section).
 pub fn page_link(from: &str, dest: &str) -> Option<(String, Option<String>)> {
+    let (path, section) = resolve(from, dest)?;
+    Some((page_of_file(&path)?, section))
+}
+
+/// A relative link in `from` as a path in the project: (path, section).
+fn resolve(from: &str, dest: &str) -> Option<(String, Option<String>)> {
     let dest = dest.trim();
     // Not a web address, an e-mail, a link within the page or from the root.
     let scheme = dest
@@ -149,7 +192,7 @@ pub fn page_link(from: &str, dest: &str) -> Option<(String, Option<String>)> {
             _ => parts.push(part),
         }
     }
-    Some((page_of_file(&parts.join("/"))?, section))
+    Some((parts.join("/"), section))
 }
 
 /// A link to something in the model, `model:servers.mill_a`: (section, name).
@@ -289,6 +332,7 @@ mod tests {
         let home = render(
             "[Shifts](docs/shifts.md) [rules](./docs/rules.md#night) [file](data/a.csv) [web](https://x.org/docs/a.md)",
             "README.md",
+            None,
         );
         assert!(
             home.html.contains(r#"<a href="?page=shifts">Shifts</a>"#),
@@ -311,6 +355,7 @@ mod tests {
         let page = render(
             "[Home](../README.md) [Rules](rules.md) [again](rules.md)",
             "docs/shifts.md",
+            None,
         );
         assert!(
             page.html.contains(r#"<a href="?page=">Home</a>"#),
@@ -325,6 +370,7 @@ mod tests {
         let page = render(
             "[mill A](model:servers.mill_a) [cut](model:distributions.cut_time) [x](model:servers) [y](model:Servers.a) [z](model:servers.a b)",
             "docs/a.md",
+            None,
         );
         assert!(
             page.html
@@ -344,6 +390,47 @@ mod tests {
             page.html
         );
         assert!(page.links.is_empty());
+    }
+
+    #[test]
+    fn the_projects_images_are_shown() {
+        let url = |name: &str| format!("api/v1/projects/p/images/{name}?version=v2");
+        let home = render(
+            "![The line](docs/images/line.jpg) ![again](./docs/images/line.jpg) ![svg](docs/images/a.svg) ![out](https://x.org/a.png)",
+            "README.md",
+            Some(&url),
+        );
+        assert!(
+            home.html.contains(
+                r#"<img src="api/v1/projects/p/images/line.jpg?version=v2" alt="The line" />"#
+            ),
+            "{}",
+            home.html
+        );
+        assert!(
+            home.html.contains(r#"<a href="docs/images/a.svg">svg</a>"#),
+            "{}",
+            home.html
+        );
+        assert!(
+            home.html
+                .contains(r#"<a href="https://x.org/a.png">out</a>"#),
+            "{}",
+            home.html
+        );
+        assert_eq!(home.images, ["line.jpg"]);
+        let page = render(
+            "![x](images/a-1.png) ![y](../docs/images/b.gif)",
+            "docs/p.md",
+            Some(&url),
+        );
+        assert_eq!(page.images, ["a-1.png", "b.gif"]);
+        // Without a place to get them from (the old `documentation_html`), images stay links.
+        assert!(
+            !render("![x](docs/images/line.jpg)", "README.md", None)
+                .html
+                .contains("<img")
+        );
     }
 
     #[test]

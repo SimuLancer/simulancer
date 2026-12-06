@@ -38,6 +38,8 @@ const state = {
   creating: null,     // { title, error }: the new page form
   renaming: null,     // { title, error }: renaming the current page
   status: null,       // { kind, text }
+  images: [],         // the working copy's images: { name, size }
+  imageLimit: 0,      // the largest image taken, in bytes
 };
 
 const enc = encodeURIComponent;
@@ -60,8 +62,15 @@ async function openProject(id, version = null) {
     state.detail = data;
   }
   state.project = id;
+  if (state.modeler && state.version === WORKING) await loadImages();
   showProjectName(working.name || id, PAGES.documentation);
   render();
+}
+
+async function loadImages() {
+  const { ok, data } = await api("GET", `projects/${enc(state.project)}/images`);
+  state.images = ok ? data.images : [];
+  state.imageLimit = ok ? data.limit : 0;
 }
 
 // --- pages -------------------------------------------------------------------------------------
@@ -174,7 +183,93 @@ function renderPages() {
       q && !shown.length ? el("p", { class: "hint" }, "No page has it.") : null),
     editable && !state.creating ? el("button", { id: "doc-new", class: "link doc-new", onclick: () => { state.creating = { title: "", error: null }; renderPages(); document.getElementById("doc-new-title").focus(); } }, "+ New page") : null,
     editable && state.creating ? newPageForm() : null,
+    editable ? unusedImages() : null,
   ].filter(Boolean));
+}
+
+/** The images no page shows (#179), to remove them; the pages being edited count. */
+function unusedImages() {
+  const used = new Set(pages().flatMap(p => p.images || []));
+  const unused = state.images.filter(i => !used.has(i.name));
+  if (!unused.length) return null;
+  return el("div", { class: "doc-images", id: "unused-images" },
+    el("h3", {}, "Images no page shows"),
+    el("div", { class: "list" }, unused.map(i => el("div", { class: "run-item" },
+      el("a", { href: `${API}/projects/${enc(state.project)}/images/${enc(i.name)}`, target: "_blank", rel: "noopener", title: `${i.name}, ${size(i.size)}` }, i.name),
+      el("button", { class: "trash", "data-image": i.name, title: `Remove ${i.name}`, "aria-label": `Remove ${i.name}`, onclick: () => removeImage(i.name) },
+        svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: "M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" })))))));
+}
+
+async function removeImage(name) {
+  if (!confirm(`Remove ${name} from the project? Earlier versions keep it.`)) return;
+  const { ok, data } = await api("DELETE", `projects/${enc(state.project)}/images/${enc(name)}`);
+  state.status = ok ? { kind: "ok", text: `Saved: ${data.saved.message}.` } : { kind: "error", text: data.error || `Couldn't remove ${name}.` };
+  await loadImages();
+  render();
+}
+
+const size = bytes => bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+// --- images (#179) -------------------------------------------------------------------------------
+
+const IMAGE_TYPES = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
+
+/** A free name for an image: from its file's name, or the page's for a pasted one. */
+function imageName(file) {
+  const ext = IMAGE_TYPES[file.type];
+  const given = (file.name || "").replace(/\.[^.]*$/, "");
+  const base = (given && given !== "image" ? given : state.page || "home").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "image";
+  const taken = new Set(state.images.map(i => i.name));
+  let name = `${base}.${ext}`;
+  for (let i = 2; taken.has(name); i++) name = `${base}-${i}.${ext}`;
+  return name;
+}
+
+/** Adds images to the project (each a version of its own) and writes them in the page at the
+ *  cursor, like `![Front door](images/front-door.jpg)`. */
+async function addImages(page, files) {
+  const box = document.getElementById("doc-text");
+  for (const file of files) {
+    if (!IMAGE_TYPES[file.type]) {
+      state.status = { kind: "error", text: `${file.name || "That file"} isn't a PNG, JPEG, GIF or WebP image${file.type === "image/svg+xml" ? " (SVG isn't taken: it can carry scripts)" : ""}.` };
+      render();
+      continue;
+    }
+    if (state.imageLimit && file.size > state.imageLimit) {
+      state.status = { kind: "error", text: `${file.name} is ${size(file.size)}: an image can be at most ${size(state.imageLimit)}. Make it smaller (1600 px wide is plenty) and add it again.` };
+      render();
+      continue;
+    }
+    const name = imageName(file);
+    const response = await fetch(`${API}/projects/${enc(state.project)}/images/${enc(name)}`, { method: "PUT", body: file });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      state.status = { kind: "error", text: data.error || `${file.name} couldn't be added.` };
+      render();
+      continue;
+    }
+    await loadImages();
+    const alt = name.replace(/\.[a-z]+$/, "").replace(/-\d+$/, "").replace(/[-_]+/g, " ").replace(/^./, c => c.toUpperCase());
+    const link = `![${alt}](${page === "" ? "docs/" : ""}images/${name})`;
+    const text = box?.value ?? pageOf(page)?.text ?? "";
+    const [from, to] = box ? [box.selectionStart, box.selectionEnd] : [text.length, text.length];
+    const before = text.slice(0, from);
+    // A paragraph of its own.
+    const gap = !before || before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n";
+    const written = `${gap}${link}\n`;
+    const next = before + written + text.slice(to);
+    state.status = { kind: "ok", text: `Saved: ${data.saved.message}. Its place in the page is saved with the page.` };
+    state.edits[page] = { ...(state.edits[page] || {}), text: next };
+    render();
+    const fresh = document.getElementById("doc-text");
+    if (fresh) { fresh.focus(); fresh.setSelectionRange(from + written.length, from + written.length); }
+    edit(page, next);
+  }
+}
+
+function imageFiles(list) {
+  return [...(list || [])].filter(f => f.kind === undefined ? true : f.kind === "file").map(f => f.getAsFile ? f.getAsFile() : f).filter(Boolean);
 }
 
 /** The words around the first match of `q` in a page, for the search. */
@@ -275,9 +370,21 @@ function editor(p) {
         el("textarea", {
           id: "doc-text", "aria-label": `${listName(p)}, in Markdown`, spellcheck: "true", placeholder: p.page === "" ? DOCS_TEMPLATE : "",
           oninput: ev => edit(p.page, ev.target.value),
+          onpaste: ev => {
+            const files = imageFiles(ev.clipboardData?.files);
+            if (files.length) { ev.preventDefault(); addImages(p.page, files); }
+          },
+          ondragover: ev => { if ([...(ev.dataTransfer?.types || [])].includes("Files")) ev.preventDefault(); },
+          ondrop: ev => {
+            const files = imageFiles(ev.dataTransfer?.files);
+            if (files.length) { ev.preventDefault(); addImages(p.page, files); }
+          },
         }, p.text || ""),
         el("p", { class: "hint" }, "Markdown: ", el("code", {}, "# Heading"), " ", el("code", {}, "**bold**"), " ",
           el("code", {}, "- list"), " ", el("code", {}, "[link](https://…)"), " ", el("code", {}, p.page === "" ? "[page](docs/page.md)" : "[page](page.md)"), " ", el("code", {}, "| table |"),
+          el("label", { class: "button doc-add-image", title: "Add a PNG, JPEG, GIF or WebP image (or paste or drop one in the text)" }, "Add image",
+            el("input", { type: "file", id: "doc-image", accept: Object.keys(IMAGE_TYPES).join(","), multiple: true, hidden: true,
+              onchange: ev => { const files = [...ev.target.files]; ev.target.value = ""; addImages(p.page, files); } })),
           modelPicker(p))),
       fillMarkdown(el("div", { class: "card markdown", id: "doc-preview", "aria-label": "Preview" }), p.html)),
     el("div", { class: "actions doc-save" },
@@ -347,8 +454,10 @@ const preview = debounce(async () => {
   const text = e.text;
   const { ok, data } = await api("POST", `projects/${enc(state.project)}/check`, { pages: { [page]: text } });
   if (!ok || state.edits[page]?.text !== text) return;
-  Object.assign(state.edits[page], data.pages?.[page] || { html: "", links: [] });
+  Object.assign(state.edits[page], data.pages?.[page] || { html: "", links: [], images: [] });
   if (state.page === page) fillMarkdown(document.getElementById("doc-preview"), state.edits[page].html);
+  // Which images the page shows now, for the list of those no page shows.
+  renderPages();
 }, 200);
 
 async function save() {
