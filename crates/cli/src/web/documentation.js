@@ -277,7 +277,8 @@ function editor(p) {
           oninput: ev => edit(p.page, ev.target.value),
         }, p.text || ""),
         el("p", { class: "hint" }, "Markdown: ", el("code", {}, "# Heading"), " ", el("code", {}, "**bold**"), " ",
-          el("code", {}, "- list"), " ", el("code", {}, "[link](https://…)"), " ", el("code", {}, p.page === "" ? "[page](docs/page.md)" : "[page](page.md)"), " ", el("code", {}, "| table |"))),
+          el("code", {}, "- list"), " ", el("code", {}, "[link](https://…)"), " ", el("code", {}, p.page === "" ? "[page](docs/page.md)" : "[page](page.md)"), " ", el("code", {}, "| table |"),
+          modelPicker(p))),
       fillMarkdown(el("div", { class: "card markdown", id: "doc-preview", "aria-label": "Preview" }), p.html)),
     el("div", { class: "actions doc-save" },
       el("input", { id: "doc-message", placeholder: "What changed? (e.g. Explained the night shift)", value: state.message, "aria-label": "Version message",
@@ -414,19 +415,68 @@ function fillMarkdown(node, html) {
       });
       continue;
     }
+    if (href.startsWith("?model=")) {
+      modelLink(a, href.slice(7));
+      continue;
+    }
     if (href.startsWith("#")) continue;
     a.target = "_blank";
     a.rel = "noopener noreferrer";
   }
   const used = new Set();
   for (const h of node.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
-    const base = h.textContent.trim().toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, "").replace(/ /g, "-");
+    const base = headingId(h.textContent);
     let id = base;
     for (let i = 1; used.has(id); i++) id = `${base}-${i}`;
     used.add(id);
     h.id = id;
   }
   return node;
+}
+
+/** A link to something in the model (#178): to the Modeling page with it selected, for engineers;
+ *  its name alone for the people who decide, who have no Modeling page. A link to what this
+ *  version's model doesn't have shows as broken. */
+function modelLink(a, target) {
+  const at = target.indexOf(".");
+  const [section, name] = [target.slice(0, at), target.slice(at + 1)];
+  if (!state.modeler) {
+    a.replaceWith(el("span", { class: "model-ref", title: target }, a.textContent));
+    return;
+  }
+  a.href = `modeling?project=${enc(state.project)}&select=${enc(target)}`;
+  a.classList.add("model-ref");
+  if (!modelLinkExists(state.detail.tree, state.detail.project_file?.decisions, section, name)) {
+    a.classList.add("broken");
+    a.title = `There's no ${target} in this version's model`;
+  } else {
+    a.title = `${MODEL_LINK_SECTIONS[section][0]}: ${name}, on the Modeling page`;
+  }
+}
+
+/** Puts `[name](model:section.name)` at the cursor, from the model's objects, definitions and
+ *  decisions. */
+function modelPicker(p) {
+  const targets = modelLinkTargets(state.detail.tree, state.detail.project_file?.decisions);
+  if (!targets.length) return null;
+  return el("select", {
+    id: "doc-link-model", "aria-label": "Link to the model", title: "Link to an object, a definition or a decision: engineers go to it on the Modeling page",
+    onchange: ev => {
+      const target = ev.target.value;
+      ev.target.value = "";
+      if (!target) return;
+      const box = document.getElementById("doc-text");
+      const name = target.slice(target.indexOf(".") + 1);
+      const link = `[${name}](model:${target})`;
+      const [from, to] = [box.selectionStart ?? box.value.length, box.selectionEnd ?? box.value.length];
+      box.value = box.value.slice(0, from) + link + box.value.slice(to);
+      box.focus();
+      box.setSelectionRange(from + 1, from + 1 + name.length);
+      edit(p.page, box.value);
+    },
+  }, el("option", { value: "" }, "Link to the model…"),
+    targets.map(([section, label, names]) => el("optgroup", { label },
+      names.map(n => el("option", { value: `${section}.${n}` }, n)))));
 }
 
 function pencil() {

@@ -393,6 +393,13 @@
   .doc-rename input { width: min(360px, 100%); }
   .doc-rename .hint, .doc-rename .status { flex-basis: 100%; margin: 0; }
   .markdown a.broken { color: var(--muted); text-decoration-style: dashed; }
+  /* A link to something in the model (#178): dotted, like a term with a definition. */
+  .markdown .model-ref { text-decoration: underline dotted; text-underline-offset: 3px; }
+  .markdown span.model-ref { cursor: help; }
+  #doc-link-model { width: auto; margin-left: auto; padding: 3px 6px; font-size: 12px; }
+  .documented-in ul { margin: 0; padding-left: 18px; font-size: 13px; }
+  .documented-in li { margin: 3px 0; }
+  .documented-in .doc-target { color: var(--muted); }
   .doc-empty { max-width: 640px; }
   .doc-empty p { margin: 0 0 6px; }
   .doc-empty ul { margin: 0 0 16px; padding-left: 20px; color: var(--ink-2); }

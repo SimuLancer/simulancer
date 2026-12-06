@@ -737,6 +737,12 @@ A model says what happens, not why. Saving from the Modeling page rewrites the m
   - **One version per save, however many pages changed:** edits to several pages stay in the browser while moving between them (a dot marks each), and Save version writes them together. The version picker waits until they're saved or discarded.
   - **Rename and Delete are versions of their own,** and wait while edits are pending. Renaming asks for a new title, and changes the page's heading, its file name (from the title, accents dropped) and the inline links to it in every other page (`POST /pages/rename`). Deleting asks first, naming the pages that link to it; those links then show as broken.
   - **Not done, on purpose:** subfolders, a WYSIWYG editor, comments, permissions per page. Links to the model's objects are #178, images #179.
+- **Links to the model (2026-12-06, #178).** What sets a model's documentation apart from a generic wiki: the reasons next to what they explain, both ways.
+  - **`[mill A](model:servers.mill_a)`:** a section and a name, as in a scenario's `changes`, for objects, definitions (`model:distributions.machining`, `model:schedules.staff_hours`) and decisions (`model:decisions.buffer_size`). The explicit form won over `model:mill_a` because definitions don't share the objects' namespace. On GitHub such a link goes nowhere and shows as text.
+  - **On the Documentation page** it opens the Modeling page with it selected (`?select=servers.mill_a`, dropped from the address once used): the object, the definition's list, or the decision. A link to what that version's model doesn't have shows as broken. The people who decide, who have no Modeling page, see the name alone, dotted. The editor's **Link to the model…** list writes one at the cursor.
+  - **On the Modeling page,** *Documented in* closes the properties panel: the pages, and the section (the heading above the link), that link to what's selected; for a definition's list, to each of its items. Nothing shows when no page does, so it never nags.
+  - **Renaming in Modeling changes the links** in the pages, as it changes decisions and measures, and the pages are saved in the same version as the model (`pages` in `save`). Undo takes it back with the rest.
+  - **Not done:** *Documented in* in a run's report.
 
 ## Paced lines (implemented 2026-10-21, issue #33)
 
