@@ -856,6 +856,34 @@ b.wait("return document.querySelector('#documented-in li')?.textContent === 'bra
 b.go(url + "/documentation?project=bank-branch&version=working")
 b.wait("return document.querySelector('#doc-view a.model-ref[href*=\"select=schedules.branch_open\"]') !== null", 10)
 check(True, "renaming in Modeling changes the documentation's links, in the same version")
+
+# --- Images (#179): added from the editor, shown, and offered for removal once no page shows them.
+b.js("document.getElementById('doc-edit').click()")
+b.wait("return document.getElementById('doc-image') !== null")
+b.js("const t = document.getElementById('doc-text'); t.setSelectionRange(t.value.length, t.value.length)")
+b.js("""
+  const c = document.createElement('canvas'); c.width = 40; c.height = 30;
+  const g = c.getContext('2d'); g.fillStyle = '#c33'; g.fillRect(0, 0, 40, 30);
+  const bytes = Uint8Array.from(atob(c.toDataURL('image/png').split(',')[1]), ch => ch.charCodeAt(0));
+  const dt = new DataTransfer(); dt.items.add(new File([bytes], 'Front door.png', { type: 'image/png' }));
+  const input = document.getElementById('doc-image'); input.files = dt.files; input.dispatchEvent(new Event('change'));
+""")
+b.wait("return document.getElementById('doc-text')?.value.includes('![Front door](docs/images/front-door.png)')", 10)
+b.wait("const i = document.querySelector('#doc-preview img'); return i !== null && i.complete && i.naturalWidth === 40", 10)
+check(b.js("return document.querySelector('.status.ok')?.textContent.startsWith('Saved: Added docs/images/front-door.png')"), "the image is a version of its own")
+set_value("doc-message", "Showed the front door", "input")
+b.js("document.getElementById('doc-save').click()")
+b.wait("const i = document.querySelector('#doc-view img'); return i !== null && i.complete && i.naturalWidth === 40 && i.alt === 'Front door'", 10)
+check(b.js("return document.getElementById('unused-images')") is None, "a shown image isn't offered for removal")
+b.screenshot(f"{out}/15e-documentation-image.png")
+b.js("document.getElementById('doc-edit').click()")
+set_value("doc-text", b.js("return document.getElementById('doc-text').value").replace("![Front door](docs/images/front-door.png)\n", ""), "input")
+b.wait("return document.querySelector('#unused-images [data-image=\"front-door.png\"]') !== null", 10)
+b.js("document.getElementById('doc-save').click()")
+b.wait("return document.querySelector('.status.ok')?.textContent.startsWith('Saved:') && document.getElementById('doc-edit') !== null", 10)
+b.js("window.confirm = () => true; document.querySelector('#unused-images [data-image=\"front-door.png\"]').click()")
+b.wait("return document.querySelector('.status.ok')?.textContent.startsWith('Saved: Removed docs/images/front-door.png') && document.getElementById('unused-images') === null", 10)
+check(True, "an image no page shows can be removed")
 b.go(url + "/modeling?project=bank-branch")
 b.wait("return document.querySelector('.diagram > svg') !== null", 10)
 versions = b.js("return document.querySelector('.versions').textContent")

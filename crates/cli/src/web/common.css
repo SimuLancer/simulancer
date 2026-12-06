@@ -397,6 +397,13 @@
   .markdown .model-ref { text-decoration: underline dotted; text-underline-offset: 3px; }
   .markdown span.model-ref { cursor: help; }
   #doc-link-model { width: auto; margin-left: auto; padding: 3px 6px; font-size: 12px; }
+  /* The project's images in the documentation (#179). */
+  .markdown img { max-width: 100%; height: auto; border-radius: 8px; box-shadow: 0 0 0 1px var(--ring); }
+  label.button.doc-add-image { display: inline-block; cursor: pointer; padding: 3px 8px; font-size: 12px; border-radius: 6px; box-shadow: 0 0 0 1px var(--ring); background: var(--surface); }
+  label.button.doc-add-image:hover { background: var(--accent-wash); }
+  .doc-images { margin-top: 16px; }
+  .doc-images h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0 4px 4px; font-weight: 600; }
+  .doc-images .run-item a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 6px 8px; font-size: 13px; color: var(--ink-2); }
   .documented-in ul { margin: 0; padding-left: 18px; font-size: 13px; }
   .documented-in li { margin: 3px 0; }
   .documented-in .doc-target { color: var(--muted); }

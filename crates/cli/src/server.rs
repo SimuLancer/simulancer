@@ -40,7 +40,8 @@ use crate::output::layout_json;
 use crate::plain;
 use crate::precision::KeyResult;
 use crate::projects::{
-    self, DATA_DIR, DOCUMENTATION_FILE, PROJECT_FILE, ProjectFile, Projects, page_file, valid_page,
+    self, DATA_DIR, DOCUMENTATION_FILE, IMAGES_DIR, PROJECT_FILE, ProjectFile, Projects,
+    image_type, is_image, page_file, valid_page,
 };
 use crate::roles::{Role, Roles, decider_may};
 use crate::runner::{self, RunOptions};
@@ -337,6 +338,14 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/projects/{id}/save", post(save))
         .route("/api/v1/projects/{id}/publish", post(publish))
         .route("/api/v1/projects/{id}/pages/rename", post(rename_page))
+        .route("/api/v1/projects/{id}/images", get(list_images))
+        .route(
+            "/api/v1/projects/{id}/images/{name}",
+            get(get_image)
+                .put(put_image)
+                .delete(delete_image)
+                .layer(DefaultBodyLimit::max(2 * IMAGE_LIMIT)),
+        )
         .route(
             "/api/v1/projects/{id}/data",
             get(list_data)
@@ -1476,6 +1485,19 @@ async fn create_project(
             (files, format!("Created from {from}"))
         }
     };
+    let mut files: Vec<(String, Vec<u8>)> = files
+        .into_iter()
+        .map(|(name, text)| (name, text.into_bytes()))
+        .collect();
+    // A copy shows the same images.
+    if let Some(from) = &body.from {
+        for (name, _) in state.projects.images(from).unwrap_or_default() {
+            let file = format!("{IMAGES_DIR}/{name}");
+            if let Ok(Some(bytes)) = state.projects.read_bytes(from, None, &file) {
+                files.push((file, bytes));
+            }
+        }
+    }
     match state.projects.create(&body.id, &files, &message) {
         Ok(()) => created(&state, &body.id),
         Err(e) if e.contains("already exists") => error(StatusCode::CONFLICT, e),
@@ -1584,24 +1606,31 @@ fn pages_json(state: &AppState, id: &str, version: Option<&str>) -> Value {
         .ok()
         .flatten()
         .unwrap_or_default();
+    let suffix = version.map(|v| format!("?version={v}")).unwrap_or_default();
+    let url = |name: &str| format!("{}{suffix}", image_url(id, name));
     let mut others: Vec<Value> = state
         .projects
         .doc_pages(id, version)
         .unwrap_or_default()
         .iter()
-        .map(|(page, text)| page_json(page, text))
+        .map(|(page, text)| page_json(page, text, &url))
         .collect();
     others.sort_by_key(|p| p["title"].as_str().unwrap_or_default().to_lowercase());
-    let mut pages = vec![page_json("", &home)];
+    let mut pages = vec![page_json("", &home, &url)];
     pages.extend(others);
     json!(pages)
 }
 
-/// A page: its name ("" for the home page), file, title, Markdown, HTML and
-/// the pages it links to.
-fn page_json(page: &str, text: &str) -> Value {
+/// Where the pages get an image of the project from (relative to the pages).
+fn image_url(id: &str, name: &str) -> String {
+    format!("api/v1/projects/{id}/images/{name}")
+}
+
+/// A page: its name ("" for the home page), file, title, Markdown, HTML, the
+/// pages it links to and the images it shows.
+fn page_json(page: &str, text: &str, url: markdown::ImageUrl) -> Value {
     let file = page_file(page);
-    let rendered = markdown::render(text, &file);
+    let rendered = markdown::render(text, &file, Some(url));
     let title = markdown::title(text).unwrap_or_else(|| {
         if page.is_empty() {
             "Home".into()
@@ -1616,6 +1645,7 @@ fn page_json(page: &str, text: &str) -> Value {
         "text": text,
         "html": rendered.html,
         "links": rendered.links,
+        "images": rendered.images,
     })
 }
 
@@ -1723,10 +1753,11 @@ async fn check(
         let pages: Map<String, Value> = edits
             .iter()
             .filter_map(|(page, text)| {
-                let rendered = markdown::render(text.as_deref()?, &page_file(page));
+                let url = |name: &str| image_url(&id, name);
+                let rendered = markdown::render(text.as_deref()?, &page_file(page), Some(&url));
                 Some((
                     page.clone(),
-                    json!({ "html": rendered.html, "links": rendered.links }),
+                    json!({ "html": rendered.html, "links": rendered.links, "images": rendered.images }),
                 ))
             })
             .collect();
@@ -1792,6 +1823,152 @@ async fn save(
             Json(json!({ "ok": true, "saved": commit, "decision_problems": problems }))
                 .into_response()
         }
+        Err(e) => error(StatusCode::CONFLICT, e),
+    }
+}
+
+/// The largest image the documentation takes, and all of a project's images
+/// together: the repository stays small (#179).
+const IMAGE_LIMIT: usize = 5 * 1024 * 1024;
+const PROJECT_IMAGES_LIMIT: u64 = 50 * 1024 * 1024;
+
+fn megabytes(bytes: u64) -> String {
+    format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+}
+
+/// The images in the working copy, and the limits.
+async fn list_images(State(state): State<Arc<AppState>>, UrlPath(id): UrlPath<String>) -> Response {
+    match state.projects.images(&id) {
+        Ok(images) => Json(json!({
+            "images": images
+                .iter()
+                .map(|(name, size)| json!({ "name": name, "size": size }))
+                .collect::<Vec<_>>(),
+            "limit": IMAGE_LIMIT,
+            "project_limit": PROJECT_IMAGES_LIMIT,
+        }))
+        .into_response(),
+        Err(e) => not_found_or_bad(e),
+    }
+}
+
+/// An image, from the working copy or a published version (`?version=v3`).
+/// Served only if it is the image its name says, and never sniffed as
+/// anything else.
+async fn get_image(
+    State(state): State<Arc<AppState>>,
+    UrlPath((id, name)): UrlPath<(String, String)>,
+    Query(query): Query<VersionQuery>,
+) -> Response {
+    let Some(kind) = image_type(&name) else {
+        return error(StatusCode::NOT_FOUND, format!("`{name}` isn't an image"));
+    };
+    let version = query.version.as_deref();
+    match state
+        .projects
+        .read_bytes(&id, version, &format!("{IMAGES_DIR}/{name}"))
+    {
+        Ok(Some(bytes)) if is_image(kind, &bytes) => (
+            [
+                (header::CONTENT_TYPE, kind),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+                (header::CONTENT_SECURITY_POLICY, "default-src 'none'"),
+                // A published version's image never changes; the working copy's can.
+                (
+                    header::CACHE_CONTROL,
+                    if version.is_some() {
+                        "private, max-age=86400"
+                    } else {
+                        "no-cache"
+                    },
+                ),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Ok(_) => error(StatusCode::NOT_FOUND, format!("there's no image `{name}`")),
+        Err(e) => not_found_or_bad(e),
+    }
+}
+
+/// Adds (or replaces) an image in `docs/images/`, the body being the file,
+/// and saves a version.
+async fn put_image(
+    State(state): State<Arc<AppState>>,
+    UrlPath((id, name)): UrlPath<(String, String)>,
+    body: axum::body::Bytes,
+) -> Response {
+    let Some(kind) = image_type(&name) else {
+        return error(
+            StatusCode::BAD_REQUEST,
+            format!(
+                "`{name}` can't be an image's name: lowercase letters, digits, `-` and `_`, then .png, .jpg, .gif or .webp (SVG isn't taken)"
+            ),
+        );
+    };
+    if body.len() > IMAGE_LIMIT {
+        return error(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            format!(
+                "{name} is {}: an image can be at most {}. Make it smaller (1600 px wide is plenty) and add it again.",
+                megabytes(body.len() as u64),
+                megabytes(IMAGE_LIMIT as u64)
+            ),
+        );
+    }
+    if !is_image(kind, &body) {
+        return error(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            format!("{name} isn't a {} file", kind[6..].to_uppercase()),
+        );
+    }
+    let images = match state.projects.images(&id) {
+        Ok(images) => images,
+        Err(e) => return not_found_or_bad(e),
+    };
+    let others: u64 = images
+        .iter()
+        .filter(|(n, _)| n != &name)
+        .map(|(_, s)| s)
+        .sum();
+    if others + body.len() as u64 > PROJECT_IMAGES_LIMIT {
+        return error(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            format!(
+                "the project's images would take {}: they can take at most {}. Remove the ones no page shows, or make them smaller.",
+                megabytes(others + body.len() as u64),
+                megabytes(PROJECT_IMAGES_LIMIT)
+            ),
+        );
+    }
+    let path = format!("{IMAGES_DIR}/{name}");
+    let replaced = images.iter().any(|(n, _)| n == &name);
+    let message = format!("{} {path}", if replaced { "Replaced" } else { "Added" });
+    match state
+        .projects
+        .save_files(&id, &[(path.as_str(), Some(&body[..]))], &message)
+    {
+        Ok(commit) => Json(json!({ "ok": true, "saved": commit, "name": name })).into_response(),
+        Err(e) => error(StatusCode::CONFLICT, e),
+    }
+}
+
+/// Removes an image and saves a version. Earlier versions keep it.
+async fn delete_image(
+    State(state): State<Arc<AppState>>,
+    UrlPath((id, name)): UrlPath<(String, String)>,
+) -> Response {
+    let path = format!("{IMAGES_DIR}/{name}");
+    match state.projects.read_bytes(&id, None, &path) {
+        Ok(Some(_)) if image_type(&name).is_some() => {}
+        Ok(_) => return error(StatusCode::NOT_FOUND, format!("there's no image `{name}`")),
+        Err(e) => return not_found_or_bad(e),
+    }
+    match state
+        .projects
+        .save_files(&id, &[(path.as_str(), None)], &format!("Removed {path}"))
+    {
+        Ok(commit) => Json(json!({ "ok": true, "saved": commit })).into_response(),
         Err(e) => error(StatusCode::CONFLICT, e),
     }
 }
@@ -2964,6 +3141,24 @@ mod tests {
         let value = serde_json::from_slice(&bytes)
             .unwrap_or(Value::String(String::from_utf8_lossy(&bytes).into()));
         (status, value)
+    }
+
+    /// A request with raw bytes, answered with its status, headers and bytes.
+    async fn call_bytes(
+        app: &Router,
+        method: &str,
+        uri: &str,
+        body: Vec<u8>,
+    ) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .body(Body::from(body))
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        let (status, headers) = (response.status(), response.headers().clone());
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, headers, bytes.to_vec())
     }
 
     async fn wait_for(app: &Router, id: &str) -> Value {
@@ -4166,6 +4361,117 @@ mod tests {
         let (status, _) = call(&app, "POST", &format!("{uri}/save"), Some(remove)).await;
         assert_eq!(status, StatusCode::OK);
         assert!(!root.join("projects/bank-branch/docs/queues.md").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_documentation_shows_the_projects_images() {
+        let (app, root) = app("doc-images");
+        let uri = "/api/v1/projects/bank-branch";
+        let png = [b"\x89PNG\r\n\x1a\n".as_slice(), &[0; 64]].concat();
+        let (status, _, body) = call_bytes(
+            &app,
+            "PUT",
+            &format!("{uri}/images/front-door.png"),
+            png.clone(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+        assert!(
+            root.join("projects/bank-branch/docs/images/front-door.png")
+                .exists()
+        );
+
+        // Served as what it is, from the working copy; listed with its size.
+        let (status, headers, bytes) =
+            call_bytes(&app, "GET", &format!("{uri}/images/front-door.png"), vec![]).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(headers[header::CONTENT_TYPE], "image/png");
+        assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+        assert_eq!(bytes, png);
+        let (_, listed) = call(&app, "GET", &format!("{uri}/images"), None).await;
+        assert_eq!(
+            listed["images"],
+            json!([{ "name": "front-door.png", "size": 72 }])
+        );
+
+        // Not an image, not a name, SVG, too big: refused.
+        for (name, body, status) in [
+            (
+                "fake.png",
+                b"<html>".to_vec(),
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            ),
+            ("Front Door.png", png.clone(), StatusCode::BAD_REQUEST),
+            ("plan.svg", b"<svg/>".to_vec(), StatusCode::BAD_REQUEST),
+            (
+                "big.png",
+                [png.as_slice(), &vec![0; IMAGE_LIMIT]].concat(),
+                StatusCode::PAYLOAD_TOO_LARGE,
+            ),
+        ] {
+            let (got, _, _) = call_bytes(
+                &app,
+                "PUT",
+                &format!("{uri}/images/{}", name.replace(' ', "%20")),
+                body,
+            )
+            .await;
+            assert_eq!(got, status, "{name}");
+        }
+
+        // A page shows it; the published version's page gets it from that version.
+        let save =
+            json!({ "pages": { "": "# Bank\n\n![The front door](docs/images/front-door.png)\n" } });
+        call(&app, "POST", &format!("{uri}/save"), Some(save)).await;
+        call(&app, "POST", &format!("{uri}/publish"), Some(json!({}))).await;
+        let (_, project) = call(&app, "GET", &format!("{uri}?version=latest"), None).await;
+        let home = &project["pages"][0];
+        assert_eq!(home["images"], json!(["front-door.png"]));
+        let html = home["html"].as_str().unwrap();
+        assert!(
+            html.contains(r#"<img src="api/v1/projects/bank-branch/images/front-door.png?version=v2" alt="The front door" />"#),
+            "{html}"
+        );
+        let (status, _, bytes) = call_bytes(
+            &app,
+            "GET",
+            &format!("{uri}/images/front-door.png?version=v2"),
+            vec![],
+        )
+        .await;
+        assert_eq!((status, bytes), (StatusCode::OK, png.clone()));
+
+        // A copy has it; removing it saves a version, and the published one keeps it.
+        let copy = json!({ "id": "branch-2", "from": "bank-branch" });
+        call(&app, "POST", "/api/v1/projects", Some(copy)).await;
+        let (status, _, _) = call_bytes(
+            &app,
+            "GET",
+            "/api/v1/projects/branch-2/images/front-door.png",
+            vec![],
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, _, _) = call_bytes(
+            &app,
+            "DELETE",
+            &format!("{uri}/images/front-door.png"),
+            vec![],
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, _, _) =
+            call_bytes(&app, "GET", &format!("{uri}/images/front-door.png"), vec![]).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, _, _) = call_bytes(
+            &app,
+            "GET",
+            &format!("{uri}/images/front-door.png?version=v2"),
+            vec![],
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
         fs::remove_dir_all(root).unwrap();
     }
 

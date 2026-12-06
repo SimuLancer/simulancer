@@ -7,6 +7,7 @@
 //!   model.layout.yaml   its layout (optional)
 //!   README.md           its documentation's home page, in Markdown (optional)
 //!   docs/*.md           the documentation's other pages (optional)
+//!   docs/images/*       images the pages show (optional)
 //!   data/*.csv          data files the model reads (`file:`, optional)
 //! projects/.archive/<id>/   archived projects, the same way
 //! ```
@@ -31,6 +32,36 @@ pub const PROJECT_FILE: &str = "project.yaml";
 pub const DOCUMENTATION_FILE: &str = "README.md";
 /// Where the documentation's pages other than the home page are: `docs/<page>.md`.
 pub const DOCS_DIR: &str = "docs";
+/// Where the images the pages show are: `docs/images/<name>`.
+pub const IMAGES_DIR: &str = "docs/images";
+
+/// An image's content type, if `name` is one the documentation can show: a
+/// PNG, JPEG, GIF or WebP file named like `line-3.png` (lowercase letters,
+/// digits, `-` and `_`). SVG isn't one: it can carry scripts.
+pub fn image_type(name: &str) -> Option<&'static str> {
+    let (stem, ext) = name.rsplit_once('.')?;
+    let stem_ok = valid_id(stem);
+    let kind = match ext {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        _ => return None,
+    };
+    stem_ok.then_some(kind)
+}
+
+/// Whether `bytes` are an image of `kind` (by their first bytes), so a file
+/// named `.png` that isn't one is never served as one.
+pub fn is_image(kind: &str, bytes: &[u8]) -> bool {
+    match kind {
+        "image/png" => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "image/jpeg" => bytes.starts_with(&[0xFF, 0xD8, 0xFF]),
+        "image/gif" => bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a"),
+        "image/webp" => bytes.len() > 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP",
+        _ => false,
+    }
+}
 /// Where the Modeling page keeps the data files a model reads (`file:`).
 pub const DATA_DIR: &str = "data";
 
@@ -258,10 +289,10 @@ impl Projects {
     }
 
     /// Creates a project from files and saves them as the first version.
-    pub fn create(
+    pub fn create<T: AsRef<[u8]>>(
         &self,
         id: &str,
-        files: &[(String, String)],
+        files: &[(String, T)],
         message: &str,
     ) -> Result<(), String> {
         if !valid_id(id) {
@@ -287,7 +318,7 @@ impl Projects {
                 if let Some(parent) = path.parent() {
                     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
                 }
-                fs::write(path, content).map_err(|e| e.to_string())?;
+                fs::write(path, content.as_ref()).map_err(|e| e.to_string())?;
             }
             git(&dir, &["add", "-A"])?;
             git(&dir, &["commit", "-q", "-m", message])?;
@@ -389,6 +420,47 @@ impl Projects {
         Ok(pages)
     }
 
+    /// A file's bytes, from the working folder or as published, as
+    /// `read_optional` reads text.
+    pub fn read_bytes(
+        &self,
+        id: &str,
+        version: Option<&str>,
+        file: &str,
+    ) -> Result<Option<Vec<u8>>, String> {
+        let dir = self.dir(id)?;
+        match version {
+            None => match fs::read(dir.join(file)) {
+                Ok(bytes) => Ok(Some(bytes)),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                Err(e) => Err(e.to_string()),
+            },
+            Some(v) => {
+                let tag = self.version_tag(id, v)?;
+                Ok(git_bytes(&dir, &["show", &format!("{tag}:{file}")]).ok())
+            }
+        }
+    }
+
+    /// The images in the working copy's `docs/images/`: (name, size in
+    /// bytes), by name.
+    pub fn images(&self, id: &str) -> Result<Vec<(String, u64)>, String> {
+        let dir = self.dir(id)?.join(IMAGES_DIR);
+        let Ok(entries) = fs::read_dir(&dir) else {
+            return Ok(Vec::new());
+        };
+        let mut images: Vec<(String, u64)> = entries
+            .filter_map(Result::ok)
+            .filter_map(|e| {
+                let name = e.file_name().to_str()?.to_string();
+                image_type(&name)?;
+                Some((name, e.metadata().ok()?.len()))
+            })
+            .collect();
+        images.sort();
+        Ok(images)
+    }
+
     pub fn read(&self, id: &str, version: Option<&str>, file: &str) -> Result<String, String> {
         self.read_optional(id, version, file)?
             .ok_or_else(|| format!("project `{id}` has no `{file}`"))
@@ -400,6 +472,20 @@ impl Projects {
         &self,
         id: &str,
         files: &[(&str, Option<&str>)],
+        message: &str,
+    ) -> Result<Commit, String> {
+        let files: Vec<(&str, Option<&[u8]>)> = files
+            .iter()
+            .map(|(name, content)| (*name, content.map(str::as_bytes)))
+            .collect();
+        self.save_files(id, &files, message)
+    }
+
+    /// `save`, for files that may not be text (images).
+    pub fn save_files(
+        &self,
+        id: &str,
+        files: &[(&str, Option<&[u8]>)],
         message: &str,
     ) -> Result<Commit, String> {
         let dir = self.dir(id)?;
@@ -552,6 +638,11 @@ fn parse_project_file(id: &str, text: &str) -> Result<ProjectFile, String> {
 /// Runs git in `dir` with a fixed identity and no user configuration
 /// (hooks, signing) getting in the way.
 pub fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+    git_bytes(dir, args).map(|out| String::from_utf8_lossy(&out).into_owned())
+}
+
+/// `git`, for output that may not be text (`git show` of an image).
+pub fn git_bytes(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let output = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -576,7 +667,7 @@ pub fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
         .output()
         .map_err(|e| format!("can't run git (is it installed?): {e}"))?;
     if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+        Ok(output.stdout)
     } else {
         Err(format!(
             "git {}: {}",
@@ -897,7 +988,7 @@ mod tests {
         let p = temp("ids");
         for bad in ["", "../x", "Two", "a/b", ".hidden"] {
             assert!(p.dir(bad).is_err(), "{bad}");
-            assert!(p.create(bad, &[], "x").is_err(), "{bad}");
+            assert!(p.create::<String>(bad, &[], "x").is_err(), "{bad}");
         }
         assert!(p.dir("missing").unwrap_err().contains("no project"));
         fs::remove_dir_all(&p.root).unwrap();
