@@ -5,7 +5,8 @@
 //!   project.yaml        name, description, which file is the model
 //!   model.yaml          the model
 //!   model.layout.yaml   its layout (optional)
-//!   README.md           its documentation, in Markdown (optional)
+//!   README.md           its documentation's home page, in Markdown (optional)
+//!   docs/*.md           the documentation's other pages (optional)
 //!   data/*.csv          data files the model reads (`file:`, optional)
 //! projects/.archive/<id>/   archived projects, the same way
 //! ```
@@ -28,6 +29,8 @@ use serde_json::{Map, Value};
 pub const PROJECT_FORMAT: &str = "simulancer-project/0.1";
 pub const PROJECT_FILE: &str = "project.yaml";
 pub const DOCUMENTATION_FILE: &str = "README.md";
+/// Where the documentation's pages other than the home page are: `docs/<page>.md`.
+pub const DOCS_DIR: &str = "docs";
 /// Where the Modeling page keeps the data files a model reads (`file:`).
 pub const DATA_DIR: &str = "data";
 
@@ -87,6 +90,34 @@ pub struct Projects {
 }
 
 /// Project ids are folder names: lowercase letters, digits, `-` and `_`.
+/// A documentation page's name: its file is `docs/<name>.md`. The home page,
+/// `README.md`, is the empty name. Names are written like project ids.
+pub fn valid_page(page: &str) -> bool {
+    valid_id(page)
+}
+
+/// The file of a documentation page.
+pub fn page_file(page: &str) -> String {
+    if page.is_empty() {
+        DOCUMENTATION_FILE.to_string()
+    } else {
+        format!("{DOCS_DIR}/{page}.md")
+    }
+}
+
+/// The page a file is, if it's one: `README.md` is "", `docs/<name>.md` is
+/// `<name>`.
+pub fn page_of_file(file: &str) -> Option<String> {
+    if file == DOCUMENTATION_FILE {
+        return Some(String::new());
+    }
+    let name = file
+        .strip_prefix(DOCS_DIR)?
+        .strip_prefix('/')?
+        .strip_suffix(".md")?;
+    valid_page(name).then(|| name.to_string())
+}
+
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 64
@@ -252,7 +283,11 @@ impl Projects {
         let result = (|| {
             git(&dir, &["init", "-q", "-b", "main"])?;
             for (name, content) in files {
-                fs::write(dir.join(name), content).map_err(|e| e.to_string())?;
+                let path = dir.join(name);
+                if let Some(parent) = path.parent() {
+                    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+                fs::write(path, content).map_err(|e| e.to_string())?;
             }
             git(&dir, &["add", "-A"])?;
             git(&dir, &["commit", "-q", "-m", message])?;
@@ -311,6 +346,47 @@ impl Projects {
             .collect();
         files.sort();
         Ok(files)
+    }
+
+    /// The documentation's pages other than the home page: (name, text), by
+    /// name, from the working folder or as published.
+    pub fn doc_pages(
+        &self,
+        id: &str,
+        version: Option<&str>,
+    ) -> Result<Vec<(String, String)>, String> {
+        let dir = self.dir(id)?;
+        let files: Vec<String> = match version {
+            None => match fs::read_dir(dir.join(DOCS_DIR)) {
+                Ok(entries) => entries
+                    .filter_map(Result::ok)
+                    .filter_map(|e| Some(format!("{DOCS_DIR}/{}", e.file_name().to_str()?)))
+                    .collect(),
+                Err(_) => Vec::new(),
+            },
+            Some(v) => {
+                let tag = self.version_tag(id, v)?;
+                git(
+                    &dir,
+                    &["ls-tree", "--name-only", &tag, &format!("{DOCS_DIR}/")],
+                )
+                .unwrap_or_default()
+                .lines()
+                .map(str::to_string)
+                .collect()
+            }
+        };
+        let mut pages = Vec::new();
+        for file in files {
+            let Some(page) = page_of_file(&file).filter(|p| !p.is_empty()) else {
+                continue;
+            };
+            if let Some(text) = self.read_optional(id, version, &file)? {
+                pages.push((page, text));
+            }
+        }
+        pages.sort();
+        Ok(pages)
     }
 
     pub fn read(&self, id: &str, version: Option<&str>, file: &str) -> Result<String, String> {

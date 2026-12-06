@@ -381,6 +381,18 @@
   .doc-source { position: sticky; top: 12px; }
   .doc-source textarea { min-height: 460px; height: calc(100vh - 300px); padding: 12px; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
   .doc-source .hint { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+  /* The documentation's pages, on the left of /documentation (#177). */
+  #pages input[type="search"] { margin: 4px 0 8px; padding: 6px 8px; font-size: 13px; }
+  .doc-pages .unsaved-dot { color: var(--changed); font-weight: 700; }
+  .doc-pages .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #pages .doc-new { margin: 8px 0 0; }
+  .doc-new-form { margin-top: 10px; display: grid; gap: 6px; }
+  .doc-new-form .actions { margin: 0; }
+  .doc-new-form .hint, .doc-new-form .status { margin: 0; }
+  .doc-rename { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+  .doc-rename input { width: min(360px, 100%); }
+  .doc-rename .hint, .doc-rename .status { flex-basis: 100%; margin: 0; }
+  .markdown a.broken { color: var(--muted); text-decoration-style: dashed; }
   .doc-empty { max-width: 640px; }
   .doc-empty p { margin: 0 0 6px; }
   .doc-empty ul { margin: 0 0 16px; padding-left: 20px; color: var(--ink-2); }
