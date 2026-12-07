@@ -391,3 +391,82 @@ fn accumulated_parts_close_up_one_spacing_at_a_time() {
         assert_eq!(next_at_end - taken, SimTime::from_secs_f64(0.5));
     }
 }
+
+/// A machine always fed (parts dropped when it's full), stopping every 6
+/// parts for a 60 s tool change: 6 × 10 s of work, then 60 s down.
+fn tool_change(extra: &str) -> Spec {
+    with(
+        DETERMINISTIC,
+        &[
+            (
+                "interarrival: \"60 s\" }",
+                "interarrival: \"1 s\", when_blocked: drop }",
+            ),
+            (
+                "machine: { process_time: \"30 s\" }",
+                &format!(
+                    "machine:\n    process_time: \"10 s\"\n{extra}    failures:\n      - {{ name: tool_change, counts: parts, uptime: 6, downtime: \"60 s\" }}"
+                ),
+            ),
+            ("run_length: \"10 h\"", "run_length: \"100 h\""),
+        ],
+    )
+}
+
+#[test]
+fn failures_counted_in_parts_stop_after_that_many() {
+    let r = run(&tool_change(""));
+    let m = &r.servers[0];
+    // 100 h of 120 s cycles: 3000 stops, the machine down half the time.
+    assert_eq!(m.failures, 3000);
+    assert_near(m.failed, 0.5, 1e-3, "failed share");
+    assert_near(m.busy, 0.5, 1e-3, "busy share");
+    assert_conserved(&r);
+}
+
+#[test]
+fn a_failure_counted_in_parts_comes_before_the_next_part() {
+    // Nothing starts between the sixth part finishing and the stop, and every
+    // stop follows six finished parts.
+    let mut trace: Vec<(SimTime, TraceEvent)> = Vec::new();
+    simulate(&tool_change(""), 1, &mut trace);
+    let mut finished = 0;
+    let mut stops = 0;
+    for (_, e) in &trace {
+        match e {
+            TraceEvent::FinishedProcess { .. } => finished += 1,
+            TraceEvent::StartedProcess { .. } => {
+                assert!(finished < (stops + 1) * 6, "a part started before the stop");
+            }
+            TraceEvent::Failed { .. } => {
+                stops += 1;
+                assert_eq!(finished, stops * 6, "a stop after {finished} parts");
+            }
+            _ => {}
+        }
+    }
+    assert!(stops > 100);
+}
+
+#[test]
+fn a_batch_counts_once_toward_a_failure_in_parts() {
+    // Batches of 3: six batches (18 parts) between stops.
+    let spec = tool_change("    batch: 3\n");
+    let mut trace: Vec<(SimTime, TraceEvent)> = Vec::new();
+    let r = simulate(&spec, 1, &mut trace);
+    let mut finished = 0;
+    let mut stops = 0;
+    for (_, e) in &trace {
+        match e {
+            TraceEvent::FinishedProcess { .. } => finished += 1,
+            TraceEvent::Failed { .. } => {
+                stops += 1;
+                assert_eq!(finished, stops * 18, "a stop after {finished} parts");
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(r.servers[0].failures, stops as u64);
+    assert!(stops > 2000);
+    assert_conserved(&r);
+}

@@ -10,7 +10,7 @@ use simulancer_engine::spec::{
     Distribution, Experiment, Expr, Failure, FailureClock, Fleet, Hold, InputRule, MAX_ATTRIBUTES,
     MAX_CARRIED, MAX_TIMED, Measure, MeasureKind, Node, OnFailure, OrderQuantity, PacedLine,
     PartFilter, PerType, Place, QueueOrder, Resource, Restock, Routing, Schedule, Server,
-    ServerKind, SetTarget, Sink, Source, Spec, Variable, WhenBlocked,
+    ServerKind, SetTarget, Sink, Source, Spec, Uptime, Variable, WhenBlocked,
 };
 
 use crate::ThroughputPer;
@@ -717,7 +717,28 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                     ),
                 );
             }
-            let uptime = b.distribution(&f.uptime);
+            let uptime = match f.counts {
+                raw::FailureClock::Parts => {
+                    let count = match &f.uptime.value {
+                        Scalar::Number(n) if n.fract() == 0.0 && *n >= 0.0 => {
+                            raw::RawCount::Fixed(*n as u64)
+                        }
+                        Scalar::Number(n) => raw::RawCount::Text(n.to_string()),
+                        Scalar::Text(t) => match t.trim().parse::<u64>() {
+                            Ok(n) => raw::RawCount::Fixed(n),
+                            Err(_) => raw::RawCount::Text(t.clone()),
+                        },
+                    };
+                    let at = Spanned {
+                        value: count,
+                        referenced: f.uptime.referenced,
+                        defined: f.uptime.defined,
+                    };
+                    b.count(&at, "a failure's `uptime` in parts")
+                        .map(Uptime::Parts)
+                }
+                _ => b.distribution(&f.uptime).map(Uptime::Time),
+            };
             let downtime = b.distribution(&f.downtime);
             match (uptime, downtime) {
                 (Some(uptime), Some(downtime)) => failures.push(Failure {
@@ -727,6 +748,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                     clock: match f.counts {
                         raw::FailureClock::BusyTime => FailureClock::BusyTime,
                         raw::FailureClock::ClockTime => FailureClock::ClockTime,
+                        raw::FailureClock::Parts => FailureClock::Parts,
                     },
                     on_failure: match f.on_failure {
                         raw::OnFailure::Resume => OnFailure::Resume,

@@ -117,7 +117,7 @@ The biggest difference is how the flowchart is drawn:
 | **Seize**, **Release** around a Delay | `needs` on the server | |
 | **Seize** in one place, **Release** later | `takes` and `gives_back` | A part keeps units between two servers: beds, carts, kanban cards ([Kanban line template](../guides/templates.md)) |
 | **ResourcePool** | Resource | `capacity`, a `schedule`, `capacity` by time of day, and `order` for servers waiting on it |
-| **Downtime** | `failures` | `uptime` and `downtime` distributions; `counts: busy_time` or `clock_time` |
+| **Downtime** | `failures` | `uptime` and `downtime` distributions; `counts: busy_time`, `clock_time` or `parts` (every N agents) |
 | **SelectOutput** (probability) | `output: { rule: probability, weights }` | |
 | **SelectOutput** (condition), **SelectOutput5** | `output: { rule: by_condition, routes }` or `by_type` | Conditions on attributes, variables, the part type and `now` |
 | **Hold** | A queue's `hold` | `hold: { signal: ... }` waits for a signal sent by a source, server or sink; `hold: { until: "..." }` waits for a condition on variables |

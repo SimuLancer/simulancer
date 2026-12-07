@@ -1,6 +1,6 @@
 use simulancer_engine::SimTime;
 use simulancer_engine::spec::{
-    Arrivals, Distribution, FailureClock, Node, OnFailure, PerType, WhenBlocked,
+    Arrivals, Count, Distribution, FailureClock, Node, OnFailure, PerType, Uptime, WhenBlocked,
 };
 use simulancer_model::{LoadError, load_str};
 
@@ -1585,5 +1585,41 @@ fn named_distributions_are_checked() {
         ),
         "machine times:",
         "is not a valid name",
+    );
+}
+
+#[test]
+fn failures_can_be_counted_in_parts() {
+    let with_failure = |uptime: &str| {
+        replace(
+            MINIMAL,
+            "    process_time: \"50 s\"\n",
+            &format!(
+                "    process_time: \"50 s\"\n    failures:\n      - {{ name: tool_change, counts: parts, uptime: {uptime}, downtime: \"10 min\" }}\n"
+            ),
+        )
+    };
+    let spec = load_str(&with_failure("500")).unwrap().spec;
+    let f = &spec.servers[0].failures[0];
+    assert_eq!(f.clock, FailureClock::Parts);
+    assert_eq!(f.uptime, Uptime::Parts(Count::Fixed(500)));
+
+    let spec = load_str(&with_failure("\"discrete(480: 50%, 520: 50%)\""))
+        .unwrap()
+        .spec;
+    match &spec.servers[0].failures[0].uptime {
+        Uptime::Parts(c) => assert_eq!(c.mean(), 500.0),
+        other => panic!("uptime {other:?}"),
+    }
+
+    assert_one_error(
+        &with_failure("\"exponential(1 h)\""),
+        "tool_change",
+        "a failure's `uptime` in parts is a whole number",
+    );
+    assert_one_error(
+        &with_failure("2.5"),
+        "tool_change",
+        "a failure's `uptime` in parts",
     );
 }

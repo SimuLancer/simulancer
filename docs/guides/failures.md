@@ -21,6 +21,10 @@ servers:
         uptime: "exponential(2 d)"
         downtime: "lognormal(mean: 1 h, sd: 30 min)"
         counts: clock_time                              # happens whether it works or not
+      - name: die_change
+        uptime: 400                                     # parts between changes
+        downtime: "triangular(8 min, 10 min, 15 min)"
+        counts: parts                                   # after every 400 parts
 queues:
   inbound: { from: arrivals, to: press, capacity: 20 }
   outbound: { from: press, to: shipping }
@@ -36,7 +40,7 @@ experiment:
 ## Choices
 
 - **One failure per cause.** Jams, tool changes and power cuts have different clocks and different repair times. One failure with the average of all of them gets the variation wrong, and variation is what makes queues.
-- **`counts: busy_time` or `clock_time`.** Wear-out happens while working: tool wear, jams, a belt that stretches. Power cuts, a supplier's shortage or a sensor that drifts happen with the clock. A machine that's idle half the time fails half as often with `busy_time`.
+- **`counts: busy_time`, `clock_time` or `parts`.** Wear-out happens while working: tool wear, jams, a belt that stretches. Power cuts, a supplier's shortage or a sensor that drifts happen with the clock. A machine that's idle half the time fails half as often with `busy_time`. Stops planned by a count (a die change every 400 parts, a cleaning every 200 batches) are `parts`: the press stops once the 400th part is done, before taking the next, so when its speed changes, the number of stops per hour changes with it.
 - **`on_failure: resume` or `restart`.** `resume` (the default) continues the part where it stopped, like a machine that's paused. `restart` starts it again from the beginning, like a heat treatment that has to begin again.
 - **Uptime from records.** Maintenance records usually give a *mean time between failures* (MTBF) and a *mean time to repair* (MTTR). Use MTBF as the uptime's mean if it was measured over working time; if it's calendar time, use `clock_time` or convert it. Downtime is everything from the stop to the restart: waiting for the technician and the spare part, not only the repair itself.
 - **Shapes.** Exponential uptime says failures don't depend on age. Wear-out, where an old tool fails sooner, is a Weibull with a shape above 1. Repairs are rarely exponential: most are short, a few are long, which a lognormal or a gamma captures. See [Choosing distributions](distributions.md).

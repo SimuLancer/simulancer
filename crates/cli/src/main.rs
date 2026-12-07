@@ -30,7 +30,7 @@ use std::time::Instant;
 use clap::{Args, Parser, Subcommand};
 use simulancer_engine::spec::{
     Arrivals, BinaryOp, CapacityProfile, Changeover, Count, Distribution, Expr, Hold, InputRule,
-    Node, OrderQuantity, PerType, QueueOrder, Routing, ServerKind, SetTarget, Spec,
+    Node, OrderQuantity, PerType, QueueOrder, Routing, ServerKind, SetTarget, Spec, Uptime,
 };
 use simulancer_engine::{NoTrace, SimTime, parallel_replications, simulate};
 use simulancer_model::Model;
@@ -739,7 +739,10 @@ fn describe(path: &Path, model: &Model) -> String {
                 "  {:<12}   fails ({}) after {}, down for {}\n",
                 "",
                 f.name,
-                dist(&f.uptime),
+                match &f.uptime {
+                    Uptime::Time(d) => dist(d),
+                    Uptime::Parts(c) => format!("{} parts", count_text(c)),
+                },
                 dist(&f.downtime)
             );
         }

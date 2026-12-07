@@ -1302,13 +1302,16 @@ function startDrag(e, root, name, how = {
 
 /** A labeled input bound to a change path. `placeholder` shows the default
  *  when the model doesn't set the value. */
-function field(label, path, kind = "text", options = [], placeholder = null) {
+/** A labelled input or select for the value at `path`. A select's `also(value)` makes
+ *  more changes that go with the choice, undone together with it. */
+function field(label, path, kind = "text", options = [], placeholder = null, also = null) {
   const value = getAt(currentTree(), path);
   const error = errorFor(path);
   const id = `f-${path.replace(/\W/g, "-")}`;
   let input;
   if (kind === "select") {
-    input = el("select", { id, onchange: e => setChange(path, e.target.value) },
+    const choose = v => also ? batch(() => { setChange(path, v); also(v); }) : setChange(path, v);
+    input = el("select", { id, onchange: e => choose(e.target.value) },
       options.map(o => el("option", { value: o, selected: o === value }, o.replaceAll("_", " "))));
   } else {
     input = el("input", {
@@ -3332,10 +3335,14 @@ function failures(tree, p) {
     list.map((f, i) => el("div", { style: "margin-bottom: 10px" },
       el("div", { class: "row", style: "align-items: center; margin-bottom: 6px" },
         el("strong", {}, f.name), el("button", { onclick: () => remove(i), style: "flex: 0" }, "Remove")),
-      distField("Uptime between failures", `${path}.${i}.uptime`),
+      // Counted in parts, the uptime is a number of parts (or `discrete(...)` of them).
+      f.counts === "parts"
+        ? field("Parts between failures", `${path}.${i}.uptime`, "int")
+        : distField("Uptime between failures", `${path}.${i}.uptime`),
       distField("Downtime (repair)", `${path}.${i}.downtime`),
       el("div", { class: "row" },
-        field("Uptime counts", `${path}.${i}.counts`, "select", ["busy_time", "clock_time"]),
+        field("Uptime counts", `${path}.${i}.counts`, "select", ["busy_time", "clock_time", "parts"], null,
+          v => { if ((v === "parts") !== (f.counts === "parts")) setChange(`${path}.${i}.uptime`, v === "parts" ? 500 : "exponential(1 h)"); }),
         field(say("Interrupted part"), `${path}.${i}.on_failure`, "select", ["resume", "restart"])))),
     el("button", { onclick: add }, "Add a failure"));
 }

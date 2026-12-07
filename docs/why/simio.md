@@ -81,7 +81,7 @@ The training figure is AnyLogic's published price for a public course, used as a
 - **Data tables** read and written during a run, and binding them to spreadsheets or databases. SimuLancer reads columns of CSV files kept with the project ([Using observed data](../models.md#using-observed-data)), but doesn't write during a run.
 - **Your own objects:** there's no way to build a new kind of object.
 - **Workers that move**, and task sequences on a server.
-- **Schedules and failures for vehicles**, and count-based failures. (A capacity that changes with the time of day is there: [Capacity by time of day](../models.md#capacity-by-time-of-day).)
+- **Schedules and failures for vehicles**. (A capacity that changes with the time of day is there: [Capacity by time of day](../models.md#capacity-by-time-of-day).)
 - **Most custom statistics** (tally, state and output statistics): a model can [measure](../models.md#measures-measures) the time between two points, parts through an object and parts in some objects together, by part type or condition, but not any expression.
 - **Input analysis** beyond fitting: input parameters, and how much the inputs' sample size adds to the results' uncertainty.
 - **Optimization** as broad as OptQuest's: SimuLancer searches up to six decisions locally, one step at a time, for one key result. There's no global search, and no objective with constraints such as the least cost with throughput at least 60 /h yet ([#159](https://github.com/SimuLancer/simulancer/issues/159)).
@@ -122,7 +122,7 @@ The biggest difference is where parts wait:
 | Server: output buffer of 0 | Built in | A finished part waits in its slot until there's room downstream; the server shows as *blocked* |
 | Server: secondary resources | `needs` | The units are held while processing, and the server waits for all of them at once |
 | Server: changeover logic | `changeover` | One setup time for any change of part type, or one per change (`standard->premium: "8 min"`), like a changeover matrix |
-| Server: reliability logic | `failures` | Calendar-time-based is `counts: clock_time`; processing-time-based is `counts: busy_time`. No count-based failures yet |
+| Server: reliability logic | `failures` | Calendar-time-based is `counts: clock_time`; processing-time-based is `counts: busy_time`; count-based is `counts: parts` |
 | Server: task sequences | Not yet | |
 | **Combiner** | Assembly (`assembles`, `makes`) | A kit of given types becomes one new part. The parts in it are gone: there's no batch to split again, and no matching members by attribute |
 | **Combiner** + **Separator** (split batch) | `batch` | Processed together, then leave one by one |

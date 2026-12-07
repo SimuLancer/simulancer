@@ -238,13 +238,14 @@ servers:
       - name: breakdown
         uptime: "exponential(1 h)"       # operating time between failures
         downtime: "uniform(5 min, 15 min)"
-        counts: busy_time                # busy_time (default): wears only while processing; clock_time: always
+        counts: busy_time                # busy_time (default): wears only while processing; clock_time: always; parts: see below
         on_failure: resume               # resume (default) or restart the interrupted part
     input: { rule: first_come }          # needed with several incoming conveyors
     output: { rule: probability, weights: { c_ship: 0.9, c_rework: 0.1 } }
 ```
 
 - **Processing:** a server takes a part when it's up and has a free slot. Its slots can open and close with the time of day: see [Capacity by time of day](#capacity-by-time-of-day).
+- **Failures every N parts:** `counts: parts` counts parts processed instead of time, for a tool change every 500 cycles or a cleaning every 200 batches: `{ name: tool_change, counts: parts, uptime: 500, downtime: "10 min" }`. `uptime` is then a number of parts, or `discrete(...)` of them (`"discrete(480: 50%, 520: 50%)"`), and the count starts again after each repair. The server stops once the part that reaches the count is done, before it takes another, and the finished part leaves if there's room. A batch or a kit counts once. With a capacity above 1 the server counts for all its slots, and parts still in the others pause (or restart, with `on_failure: restart`) as with any failure. Unlike a time, the number of stops follows the speed: a faster machine changes tools more often per hour.
 - **Blocking:** a finished part stays in its slot until its outgoing conveyor has room. The server shows as *blocked* during that time.
 - **Process time per part type:** every type that can reach the server must have a time.
 - **`needs`:** resource units the server holds while it processes a part (see below).

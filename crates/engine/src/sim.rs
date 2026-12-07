@@ -97,7 +97,7 @@ use crate::rng::Rng;
 use crate::spec::{
     Arrivals, CapacityProfile, Conveyor, Distribution, FailureClock, Hold, InputRule,
     MAX_ATTRIBUTES, MAX_CARRIED, Node, OnFailure, OrderQuantity, Place, QueueOrder, Restock,
-    Routing, ServerKind, SetTarget, Spec, WhenBlocked,
+    Routing, ServerKind, SetTarget, Spec, Uptime, WhenBlocked,
 };
 use crate::trace::{Observer, PartId, TraceEvent};
 
@@ -197,6 +197,9 @@ struct FailureState {
     downtime_rng: Rng,
     /// Uptime left until this failure happens, measured on its clock.
     remaining: SimTime,
+    /// Counted in parts: the parts left until it happens (0 once it's due).
+    by_parts: bool,
+    parts_left: u32,
     /// When the clock last started running; `None` while paused.
     running_since: Option<SimTime>,
     generation: u64,
@@ -257,6 +260,14 @@ impl ServerState {
     /// Working: not failed and on shift.
     fn is_up(&self) -> bool {
         self.down_for.is_none() && !self.off_shift
+    }
+
+    /// A failure counted in parts is due: the server takes no new part
+    /// until it has happened.
+    fn stop_due(&self) -> bool {
+        self.failures
+            .iter()
+            .any(|f| f.by_parts && f.parts_left == 0)
     }
 
     /// A slot for a new part, if fewer than the open slots are in use.
@@ -413,6 +424,14 @@ fn after(now: SimTime, meters: f64, speed: f64) -> SimTime {
 
 fn duration(seconds: f64) -> SimTime {
     SimTime::from_secs_f64(seconds.max(0.0))
+}
+
+/// The uptime until a failure's next occurrence: a time, or a number of parts.
+fn draw_uptime(rng: &mut Rng, uptime: &Uptime) -> (SimTime, u32) {
+    match uptime {
+        Uptime::Time(d) => (duration(rng.sample(d)), 0),
+        Uptime::Parts(c) => (SimTime::ZERO, rng.count(c)),
+    }
 }
 
 /// Picks the conveyor a part ready to leave will take (see the module docs).
@@ -624,8 +643,10 @@ impl<'a, O: Observer> Sim<'a, O> {
                     .map(|f| {
                         let mut uptime_rng =
                             stream(format!("server/{}/failure/{}/uptime", s.name, f.name));
-                        let remaining = duration(uptime_rng.sample(&f.uptime));
+                        let (remaining, parts_left) = draw_uptime(&mut uptime_rng, &f.uptime);
                         FailureState {
+                            by_parts: matches!(f.uptime, Uptime::Parts(_)),
+                            parts_left,
                             uptime_rng,
                             downtime_rng: stream(format!(
                                 "server/{}/failure/{}/downtime",
@@ -2210,6 +2231,9 @@ impl<'a, O: Observer> Sim<'a, O> {
     fn pull(&mut self, server: usize) {
         self.mark_server(server);
         self.servers[server].pull_pending = false;
+        if self.servers[server].stop_due() {
+            return; // the stop comes first; repair pulls again
+        }
         if self.spec.servers[server].kind != ServerKind::Single {
             return self.pull_collecting(server);
         }
@@ -2619,6 +2643,17 @@ impl<'a, O: Observer> Sim<'a, O> {
         else {
             unreachable!("a current ProcessDone event belongs to a busy slot");
         };
+        // A start (one part, a batch or a kit) brings failures counted in
+        // parts one closer.
+        if holds {
+            for f in self.servers[server]
+                .failures
+                .iter_mut()
+                .filter(|f| f.by_parts)
+            {
+                f.parts_left = f.parts_left.saturating_sub(1);
+            }
+        }
         // Setup and processing; time suspended by a failure is waiting.
         if spec.value_added {
             part.spent.value_added += total.as_secs_f64();
@@ -2789,12 +2824,38 @@ impl<'a, O: Observer> Sim<'a, O> {
         let up = s.is_up();
         let busy = s.any_busy();
         for (mode, f) in self.spec.servers[server].failures.iter().enumerate() {
+            let state = &mut s.failures[mode];
+            if state.by_parts {
+                // Due once the count is reached, and happens at once (after
+                // the events already scheduled for now, like the other parts
+                // of a batch finishing) while the server is up.
+                match (state.running_since.is_some(), up && state.parts_left == 0) {
+                    (true, false) => {
+                        state.running_since = None;
+                        state.generation += 1;
+                    }
+                    (false, true) => {
+                        state.running_since = Some(self.now);
+                        state.generation += 1;
+                        self.events.schedule(
+                            self.now,
+                            Event::Failure {
+                                server,
+                                mode,
+                                generation: state.generation,
+                            },
+                        );
+                    }
+                    _ => {}
+                }
+                continue;
+            }
             let should_run = up
                 && match f.clock {
                     FailureClock::ClockTime => true,
                     FailureClock::BusyTime => busy,
+                    FailureClock::Parts => unreachable!("handled above"),
                 };
-            let state = &mut s.failures[mode];
             match (state.running_since, should_run) {
                 (Some(since), false) => {
                     state.remaining = state.remaining - (self.now - since);
@@ -2850,10 +2911,11 @@ impl<'a, O: Observer> Sim<'a, O> {
         self.mark_server(server);
         let s = &mut self.servers[server];
         s.down_for = None;
-        let uptime = s.failures[mode]
-            .uptime_rng
-            .sample(&self.spec.servers[server].failures[mode].uptime);
-        s.failures[mode].remaining = duration(uptime);
+        let state = &mut s.failures[mode];
+        (state.remaining, state.parts_left) = draw_uptime(
+            &mut state.uptime_rng,
+            &self.spec.servers[server].failures[mode].uptime,
+        );
         self.observer.record(
             self.now,
             TraceEvent::Repaired {

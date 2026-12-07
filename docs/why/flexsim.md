@@ -123,7 +123,7 @@ The biggest difference is where parts wait:
 | **Processor** | Server | `process_time` (one, or one per part type), `capacity` (the Processor's maximum content), `schedule` |
 | Processor setup time | `changeover` | One setup for any change of type, or one per change (`standard->premium: "8 min"`), like a from-to table |
 | Processor operators for setup or processing | `needs` | Units held while processing. Operators used only for the setup: not yet |
-| MTBF/MTTR | `failures` | `uptime` and `downtime` distributions; `counts: busy_time` or `clock_time`; `on_failure: resume` or `restart` |
+| MTBF/MTTR | `failures` | `uptime` and `downtime` distributions; `counts: busy_time`, `clock_time` or `parts` (every N items); `on_failure: resume` or `restart` |
 | **MultiProcessor** | Servers in a row | One server per operation |
 | **Combiner** (batch) | `batch` | Processed together, then leave one by one |
 | **Combiner** (join, pack) | Assembly (`assembles`, `makes`) | A kit of given types becomes one new part. No container to unpack again |

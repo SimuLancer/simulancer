@@ -623,6 +623,7 @@ pub enum FailureClock {
     #[default]
     BusyTime,
     ClockTime,
+    Parts,
 }
 
 #[derive(Debug, Default, Clone, Copy, Deserialize)]
