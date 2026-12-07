@@ -86,7 +86,7 @@ The training figure is AnyLogic's published price for a public course, used as a
 - **Warehousing**: racks with slots and storage rules. A queue with a capacity and restocking stands in for a store of goods.
 - **The Fluid library**, **A\* navigation**, the **People** module for healthcare, and **emulation** against real PLCs.
 - **Global tables written during a run.** SimuLancer reads CSV files kept with the project, as columns of observed data and as [tables](../models.md#tables-tables) looked up by part type or attribute, but doesn't write during a run.
-- **Optimization** as broad as OptQuest's: SimuLancer searches up to six decisions locally, one step at a time, for one key result. There's no global search, and no objective with constraints such as the least cost with throughput at least 60 /h yet ([#159](https://github.com/SimuLancer/simulancer/issues/159)).
+- **Optimization** as broad as OptQuest's: SimuLancer searches up to six decisions, from the current values or from the best of combinations spread over their ranges, one step at a time, for one key result, and can keep another key result within a target (such as the least cost with throughput at least 60 /h). It isn't a metaheuristic like OptQuest's: past its start, it only looks near the best it has found.
 - **Maturity.** A vendor with support, courses and consultants. SimuLancer is young, has one maintainer, and its model format can still change.
 
 If your models depend on task sequences, detailed conveyors or warehousing, SimuLancer isn't a replacement yet. Most line, cell and service models don't.
@@ -173,7 +173,7 @@ The biggest difference is where parts wait:
 | **Performance measures** | Every object reports its measures; the project's key results are the ones the pages and checks look at first |
 | Replications and confidence intervals | `replications`, at 95%. The **Replications check** says how many would make the key results as precise as `precision` asks |
 | Warm-up time | `warmup`; the **Warm-up check** says whether it's long enough and suggests one |
-| **Optimizer** (OptQuest) | **Find the best values…**: every combination of two decisions with KN, or a local search over three to six ([Finding the best values](../methods/comparisons.md#finding-the-best-values)). No global search, and no objective with constraints (#159) |
+| **Optimizer** (OptQuest) | **Find the best values…**: every combination of two decisions with KN, or a local search over three to six, optionally from a wider look and with a target on another key result ([Finding the best values](../methods/comparisons.md#finding-the-best-values)). Optionally from the best of combinations spread over the ranges, and keeping another key result within a target |
 | **Dashboards** (state charts, throughput, staytime) | The report: where each server's time goes, queues, conveyors, costs, the V-graph of a line, and every measure with its interval |
 | Exporting to Excel | `summary.json`, `replications.csv` or `replications.parquet`, and the event log |
 | 3D animation and recorded videos | 2D animation of the event log, in the browser |

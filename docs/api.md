@@ -392,11 +392,13 @@ One stage of selecting the best alternative of a finished comparison on one key 
 - `first` is the first stage's replications, and `alternatives` is how many alternatives started. Both stay the same in every stage.
 - `candidates` are the alternatives still in the running, by name. Without it, the stage uses all of the comparison's alternatives.
 - The smallest difference that matters is either `difference`, in the result's unit, or `share`, a share of the best mean. Use `share` for the first stage; its answer gives the `difference` to pass from then on.
+- `constraint` (optional) keeps another key result within a target: `{ "result": "Lead time", "at_most": "30 min" }`, or `at_least`. The target is written as for `expect:` (a time with its unit, a percentage, a plain number). See [A target on another key result](methods/comparisons.md#a-target-on-another-key-result).
 
-The answer is `{ "survivors": [{ "name", "mean" }], "next": 60, "replications": 30, "most": 214, "difference": 1.17, "limited": false, "unit": "parts/h" }`.
-- `survivors` are listed best mean first.
+The answer is `{ "survivors": [{ "name", "mean", "meets" }], "dropped": [], "next": 60, "replications": 30, "most": 214, "difference": 1.17, "limited": false, "unit": "parts/h" }`.
+- `survivors` are listed best mean first. With a constraint, `meets` says whether each keeps the target: `true`, or `null` when it isn't known yet.
+- `dropped` lists the candidates left out at this stage for missing the target. When every candidate misses it, `survivors` is empty.
 - `next` is the replications the next stage needs. When it's `null`, the selection is over and the first survivor is the best.
-- `limited` is true when several survivors are left because the 2,000-replication cap was reached.
+- `limited` is true when the 2,000-replication cap was reached with several survivors left, or with the best not yet known to keep the target.
 
 ### `GET /api/v1/runs/{id}/files/{name}`
 

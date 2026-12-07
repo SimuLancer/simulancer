@@ -80,7 +80,7 @@ The training figure is AnyLogic's published price for a public course, used as a
 - **Some logic modules** (Search, Match, Pickup, Dropoff) and Arena's **SIMAN blocks**. Hold and Signal have a counterpart (a queue's `hold`, an object's `signals`), and so do global variables (`variables`), but there's no scripting language: the model language grows a step at a time as real models need it ([#103](https://github.com/SimuLancer/simulancer/issues/103)). Pull production needs none of it: kanban and CONWIP cards are resources the parts carry, as in the [Kanban line template](../guides/templates.md).
 - **Statistics over time of any expression** (Statistic's time-persistent kind): a model's [measures](../models.md#measures-measures) record any expression for each part, and its variables report their mean and highest over time, but not a formula of them over time.
 - **Writing files** during a run. A model reads CSV files kept with the project, as observed data and as [tables](../models.md#tables-tables), when it loads.
-- **An optimizer** that searches over several decisions at once.
+- **OptQuest's metaheuristic** for many decisions: SimuLancer searches up to six, from a wider look over their ranges, one step at a time ([Finding the best values](../methods/comparisons.md#finding-the-best-values)).
 - **Maturity.** Decades of users, courses, consultants and a textbook. SimuLancer is young, has one maintainer, and its model format can still change.
 
 If your models depend on the first two, wait or ask for them. Most line, cell, warehouse and service models don't.
@@ -152,7 +152,7 @@ Most of what an Arena modeler knows carries over: entities flow through a networ
 | Half-widths | Every result has its 95% interval, as in Arena's replication reports |
 | Output Analyzer, Process Analyzer | Scenarios and paired comparisons on common random numbers, in the CLI (`compare`) and on the Simulation page |
 | Input Analyzer | `simulancer fit` and *Fit from data…* on the Modeling page: fits the usual distributions to a column of data and ranks them (Kolmogorov-Smirnov), or uses the data as they are with `empirical(...)`. See [Using observed data](../models.md#using-observed-data) |
-| OptQuest | **Try every value** on the Simulation page runs every value of one decision (up to 12) and says which does best; **Find the best values…** runs every combination of two decisions and selects the best with Kim and Nelson's procedure, adding replications only where needed, and searches three to six decisions locally, one step of one decision at a time. See [Decisions on the Simulation page](../scenarios.md#decisions-on-the-simulation-page). No global search, and no objective with constraints (#159) |
+| OptQuest | **Try every value** on the Simulation page runs every value of one decision (up to 12) and says which does best; **Find the best values…** runs every combination of two decisions and selects the best with Kim and Nelson's procedure, adding replications only where needed, and searches three to six decisions locally, one step of one decision at a time. See [Decisions on the Simulation page](../scenarios.md#decisions-on-the-simulation-page). Optionally from the best of combinations spread over the ranges, and keeping another key result within a target |
 
 
 ## Moving a model over

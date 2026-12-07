@@ -4260,6 +4260,10 @@ fn expectations(
     (out, diagnostics)
 }
 
+pub(crate) fn read_limit(text: &str) -> crate::Bound {
+    read_bound(&Scalar::Text(text.to_string()), &DefaultUnits::default())
+}
+
 /// A limit or an observed value as written, with every reading it allows.
 fn read_bound(s: &Scalar, defaults: &DefaultUnits) -> crate::Bound {
     match s {

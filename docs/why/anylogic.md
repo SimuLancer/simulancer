@@ -79,7 +79,7 @@ The training figure is AnyLogic's published price for a public course. The works
 - **The libraries:** pedestrians, rail, road traffic, fluids, and the Material Handling Library's conveyor networks, cranes, robots and free-space AGVs.
 - **3D and GIS maps.** SimuLancer animates in 2D, on its own drawing.
 - **Databases and Excel written during a run, or read live.** SimuLancer reads CSV files kept with the project, as columns of observed data and as [tables](../models.md#tables-tables) looked up by part type or attribute, but doesn't write during a run.
-- **Calibration and sensitivity experiments**, and **optimization** as broad as OptQuest's: SimuLancer searches up to six decisions locally, one step at a time, for one key result. There's no global search, and no objective with constraints yet ([#159](https://github.com/SimuLancer/simulancer/issues/159)).
+- **Calibration and sensitivity experiments**, and **optimization** as broad as OptQuest's: SimuLancer searches up to six decisions, from the current values or from the best of combinations spread over their ranges, one step at a time, for one key result, and can keep another key result within a target (such as the least cost with throughput at least 60 /h). It isn't a metaheuristic like OptQuest's: past its start, it only looks near the best it has found.
 - **Maturity.** A vendor with support, courses and a large community. SimuLancer is young, has one maintainer, and its model format can still change.
 
 If your models are agent-based, system dynamics, or depend on Java, SimuLancer isn't a replacement. Process models built from the Process Modeling Library's blocks often are.
