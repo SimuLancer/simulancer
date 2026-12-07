@@ -397,6 +397,10 @@ On 2026-12-01 the user asked for both remaining steps of #88 that don't need an 
   - `theme.js` gained `THEME.section(add)` so a page can add a section to the picker; `common.js` adds this one.
   - **FlexSim, AnyLogic and Plant Simulation (2026-12-07, #186):** added once their comparison pages had concept maps. The six choices sit in two columns, since the picker is 230 px wide. Each term must appear in its tool's page: `crates/cli/tests/docs.rs` reads `OTHER_TERMS` from `common.js` and fails on a term the page doesn't have, so the two can't drift apart. Terms are singular, as the pages' tables write them.
 
+## Energy (2026-12-07, issue #194)
+
+- `energy: { working, idle, failed, off }` in kW on servers (per unit of capacity, as costs) and vehicles, `energy_price` per kWh at the top of the model. Worked out in the CLI from the state shares, like costs: no engine change. Idle covers blocked and waiting. Results: *mean power (kW)* per object and for the model, *energy per part (kWh)*; with a price, an `energy` cost part in the total. Plain units (kW, W) parsed in the builder rather than a new dimension; the rows use the plain-number unit with the unit in their name, so no new result unit was needed. Standby left out: it changes behaviour. UI: a server's Energy section with the price; vehicles' power is YAML only for now.
+
 ## Preemption (2026-12-07, issue #191)
 
 - **On the queue, by its order:** `preempts: true` on a queue whose `order` ranks parts (an attribute or by type; `first_in` can't say who's more urgent), feeding a server that takes one part per slot (not a batch, kit or paced station). The issue waited for a real model; the user asked for every issue in this round, so it was built from the issue's sketch, kept small.
