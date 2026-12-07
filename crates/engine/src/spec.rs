@@ -877,6 +877,11 @@ pub struct Conveyor {
     pub patience: Option<PerType<Distribution>>,
     /// Queues only: what keeps parts in it until they may go on.
     pub hold: Option<Hold>,
+    /// Queues only: a part getting on ahead (by `order`) of a part in
+    /// service at the server it feeds, with no slot free, takes that part's
+    /// slot; the part goes back in line and, when it starts again, resumes
+    /// what was left or restarts.
+    pub preempts: Option<OnFailure>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -948,6 +953,7 @@ impl Conveyor {
             order: QueueOrder::FirstIn,
             patience: None,
             hold: None,
+            preempts: None,
         }
     }
 

@@ -695,6 +695,10 @@ pub struct RawQueue {
     pub hold: Option<Spanned<RawHold>>,
     /// Cost rate: `per_part_hour`, for each part waiting.
     pub cost: Option<RawCost>,
+    /// A part ahead by the order takes the server from one in service.
+    pub preempts: Option<Spanned<bool>>,
+    /// What the part taken out does when it starts again.
+    pub on_preempt: Option<Spanned<OnFailure>>,
 }
 
 /// Parts carried from one object to another by a vehicle.

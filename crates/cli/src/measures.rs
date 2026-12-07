@@ -386,6 +386,16 @@ fn collect_selected(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult
                     r.servers[i].failures as f64
                 });
             }
+            // Fed by a queue whose urgent parts take it from others.
+            if spec
+                .conveyors
+                .iter()
+                .any(|c| c.preempts.is_some() && c.to == simulancer_engine::spec::Node::Server(i))
+            {
+                add("server", &s.name, "preempted", Unit::Count, &|r| {
+                    r.servers[i].preempted as f64
+                });
+            }
         }
     }
     if wants(SummaryItem::ServerStates) {

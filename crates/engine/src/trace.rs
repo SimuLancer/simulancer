@@ -126,6 +126,13 @@ pub enum TraceEvent {
         part: PartId,
         server: usize,
     },
+    /// Taken out of service for a more urgent part, and back in line in
+    /// `conveyor`.
+    Preempted {
+        part: PartId,
+        server: usize,
+        conveyor: usize,
+    },
     Failed {
         server: usize,
         failure: usize,

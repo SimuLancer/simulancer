@@ -317,6 +317,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                 order: QueueOrder::FirstIn,
                 patience: None,
                 hold: None,
+                preempts: None,
             });
         }
     }
@@ -380,6 +381,64 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                 Some(hold)
             }),
         };
+        // Preemption: by an order that ranks parts, into a server taking one part at a time.
+        let preempts = if !q.preempts.as_ref().is_some_and(|p| p.value) {
+            if let Some(o) = &q.on_preempt {
+                b.error(
+                    o,
+                    format!(
+                        "queue `{}` has `on_preempt` but doesn't preempt (`preempts: true`)",
+                        name.value
+                    ),
+                );
+            }
+            Some(None)
+        } else {
+            let ranks = matches!(
+                order,
+                Some(QueueOrder::Lowest(_) | QueueOrder::Highest(_) | QueueOrder::ByType(_))
+            );
+            let server = raw
+                .servers
+                .0
+                .iter()
+                .find(|(n, _)| n.value == q.to.value)
+                .map(|(_, s)| s);
+            let in_line = raw
+                .lines
+                .0
+                .iter()
+                .any(|(_, l)| l.stations.value.contains(&q.to.value));
+            let problem = if q.patience.is_some() {
+                Some(
+                    "doesn't go with `patience`: a part taken out of service comes back to it, and doesn't give up",
+                )
+            } else if !ranks && order.is_some() {
+                Some("ranks parts: give it an `order` by an attribute or by type")
+            } else if server.is_none() {
+                Some("takes a server from a part: it has to feed a server")
+            } else if server.is_some_and(|s| s.batch.is_some() || s.assembles.is_some()) || in_line
+            {
+                Some(
+                    "takes a slot from a part, and its server collects batches or kits or moves with a line",
+                )
+            } else {
+                None
+            };
+            match problem {
+                Some(p) => {
+                    b.error(
+                        q.preempts.as_ref().expect("it preempts"),
+                        format!("queue `{}` preempts by its order, which {p}", name.value),
+                    );
+                    None
+                }
+                None => Some(Some(match q.on_preempt.as_ref().map(|o| o.value) {
+                    Some(raw::OnFailure::Restart) => OnFailure::Restart,
+                    _ => OnFailure::Resume,
+                })),
+            }
+        };
         if let (
             Some(from),
             Some(to),
@@ -388,12 +447,22 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             Some(order),
             Some(patience),
             Some(hold),
-        ) = (from, to, capacity, target_wait, order, patience, hold)
-        {
+            Some(preempts),
+        ) = (
+            from,
+            to,
+            capacity,
+            target_wait,
+            order,
+            patience,
+            hold,
+            preempts,
+        ) {
             conveyors.push(Conveyor {
                 order,
                 patience,
                 hold,
+                preempts,
                 ..Conveyor::queue(name.value.clone(), from, to, capacity, target_wait)
             });
         }
