@@ -1,3 +1,4 @@
+mod calibrate;
 mod columnar;
 mod compare;
 mod decisions;
@@ -75,6 +76,28 @@ enum Command {
     /// Suggest a distribution for observed durations: a column of a CSV
     /// file, or a plain list with one value per line.
     Fit(FitArgs),
+    /// Find the values of some numbers in a model, within limits, that make
+    /// its results closest to what the real system did (`observed:`).
+    Calibrate(CalibrateArgs),
+}
+
+#[derive(Args)]
+struct CalibrateArgs {
+    /// The model, with `observed:` values.
+    model: PathBuf,
+    /// A number to calibrate and its limits: `path=low..high`, like
+    /// `servers.mill.failures.0.downtime=4 min..20 min`. Repeat for several.
+    #[arg(long = "vary", required = true)]
+    vary: Vec<String>,
+    /// Number of replications for each candidate, overriding the model's.
+    #[arg(short, long)]
+    replications: Option<u32>,
+    /// Threads to run replications on [default: all CPU cores].
+    #[arg(short, long)]
+    threads: Option<usize>,
+    /// Write a scenario file with the calibrated values.
+    #[arg(long)]
+    write: Option<PathBuf>,
 }
 
 #[derive(Args)]
@@ -203,6 +226,7 @@ fn main() -> ExitCode {
             Err(e) => report_errors(Err(e)),
         },
         Command::Fit(args) => report_errors(fit_command(args)),
+        Command::Calibrate(args) => report_errors(calibrate_command(args)),
         Command::Serve(args) => report_errors(server::serve(args)),
     }
 }
@@ -442,6 +466,70 @@ fn fit_command(args: &FitArgs) -> Result<(), String> {
         );
     }
     Ok(())
+}
+
+fn calibrate_command(args: &CalibrateArgs) -> Result<(), String> {
+    let source = std::fs::read_to_string(&args.model)
+        .map_err(|e| format!("can't read {}: {e}", args.model.display()))?;
+    let params = args
+        .vary
+        .iter()
+        .map(|v| calibrate::Parameter::parse(v))
+        .collect::<Result<Vec<_>, _>>()?;
+    let data = files::DirData::next_to(&args.model);
+    let c = calibrate::calibrate(
+        &source,
+        &data,
+        &params,
+        args.replications,
+        thread_count(args.threads),
+    )?;
+    println!(
+        "calibrated {} in {} runs: distance to the observed values {:.4} -> {:.4} (sum of squared relative errors)\n",
+        args.model.display(),
+        c.runs,
+        c.distance_before,
+        c.distance
+    );
+    for ((p, start), value) in params.iter().zip(&c.start).zip(&c.values) {
+        println!("  {:<40} {} -> {}", p.path, p.text(*start), p.text(*value));
+    }
+    println!("\ncompared with the real system, before and after:");
+    for o in &c.observed {
+        println!("  {}\n    -> {}", o.before.text, o.after.text);
+    }
+    println!(
+        "\nA calibrated model matches the periods it was tuned to: check it against periods it wasn't calibrated on before trusting it."
+    );
+    if let Some(path) = &args.write {
+        let name = simulancer_model::to_tree(&source)
+            .ok()
+            .and_then(|t| t["name"].as_str().map(String::from))
+            .unwrap_or_else(|| "model".into());
+        let mut text = format!(
+            "format: simulancer-scenario/0.1\nname: {name}-calibrated\ndescription: Calibrated to the observed values by simulancer calibrate.\nbase: {}\nchanges:\n",
+            relative_to(&args.model, path)
+        );
+        for (k, v) in &c.changes {
+            text += &format!("  {k}: {v}\n");
+        }
+        std::fs::write(path, text).map_err(|e| format!("can't write {}: {e}", path.display()))?;
+        println!("wrote {}", path.display());
+    }
+    Ok(())
+}
+
+/// The model's path as a scenario file at `scenario` names it.
+fn relative_to(model: &Path, scenario: &Path) -> String {
+    let full = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let dir = match scenario.parent() {
+        Some(d) if !d.as_os_str().is_empty() => full(d),
+        _ => full(Path::new(".")),
+    };
+    let model = full(model);
+    model
+        .strip_prefix(&dir)
+        .map_or_else(|_| model.display().to_string(), |r| r.display().to_string())
 }
 
 fn run(args: &RunArgs) -> Result<(), String> {

@@ -44,6 +44,21 @@ With several periods, the observed values have their own spread, and their mean 
 - **Like with like.** A replication's length should match the period (5 days of measured time for weekly values), with the warm-up covering the start of the period. Measure the result the same way: lead time from the same start event to the same end event, and utilization over the same hours.
 - **Independent periods.** Consecutive weeks are often correlated, which makes the interval too narrow; leave gaps, or treat a *consistent* verdict on two or three values with care.
 
+## Calibrating
+
+Some inputs are never measured: a repair time nobody logs, the share of parts reworked. When the model is *off* against the observed values and an input like that is the likely cause, `simulancer calibrate` searches for the values that bring the model closest:
+
+```console
+$ simulancer calibrate model.yaml --vary "servers.mill.failures.0.downtime=4 min..20 min" --vary "resources.operator.capacity=1..4"
+```
+
+- **Which numbers:** any plain number in the model, or a number with a unit (`"8 m"`, `"10 min"`), by its path as scenarios write it, with a lower and upper limit. A distribution is calibrated through a number that stands for it (a constant time, a capacity, a length).
+- **How close:** the sum, over the observed results, of the squared relative error of the model's mean. Every candidate runs on the same random numbers, so a difference between two candidates comes from the values, not from noise.
+- **The search:** from the current values, each number one step up and down (a quarter of its range), moving to the first that's closer; when none is, the steps halve, until they're a 64th of the range or 80 runs are spent. It finds a good nearby fit, not always the best one.
+- **The answer:** the values before and after, every observed result before and after with its verdict, and with `--write`, a scenario with the calibrated values.
+
+**Calibrating is fitting.** A model tuned to these weeks will agree with these weeks, whatever is wrong with it. Keep some periods out of `observed:` while calibrating, then add them back and check the calibrated model against them: if it's *consistent* there too, the calibration found something real. Calibrate only what's genuinely unknown: an input that was measured should keep its measured value.
+
 ## What counts as validated
 
 There's no single test. A model is validated *for a purpose* when:

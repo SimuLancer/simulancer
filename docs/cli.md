@@ -145,3 +145,29 @@ best fit: lognormal(mean: 4.593 min, sd: 3.057 min)
 ```
 
 The file can be separated by commas, semicolons or tabs, with or without a header row; with semicolons or tabs, a decimal comma is read too. Each distribution's parameters are estimated by maximum likelihood (uniform and triangular from the range, with the mode that matches the mean). *KS D* is the largest gap between the fitted distribution and the data's, so smaller is better. The p-values come from the Kolmogorov distribution and are optimistic, since the parameters were estimated from the same data: use them to rank, not as a test. Several distributions often fit about equally well; then prefer the simpler one, or the one that matches how the process works (Law, *Simulation Modeling and Analysis*, chapter 6).
+
+## `calibrate`
+
+```text
+Find the values of some numbers in a model, within limits, that make its results closest to what the real system did (`observed:`)
+
+Usage: simulancer calibrate [OPTIONS] --vary <VARY> <MODEL>
+
+Arguments:
+  <MODEL>  The model, with `observed:` values
+
+Options:
+      --vary <VARY>                  A number to calibrate and its limits: `path=low..high`, like `servers.mill.failures.0.downtime=4 min..20 min`. Repeat for several
+  -r, --replications <REPLICATIONS>  Number of replications for each candidate, overriding the model's
+  -t, --threads <THREADS>            Threads to run replications on [default: all CPU cores]
+      --write <WRITE>                Write a scenario file with the calibrated values
+  -h, --help                         Print help
+```
+
+Finds the values of some numbers in the model, within the limits given, that bring its results closest to what the real system did (`observed:`). For example, a repair time nobody measured:
+
+```console
+$ simulancer calibrate two-cells.yaml --vary "servers.mill_b.failures.0.downtime=4 min..20 min" --write two-cells-calibrated.yaml
+```
+
+It prints the values before and after, each observed result before and after, and with `--write`, a scenario file with the calibrated values, to run or compare. See [Calibrating](methods/model-validation.md#calibrating).
