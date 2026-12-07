@@ -77,6 +77,10 @@ pub struct RawMeasure {
     pub count: Option<Spanned<String>>,
     /// Servers and connections whose parts are counted together.
     pub level: Option<Spanned<RawNames>>,
+    /// A formula recorded for each part...
+    pub record: Option<Spanned<Scalar>>,
+    /// ...as it leaves this object (reaches it, for a sink).
+    pub at: Option<Spanned<String>>,
     /// Only these part types.
     pub of: Option<Spanned<RawNames>>,
     /// Only parts for which this condition holds.

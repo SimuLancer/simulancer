@@ -1023,6 +1023,29 @@ b.js("document.getElementById('save').click()")
 b.wait("return document.getElementById('pending')?.textContent === 'all changes saved'", 10)
 model = json.load(urllib.request.urlopen(url + "/api/v1/projects/bank-branch"))["tree"]
 check(model.get("measures") == expected, f"measures kept: {model.get('measures')}")
+# A third: each customer's lateness as they leave (a formula for each part, issue #188).
+define("measures")
+b.wait("return document.getElementById('add-measure') !== null", 10)
+b.js("document.getElementById('add-measure').click()")
+b.wait("return document.querySelector('[data-measure=lead_time_2]') !== null")
+set_value("f-measure-kind-lead_time_2", "record")
+b.wait("return document.getElementById('f-measures-lead_time_2-record') !== null", 10)
+set_value("f-measures-lead_time_2-record", "now - due")
+set_value("f-measures-lead_time_2-at", "exit")
+b.js("const i = document.querySelector('[data-measure=lead_time_2] input[aria-label]'); i.value = 'lateness'; i.dispatchEvent(new Event('change'))")
+# (The status line above still lists an earlier step's unfinished decision, not this.)
+b.wait("return document.querySelector('[data-measure=lateness]') !== null && document.querySelector('.field.error') === null", 10)
+b.js("document.querySelector('[data-measure=lateness]').scrollIntoView({block: 'center'})")
+time.sleep(0.2)
+b.screenshot(f"{out}/34-record-measure.png")
+set_value("save-message", "Lateness", "input")
+b.js("document.getElementById('save').click()")
+b.wait("return document.getElementById('pending')?.textContent === 'all changes saved'", 10)
+detail = json.load(urllib.request.urlopen(url + "/api/v1/projects/bank-branch"))
+check(detail["tree"]["measures"]["lateness"] == {"record": "now - due", "at": "exit"}, f"saved: {detail['tree']['measures'].get('lateness')}")
+offered = [(m["object"], m["measure"], m["unit"]) for m in detail.get("measures", []) if m["object"] == "lateness"]
+check(offered == [("lateness", "mean", "s"), ("lateness", "minimum", "s"), ("lateness", "maximum", "s")], f"lateness results: {offered}")
+expected["lateness"] = {"record": "now - due", "at": "exit"}
 
 # --- Costs: a closed section on each object, opened to set a rate.
 b.go(url + "/modeling?project=bank-branch")
