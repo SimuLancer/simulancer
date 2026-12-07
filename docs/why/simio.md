@@ -78,7 +78,7 @@ The training figure is AnyLogic's published price for a public course, used as a
 
 - **3D**, Gantt charts and planning. SimuLancer animates in 2D and is for design decisions, not daily schedules.
 - **Processes** and add-on process triggers. SimuLancer's logic is attributes, variables, formulas, routing rules and held queues; there's no process language, and the model language grows a step at a time as real models need it ([#103](https://github.com/SimuLancer/simulancer/issues/103)).
-- **Data tables** read and written during a run, and binding them to spreadsheets or databases. SimuLancer reads columns of CSV files kept with the project ([Using observed data](../models.md#using-observed-data)), but doesn't write during a run.
+- **Data tables written during a run**, and binding them to spreadsheets or databases. SimuLancer reads CSV files kept with the project, as columns of observed data and as [tables](../models.md#tables-tables) looked up by part type or attribute, but doesn't write during a run.
 - **Your own objects:** there's no way to build a new kind of object.
 - **Workers that move**, and task sequences on a server.
 - **State and output statistics of any expression:** a model's [measures](../models.md#measures-measures) record any expression for each part (a tally), and its variables report their mean and highest over time, but not a formula of them over time.

@@ -78,7 +78,7 @@ The training figure is AnyLogic's published price for a public course. The works
 - **Statecharts, events and dynamic events.**
 - **The libraries:** pedestrians, rail, road traffic, fluids, and the Material Handling Library's conveyor networks, cranes, robots and free-space AGVs.
 - **3D and GIS maps.** SimuLancer animates in 2D, on its own drawing.
-- **Databases and Excel read and written during a run.** SimuLancer reads columns of CSV files kept with the project ([Using observed data](../models.md#using-observed-data)), but doesn't write during a run.
+- **Databases and Excel written during a run, or read live.** SimuLancer reads CSV files kept with the project, as columns of observed data and as [tables](../models.md#tables-tables) looked up by part type or attribute, but doesn't write during a run.
 - **Calibration and sensitivity experiments**, and **optimization** as broad as OptQuest's: SimuLancer searches up to six decisions locally, one step at a time, for one key result. There's no global search, and no objective with constraints yet ([#159](https://github.com/SimuLancer/simulancer/issues/159)).
 - **Maturity.** A vendor with support, courses and a large community. SimuLancer is young, has one maintainer, and its model format can still change.
 

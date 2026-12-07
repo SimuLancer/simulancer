@@ -1384,16 +1384,22 @@ function distField(label, path) {
   const value = getAt(tree, path);
   // The model's named distributions (#171), offered everywhere but in their own definitions.
   const names = path.startsWith("distributions.") ? [] : distributionsOf(tree);
-  const parsed = names.length && isDistributionName(value) ? { kind: "named", values: [value.trim()] } : parseDistribution(value);
+  // A process time can be a column of a table by part type (#190).
+  const columns = path.endsWith(".process_time") ? tableColumns(tree, "type") : [];
+  const fromTable = columns.includes(typeof value === "string" ? value.trim() : null);
+  const parsed = fromTable ? { kind: "table", values: [value.trim()] }
+    : names.length && isDistributionName(value) ? { kind: "named", values: [value.trim()] } : parseDistribution(value);
   if (!parsed) return field(label, path);
   const error = errorFor(path);
   const id = `f-${path.replace(/\W/g, "-")}`;
-  const d = parsed.kind === "named" ? { params: [], byName: true } : DISTRIBUTIONS[parsed.kind];
-  const options = [...Object.entries(DISTRIBUTIONS).map(([k, x]) => [k, x.label]), ...(names.length ? [["named", "One of the model's distributions"]] : [])];
+  const d = parsed.kind === "named" || parsed.kind === "table" ? { params: [], byName: true } : DISTRIBUTIONS[parsed.kind];
+  const options = [...Object.entries(DISTRIBUTIONS).map(([k, x]) => [k, x.label]), ...(names.length ? [["named", "One of the model's distributions"]] : []),
+    ...(columns.length ? [["table", say("A table's column, per part type")]] : [])];
   const kind = el("select", {
     id: `${id}-kind`, "aria-label": `${label}: distribution`,
     onchange: e => {
       if (e.target.value === "named") return setChange(path, names[0]);
+      if (e.target.value === "table") return setChange(path, columns[0]);
       if (parsed.kind === "named") {
         // Start from the named distribution's own definition when it has this kind.
         const own = parseDistribution(tree.distributions?.[parsed.values[0]]);
@@ -1411,7 +1417,10 @@ function distField(label, path) {
     el("select", { id: `${id}-name`, onchange: e => setChange(path, e.target.value) },
       ...(names.includes(parsed.values[0]) ? [] : [el("option", { value: parsed.values[0], selected: true }, `${parsed.values[0]} (not defined)`)]),
       ...names.map(n => el("option", { value: n, selected: n === parsed.values[0] || null }, `${n}: ${tree.distributions[n]}`))));
-  const inputs = parsed.kind === "named" ? [namedPicker()] : d.file ? [dataFileControls(id, parsed.file, args => setChange(path, formatFileDistribution(args)), true)] : d.params.map(([name, text], i) => el("label", { class: "param" }, text,
+  const columnPicker = () => el("label", { class: "param" }, "Column",
+    el("select", { id: `${id}-column`, onchange: e => setChange(path, e.target.value) },
+      ...columns.map(c => el("option", { value: c, selected: c === parsed.values[0] || null }, c))));
+  const inputs = parsed.kind === "table" ? [columnPicker()] : parsed.kind === "named" ? [namedPicker()] : d.file ? [dataFileControls(id, parsed.file, args => setChange(path, formatFileDistribution(args)), true)] : d.params.map(([name, text], i) => el("label", { class: "param" }, text,
     el("input", {
       id: `${id}-${name}`, value: parsed.values[i],
       onchange: e => {
@@ -1584,6 +1593,7 @@ function dataUsers(tree) {
     } else if (value && typeof value === "object") {
       for (const [k, v] of Object.entries(value)) {
         if (k === "arrival_times" && v?.file) add(v.file, `${path}.arrival times`);
+        else if (path === "tables" && v?.file) add(v.file, `tables.table ${k}`);
         else walk(v, path ? `${path}.${k}` : k);
       }
     }
@@ -1611,7 +1621,8 @@ function dataPanel(tree) {
       el("p", {}, used.length
         ? el("span", {}, "Read by ", ...used.flatMap((u, i) => [i ? ", " : "", el("b", {}, u)]), ".")
         : el("span", { class: "hint" }, "Not read by the model yet: pick ", el("b", {}, "From a data file"), " for a time, or ",
-          el("b", {}, "At the times in a data file"), say(" for how parts arrive at a source."))),
+          el("b", {}, "At the times in a data file"), say(" for how parts arrive at a source, or use it as a table."))),
+      tableControls(tree, f),
       el("pre", { class: "data-preview" }, f.preview.join("\n") + (f.rows > f.preview.length - 1 ? "\n…" : "")));
   };
   return el("div", { class: "data-files" },
@@ -1622,6 +1633,46 @@ function dataPanel(tree) {
       : el("div", { class: "data-empty", id: "data-empty" },
         el("p", {}, "No data files yet. Add one to use observed values as they are, instead of a fitted distribution, or to replay arrivals as they happened."),
         el("p", { class: "hint" }, "One value per row, in a column with a name in the first row. Separated by commas, semicolons or tabs; a decimal comma is fine with semicolons.")));
+}
+
+/** A data file used as a table (`tables:`): its key column and how rows are found, or a
+ *  button to use it as one. Formulas read its columns as `table.column` (#190). */
+function tableControls(tree, f) {
+  const entry = Object.entries(tree.tables || {}).find(([, t]) => t.file === f.path);
+  const header = f.columns.map(c => c.replace(/\s*\[.*\]\s*$/, ""));
+  if (!entry) {
+    if (f.columns.length < 2 || /^\d+$/.test(f.columns[0])) return null;
+    const base = f.name.replace(/\.[^.]*$/, "").toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^[^a-z_]+/, "") || "table";
+    let name = base;
+    for (let i = 2; allNames(tree).includes(name) || name in (tree.tables || {}) || attributesOf(tree).includes(name); i++) name = `${base}_${i}`;
+    // A change can't add a key under a map that isn't there: the first table adds `tables`.
+    const table = { file: f.path, key: header[0] };
+    return el("button", { class: "link", "data-use-table": f.name,
+      onclick: () => tree.tables ? setChange(`tables.${name}`, table) : setChange("tables", { [name]: table }) }, "Use as a table…");
+  }
+  const [name, t] = entry;
+  const p = `tables.${name}`;
+  const numbers = attributesOf(tree).filter(a => typeof tree.attributes[a]?.default === "number" || /^-?\d+(\.\d+)?$/.test(String(tree.attributes[a]?.default ?? "")));
+  const values = header.filter(c => c !== t.key);
+  return el("div", { class: "table-use", "data-table": name },
+    el("p", {}, "Table ", el("b", {}, name), ". Formulas read ", ...values.flatMap((c, i) => [i ? ", " : "", el("code", {}, `${name}.${c}`)]), "."),
+    el("div", { class: "row" },
+      field("Key column", `${p}.key`, "select", header),
+      field("Rows found by", `${p}.by`, "select", ["part type", ...numbers], null,
+        v => { if (v === "part type") setChange(`${p}.by`, null); })),
+    el("p", { class: "hint" }, t.by
+      ? say(`The last row whose key is at or below the part's ${t.by}.`)
+      : say("The row whose key column names the part's type. A time column (a unit in its header, like cut_time [min]) can be a process time per part type.")),
+    el("button", { class: "link danger", onclick: () => setChange(Object.keys(tree.tables).length > 1 ? p : "tables", null) }, "Stop using it as a table"));
+}
+
+/** `table.column` for the columns of the model's tables found by `by` ("type" or an
+ *  attribute), from the project's data files (the key column left out). */
+function tableColumns(tree, by) {
+  return Object.entries(tree.tables || {}).filter(([, t]) => by === "type" ? !t.by : t.by === by).flatMap(([name, t]) => {
+    const f = state.data.find(d => d.path === t.file);
+    return (f?.columns || []).map(c => c.replace(/\s*\[.*\]\s*$/, "")).filter(c => c !== t.key).map(c => `${name}.${c}`);
+  });
 }
 
 /** Uploads a file through the system's file dialog, as `name` if given (to replace one). */

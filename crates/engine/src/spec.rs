@@ -165,9 +165,27 @@ pub enum Expr {
     },
     /// Whether the part is of this type (an index into [`Spec::entities`]).
     IsType(usize),
+    /// A value from a table column (`tables:`), for the part. `name` is
+    /// `table.column`, for people.
+    Lookup {
+        name: Arc<str>,
+        key: LookupKey,
+        values: Arc<[f64]>,
+    },
     Neg(Box<Expr>),
     Not(Box<Expr>),
     Binary(BinaryOp, Box<Expr>, Box<Expr>),
+}
+
+/// How a table finds a part's row.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LookupKey {
+    /// By its type: `values` has one per part type (indexed like
+    /// [`Spec::entities`]).
+    Type,
+    /// By a plain-number attribute: the last row whose key (sorted, rising)
+    /// is at or below the attribute's value, or the first row below them all.
+    Attribute { index: usize, keys: Arc<[f64]> },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -205,6 +223,13 @@ impl Expr {
             Expr::Now => now.as_secs_f64(),
             Expr::Draw { distribution, .. } => rng.sample(distribution),
             Expr::IsType(e) => truth(entity == *e),
+            Expr::Lookup { key, values, .. } => match key {
+                LookupKey::Type => values[entity],
+                LookupKey::Attribute { index, keys } => {
+                    let row = keys.partition_point(|k| *k <= attributes[*index]);
+                    values[row.saturating_sub(1)]
+                }
+            },
             Expr::Neg(x) => -x.eval(attributes, entity, now, variables, rng),
             Expr::Not(x) => truth(x.eval(attributes, entity, now, variables, rng) == 0.0),
             Expr::Binary(op, a, b) => {

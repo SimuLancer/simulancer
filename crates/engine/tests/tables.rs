@@ -1,0 +1,146 @@
+//! Tables a model looks things up in (`tables:`): by part type, or by a
+//! plain-number attribute, from formulas and as a time per part type.
+
+use simulancer_engine::{NoTrace, SimTime, Spec, TraceEvent, simulate};
+
+struct Files(&'static [(&'static str, &'static str)]);
+
+impl simulancer_model::DataFiles for Files {
+    fn read(&self, path: &str) -> Result<String, String> {
+        self.0
+            .iter()
+            .find(|(p, _)| *p == path)
+            .map(|(_, text)| text.to_string())
+            .ok_or_else(|| format!("no data file `{path}`"))
+    }
+}
+
+const FILES: Files = Files(&[
+    (
+        "data/products.csv",
+        "product;cut_time [min];batch;bin\nframe;2,5;10;1\nfork;1,5;20;2\ncatalog_only;9;9;9\n",
+    ),
+    ("data/allowance.csv", "class,hours\n1,4\n3,8\n5,24\n"),
+]);
+
+/// Frames and forks cut for their table time; each gets a priority class
+/// and a due time `now + allowance.hours * 1 h` by its class.
+const MODEL: &str = r#"
+format: simulancer/0.1
+name: tables
+entities:
+  frame: {}
+  fork: {}
+attributes:
+  class: { default: 0 }
+  due: { default: "0 s" }
+  bin: { default: 0 }
+tables:
+  products: { file: data/products.csv, key: product }
+  allowance: { file: data/allowance.csv, key: class, by: class }
+sources:
+  arrivals:
+    creates: { frame: 0.5, fork: 0.5 }
+    interarrival: "10 min"
+    sets: { class: "uniform(0, 6)", bin: products.bin }
+servers:
+  cut:
+    process_time: products.cut_time
+    sets: { due: "now + allowance.hours * 1 h" }
+queues:
+  q_in: { from: arrivals, to: cut }
+  q_out: { from: cut, to: done }
+sinks:
+  done: {}
+measures:
+  allowance: { record: "(due - now) / 1 h", at: done }
+experiment: { replications: 1, run_length: "100 h", seed: 1 }
+"#;
+
+fn spec(yaml: &str) -> Spec {
+    match simulancer_model::load_with_data(yaml, &FILES) {
+        Ok(model) => model.spec,
+        Err(err) => panic!("{}", err.render("test.yaml", yaml)),
+    }
+}
+
+#[test]
+fn a_time_per_part_type_comes_from_a_column() {
+    let mut trace: Vec<(SimTime, TraceEvent)> = Vec::new();
+    simulate(&spec(MODEL), 1, &mut trace);
+    let mut started = std::collections::HashMap::new();
+    let mut seen = 0;
+    for (t, e) in &trace {
+        match e {
+            TraceEvent::Created { part, entity, .. } => {
+                started.insert(*part, (*entity, None));
+            }
+            TraceEvent::StartedProcess { part, .. } => {
+                started.get_mut(part).unwrap().1 = Some(*t);
+            }
+            TraceEvent::FinishedProcess { part, .. } => {
+                let (entity, start) = started[part];
+                let took = (*t - start.unwrap()).as_secs_f64();
+                // 2,5 min for frames, 1,5 for forks (a decimal comma).
+                assert_eq!(took, [150.0, 90.0][entity]);
+                seen += 1;
+            }
+            _ => {}
+        }
+    }
+    assert!(seen > 500);
+}
+
+#[test]
+fn formulas_look_rows_up_by_type_and_by_attribute() {
+    let r = simulate(&spec(MODEL), 1, &mut NoTrace);
+    // The allowance by class (0 to 6): below 1 the first row, then the last
+    // row at or below: 4 h for classes up to 3, 8 h to 5, 24 h above.
+    let a = &r.measures[0].time;
+    assert_eq!(a.min, 4.0);
+    assert_eq!(a.max, 24.0);
+    let mean = a.mean();
+    // Classes uniform on 0-6: 4 h half the time, 8 h a third, 24 h a sixth.
+    let expected = 4.0 / 2.0 + 8.0 / 3.0 + 24.0 / 6.0;
+    assert!((mean - expected).abs() < 0.6, "{mean} vs {expected}");
+}
+
+#[test]
+fn table_errors() {
+    let errors = |yaml: &str| match simulancer_model::load_with_data(yaml, &FILES) {
+        Ok(_) => panic!("expected an error"),
+        Err(e) => e
+            .diagnostics()
+            .iter()
+            .map(|d| d.message.clone())
+            .collect::<Vec<_>>()
+            .join("\n"),
+    };
+    let with = |from: &str, to: &str| {
+        assert!(MODEL.contains(from), "test bug: {from}");
+        MODEL.replacen(from, to, 1)
+    };
+    assert!(errors(&with("key: product", "key: sku")).contains("has no column `sku`"));
+    assert!(errors(&with("bin: products.bin", "bin: products.size")).contains("no column `size`"));
+    assert!(
+        errors(&with(
+            "process_time: products.cut_time",
+            "process_time: products.batch"
+        ))
+        .contains("holds plain numbers")
+    );
+    assert!(
+        errors(&with(
+            "process_time: products.cut_time",
+            "process_time: allowance.hours"
+        ))
+        .contains("found by an attribute")
+    );
+    assert!(errors(&with("by: class", "by: due")).contains("holds a time"));
+    assert!(
+        errors(&with("data/allowance.csv, key", "data/missing.csv, key")).contains("no data file")
+    );
+    // A table by part type needs a row for every type a formula may look up.
+    let more_types = with("  fork: {}\n", "  fork: {}\n  wheel: {}\n");
+    assert!(errors(&more_types).contains("no row for part type wheel"));
+}

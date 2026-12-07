@@ -1151,6 +1151,7 @@ fn formula(spec: &Spec, f: &Expr) -> String {
             dist_body(distribution, value)
         }
         Expr::IsType(e) => format!("type == {}", spec.entities[*e]),
+        Expr::Lookup { name, .. } => name.to_string(),
         Expr::Neg(x) => format!("-{}", formula(spec, x)),
         Expr::Not(x) => format!("not {}", formula(spec, x)),
         Expr::Binary(op, a, b) => {
