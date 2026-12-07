@@ -344,18 +344,20 @@ function unitOfSlot(info, units, slot) {
 }
 
 /** Where each unit of the resources the layout draws goes, from the event
- *  log's resource_taken and resource_returned. The engine doesn't move
- *  resources, so this is only a picture: the nearest free unit walks to the
+ *  log's resource_taken and resource_returned. Unless they walk in the model
+ *  (`walks:`, then at its speed, staying where they worked), the engine
+ *  doesn't move resources, so this is only a picture: the nearest free unit walks to the
  *  server's crew spot (on the unit working the part) while the work goes on,
  *  stays there while free, and goes back to its spot in the layout after
  *  LINGER without work. Returns { resource: [{ home, legs }] }, legs being
  *  { t, from, to, dur } in time order. */
 function planWalks(header, events, graph, layout) {
   const plans = {};
+  // Units that walk in the model (`walks:`) walk at its speed and stay where they worked.
   for (const r of header.resources || []) {
     if (!layout.crews?.[r.name]) continue;
     plans[r.name] = crewSpots(layout.crews[r.name].at, Math.min(r.capacity, MAX_CREW))
-      .map(home => ({ home, legs: [], job: null, idleSince: -Infinity, atHome: true }));
+      .map(home => ({ home, legs: [], job: null, idleSince: -Infinity, atHome: true, speed: r.walks?.speed || WALK_SPEED, stays: !!r.walks }));
   }
   if (!Object.keys(plans).length) return plans;
   const looks = {};
@@ -373,10 +375,10 @@ function planWalks(header, events, graph, layout) {
   };
   const walk = (u, t, to) => {
     const from = walkerAt(u, t);
-    u.legs.push({ t, from, to, dur: Math.hypot(to[0] - from[0], to[1] - from[1]) / WALK_SPEED });
+    u.legs.push({ t, from, to, dur: Math.hypot(to[0] - from[0], to[1] - from[1]) / u.speed });
   };
   const goHome = (u, now) => {
-    if (u.job || u.atHome || u.idleSince + LINGER > now) return;
+    if (u.stays || u.job || u.atHome || u.idleSince + LINGER > now) return;
     walk(u, u.idleSince + LINGER, u.home);
     u.atHome = true;
   };

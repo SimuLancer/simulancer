@@ -81,7 +81,7 @@ The training figure is AnyLogic's published price for a public course, used as a
 
 - **3D** and its realism: racks, robots, cranes, elevators and people walking a floor plan. SimuLancer animates in 2D.
 - **Process Flow** and **FlexScript**. SimuLancer's logic is attributes, variables, formulas, routing rules, signals and held queues; there's no process language, and the model language grows a step at a time as real models need it ([#103](https://github.com/SimuLancer/simulancer/issues/103)).
-- **Task executers with task sequences**: operators that walk, carry and do several jobs in order, robots, cranes and elevators. Resources in SimuLancer don't move, and a vehicle's trip goes from one place to one other.
+- **Task executers with task sequences**: operators that carry and do several jobs in order, robots, cranes and elevators. Resources in SimuLancer can [walk](../models.md#units-that-walk) to the servers that need them, but don't carry, and a vehicle's trip goes from one place to one other.
 - **Conveyor details**: decision points, photo eyes, merges and transfers. SimuLancer's conveyors have a length, a speed and a spacing, and accumulate or not.
 - **Warehousing**: racks with slots and storage rules. A queue with a capacity and restocking stands in for a store of goods.
 - **The Fluid library**, **A\* navigation**, the **People** module for healthcare, and **emulation** against real PLCs.
@@ -132,7 +132,7 @@ The biggest difference is where parts wait:
 | **Conveyor** (accumulating) | Conveyor | Length, speed and spacing; parts queue at the end |
 | **Conveyor** (non-accumulating) | Conveyor with `type: non_accumulating` | The whole belt stops while the part at its end can't leave |
 | **Rack**, warehousing | A queue with a `capacity`, kept stocked by a source (`restocks`, `reorder_point`, `lead_time`) | No slots or storage rules |
-| **Operator** | Resource (`needs`), drawn as people | The animation shows them walking to the server, but in the model resources don't move and walking takes no time |
+| **Operator** | Resource (`needs`), drawn as people | With `walks`, the nearest free one walks to the server, at a speed and over distances from the drawing, and the part waits for it |
 | Operator kept with an item between objects | `takes` and `gives_back` | A part keeps units between two servers: pallets, carts, kanban cards ([Kanban line template](../guides/templates.md)) |
 | **Transporter**, **AGV** | Vehicles and transports | A fleet with `count`, `speed`, `load_time`, `unload_time` and a `home`; on demand, with distances per transport. `carries` for several items a trip, `schedule` and `failures` |
 | **Dispatcher** | The nearest idle vehicle; a resource's `order` for servers waiting on it | No custom dispatching rules |

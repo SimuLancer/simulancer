@@ -75,6 +75,10 @@ pub struct ResourceResult {
     /// Time-weighted share of units in use while on shift (all the time
     /// without a schedule).
     pub busy: f64,
+    /// Units that walk: the share of their time on shift spent walking (part
+    /// of `busy`), and the meters walked over the measured period.
+    pub walking: f64,
+    pub walked: f64,
     /// Share of time off shift.
     pub off_shift: f64,
     /// Share of all time worked after a shift ended (`finish_work`).

@@ -438,6 +438,23 @@ servers:
 - **Priority:** `order: [lathe_b, lathe_a]` serves the servers listed first, in that order, when several are waiting; servers not listed follow, first come, first served. A server that can't start (it needs more units than are free) doesn't hold back one behind it that can.
 - **Results:** each resource reports *busy*, the share of its units in use (while on shift, if it has a schedule). Each server that needs resources reports *waiting for resources*, the share of its working time a part was ready but the units weren't. That time is part of *idle*.
 
+### Units that walk
+
+```yaml
+resources:
+  operator:
+    capacity: 2
+    walks: { speed: "1.2 m/s", home: lathe_a, distances: { lathe_a: { lathe_b: "12 m", mill: "20 m" }, lathe_b: { mill: "9 m" } } }
+```
+
+Without `walks`, a unit is wherever it's needed the moment it's free. With it, each unit is at a server, and walking takes time:
+
+- **Where they are:** every unit starts at `home` (a server). A unit stays where it finished its last part, until it's needed elsewhere.
+- **Who goes:** when a server starts a part, it takes the nearest free units (on duty first). The part waits in its slot until the last of them gets there, at `speed`, then its setup and processing start. A batch waits once.
+- **Distances:** between each pair of servers that need the resource, and its home, either way. Pairs not under `distances` take `distance` (`distance: "10 m"`); with neither, it's an error naming the missing pairs. On the Modeling page they come from the drawing (straight lines), and **Distances from the drawing** measures them again after objects move.
+- **Results:** *busy* counts walking. *Walking* is the share of the units' time on shift spent walking, and *meters walked* is the distance over the measured period. The server waiting for a unit to walk there counts that time as *waiting for resources*, not busy. In the animation, drawn units walk at the model's speed and stay where they worked.
+- **Not covered:** routes around obstacles (distances are as given), units carrying parts (that's a vehicle), and sequences of several tasks. A resource parts carry (`takes`) can't walk.
+
 ### Resources parts carry
 
 ```yaml
@@ -666,4 +683,4 @@ resources:
 - Every conveyor has a `path`. Queues and transports aren't listed: they're drawn straight between their objects. A path can start and end under an object's drawing (its position is a fine end point): the drawing stops it at the object's edge.
 - `vehicles` (optional) says what each fleet is drawn as: `forklifts: { model: forklift }`. A fleet can be a `forklift` (the default), an `agv`, a `pallet_jack` (walked behind by its operator), a `tugger` (a tow tractor with two carts) or a `truck` (a flatbed). Vehicles stop on the floor in front of an object, drive straight between those stops facing the way they go, and carry their load on the forks, the deck, the first cart or the bed. The Modeling diagram shows each fleet parked where it starts (`home`). A fleet the model doesn't have, or a look that isn't one of these, is a warning.
 - `entities` (optional) says what each part type is drawn as: `customer: { model: person }`. A part type can be a `box` (the default), a `pallet` or a `person`. Where a model has several part types, a box or pallet gets a sticker in the type's color and a person a shirt in it. People wait in front of a server rather than on it. A part type the model doesn't have, or a look that isn't one of these, is a warning.
-- `resources` (optional) draws a resource's units as people: `operator: { position: [6, 0, 3], model: worker }`. `position` is where they wait while free (in rows of up to six), and the look is a `worker` (the default, with a vest and helmet) or a `clerk`. In the animation the nearest free one walks to the server that takes it and stands at the unit working (behind a counter, at a bench, else at the front right corner); when it's free it stays there for two minutes, in case more work comes, then walks back. This is only a picture: in the model, resources don't move and walking takes no time. A server whose `needs` are all drawn this way doesn't draw its own operators. A resource the model doesn't have, or a look that isn't one of these, is a warning. Resources the layout doesn't list aren't drawn.
+- `resources` (optional) draws a resource's units as people: `operator: { position: [6, 0, 3], model: worker }`. `position` is where they wait while free (in rows of up to six), and the look is a `worker` (the default, with a vest and helmet) or a `clerk`. In the animation the nearest free one walks to the server that takes it and stands at the unit working (behind a counter, at a bench, else at the front right corner); when it's free it stays there for two minutes, in case more work comes, then walks back. This is only a picture: in the model, resources don't move and walking takes no time, unless they [walk](#units-that-walk), and then they walk at its speed and stay where they worked. A server whose `needs` are all drawn this way doesn't draw its own operators. A resource the model doesn't have, or a look that isn't one of these, is a warning. Resources the layout doesn't list aren't drawn.

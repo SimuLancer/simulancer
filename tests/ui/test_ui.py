@@ -1352,4 +1352,28 @@ b.wait("return document.getElementById('pending')?.textContent === 'all changes 
 tree = json.load(urllib.request.urlopen(url + "/api/v1/projects/tables-line"))["tree"]
 check(tree["tables"] == {"machines": {"file": "data/machines.csv", "key": "type"}}, f"table saved: {tree.get('tables')}")
 check(tree["servers"]["lathe"]["process_time"] == "machines.lathe", f"process time: {tree['servers']['lathe']['process_time']}")
+# --- Walking units (issue #189): a teller also staffs the kiosk, and walks between them.
+from_template("bank-branch", "walk-bank")
+b.go(url + "/modeling?project=walk-bank")
+b.wait("return document.querySelector('.diagram > svg') !== null", 10)
+b.js("setChange('servers.kiosk.needs', { teller: 1 })")
+define("resources")
+b.wait("return document.getElementById('f-walks-teller') !== null", 10)
+walks = "document.querySelector('[data-resource=teller]').closest('.resource').querySelector('details[data-section=walks]')"
+check(b.js(f"return {walks}.open") is False, "Walks starts closed")
+b.js(f"{walks}.open = true")
+b.js("document.getElementById('f-walks-teller').click()")
+b.wait("return document.getElementById('f-resources-teller-walks-speed') !== null", 10)
+tree_walks = b.js("return currentTree().resources.teller.walks")
+check(tree_walks["home"] == "kiosk" and "tellers" in tree_walks["distances"].get("kiosk", {}), f"distances from the drawing: {tree_walks}")
+b.wait("return document.querySelector('.field.error') === null && !document.querySelector('.status:not(.ok)')", 10)
+b.js(f"{walks}.scrollIntoView({{block: 'center'}})")
+time.sleep(0.2)
+b.screenshot(f"{out}/38-walking.png")
+set_value("save-message", "Tellers walk to the kiosk", "input")
+b.js("document.getElementById('save').click()")
+b.wait("return document.getElementById('pending')?.textContent === 'all changes saved'", 10)
+detail = json.load(urllib.request.urlopen(url + "/api/v1/projects/walk-bank"))
+offered = [m["measure"] for m in detail.get("measures", []) if m["object"] == "teller"]
+check("walking" in offered and "meters walked" in offered, f"walking results: {offered}")
 print("web UI sessions (Modeling and Simulation): all checks passed")

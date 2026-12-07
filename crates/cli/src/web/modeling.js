@@ -725,6 +725,14 @@ function rename(section, oldName, newName) {
       for (const [f, v] of Object.entries(tree.vehicles || {})) if (v.home === oldName) setChange(`vehicles.${f}.home`, newName);
       for (const [r, res] of Object.entries(tree.resources || {})) {
         if (res.order?.includes(oldName)) setChange(`resources.${r}.order`, res.order.map(x => x === oldName ? newName : x));
+        // Walking units: their home and the distances name servers.
+        const w = res.walks;
+        if (w && (w.home === oldName || JSON.stringify(w.distances || {}).includes(`"${oldName}"`))) {
+          const rename = x => x === oldName ? newName : x;
+          const distances = Object.fromEntries(Object.entries(w.distances || {}).map(([a, row]) =>
+            [rename(a), Object.fromEntries(Object.entries(row || {}).map(([b, d]) => [rename(b), d]))]));
+          setChange(`resources.${r}.walks`, { ...w, home: rename(w.home), ...(w.distances ? { distances } : {}) });
+        }
       }
       state.layout.positions[newName] = state.layout.positions[oldName];
       delete state.layout.positions[oldName];
@@ -2253,9 +2261,47 @@ function resourcesPanel(tree) {
         hint: say("Outside these periods none are on duty; a unit busy when its period ends finishes its part first.") }),
       scheduleField(tree, `resources.${r}.schedule`, "Available"),
       resourceOrderField(tree, r),
+      walksSection(tree, r),
       crewLookField(tree, r),
       costSection(`resources.${r}`, timeRates(tree, tree.resources[r], "each unit")))),
     el("button", { id: "add-resource", onclick: () => setChange(`resources.${freeName(tree, "operator")}`, { capacity: 1 }) }, "+ Resource"));
+}
+
+/** Units that walk between the servers that need them (#189): a section closed until used. */
+function walksSection(tree, r) {
+  const p = `resources.${r}.walks`;
+  const walks = tree.resources[r].walks;
+  const users = Object.entries(tree.servers || {}).filter(([, s]) => s.needs && r in s.needs).map(([n]) => n);
+  const servers = Object.keys(tree.servers || {});
+  // Straight lines between the servers on the drawing, in whole meters.
+  const fromDrawing = home => {
+    const places = [...new Set([...users, home])].filter(n => state.layout.positions?.[n]);
+    const out = {};
+    places.forEach((a, i) => places.slice(i + 1).forEach(b => {
+      const [pa, pb] = [state.layout.positions[a], state.layout.positions[b]];
+      (out[a] ||= {})[b] = `${Math.max(1, Math.round(Math.hypot(pb[0] - pa[0], pb[1] - pa[1])))} m`;
+    }));
+    return out;
+  };
+  const pairs = walks?.distances ? Object.values(walks.distances).reduce((n, row) => n + Object.keys(row || {}).length, 0) : 0;
+  return section("resources", "walks", "Walks", { used: !!walks, summary: walks ? `${walks.speed}${pairs ? `, ${pairs} distance${pairs === 1 ? "" : "s"}` : ""}` : "" },
+    el("label", { class: "check" },
+      el("input", {
+        type: "checkbox", id: `f-walks-${r}`, checked: walks ? true : null,
+        onchange: e => {
+          const home = users[0] || servers[0];
+          setChange(p, e.target.checked ? { speed: "1.2 m/s", home, distances: fromDrawing(home) } : null);
+        },
+      }), say("Units walk to the servers that need them, and wait there for the next")),
+    walks ? [
+      field("Walking speed", `${p}.speed`),
+      field("Where they start", `${p}.home`, "select", servers),
+      field("Between servers not listed", `${p}.distance`, "text", [], "every pair is listed"),
+      el("p", { class: "hint" }, pairs
+        ? `${pairs} distance${pairs === 1 ? "" : "s"} between ${users.join(", ")}: straight lines on the drawing, kept in the model.`
+        : "No distances yet."),
+      el("button", { class: "link", id: `walks-from-drawing-${r}`, onclick: () => setChange(`${p}.distances`, fromDrawing(walks.home)) }, "Distances from the drawing"),
+    ] : null);
 }
 
 /** Whether a resource's units are drawn as people walking to the servers
