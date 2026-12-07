@@ -219,6 +219,34 @@ pub fn load_with_data(source: &str, data: &dyn DataFiles) -> Result<Model, LoadE
     build::build(raw, data).map_err(LoadError::Invalid)
 }
 
+/// The model with its observed data resampled (with replacement) for
+/// resample `b`, to see how much the data's sample size adds to the
+/// results' uncertainty: every data file but tables and arrival times, which
+/// are lookups and traces, not samples. A data file's header stays; its rows
+/// are drawn from its own rows, as many as it has, from a stream named after
+/// the file. Distributions written out in the model aren't resampled.
+pub fn load_resampled(source: &str, data: &dyn DataFiles, b: u32) -> Result<Model, LoadError> {
+    let raw: raw::RawModel = parse_yaml(source)?;
+    let mut keep: Vec<String> = raw
+        .tables
+        .0
+        .iter()
+        .map(|(_, t)| t.file.value.clone())
+        .collect();
+    for (_, s) in &raw.sources.0 {
+        if let Some(a) = &s.arrival_times {
+            keep.push(a.value.file.clone());
+        }
+    }
+    let resampled = data::Resampled {
+        inner: data,
+        seed: raw.experiment.seed,
+        resample: b,
+        keep,
+    };
+    build::build(raw, &resampled).map_err(LoadError::Invalid)
+}
+
 /// A model file as a generic tree (maps in file order): what scenario change
 /// paths address. Not validated; use [`load_str`] for that.
 pub fn to_tree(source: &str) -> Result<serde_json::Value, LoadError> {

@@ -749,6 +749,8 @@ impl AppState {
                 measure: r.measure,
             })
             .collect();
+        let data = crate::files::MemData(&job.data);
+        let resample = |b: u32| crate::files::resampled(&job.model_text, &data, b);
         let result = runner::execute(
             &job.model,
             &RunOptions {
@@ -758,6 +760,7 @@ impl AppState {
                 layout: job.layout.as_ref(),
                 progress: Some(&job.progress),
                 key_results: &key_results,
+                resampled: Some(&resample),
             },
             &out_dir,
         )
@@ -2315,7 +2318,9 @@ fn enqueue(
         label,
         project: project.to_string(),
         version,
-        total: replications.unwrap_or(loaded.model.spec.experiment.replications),
+        // Resampling the observed data runs the replications again for each resample.
+        total: replications.unwrap_or(loaded.model.spec.experiment.replications)
+            * (1 + loaded.model.spec.experiment.input_resamples.unwrap_or(0)),
         model: loaded.model,
         layout: loaded.layout,
         model_text: loaded.text,
@@ -2846,10 +2851,12 @@ async fn start_comparison(
             Ok(found) => found,
             Err(problem) => return problem.into_response(),
         };
-        let loaded = match load(&state, project, Some(&version), &changes) {
+        let mut loaded = match load(&state, project, Some(&version), &changes) {
             Ok(l) => l,
             Err(problem) => return problem.into_response(),
         };
+        // Comparisons compare scenarios; resampling the observed data is for a run of its own.
+        loaded.model.spec.experiment.input_resamples = None;
         let run = match same_run(&state, project, &version, &loaded, request.replications) {
             Some(id) => id,
             None => {

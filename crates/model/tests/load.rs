@@ -1623,3 +1623,38 @@ fn failures_can_be_counted_in_parts() {
         "a failure's `uptime` in parts",
     );
 }
+
+#[test]
+fn resampling_the_observed_data() {
+    const DATA: Files = Files(&[
+        ("data/service.csv", "minutes\n1\n2\n3\n4\n5\n6\n7\n8\n"),
+        ("data/products.csv", "type;time [min]\npart;2\n"),
+    ]);
+    let source = replace(
+        MINIMAL,
+        "    process_time: \"50 s\"\n",
+        "    process_time: \"empirical(file: data/service.csv, column: minutes, unit: min)\"\n",
+    ) + "tables:\n  products: { file: data/products.csv, key: type }\n";
+    let values = |b: u32| -> Vec<f64> {
+        let m = simulancer_model::load_resampled(&source, &DATA, b).unwrap();
+        match m.spec.servers[0].process_time.get(0) {
+            Distribution::Empirical { points } => points.to_vec(),
+            other => panic!("{other:?}"),
+        }
+    };
+    // As many values as observed, each one of them; the same for the same
+    // resample, different for another.
+    let one = values(1);
+    assert_eq!(one.len(), 8);
+    assert!(
+        one.iter()
+            .all(|v| (60.0..=480.0).contains(v) && v % 60.0 == 0.0)
+    );
+    assert_eq!(one, values(1));
+    assert_ne!(one, values(2));
+    let original = simulancer_model::load_with_data(&source, &DATA).unwrap();
+    match original.spec.servers[0].process_time.get(0) {
+        Distribution::Empirical { points } => assert_ne!(points.to_vec(), one),
+        other => panic!("{other:?}"),
+    }
+}

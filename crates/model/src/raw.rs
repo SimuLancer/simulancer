@@ -894,6 +894,14 @@ pub struct RawExperiment {
     pub seed: u64,
     /// A percentage: `5%`.
     pub precision: Option<Spanned<Scalar>>,
+    /// Resampling the observed data: `{ resamples: 20 }`.
+    pub input_uncertainty: Option<Spanned<RawInputUncertainty>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RawInputUncertainty {
+    pub resamples: Spanned<u32>,
 }
 
 #[derive(Debug, Deserialize)]

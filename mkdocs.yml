@@ -69,6 +69,7 @@ nav:
       - Replications and confidence intervals: methods/replications.md
       - Warm-up: methods/warmup.md
       - Comparing scenarios: methods/comparisons.md
+      - How much the data adds: methods/input-uncertainty.md
       - The V-graph of a line: methods/v-graph.md
       - Validating the engine: methods/validation.md
       - Validating your model: methods/model-validation.md

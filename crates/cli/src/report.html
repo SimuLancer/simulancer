@@ -312,6 +312,40 @@ function expectations() {
       el("tbody", {}, ...rows)))));
 }
 
+/** How much the observed data's sample size adds to the uncertainty
+ *  (experiment.input_uncertainty): the sinks' results and those the data moves most. */
+function inputUncertainty(container) {
+  const u = data.input_uncertainty;
+  if (!u || !u.rows.length) return;
+  const sinks = u.rows.filter(r => r.object_type === "sink");
+  const others = u.rows.filter(r => r.object_type !== "sink" && r.object_type !== "model")
+    .sort((a, b) => b.input_share - a.input_share).slice(0, 6);
+  const rows = [...sinks, ...others].map(r => {
+    const m = measure(r.object_type, r.object, r.measure);
+    const pct = v => `${(v * 100).toFixed(0)}%`;
+    return el("tr", {},
+      el("td", {}, el("strong", {}, r.object), ` ${r.measure}`),
+      el("td", {}, m ? fmt(m, m.mean) : "n/a"),
+      el("td", {}, `± ${m ? fmt(m, r.simulation_half_width) : r.simulation_half_width}`),
+      el("td", {}, el("b", {}, `± ${m ? fmt(m, r.half_width) : r.half_width}`)),
+      el("td", {}, pct(r.input_share)));
+  });
+  const most = Math.max(...sinks.map(r => r.input_share), 0);
+  container.append(el("section", {},
+    el("h2", {}, "How much the observed data adds"),
+    el("p", {}, most >= 0.5
+      ? "Most of the uncertainty in the results comes from the observed data, not from the simulation: more replications won't narrow it, more data will."
+      : most >= 0.1
+        ? "The observed data adds noticeably to the uncertainty: the intervals with it are the honest ones."
+        : "The observed data adds little to the uncertainty: the run's own intervals tell most of it."),
+    el("p", { class: "note" }, words(`The model's data files (observed times, group sizes) were resampled ${u.resamples} times, with replacement, and each resample run ${u.replications} times. ` +
+      "How much the resamples' results spread beyond the simulation's own noise is the data's share. The 95% intervals with it are wider: they also cover not knowing the true distributions from a sample of this size. " +
+      "Tables, arrival times and distributions written in the model aren't resampled.")),
+    el("div", { class: "card table-wrap" }, el("table", {},
+      el("thead", {}, el("tr", {}, ...["result", "mean", "simulation only", "with the data", "from the data"].map(h => el("th", {}, h)))),
+      el("tbody", {}, ...rows)))));
+}
+
 function observations() {
   const list = data.observations || [];
   if (!list.length) return;
@@ -1077,6 +1111,7 @@ valueAdded(app);
 queues(app);
 conveyors(app);
 costs(app);
+inputUncertainty(app);
 variation(app);
 warmupCheck(app);
 replicationsCheck(app);

@@ -2152,8 +2152,30 @@ function experimentPanel(tree) {
     field("Run length (after warm-up)", "experiment.run_length"),
     field("Seed", "experiment.seed", "int"),
     field("Precision of key results (±)", "experiment.precision", "text", [], "5%"),
+    inputUncertaintySection(tree),
     eventLogFields(tree),
     throughputPerField(tree));
+}
+
+/** Resampling the observed data (#192): a section closed until used, offered once the
+ *  model reads a data file. */
+function inputUncertaintySection(tree) {
+  const value = tree.experiment?.input_uncertainty;
+  if (!value && !state.data.length) return null;
+  const path = "experiment.input_uncertainty";
+  const resamples = value?.resamples;
+  const reps = Number(tree.experiment?.replications) || 0;
+  return section("experiment", "input-uncertainty", "Input uncertainty", { used: !!value, summary: value ? `${resamples} resamples` : "" },
+    el("label", { class: "check" },
+      el("input", {
+        type: "checkbox", id: "f-input-uncertainty", checked: value ? true : null,
+        onchange: e => setChange(path, e.target.checked ? { resamples: 20 } : null),
+      }), "Tell how much the observed data adds to the results' uncertainty"),
+    value ? [
+      field("Resamples of the data", `${path}.resamples`, "int"),
+      el("p", { class: "hint" }, `The data files are resampled with replacement and the model run again for each: ${resamples} × ${reps} replications more than the run alone. ` +
+        "The report says how much wider the intervals are once the data's own uncertainty counts. Tables, arrival times and distributions written in the model aren't resampled."),
+    ] : null);
 }
 
 // --- schedules ----------------------------------------------------------------------------------

@@ -16,6 +16,59 @@ pub trait DataFiles {
     fn read(&self, path: &str) -> Result<String, String>;
 }
 
+/// Data files with their rows resampled with replacement (see
+/// [`crate::load_resampled`]); `keep` are read as they are.
+pub struct Resampled<'a> {
+    pub inner: &'a dyn DataFiles,
+    pub seed: u64,
+    pub resample: u32,
+    pub keep: Vec<String>,
+}
+
+impl DataFiles for Resampled<'_> {
+    fn read(&self, path: &str) -> Result<String, String> {
+        let text = self.inner.read(path)?;
+        if self.keep.iter().any(|k| k == path) {
+            return Ok(text);
+        }
+        let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+        let Some(first) = rows(&text).next() else {
+            return Ok(text);
+        };
+        let header = usize::from(!first.iter().all(|f| is_number(f)));
+        let (head, body) = lines.split_at(header.min(lines.len()));
+        if body.is_empty() {
+            return Ok(text);
+        }
+        let mut rng = simulancer_engine::rng::Rng::stream(
+            self.seed,
+            self.resample,
+            &format!("bootstrap/{path}"),
+        );
+        // Draw again if every row came out the same while the data has more than
+        // one value: `empirical` needs two different values.
+        let varied = body.iter().any(|l| *l != body[0]);
+        let mut draw = || -> Vec<&str> {
+            (0..body.len())
+                .map(|_| {
+                    let i = ((1.0 - rng.open01()) * body.len() as f64) as usize;
+                    body[i.min(body.len() - 1)]
+                })
+                .collect()
+        };
+        let mut rows = draw();
+        for _ in 0..100 {
+            if !varied || rows.iter().any(|l| *l != rows[0]) {
+                break;
+            }
+            rows = draw();
+        }
+        let mut out: Vec<&str> = head.to_vec();
+        out.extend(rows);
+        Ok(out.join("\n") + "\n")
+    }
+}
+
 /// For a model given as text only: it can't read data files.
 pub struct NoDataFiles;
 

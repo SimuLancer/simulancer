@@ -4492,12 +4492,26 @@ impl Builder<'_> {
                 }
             }
         };
+        let input_resamples = match &e.input_uncertainty {
+            None => Some(None),
+            Some(u) if (2..=200).contains(&u.value.resamples.value) => {
+                Some(Some(u.value.resamples.value))
+            }
+            Some(u) => {
+                self.error(
+                    &u.value.resamples,
+                    "`resamples` is from 2 to 200: how many times the observed data is resampled and the model run again".to_string(),
+                );
+                None
+            }
+        };
         Some(Experiment {
             replications: replications?,
             warmup: warmup?,
             run_length: run_length?,
             seed: e.seed,
             precision: precision?,
+            input_resamples: input_resamples?,
         })
     }
 }
