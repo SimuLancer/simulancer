@@ -98,7 +98,7 @@ Most of what an Arena modeler knows carries over: entities flow through a networ
 | Entity type / picture | Part type (`entities`), with how it's drawn in the layout |
 | Attribute | Attribute (`attributes`, at most 8 per model, numbers or times) |
 | Variable | Variable (`variables`), changed by `sets` and read by formulas and held queues; reported as its mean over time and its highest value |
-| Replication length, warm-up, number of replications | `experiment: run_length, warmup, replications` |
+| Run Setup: replication length, warm-up, number of replications | `experiment: run_length, warmup, replications` |
 | Base time units | Every time carries its unit; `units: { time: min }` sets a default |
 | Stream numbers | Streams named after objects, so a change to one object doesn't shift another's random numbers |
 
