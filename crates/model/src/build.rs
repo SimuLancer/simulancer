@@ -9,8 +9,8 @@ use simulancer_engine::spec::{
     Arrivals, Attribute, CapacityProfile, Changeover, ConnectionKind, Conveyor, Count,
     Distribution, Experiment, Expr, Failure, FailureClock, Fleet, Hold, InputRule, MAX_ATTRIBUTES,
     MAX_CARRIED, MAX_TIMED, Measure, MeasureKind, Node, OnFailure, OrderQuantity, PacedLine,
-    PartFilter, PerType, Place, QueueOrder, Resource, Restock, Routing, Schedule, Server,
-    ServerKind, SetTarget, Sink, Source, Spec, Uptime, Variable, WhenBlocked,
+    PartCosts, PartFilter, PerType, Place, QueueOrder, Resource, Restock, Routing, Schedule,
+    Server, ServerKind, SetTarget, Sink, Source, Spec, Uptime, Variable, WhenBlocked,
 };
 
 use crate::ThroughputPer;
@@ -1031,7 +1031,9 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         variables,
         signals: signal_names,
         experiment: experiment.expect("no diagnostics means the experiment is valid"),
+        part_costs: None,
     };
+    spec.part_costs = part_costs(&spec, &costs);
     check_reachability(&spec, &raw)?;
     check_part_types(&spec, &raw)?;
     check_stock(&mut spec, &raw)?;
@@ -1050,6 +1052,36 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             throughput_per,
             costs,
         },
+    })
+}
+
+/// The rates the engine charges to parts, to split each part's cost by what
+/// it was doing: only for a model with costs and a server that adds value
+/// (the times are split only then too).
+fn part_costs(spec: &Spec, costs: &Costs) -> Option<PartCosts> {
+    if !costs.any() || !spec.servers.iter().any(|s| s.value_added) {
+        return None;
+    }
+    // On shift and busy, per second.
+    let busy = |c: &Option<TimeCost>| c.map_or(0.0, |c| (c.per_hour + c.busy_per_hour) / 3600.0);
+    Some(PartCosts {
+        servers: spec
+            .servers
+            .iter()
+            .zip(&costs.servers)
+            .map(|(s, c)| match s.kind {
+                // A batch's rate is shared by the parts processed together.
+                ServerKind::Batch(n) => busy(c) / f64::from(n),
+                _ => busy(c),
+            })
+            .collect(),
+        resources: costs.resources.iter().map(busy).collect(),
+        vehicles: costs.vehicles.iter().map(busy).collect(),
+        queues: costs
+            .conveyors
+            .iter()
+            .map(|c| c.map_or(0.0, |rate| rate / 3600.0))
+            .collect(),
     })
 }
 

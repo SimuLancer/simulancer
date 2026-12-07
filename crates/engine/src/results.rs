@@ -20,6 +20,9 @@ pub struct ReplicationResult {
     pub variables: Vec<VariableResult>,
     /// Counts over the whole run, warm-up included, for conservation checks.
     pub totals: Totals,
+    /// Costs charged to parts over the measured period, whether they left
+    /// or not ([`crate::Spec::part_costs`]).
+    pub charged_to_parts: f64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -153,6 +156,9 @@ pub struct SinkResult {
     pub value_added: Tally,
     pub other_processing: Tally,
     pub travel: Tally,
+    /// What each exited part cost (with [`crate::Spec::part_costs`]):
+    /// processing that adds value, other processing, travel and waiting.
+    pub cost: [Tally; 4],
 }
 
 #[derive(Debug, Clone, PartialEq)]

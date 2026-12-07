@@ -44,3 +44,4 @@ outputs:
 - With these rates, three clerks cost 3,882 a week and the waiting 5,811: 9,692 in all. With four (`resources.clerk.capacity: 4`, as a [scenario](../scenarios.md)), the clerks cost 1,227 more and the waiting 4,829 less: 6,090 in all, 3,602 less (± 385). The fourth clerk pays for itself, as long as an hour of waiting is worth more than about 10.
 - Make the total cost a key result, with lower as better, and **Try every value** on the clerks finds the cheapest staffing. A rate can be a decision too, to show how the answer depends on it.
 - `expect: [{ object: model, measure: total cost, at_most: 7000 }]` keeps a budget in the model's tests.
+- Mark the servers that add value (`value_added: true`) and each sink also splits what its parts cost into value-added processing, other processing, travel and waiting, with the model's *cost not on parts* (idle capacity, overtime, what parts cost to buy) beside it. See [Costs](../models.md#costs).

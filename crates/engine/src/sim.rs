@@ -127,7 +127,15 @@ struct Spent {
     value_added: f64,
     other_processing: f64,
     travel: f64,
+    /// What it cost so far ([`Spec::part_costs`]): processing that adds
+    /// value, other processing, travel and waiting.
+    cost: [f64; 4],
 }
+
+const VALUE_ADDED: usize = 0;
+const OTHER_PROCESSING: usize = 1;
+const TRAVEL: usize = 2;
+const WAITING: usize = 3;
 
 /// The conveyor a waiting part will leave on; `None` means any output with
 /// room (`first_available`).
@@ -510,6 +518,8 @@ enum Phase {
 /// each with when it got on the transport.
 struct Job {
     conveyor: usize,
+    /// When the vehicle was sent for the parts.
+    started: SimTime,
     parts: Vec<(Part, SimTime)>,
     /// Parts on board (the first ones of `parts`), then parts unloaded.
     loaded: usize,
@@ -620,7 +630,11 @@ struct Sim<'a, O: Observer> {
     /// Per sink, per part type: parts that exited and their times in system.
     sink_by_type: Vec<Vec<(u64, Tally)>>,
     /// Per sink: value-added, other processing and travel time of exited parts.
-    sink_spent: Vec<[Tally; 3]>,
+    /// Per sink: the times spent (value-added, other processing, travel),
+    /// then the costs (value-added, other processing, travel, waiting).
+    sink_spent: Vec<[Tally; 7]>,
+    /// Costs charged to parts since the warm-up ([`Spec::part_costs`]).
+    charged: f64,
     totals: Totals,
     /// The model's own measures.
     measuring: Tracker<'a>,
@@ -903,6 +917,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             sink_times: vec![Tally::default(); spec.sinks.len()],
             sink_by_type: vec![vec![(0, Tally::default()); spec.entities.len()]; spec.sinks.len()],
             sink_spent: vec![Default::default(); spec.sinks.len()],
+            charged: 0.0,
             totals: Totals::default(),
             measuring: Tracker::new(spec, stream("measures".to_string())),
             variables: spec.variables.iter().map(|v| v.initial).collect(),
@@ -2044,6 +2059,16 @@ impl<'a, O: Observer> Sim<'a, O> {
             None if c.is_queue() => 0.0,
             None => (c.length / c.speed).min(time),
         };
+        // Waiting in a queue costs what the queue says, per part and hour.
+        if let Some(rate) = self
+            .spec
+            .part_costs
+            .as_ref()
+            .and_then(|pc| pc.queues.get(conveyor))
+        {
+            head.part.spent.cost[WAITING] += rate * time;
+            self.charged += rate * time;
+        }
         state.time.add(time);
         state.time_by_type[head.part.entity].add(time);
         if let Some(times) = &mut state.times {
@@ -2262,6 +2287,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             v.at = c.from;
             v.job = Some(Job {
                 conveyor,
+                started: self.now,
                 parts: Vec::new(),
                 loaded: 0,
                 unloaded: 0,
@@ -2360,6 +2386,16 @@ impl<'a, O: Observer> Sim<'a, O> {
         let (_, distance) = c.transport_by().expect("a transport");
         let first = job.parts[0].0.id;
         let until = self.now + duration(distance / spec.vehicles[fleet].speed);
+        // The trip's cost so far and the drive, shared by the parts on board.
+        if let Some(pc) = &spec.part_costs {
+            let job = v.job.as_mut().expect("a departing vehicle has a job");
+            let share =
+                pc.vehicles[fleet] * (until - job.started).as_secs_f64() / job.parts.len() as f64;
+            for (part, _) in &mut job.parts {
+                part.spent.cost[TRAVEL] += share;
+            }
+            self.charged += share * job.parts.len() as f64;
+        }
         v.phase = Phase::Carrying;
         v.at = c.to;
         self.observer.record(
@@ -2472,6 +2508,16 @@ impl<'a, O: Observer> Sim<'a, O> {
                 .handling_rng
                 .sample(&self.spec.vehicles[fleet].unload_time),
         );
+        // Unloading a part is that part's cost.
+        if let Some(pc) = &self.spec.part_costs {
+            let cost = pc.vehicles[fleet] * unload.as_secs_f64();
+            let job = self.fleets[fleet].vehicles[vehicle]
+                .job
+                .as_mut()
+                .expect("an unloading vehicle has a job");
+            job.parts[job.unloaded].0.spent.cost[TRAVEL] += cost;
+            self.charged += cost;
+        }
         self.fleets[fleet].vehicles[vehicle].phase = Phase::Unloading;
         self.events
             .schedule(self.now + unload, Event::Vehicle { fleet, vehicle });
@@ -2769,9 +2815,17 @@ impl<'a, O: Observer> Sim<'a, O> {
                             sum
                         }),
                         // Its measures' clocks, like its attributes, are the keeper's,
-                        // and so is the time it has spent.
+                        // and so is the time it has spent; it costs what they all did.
                         starts: keeper.starts,
-                        spent: keeper.spent,
+                        spent: Spent {
+                            cost: staged.iter().fold([0.0; 4], |mut sum, p| {
+                                for (s, c) in sum.iter_mut().zip(p.spent.cost) {
+                                    *s += c;
+                                }
+                                sum
+                            }),
+                            ..keeper.spent
+                        },
                     };
                     self.next_part += 1;
                     self.totals.assembled += 1;
@@ -3073,6 +3127,26 @@ impl<'a, O: Observer> Sim<'a, O> {
         } else {
             part.spent.other_processing += total.as_secs_f64();
         }
+        // Its cost: the slot's, and the units the server holds (a batch's
+        // shared by its parts).
+        if let Some(pc) = &self.spec.part_costs {
+            let per_start = match spec.kind {
+                ServerKind::Batch(n) => f64::from(n),
+                _ => 1.0,
+            };
+            let units: f64 = spec
+                .needs
+                .iter()
+                .map(|&(r, n)| f64::from(n) * pc.resources[r])
+                .sum();
+            let cost = (pc.servers[server] + units / per_start) * total.as_secs_f64();
+            part.spent.cost[if spec.value_added {
+                VALUE_ADDED
+            } else {
+                OTHER_PROCESSING
+            }] += cost;
+            self.charged += cost;
+        }
         if holds {
             for &(r, units) in &spec.needs {
                 self.resources[r].in_use -= units;
@@ -3123,7 +3197,11 @@ impl<'a, O: Observer> Sim<'a, O> {
                             attributes: part.attributes,
                             carrying: [0; MAX_CARRIED],
                             starts: part.starts,
-                            spent: part.spent,
+                            // Its times are the split part's; its cost, a share.
+                            spent: Spent {
+                                cost: part.spent.cost.map(|c| c / f64::from(n)),
+                                ..part.spent
+                            },
                         };
                         self.next_part += 1;
                         self.observer.record(
@@ -3357,6 +3435,9 @@ impl<'a, O: Observer> Sim<'a, O> {
         spent[0].add(part.spent.value_added);
         spent[1].add(part.spent.other_processing);
         spent[2].add(part.spent.travel);
+        for (k, cost) in part.spent.cost.iter().enumerate() {
+            spent[3 + k].add(*cost);
+        }
         let by_type = &mut self.sink_by_type[sink][part.entity];
         by_type.0 += 1;
         by_type.1.add(time);
@@ -3654,6 +3735,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         self.sink_spent
             .iter_mut()
             .for_each(|s| *s = Default::default());
+        self.charged = 0.0;
         for types in &mut self.sink_by_type {
             types.iter_mut().for_each(|t| *t = (0, Tally::default()));
         }
@@ -3778,6 +3860,12 @@ impl<'a, O: Observer> Sim<'a, O> {
                     value_added: spent[0].clone(),
                     other_processing: spent[1].clone(),
                     travel: spent[2].clone(),
+                    cost: [
+                        spent[3].clone(),
+                        spent[4].clone(),
+                        spent[5].clone(),
+                        spent[6].clone(),
+                    ],
                 })
                 .collect(),
             lines: self
@@ -3830,6 +3918,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 in_system: in_system as u64,
                 ..self.totals.clone()
             },
+            charged_to_parts: self.charged,
         }
     }
 }

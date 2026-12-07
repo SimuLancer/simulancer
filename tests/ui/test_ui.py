@@ -1173,6 +1173,35 @@ check(model["servers"]["kiosk"].get("value_added") is True, f"value added: {mode
 detail = json.load(urllib.request.urlopen(url + "/api/v1/projects/bank-branch"))
 names = [(m["object"], m["measure"]) for m in detail.get("measures", [])]
 check(("exit", "value-added share") in names, f"value-added results offered: {[n for n in names if n[0] == 'exit']}")
+# With costs too, each part's cost is split the same way (issue #187): on a fresh copy of the
+# bank, serving adds value, staff cost by the hour and a customer's wait has a cost.
+check(("exit", "value-added time") in names, "value-added rows")
+from_template("bank-branch", "bank-costs")
+b.go(url + "/modeling?project=bank-costs")
+b.wait("return document.querySelector('.diagram > svg') !== null", 10)
+b.js("""batch(() => {
+  setChange('servers.tellers.value_added', true);
+  setChange('servers.advisors.value_added', true);
+  setChange('resources.teller.cost', { per_hour: 30 });
+  setChange('resources.advisor.cost', { per_hour: 45 });
+  setChange('queues.teller_line.cost', { per_part_hour: 20 });
+  setChange('queues.advisor_line.cost', { per_part_hour: 20 });
+})""")
+b.wait("return document.getElementById('pending')?.textContent === '6 unsaved changes' && !document.querySelector('.status:not(.ok)')", 10)
+set_value("save-message", "Costs and value added", "input")
+b.js("document.getElementById('save').click()")
+b.wait("return document.getElementById('pending')?.textContent === 'all changes saved'", 10)
+detail = json.load(urllib.request.urlopen(url + "/api/v1/projects/bank-costs"))
+names = [(m["object"], m["measure"]) for m in detail.get("measures", [])]
+check(("exit", "waiting cost") in names and ("model", "cost not on parts") in names, f"cost split offered: {[n for n in names if 'cost' in n[1]]}")
+b.js("document.getElementById('run').click()")
+b.wait("return document.querySelector('iframe.report')?.contentDocument?.querySelectorAll('h3 + p + .card svg').length > 0", 180)
+time.sleep(1)
+b.js("const d = document.querySelector('iframe.report').contentDocument; [...d.querySelectorAll('h3')].find(h => h.textContent.startsWith('Where each'))?.scrollIntoView({block: 'start'})")
+time.sleep(0.5)
+b.screenshot(f"{out}/33-cost-split.png")
+b.js("document.getElementById('close-run').click()")
+b.wait("return document.querySelector('.diagram > svg') !== null", 10)
 # --- Named distributions (#171): defined once, used by two machines, renamed everywhere.
 b.go(url + "/modeling?project=two-cells")
 b.wait("return document.querySelector('.diagram > svg') !== null", 10)
