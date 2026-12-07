@@ -634,7 +634,7 @@ class Replay {
     // Vehicles: where each one is going, from where, and what it carries.
     this.vehicles = {};
     for (const f of this.header.vehicles || []) {
-      this.vehicles[f.name] = Array.from({ length: f.count }, () => ({ from: f.home, to: f.home, start: 0, until: 0, part: null }));
+      this.vehicles[f.name] = Array.from({ length: f.count }, () => ({ from: f.home, to: f.home, start: 0, until: 0, part: null, load: [], failed: false }));
     }
     this.servers = {};
     // waiting: parts collected into a batch or kit, not yet processing.
@@ -690,10 +690,23 @@ class Replay {
         }
         break;
       }
+      case "loaded": {
+        // Onto a vehicle that may carry several (older event logs have no such event).
+        for (const c of Object.values(this.conveyors)) c.pickup = c.pickup.filter(p => p !== e.part);
+        this.vehicles[e.fleet][e.vehicle].load.push(e.part);
+        break;
+      }
+      case "vehicle_failed":
+      case "vehicle_repaired":
+        this.vehicles[e.fleet][e.vehicle].failed = e.type === "vehicle_failed";
+        break;
       case "delivered": {
         const c = this.conveyors[e.conveyor];
         c.belt.push({ part: e.part, pos: 0, since: e.t });
-        for (const vs of Object.values(this.vehicles)) for (const v of vs) if (v.part === e.part) v.part = null;
+        for (const vs of Object.values(this.vehicles)) for (const v of vs) {
+          if (v.part === e.part) v.part = null;
+          v.load = v.load.filter(p => p !== e.part);
+        }
         break;
       }
       case "started_process": {
@@ -1075,11 +1088,27 @@ async function startAnimation(container, run) {
         const z = a[1] + (b[1] - a[1]) * f + parked * pz;
         things.push([z, () => {
           const turned = { ...look, mirror: left };
+          // A failed vehicle is drawn faded until its repair.
+          if (v.failed) ctx.globalAlpha = 0.4;
           artCanvas(ctx, turned, x, z, colors.object, X, Y, scale);
-          if (v.part !== null) {
+          ctx.globalAlpha = 1;
+          // What it carries: the first part on board, and how many when more than one.
+          const shown = v.load[0] ?? v.part;
+          if (shown !== null && shown !== undefined) {
             const [lx, lz, lh] = look.art.load;
             const dx = lx - look.art.w / 2;
-            artPartCanvas(ctx, partLook(v.part), x + (left ? -dx : dx), z + lz - look.art.d / 2, lh, typeOf(v.part), X, Y, scale, 5);
+            const [px, pz] = [x + (left ? -dx : dx), z + lz - look.art.d / 2];
+            artPartCanvas(ctx, partLook(shown), px, pz, lh, typeOf(shown), X, Y, scale, 5);
+            if (v.load.length > 1) {
+              ctx.font = "600 11px system-ui, sans-serif";
+              ctx.textAlign = "center";
+              ctx.textBaseline = "bottom";
+              ctx.lineWidth = 3;
+              ctx.strokeStyle = colors.surface;
+              ctx.strokeText(`×${v.load.length}`, X(px), Y(pz) - Math.max(12, scale));
+              ctx.fillStyle = colors["ink-2"];
+              ctx.fillText(`×${v.load.length}`, X(px), Y(pz) - Math.max(12, scale));
+            }
           }
         }]);
       });

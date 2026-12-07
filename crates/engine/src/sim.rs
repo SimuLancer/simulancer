@@ -495,28 +495,70 @@ pub fn simulate<O: Observer>(spec: &Spec, replication: u32, observer: &mut O) ->
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Phase {
     Idle,
-    /// Travelling empty to pick a part up.
+    /// Travelling empty to pick parts up.
     ToPickup,
     Loading,
+    /// Loaded but not full, waiting where it loads for more parts.
+    Waiting,
     Carrying,
     Unloading,
+    /// Failed, until its repair.
+    Down,
+}
+
+/// One trip of a vehicle: the parts it claimed at one transport's start,
+/// each with when it got on the transport.
+struct Job {
+    conveyor: usize,
+    parts: Vec<(Part, SimTime)>,
+    /// Parts on board (the first ones of `parts`), then parts unloaded.
+    loaded: usize,
+    unloaded: usize,
+    /// It leaves by then if it isn't full (set once it has loaded what was there).
+    wait_until: Option<SimTime>,
+}
+
+struct VehicleFailure {
+    uptime_rng: Rng,
+    downtime_rng: Rng,
+    remaining: SimTime,
+    running_since: Option<SimTime>,
+    generation: u64,
 }
 
 struct VehicleState {
     /// Where it is, or where it's going.
     at: Node,
     phase: Phase,
-    /// The transport and the part it's fetching or carrying, with when the
-    /// part got on the transport.
-    job: Option<(usize, Part, SimTime)>,
+    job: Option<Job>,
+    failures: Vec<VehicleFailure>,
+    /// A failure that came during a job: it happens once the job is done.
+    due: Option<usize>,
+    /// Bumped to cancel a pending wait for more parts.
+    wait_generation: u64,
+}
+
+impl VehicleState {
+    fn busy(&self) -> bool {
+        !matches!(self.phase, Phase::Idle | Phase::Down)
+    }
 }
 
 struct FleetState {
     vehicles: Vec<VehicleState>,
     handling_rng: Rng,
+    /// Trips with parts, and the parts they delivered.
     trips: u64,
+    delivered: u64,
+    failure_count: u64,
+    off_shift: bool,
+    /// The shift ended then, but it's still carrying the parts that were
+    /// waiting for it at that moment.
+    closing: Option<SimTime>,
     busy: TimeAverage,
     empty: TimeAverage,
+    failed: TimeAverage,
+    off: TimeAverage,
 }
 
 struct LineState {
@@ -805,16 +847,46 @@ impl<'a, O: Observer> Sim<'a, O> {
                 .iter()
                 .map(|f| FleetState {
                     vehicles: (0..f.count)
-                        .map(|_| VehicleState {
+                        .map(|v| VehicleState {
                             at: f.home,
                             phase: Phase::Idle,
                             job: None,
+                            failures: f
+                                .failures
+                                .iter()
+                                .map(|failure| {
+                                    let stream_of = |what: &str| {
+                                        stream(format!(
+                                            "vehicles/{}/{v}/failure/{}/{what}",
+                                            f.name, failure.name
+                                        ))
+                                    };
+                                    let mut uptime_rng = stream_of("uptime");
+                                    let (remaining, _) =
+                                        draw_uptime(&mut uptime_rng, &failure.uptime);
+                                    VehicleFailure {
+                                        uptime_rng,
+                                        downtime_rng: stream_of("downtime"),
+                                        remaining,
+                                        running_since: None,
+                                        generation: 0,
+                                    }
+                                })
+                                .collect(),
+                            due: None,
+                            wait_generation: 0,
                         })
                         .collect(),
                     handling_rng: stream(format!("vehicles/{}/handling", f.name)),
                     trips: 0,
+                    delivered: 0,
+                    failure_count: 0,
+                    off_shift: false,
+                    closing: None,
                     busy: TimeAverage::default(),
                     empty: TimeAverage::default(),
+                    failed: TimeAverage::default(),
+                    off: TimeAverage::default(),
                 })
                 .collect(),
             restockers: (0..spec.conveyors.len())
@@ -875,6 +947,11 @@ impl<'a, O: Observer> Sim<'a, O> {
                     self.resources[r].off_shift = !on;
                 }
             }
+            for (f, spec) in self.spec.vehicles.iter().enumerate() {
+                if spec.schedule == Some(i) {
+                    self.fleets[f].off_shift = !on;
+                }
+            }
             if let Some(at) = schedule.next_change(SimTime::ZERO) {
                 self.events
                     .schedule(at, Event::ScheduleChange { schedule: i });
@@ -917,6 +994,11 @@ impl<'a, O: Observer> Sim<'a, O> {
         }
         for server in 0..self.spec.servers.len() {
             self.update_failure_clocks(server);
+        }
+        for fleet in 0..self.fleets.len() {
+            for vehicle in 0..self.fleets[fleet].vehicles.len() {
+                self.update_vehicle_clocks(fleet, vehicle);
+            }
         }
         for (line, l) in self.spec.lines.iter().enumerate() {
             self.events.schedule(
@@ -1008,6 +1090,32 @@ impl<'a, O: Observer> Sim<'a, O> {
                 Event::Pull { server } => self.pull(server),
                 Event::Delivery { source, parts } => self.delivery(source, parts),
                 Event::Vehicle { fleet, vehicle } => self.vehicle_step(fleet, vehicle),
+                Event::VehicleWait {
+                    fleet,
+                    vehicle,
+                    generation,
+                } => {
+                    let v = &self.fleets[fleet].vehicles[vehicle];
+                    if v.wait_generation == generation && v.phase == Phase::Waiting {
+                        self.depart(fleet, vehicle);
+                    }
+                }
+                Event::VehicleFailure {
+                    fleet,
+                    vehicle,
+                    mode,
+                    generation,
+                } => {
+                    if self.fleets[fleet].vehicles[vehicle].failures[mode].generation == generation
+                    {
+                        self.vehicle_failure_due(fleet, vehicle, mode);
+                    }
+                }
+                Event::VehicleRepair {
+                    fleet,
+                    vehicle,
+                    mode,
+                } => self.repair_vehicle(fleet, vehicle, mode),
                 Event::Index { line, generation } => {
                     if self.lines[line].generation == generation {
                         self.takt_up(line);
@@ -1517,6 +1625,32 @@ impl<'a, O: Observer> Sim<'a, O> {
         }
         if freed {
             self.serve_resource_queue();
+        }
+        for fleet in 0..spec.vehicles.len() {
+            if spec.vehicles[fleet].schedule != Some(schedule) {
+                continue;
+            }
+            let fs = &mut self.fleets[fleet];
+            if on {
+                fs.off_shift = false;
+                fs.closing = None;
+            } else if spec.schedules[schedule].finish_work {
+                fs.closing = Some(self.now);
+            } else {
+                fs.off_shift = true;
+            }
+            // Vehicles waiting for more parts leave with what they have.
+            for vehicle in 0..self.fleets[fleet].vehicles.len() {
+                if !on && self.fleets[fleet].vehicles[vehicle].phase == Phase::Waiting {
+                    self.depart(fleet, vehicle);
+                }
+                self.update_vehicle_clocks(fleet, vehicle);
+            }
+            if on {
+                self.dispatch(fleet);
+            } else {
+                self.close_fleet(fleet);
+            }
         }
     }
 
@@ -2077,15 +2211,27 @@ impl<'a, O: Observer> Sim<'a, O> {
     }
 
     /// Sends idle vehicles to the parts that have waited longest, each to
-    /// the nearest idle vehicle.
+    /// the nearest idle vehicle, which claims as many more waiting at the
+    /// same transport as it carries. Vehicles waiting for more parts get
+    /// them first.
     fn dispatch(&mut self, fleet: usize) {
         let spec = self.spec;
+        if self.fleets[fleet].off_shift {
+            return;
+        }
+        for vehicle in 0..self.fleets[fleet].vehicles.len() {
+            if self.fleets[fleet].vehicles[vehicle].phase == Phase::Waiting
+                && self.claim(fleet, vehicle) > 0
+            {
+                self.load_next(fleet, vehicle);
+            }
+        }
         // Parts no vehicle is coming for yet, oldest first.
         let mut pending: Vec<(SimTime, usize, usize)> = Vec::new();
         for (i, c) in spec.conveyors.iter().enumerate() {
             if c.transport_by().is_some_and(|(f, _)| f == fleet) {
                 for (k, &(_, since, assigned)) in self.conveyors[i].pickup.iter().enumerate() {
-                    if !assigned {
+                    if !assigned && self.in_hand(fleet, since) {
                         pending.push((since, i, k));
                     }
                 }
@@ -2093,6 +2239,9 @@ impl<'a, O: Observer> Sim<'a, O> {
         }
         pending.sort_by_key(|&(since, i, k)| (since, i, k));
         for (_, conveyor, k) in pending {
+            if self.conveyors[conveyor].pickup[k].2 {
+                continue; // claimed along with an older part
+            }
             let c = &spec.conveyors[conveyor];
             let (_, distance) = c.transport_by().expect("a transport");
             let nearest = self.fleets[fleet]
@@ -2105,15 +2254,20 @@ impl<'a, O: Observer> Sim<'a, O> {
             let Some((vehicle, empty)) = nearest else {
                 return; // all busy: the next one free comes back here
             };
-            let (part, since, _) = self.conveyors[conveyor].pickup[k];
-            self.conveyors[conveyor].pickup[k].2 = true;
             let speed = spec.vehicles[fleet].speed;
             let until = self.now + duration(empty / speed);
             let v = &mut self.fleets[fleet].vehicles[vehicle];
             let from = v.at;
             v.phase = Phase::ToPickup;
             v.at = c.from;
-            v.job = Some((conveyor, part, since));
+            v.job = Some(Job {
+                conveyor,
+                parts: Vec::new(),
+                loaded: 0,
+                unloaded: 0,
+                wait_until: None,
+            });
+            self.claim(fleet, vehicle);
             self.observer.record(
                 self.now,
                 TraceEvent::VehicleTrip {
@@ -2127,63 +2281,159 @@ impl<'a, O: Observer> Sim<'a, O> {
             );
             self.events
                 .schedule(until, Event::Vehicle { fleet, vehicle });
+            self.update_vehicle_clocks(fleet, vehicle);
         }
     }
 
-    /// A vehicle finished a step: arrived to pick up, loaded, arrived to
-    /// deliver, or unloaded.
-    fn vehicle_step(&mut self, fleet: usize, vehicle: usize) {
+    /// Whether a part waiting since then is for the fleet to carry now: any
+    /// part on shift; after a shift with `finish_work`, those that were
+    /// already waiting when it ended.
+    fn in_hand(&self, fleet: usize, since: SimTime) -> bool {
+        self.fleets[fleet].closing.is_none_or(|end| since <= end)
+    }
+
+    /// Claims parts waiting at the vehicle's transport, oldest first, while
+    /// it has room; returns how many.
+    fn claim(&mut self, fleet: usize, vehicle: usize) -> usize {
+        let carries = self.spec.vehicles[fleet].carries as usize;
+        let closing = self.fleets[fleet].closing;
+        let job = self.fleets[fleet].vehicles[vehicle]
+            .job
+            .as_mut()
+            .expect("a vehicle claiming parts has a job");
+        let mut claimed = 0;
+        for (part, since, assigned) in self.conveyors[job.conveyor].pickup.iter_mut() {
+            if job.parts.len() >= carries {
+                break;
+            }
+            if !*assigned && closing.is_none_or(|end| *since <= end) {
+                *assigned = true;
+                job.parts.push((*part, *since));
+                claimed += 1;
+            }
+        }
+        claimed
+    }
+
+    /// Loads the next part it claimed: the part leaves where it waited.
+    fn load_next(&mut self, fleet: usize, vehicle: usize) {
+        let job = self.fleets[fleet].vehicles[vehicle]
+            .job
+            .as_ref()
+            .expect("a loading vehicle has a job");
+        let (conveyor, (part, since)) = (job.conveyor, job.parts[job.loaded]);
+        self.mark_conveyor(conveyor);
+        let state = &mut self.conveyors[conveyor];
+        let k = state
+            .pickup
+            .iter()
+            .position(|(p, _, _)| p.id == part.id)
+            .expect("the part waits for this vehicle");
+        state.pickup.remove(k);
+        state.in_transit += 1;
+        state.pickup_wait.add((self.now - since).as_secs_f64());
+        self.observer.record(
+            self.now,
+            TraceEvent::Loaded {
+                part: part.id,
+                fleet,
+                vehicle,
+            },
+        );
+        let load = duration(
+            self.fleets[fleet]
+                .handling_rng
+                .sample(&self.spec.vehicles[fleet].load_time),
+        );
+        self.fleets[fleet].vehicles[vehicle].phase = Phase::Loading;
+        self.events
+            .schedule(self.now + load, Event::Vehicle { fleet, vehicle });
+    }
+
+    /// Sets off with what it loaded.
+    fn depart(&mut self, fleet: usize, vehicle: usize) {
         let spec = self.spec;
-        let f = &spec.vehicles[fleet];
-        let v = &self.fleets[fleet].vehicles[vehicle];
-        let (conveyor, part, since) = v.job.expect("a busy vehicle has a job");
-        let c = &spec.conveyors[conveyor];
+        let v = &mut self.fleets[fleet].vehicles[vehicle];
+        v.wait_generation += 1;
+        let job = v.job.as_ref().expect("a departing vehicle has a job");
+        let c = &spec.conveyors[job.conveyor];
         let (_, distance) = c.transport_by().expect("a transport");
-        match v.phase {
+        let first = job.parts[0].0.id;
+        let until = self.now + duration(distance / spec.vehicles[fleet].speed);
+        v.phase = Phase::Carrying;
+        v.at = c.to;
+        self.observer.record(
+            self.now,
+            TraceEvent::VehicleTrip {
+                fleet,
+                vehicle,
+                from: c.from,
+                to: c.to,
+                until,
+                part: Some(first),
+            },
+        );
+        self.events
+            .schedule(until, Event::Vehicle { fleet, vehicle });
+    }
+
+    /// A vehicle finished a step: arrived to pick up, loaded a part, arrived
+    /// to deliver, or unloaded a part.
+    fn vehicle_step(&mut self, fleet: usize, vehicle: usize) {
+        let f = &self.spec.vehicles[fleet];
+        match self.fleets[fleet].vehicles[vehicle].phase {
             Phase::ToPickup => {
-                // The part leaves the pickup for the vehicle.
-                self.mark_conveyor(conveyor);
-                let state = &mut self.conveyors[conveyor];
-                let k = state
-                    .pickup
-                    .iter()
-                    .position(|(p, _, _)| p.id == part.id)
-                    .expect("the part waits for this vehicle");
-                state.pickup.remove(k);
-                state.in_transit += 1;
-                state.pickup_wait.add((self.now - since).as_secs_f64());
-                let load = duration(self.fleets[fleet].handling_rng.sample(&f.load_time));
-                self.fleets[fleet].vehicles[vehicle].phase = Phase::Loading;
-                self.events
-                    .schedule(self.now + load, Event::Vehicle { fleet, vehicle });
+                // More may have come while it drove there.
+                self.claim(fleet, vehicle);
+                self.load_next(fleet, vehicle);
             }
             Phase::Loading => {
-                let until = self.now + duration(distance / f.speed);
-                let v = &mut self.fleets[fleet].vehicles[vehicle];
-                v.phase = Phase::Carrying;
-                v.at = c.to;
-                self.observer.record(
-                    self.now,
-                    TraceEvent::VehicleTrip {
-                        fleet,
-                        vehicle,
-                        from: c.from,
-                        to: c.to,
+                let job = self.fleets[fleet].vehicles[vehicle]
+                    .job
+                    .as_mut()
+                    .expect("a loading vehicle has a job");
+                job.loaded += 1;
+                let more = job.loaded < job.parts.len();
+                if more || self.claim(fleet, vehicle) > 0 {
+                    return self.load_next(fleet, vehicle);
+                }
+                // Loaded what was there: leave when full, or wait for more
+                // (at most `waits` from now) while on shift.
+                let job = self.fleets[fleet].vehicles[vehicle]
+                    .job
+                    .as_mut()
+                    .expect("a loading vehicle has a job");
+                let full = job.parts.len() >= f.carries as usize;
+                let until = *job.wait_until.get_or_insert(self.now + f.waits);
+                let working = !self.fleets[fleet].off_shift && self.fleets[fleet].closing.is_none();
+                if full || self.now >= until || !working {
+                    self.depart(fleet, vehicle);
+                } else {
+                    let v = &mut self.fleets[fleet].vehicles[vehicle];
+                    v.phase = Phase::Waiting;
+                    v.wait_generation += 1;
+                    let generation = v.wait_generation;
+                    self.events.schedule(
                         until,
-                        part: Some(part.id),
-                    },
-                );
-                self.events
-                    .schedule(until, Event::Vehicle { fleet, vehicle });
+                        Event::VehicleWait {
+                            fleet,
+                            vehicle,
+                            generation,
+                        },
+                    );
+                }
             }
-            Phase::Carrying => {
-                let unload = duration(self.fleets[fleet].handling_rng.sample(&f.unload_time));
-                self.fleets[fleet].vehicles[vehicle].phase = Phase::Unloading;
-                self.events
-                    .schedule(self.now + unload, Event::Vehicle { fleet, vehicle });
-            }
+            Phase::Carrying => self.unload_next(fleet, vehicle),
             Phase::Unloading => {
                 // Delivered: at the transport's end, for the next object.
+                let job = self.fleets[fleet].vehicles[vehicle]
+                    .job
+                    .as_mut()
+                    .expect("an unloading vehicle has a job");
+                let conveyor = job.conveyor;
+                let (part, since) = job.parts[job.unloaded];
+                job.unloaded += 1;
+                let more = job.unloaded < job.parts.len();
                 self.mark_conveyor(conveyor);
                 let state = &mut self.conveyors[conveyor];
                 state.in_transit -= 1;
@@ -2203,15 +2453,178 @@ impl<'a, O: Observer> Sim<'a, O> {
                 if self.conveyors[conveyor].belt.len() == 1 {
                     self.schedule_reach_end(conveyor);
                 }
-                let fs = &mut self.fleets[fleet];
-                fs.trips += 1;
-                let v = &mut fs.vehicles[vehicle];
-                v.phase = Phase::Idle;
-                v.job = None;
-                self.dispatch(fleet);
+                self.fleets[fleet].delivered += 1;
+                if more {
+                    self.unload_next(fleet, vehicle);
+                } else {
+                    self.finish_job(fleet, vehicle);
+                }
             }
-            Phase::Idle => unreachable!("idle vehicles have no pending step"),
+            Phase::Idle | Phase::Waiting | Phase::Down => {
+                unreachable!("no pending step while idle, waiting or down")
+            }
         }
+    }
+
+    fn unload_next(&mut self, fleet: usize, vehicle: usize) {
+        let unload = duration(
+            self.fleets[fleet]
+                .handling_rng
+                .sample(&self.spec.vehicles[fleet].unload_time),
+        );
+        self.fleets[fleet].vehicles[vehicle].phase = Phase::Unloading;
+        self.events
+            .schedule(self.now + unload, Event::Vehicle { fleet, vehicle });
+    }
+
+    /// Everything delivered: the vehicle is free, or fails if a failure came
+    /// during the trip.
+    fn finish_job(&mut self, fleet: usize, vehicle: usize) {
+        let fs = &mut self.fleets[fleet];
+        fs.trips += 1;
+        let v = &mut fs.vehicles[vehicle];
+        v.job = None;
+        v.phase = Phase::Idle;
+        if let Some(mode) = v.due.take() {
+            self.fail_vehicle(fleet, vehicle, mode);
+        } else {
+            self.update_vehicle_clocks(fleet, vehicle);
+        }
+        self.dispatch(fleet);
+        self.close_fleet(fleet);
+    }
+
+    /// After a shift with `finish_work`, the fleet stops once it has carried
+    /// the parts that waited for it when the shift ended, and no vehicle is
+    /// on a trip.
+    fn close_fleet(&mut self, fleet: usize) {
+        let Some(end) = self.fleets[fleet].closing else {
+            return;
+        };
+        if self.fleets[fleet].vehicles.iter().any(|v| v.busy()) {
+            return;
+        }
+        let waiting = self.spec.conveyors.iter().enumerate().any(|(i, c)| {
+            c.transport_by().is_some_and(|(f, _)| f == fleet)
+                && self.conveyors[i]
+                    .pickup
+                    .iter()
+                    .any(|&(_, since, _)| since <= end)
+        });
+        if waiting {
+            return;
+        }
+        let fs = &mut self.fleets[fleet];
+        fs.closing = None;
+        fs.off_shift = true;
+        for vehicle in 0..self.fleets[fleet].vehicles.len() {
+            self.update_vehicle_clocks(fleet, vehicle);
+        }
+    }
+
+    /// Runs or pauses a vehicle's failure clocks: they run while it's up and
+    /// on shift (and on a trip, for `busy_time`), and pause while a failure
+    /// is due.
+    fn update_vehicle_clocks(&mut self, fleet: usize, vehicle: usize) {
+        let working = !self.fleets[fleet].off_shift;
+        let v = &mut self.fleets[fleet].vehicles[vehicle];
+        let busy = v.busy();
+        let up = v.phase != Phase::Down && v.due.is_none();
+        for (mode, f) in self.spec.vehicles[fleet].failures.iter().enumerate() {
+            let should_run = up
+                && working
+                && match f.clock {
+                    FailureClock::ClockTime => true,
+                    FailureClock::BusyTime => busy,
+                    FailureClock::Parts => unreachable!("validated: vehicles count time"),
+                };
+            let state = &mut v.failures[mode];
+            match (state.running_since, should_run) {
+                (Some(since), false) => {
+                    state.remaining = state.remaining - (self.now - since);
+                    state.running_since = None;
+                    state.generation += 1;
+                }
+                (None, true) => {
+                    state.running_since = Some(self.now);
+                    state.generation += 1;
+                    self.events.schedule(
+                        self.now + state.remaining,
+                        Event::VehicleFailure {
+                            fleet,
+                            vehicle,
+                            mode,
+                            generation: state.generation,
+                        },
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// A vehicle's uptime ran out: it fails now if it's free, or once it has
+    /// delivered what it's on its way to fetch or carrying.
+    fn vehicle_failure_due(&mut self, fleet: usize, vehicle: usize, mode: usize) {
+        let v = &mut self.fleets[fleet].vehicles[vehicle];
+        let state = &mut v.failures[mode];
+        state.remaining = SimTime::ZERO;
+        state.running_since = None;
+        state.generation += 1;
+        if v.phase == Phase::Idle {
+            self.fail_vehicle(fleet, vehicle, mode);
+        } else {
+            v.due = Some(mode);
+            self.update_vehicle_clocks(fleet, vehicle);
+        }
+    }
+
+    fn fail_vehicle(&mut self, fleet: usize, vehicle: usize, mode: usize) {
+        let fs = &mut self.fleets[fleet];
+        fs.failure_count += 1;
+        let v = &mut fs.vehicles[vehicle];
+        v.phase = Phase::Down;
+        let downtime = v.failures[mode]
+            .downtime_rng
+            .sample(&self.spec.vehicles[fleet].failures[mode].downtime);
+        self.events.schedule(
+            self.now + duration(downtime),
+            Event::VehicleRepair {
+                fleet,
+                vehicle,
+                mode,
+            },
+        );
+        self.observer.record(
+            self.now,
+            TraceEvent::VehicleFailed {
+                fleet,
+                vehicle,
+                failure: mode,
+            },
+        );
+        self.update_vehicle_clocks(fleet, vehicle);
+    }
+
+    fn repair_vehicle(&mut self, fleet: usize, vehicle: usize, mode: usize) {
+        let v = &mut self.fleets[fleet].vehicles[vehicle];
+        v.phase = Phase::Idle;
+        let state = &mut v.failures[mode];
+        (state.remaining, _) = draw_uptime(
+            &mut state.uptime_rng,
+            &self.spec.vehicles[fleet].failures[mode].uptime,
+        );
+        self.observer.record(
+            self.now,
+            TraceEvent::VehicleRepaired {
+                fleet,
+                vehicle,
+                failure: mode,
+            },
+        );
+        self.update_vehicle_clocks(fleet, vehicle);
+        self.dispatch(fleet);
+        self.close_fleet(fleet);
     }
 
     // --- Servers ---
@@ -3105,8 +3518,10 @@ impl<'a, O: Observer> Sim<'a, O> {
             let count =
                 |phase: Phase| f.vehicles.iter().filter(|v| v.phase == phase).count() as u64;
             f.busy
-                .set(now, f.vehicles.len() as u64 - count(Phase::Idle));
+                .set(now, f.vehicles.iter().filter(|v| v.busy()).count() as u64);
             f.empty.set(now, count(Phase::ToPickup));
+            f.failed.set(now, count(Phase::Down));
+            f.off.set(now, u64::from(f.off_shift));
         }
         for (r, spec) in self.resources.iter_mut().zip(&self.spec.resources) {
             r.busy.set(now, u64::from(r.in_use));
@@ -3203,8 +3618,12 @@ impl<'a, O: Observer> Sim<'a, O> {
         }
         for f in &mut self.fleets {
             f.trips = 0;
+            f.delivered = 0;
+            f.failure_count = 0;
             f.busy.reset(now);
             f.empty.reset(now);
+            f.failed.reset(now);
+            f.off.reset(now);
         }
         for r in &mut self.resources {
             r.busy.reset(now);
@@ -3376,10 +3795,17 @@ impl<'a, O: Observer> Sim<'a, O> {
                 .iter()
                 .map(|f| {
                     let n = f.vehicles.len().max(1) as f64;
+                    // Shares of the time on shift (all of it without a schedule).
+                    let off_shift = f.off.mean();
+                    let on = working_share(off_shift);
                     FleetResult {
-                        busy: f.busy.mean() / n,
-                        empty: f.empty.mean() / n,
+                        busy: f.busy.mean() / n / on,
+                        empty: f.empty.mean() / n / on,
+                        failed: f.failed.mean() / n / on,
+                        off_shift,
                         trips: f.trips,
+                        delivered: f.delivered,
+                        failures: f.failure_count,
                     }
                 })
                 .collect(),

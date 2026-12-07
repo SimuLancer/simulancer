@@ -897,6 +897,28 @@ fn describe(path: &Path, model: &Model) -> String {
                 dist(&f.unload_time),
                 node_name(spec, f.home)
             );
+            if f.carries > 1 {
+                out += &format!(
+                    "  {:<12} carry up to {} parts a trip, waiting at most {} for more\n",
+                    "",
+                    f.carries,
+                    duration(f.waits.as_secs_f64())
+                );
+            }
+            if let Some(schedule) = f.schedule {
+                out += &format!("  {:<12} work {}\n", "", spec.schedules[schedule].name);
+            }
+            for failure in &f.failures {
+                if let Uptime::Time(uptime) = &failure.uptime {
+                    out += &format!(
+                        "  {:<12}   fail ({}) after {}, down for {}\n",
+                        "",
+                        failure.name,
+                        dist(uptime),
+                        dist(&failure.downtime)
+                    );
+                }
+            }
         }
     }
     if spec.conveyors.iter().any(|c| c.is_belt()) {

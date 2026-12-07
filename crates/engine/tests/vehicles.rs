@@ -1,6 +1,6 @@
 //! Vehicles carrying parts along transports.
 
-use simulancer_engine::{NoTrace, ReplicationResult, Spec, simulate};
+use simulancer_engine::{NoTrace, ReplicationResult, SimTime, Spec, TraceEvent, simulate};
 
 fn spec(yaml: &str) -> Spec {
     match simulancer_model::load_str(yaml) {
@@ -125,4 +125,179 @@ fn vehicle_errors() {
         errors(&model(1, "1 min", "").replace("distance: \"60 m\"", "distance: \"60 s\""))
             .contains("a length is expected")
     );
+}
+
+/// The forklifts of [`model`] with more settings, and parts every `interarrival`.
+fn fleet(settings: &str, interarrival: &str) -> String {
+    model(1, interarrival, "").replace("home: press }", &format!("home: press{settings} }}"))
+}
+
+#[test]
+fn a_vehicle_carries_several_parts_a_trip() {
+    // A part a minute, a 2-minute round trip: waiting up to an hour, it
+    // always leaves full, with 5.
+    let full = run(&fleet(", carries: 5, waits: \"1 h\"", "1 min"));
+    conserved(&full);
+    let f = &full.vehicles[0];
+    assert!(
+        f.delivered >= 5 * (f.trips - 1) && f.delivered <= 5 * f.trips,
+        "{f:?}"
+    );
+    assert!(f.trips > 1100, "{}", f.trips);
+    // Without waiting it leaves with what's there. A trip of k parts takes
+    // 120 s of driving and 20 s of handling each, while k parts come: k = 3.
+    let ready = run(&fleet(", carries: 5", "1 min"));
+    conserved(&ready);
+    let per_trip = ready.vehicles[0].delivered as f64 / ready.vehicles[0].trips as f64;
+    assert!((per_trip - 3.0).abs() < 0.05, "{per_trip}");
+    // Waiting at most 2 minutes, between the two.
+    let some = run(&fleet(", carries: 5, waits: \"2 min\"", "1 min"));
+    let between = some.vehicles[0].delivered as f64 / some.vehicles[0].trips as f64;
+    assert!(between > per_trip + 0.3 && between < 5.0, "{between}");
+    // Parts take longer to arrive with a vehicle that waits to fill up
+    // (they wait on board, so not for pickup).
+    assert!(full.sinks[0].time_in_system.mean() > ready.sinks[0].time_in_system.mean());
+}
+
+#[test]
+fn several_parts_are_loaded_and_unloaded_one_by_one() {
+    // One trip of 3 parts loads in 30 s and unloads in 30 s.
+    let yaml = fleet(", carries: 3, waits: \"1 h\"", "1 min");
+    let mut trace: Vec<(SimTime, TraceEvent)> = Vec::new();
+    simulate(&spec(&yaml), 1, &mut trace);
+    let loads: Vec<f64> = trace
+        .iter()
+        .filter(|(_, e)| matches!(e, TraceEvent::Loaded { .. }))
+        .map(|(t, _)| t.as_secs_f64())
+        .take(3)
+        .collect();
+    // The first part at once, the next two as they come (a minute apart).
+    assert_eq!(loads, [0.0, 60.0, 120.0]);
+    let delivered: Vec<f64> = trace
+        .iter()
+        .filter(|(_, e)| matches!(e, TraceEvent::Delivered { .. }))
+        .map(|(t, _)| t.as_secs_f64())
+        .take(3)
+        .collect();
+    // Full after the third loads (10 s), 60 s to drive, then 10 s each.
+    assert_eq!(delivered, [200.0, 210.0, 220.0]);
+}
+
+#[test]
+fn vehicles_off_shift_fetch_nothing() {
+    let yaml = fleet(", schedule: day", "5 min").replace(
+        "sinks:",
+        "schedules:\n  day: { shifts: [\"08:00-16:00\"] }\nsinks:",
+    );
+    let mut trace: Vec<(SimTime, TraceEvent)> = Vec::new();
+    let r = simulate(&spec(&yaml), 1, &mut trace);
+    conserved(&r);
+    let f = &r.vehicles[0];
+    // 16 h off a day, and the last 4 h of the 100 (00:00 to 04:00).
+    assert!((f.off_shift - 0.68).abs() < 1e-9, "{}", f.off_shift);
+    // Every trip to fetch a part starts on shift.
+    for (t, e) in &trace {
+        if let TraceEvent::VehicleTrip { part: None, .. } = e {
+            let hour = (t.as_secs_f64() / 3600.0) % 24.0;
+            assert!((8.0..16.0).contains(&hour), "a trip at {hour} h");
+        }
+    }
+    // Parts made at night wait for the morning.
+    assert!(r.conveyors[1].pickup_wait.mean() > 3600.0);
+}
+
+#[test]
+fn vehicles_fail_between_trips() {
+    // Always busy (parts every 10 s): up 100 min of busy time, then down 10.
+    let yaml = fleet(
+        ", failures: [{ name: battery, uptime: \"100 min\", downtime: \"10 min\" }]",
+        "10 s",
+    );
+    let mut trace: Vec<(SimTime, TraceEvent)> = Vec::new();
+    let r = simulate(&spec(&yaml), 1, &mut trace);
+    conserved(&r);
+    let f = &r.vehicles[0];
+    // The trip it's on ends first, so a cycle is a little over 110 min.
+    assert!(
+        f.failed > 0.085 && f.failed < 10.0 / 110.0 + 1e-9,
+        "{}",
+        f.failed
+    );
+    assert!((50..=55).contains(&f.failures), "{}", f.failures);
+    // Nothing is on board when it fails.
+    let mut on_board = 0i64;
+    for (_, e) in &trace {
+        match e {
+            TraceEvent::Loaded { .. } => on_board += 1,
+            TraceEvent::Delivered { .. } => on_board -= 1,
+            TraceEvent::VehicleFailed { .. } => assert_eq!(on_board, 0),
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn fleet_errors() {
+    let errors = |yaml: &str| match simulancer_model::load_str(yaml) {
+        Ok(_) => panic!("expected an error"),
+        Err(e) => e
+            .diagnostics()
+            .iter()
+            .map(|d| d.message.clone())
+            .collect::<Vec<_>>()
+            .join("\n"),
+    };
+    assert!(errors(&fleet(", carries: 0", "1 min")).contains("carry from 1 to 1000 parts"));
+    assert!(errors(&fleet(", waits: \"1 min\"", "1 min")).contains("give them `carries` too"));
+    assert!(
+        errors(&fleet(", schedule: night", "1 min")).contains("isn't listed under `schedules`")
+    );
+    assert!(
+        errors(&fleet(
+            ", failures: [{ name: f, counts: parts, uptime: 5, downtime: \"1 min\" }]",
+            "1 min"
+        ))
+        .contains("count time")
+    );
+}
+
+#[test]
+fn vehicles_finishing_the_work_carry_what_waits_then_stop() {
+    // The press makes a part a minute until 18:00, more than the forklift
+    // carries (140 s a trip), which works until 16:00, finishing the work in
+    // hand: after 16:00 it carries only parts that were waiting at 16:00.
+    let yaml = fleet(", schedule: day", "1 min")
+        .replace(
+            "interarrival: \"1 min\" }",
+            "interarrival: \"1 min\", schedule: long_day }",
+        )
+        .replace(
+            "sinks:",
+            "schedules:\n  day: { shifts: [\"08:00-16:00\"], finish_work: true }\n  long_day: { shifts: [\"08:00-18:00\"] }\nsinks:",
+        );
+    let mut trace: Vec<(SimTime, TraceEvent)> = Vec::new();
+    let r = simulate(&spec(&yaml), 1, &mut trace);
+    conserved(&r);
+    let day = 86400.0;
+    let mut waiting_since = std::collections::HashMap::new();
+    let mut late = 0;
+    for (t, e) in &trace {
+        let t = t.as_secs_f64();
+        match e {
+            TraceEvent::EnteredConveyor { part, conveyor: 1 } => {
+                waiting_since.insert(*part, t);
+            }
+            TraceEvent::Loaded { part, .. } if !(8.0..16.0).contains(&(t % day / 3600.0)) => {
+                late += 1;
+                // The last 16:00 before it was loaded.
+                let shift_end = ((t - 16.0 * 3600.0) / day).floor() * day + 16.0 * 3600.0;
+                assert!(
+                    waiting_since[part] <= shift_end,
+                    "loaded at {t} a part made after {shift_end}"
+                );
+            }
+            _ => {}
+        }
+    }
+    assert!(late > 0, "it finishes the work in hand");
 }

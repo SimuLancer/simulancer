@@ -98,12 +98,20 @@ pub struct LineResult {
 /// Shares are of the fleet's vehicle-time.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FleetResult {
-    /// Not idle: travelling, loading or unloading.
+    /// Not idle: travelling, loading, waiting for more parts or unloading;
+    /// a share of the vehicles' time on shift.
     pub busy: f64,
     /// Travelling empty to a pickup (part of `busy`).
     pub empty: f64,
-    /// Parts delivered.
+    /// Down for a failure, a share of the time on shift.
+    pub failed: f64,
+    /// The share of all time the fleet is off shift.
+    pub off_shift: f64,
+    /// Trips with parts.
     pub trips: u64,
+    /// Parts delivered (more than `trips` when vehicles carry several).
+    pub delivered: u64,
+    pub failures: u64,
 }
 
 #[derive(Debug, Clone, PartialEq)]

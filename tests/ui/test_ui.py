@@ -679,6 +679,28 @@ b.wait("return document.querySelector('[data-fleet-look=forklifts]')?.value === 
 check(b.js(parked) == ["tugger", 3], "the diagram follows the look")
 b.js("document.getElementById('undo').click()")
 b.wait("return document.querySelector('[data-fleet-look=forklifts]')?.value === 'forklift'")
+# Several pallets a trip: the Load section, and how long to wait once there's room (issue #185).
+section = lambda id: f"document.querySelector('#properties details[data-section={id}]')"
+check(b.js(f"return {section('load')}.open") is False, "Load starts closed: one part a trip")
+check(b.js("return document.getElementById('f-vehicles-forklifts-waits') === null"), "no waiting with one pallet a trip")
+b.js(f"{section('load')}.open = true")
+set_value("f-vehicles-forklifts-carries", "4")
+b.wait("return document.getElementById('f-vehicles-forklifts-waits') !== null", 10)
+set_value("f-vehicles-forklifts-waits", "5 min")
+b.wait(f"return {section('load')}.querySelector('summary').textContent === 'Load · 4 parts a trip'", 10)
+b.wait("return document.querySelector('.field.error') === null && !document.querySelector('.status:not(.ok)')", 10)
+check(b.js(f"return {section('availability')} !== null"), "an Availability section for shifts and failures")
+b.js(f"{section('availability')}.open = true")
+b.js("[...document.querySelectorAll('#properties button')].find(x => x.textContent === 'Add a failure').click()")
+b.wait("return document.getElementById('f-vehicles-forklifts-failures-0-counts') !== null", 10)
+check(b.js("return [...document.getElementById('f-vehicles-forklifts-failures-0-counts').options].map(o => o.value)") == ["busy_time", "clock_time"], "vehicles' failures count time")
+b.wait("return document.querySelector('.field.error') === null && !document.querySelector('.status:not(.ok)')", 10)
+b.js("document.getElementById('f-vehicles-forklifts-home').scrollIntoView({block: 'start'})")
+time.sleep(0.2)
+b.screenshot(f"{out}/32-vehicle-load.png")
+for _ in range(3):
+    b.js("document.getElementById('undo').click()")
+b.wait("return document.getElementById('f-vehicles-forklifts-waits') === null", 10)
 click_obj("break_pallet")
 b.wait("return document.getElementById('f-split-type')?.value === 'carton' && document.getElementById('f-split-count').value === '10'")
 

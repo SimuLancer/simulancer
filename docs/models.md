@@ -388,7 +388,10 @@ transports:
 - **A transport** connects two objects like a conveyor or queue, but a vehicle carries each part. A part ready to leave on it waits where it is; the nearest idle vehicle drives there (empty), loads it, drives the `distance`, unloads it, and stays there until it's needed again. Parts waiting longest are fetched first.
 - **Empty trips** are as long as a transport between the two places (either way); without one, as long as the transport the vehicle is fetching for.
 - **Capacity** (optional) counts parts waiting, carried and delivered; when it's full, the object feeding the transport is blocked.
-- **Results:** the transport reports *waiting for pickup* (from ready to the vehicle's arrival), mean parts and throughput; the vehicles report *busy* (travelling, loading or unloading), *empty travel* and *trips*. Vehicles work around the clock: they have no schedule yet.
+- **Several parts a trip:** `carries: 6` (1 by default) lets a vehicle take up to that many parts waiting at the transport's start. It claims them when it's sent, takes any that came while it drove there, and loads them one by one (`load_time` each); at the other end it unloads them one by one. Then it leaves, unless it isn't full and `waits` allows waiting for more: `waits: "10 min"` is the longest, counted from when it has loaded what was there. Parts that come meanwhile get on as they come; it leaves as soon as it's full. A trip loads at one transport and unloads at its end.
+- **Shifts:** `schedule` stops the fleet off shift: no vehicle is sent for a part. A vehicle on a trip finishes it; one waiting to fill up leaves with what it has. Vehicles wait off shift where they are. With `finish_work` on the schedule, the fleet also carries the parts that were already waiting when the shift ended, then stops.
+- **Failures:** `failures`, as on [servers](#servers), with `counts: busy_time` (the default: driving, loading, waiting or unloading) or `clock_time`, never `parts`. Each vehicle has its own clocks. When one's time comes during a trip, it finishes the trip (delivers what it carries) and then goes down; off shift, its clocks pause. `on_failure` doesn't apply.
+- **Results:** the transport reports *waiting for pickup* (from ready to the vehicle's arrival), mean parts and throughput; the vehicles report *busy* (travelling, loading, waiting to fill up or unloading), *empty travel* and *trips*, with *parts per trip* when they carry several, *failed* and *failures* when they fail, and *off shift* with a schedule. Busy, empty travel and failed are shares of the time on shift.
 - Transports aren't in layout files: they're drawn straight between where vehicles stop at their objects, and the animation shows the vehicles moving. What the vehicles look like (a forklift, an AGV, a pallet jack, a tugger train or a truck) is in the layout file, under `vehicles`.
 
 ## Resources
@@ -505,7 +508,7 @@ queues:
 | Object | Rates |
 |---|---|
 | Servers, resources | `per_hour`: each unit of capacity, per hour on shift, busy or not. `busy_per_hour`: on top, per hour a unit is busy. `overtime_per_hour`: each unit, per hour of overtime (`finish_work`); `per_hour` if left out. |
-| Vehicles | `per_hour`: each vehicle, all the time. `busy_per_hour`: on top, per hour a vehicle is busy. |
+| Vehicles | `per_hour`: each vehicle, per hour on shift (all the time without a schedule). `busy_per_hour`: on top, per hour a vehicle is busy. |
 | Sources | `per_part`: each part that comes in (arrivals lost at a full queue don't count; when restocking, each part delivered). `per_order`: each order placed, when restocking. |
 | Queues | `per_part_hour`: each part waiting, per hour: holding stock, or what a customer's wait costs. |
 

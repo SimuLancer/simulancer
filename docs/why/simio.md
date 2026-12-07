@@ -81,7 +81,6 @@ The training figure is AnyLogic's published price for a public course, used as a
 - **Data tables** read and written during a run, and binding them to spreadsheets or databases. SimuLancer reads columns of CSV files kept with the project ([Using observed data](../models.md#using-observed-data)), but doesn't write during a run.
 - **Your own objects:** there's no way to build a new kind of object.
 - **Workers that move**, and task sequences on a server.
-- **Schedules and failures for vehicles**. (A capacity that changes with the time of day is there: [Capacity by time of day](../models.md#capacity-by-time-of-day).)
 - **Most custom statistics** (tally, state and output statistics): a model can [measure](../models.md#measures-measures) the time between two points, parts through an object and parts in some objects together, by part type or condition, but not any expression.
 - **Input analysis** beyond fitting: input parameters, and how much the inputs' sample size adds to the results' uncertainty.
 - **Optimization** as broad as OptQuest's: SimuLancer searches up to six decisions locally, one step at a time, for one key result. There's no global search, and no objective with constraints such as the least cost with throughput at least 60 /h yet ([#159](https://github.com/SimuLancer/simulancer/issues/159)).
@@ -131,7 +130,7 @@ The biggest difference is where parts wait:
 | **Resource** | Resource | `capacity`, `schedule`; its `order` says which waiting servers get units first |
 | Resource seized in one object and released in another | `takes` and `gives_back` | A part keeps units between two servers: pallets, beds, kanban and CONWIP cards ([Kanban line template](../guides/templates.md)) |
 | **Worker** | A resource drawn as people | The animation shows them walking to the server, but in the model resources don't move and walking takes no time. Workers that carry parts: not yet |
-| **Vehicle** | Vehicles and transports | A fleet with `count`, `speed`, `load_time`, `unload_time` and a `home`; on-demand, one part per trip, with distances per transport. No fixed routes, schedules or failures for vehicles yet |
+| **Vehicle** | Vehicles and transports | A fleet with `count`, `speed`, `load_time`, `unload_time` and a `home`; on-demand, one part a trip or several (`carries`, waiting up to `waits` to fill up), with distances per transport; a `schedule` and `failures`. No fixed routes yet |
 
 ### Links and nodes
 

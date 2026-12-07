@@ -131,7 +131,7 @@ The biggest difference is where parts wait:
 |---|---|---|
 | **Worker**, **WorkerPool**, **Broker** | Resource (`needs`), drawn as people | Units held while a server processes. Workers don't walk footpaths: the animation shows them moving, but walking takes no time in the model |
 | An MU keeping a worker or carrier between stations | `takes` and `gives_back` | Pallets, skids, kanban cards ([Kanban line template](../guides/templates.md)) |
-| **Transporter** on a **Track**, AGV | Vehicles and transports | A fleet with `count`, `speed`, `load_time`, `unload_time` and a `home`; on demand, one part per trip, with distances per transport |
+| **Transporter** on a **Track**, AGV | Vehicles and transports | A fleet with `count`, `speed`, `load_time`, `unload_time` and a `home`; on demand, with distances per transport. `carries` for several MUs a trip, `schedule` and `failures` |
 | **ShiftCalendar** | Schedules (`shifts`, `days`); a server's or resource's `capacity` by time of day | |
 | Turntable, TurnPlate, Transfer station | A server with the handling time, or a conveyor | |
 | Fluids | None | |

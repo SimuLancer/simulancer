@@ -136,7 +136,7 @@ The biggest difference is how the flowchart is drawn:
 | AnyLogic | SimuLancer |
 |---|---|
 | Material Handling conveyors (networks, turntables, transfers) | Conveyors between objects, without networks |
-| Transporter fleets (AGVs on paths or in free space) | Vehicles and transports: a fleet on demand, one part per trip, with distances per transport |
+| Transporter fleets (AGVs on paths or in free space) | Vehicles and transports: a fleet on demand, one or several parts a trip, with distances per transport, shifts and failures |
 | Storage, cranes, jib cranes, robots, lifts | Not yet; a queue with a capacity, or a server with the handling time, can stand in |
 | Pedestrian, Rail, Road Traffic, Fluid libraries | None |
 | Agent-based models, statecharts, system dynamics | None |

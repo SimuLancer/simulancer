@@ -211,7 +211,15 @@ fn costs(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult]) -> Vec<M
             "vehicles",
             &spec.vehicles[i].name,
             Box::new(move |r: &ReplicationResult| {
-                time_cost(&c, units, 1.0, 0.0, r.vehicles[i].busy, r.measured / 3600.0)
+                let v = &r.vehicles[i];
+                time_cost(
+                    &c,
+                    units,
+                    1.0 - v.off_shift,
+                    0.0,
+                    v.busy,
+                    r.measured / 3600.0,
+                )
             }),
         ));
     }
@@ -496,6 +504,26 @@ fn collect_selected(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult
             add("vehicles", &f.name, "trips", Unit::Count, &|r| {
                 r.vehicles[i].trips as f64
             });
+            // Rows for what the fleet uses, so other models' results don't change.
+            if f.carries > 1 {
+                add("vehicles", &f.name, "parts per trip", Unit::Parts, &|r| {
+                    let v = &r.vehicles[i];
+                    v.delivered as f64 / v.trips as f64
+                });
+            }
+            if !f.failures.is_empty() {
+                add("vehicles", &f.name, "failed", Unit::Fraction, &|r| {
+                    r.vehicles[i].failed
+                });
+                add("vehicles", &f.name, "failures", Unit::Count, &|r| {
+                    r.vehicles[i].failures as f64
+                });
+            }
+            if f.schedule.is_some() {
+                add("vehicles", &f.name, "off shift", Unit::Fraction, &|r| {
+                    r.vehicles[i].off_shift
+                });
+            }
         }
         for (i, c) in spec
             .conveyors

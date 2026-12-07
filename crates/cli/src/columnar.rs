@@ -280,6 +280,7 @@ struct Names {
     attributes: Vec<Cell>,
     fleets: Vec<Cell>,
     failures: Vec<Vec<Cell>>,
+    fleet_failures: Vec<Vec<Cell>>,
 }
 
 /// The event log as Parquet. The JSON header of `events.jsonl` goes in the
@@ -307,6 +308,11 @@ impl<W: Write + Send> ParquetEventLog<W> {
                 .servers
                 .iter()
                 .map(|s| cells(s.failures.iter().map(|f| &f.name).collect()))
+                .collect(),
+            fleet_failures: spec
+                .vehicles
+                .iter()
+                .map(|f| cells(f.failures.iter().map(|f| &f.name).collect()))
                 .collect(),
         };
         let table = Table::new(
@@ -380,6 +386,36 @@ impl<W: Write + Send> ParquetEventLog<W> {
                     row[PART] = part(p);
                 }
                 "vehicle_trip"
+            }
+            E::Loaded {
+                part: p,
+                fleet,
+                vehicle,
+            } => {
+                row[PART] = part(p);
+                row[FLEET] = n.fleets[fleet].clone();
+                row[VEHICLE] = Cell::Int(vehicle as i64);
+                "loaded"
+            }
+            E::VehicleFailed {
+                fleet,
+                vehicle,
+                failure,
+            } => {
+                row[FLEET] = n.fleets[fleet].clone();
+                row[VEHICLE] = Cell::Int(vehicle as i64);
+                row[FAILURE] = n.fleet_failures[fleet][failure].clone();
+                "vehicle_failed"
+            }
+            E::VehicleRepaired {
+                fleet,
+                vehicle,
+                failure,
+            } => {
+                row[FLEET] = n.fleets[fleet].clone();
+                row[VEHICLE] = Cell::Int(vehicle as i64);
+                row[FAILURE] = n.fleet_failures[fleet][failure].clone();
+                "vehicle_repaired"
             }
             E::Delivered { part: p, conveyor } => {
                 row[PART] = part(p);

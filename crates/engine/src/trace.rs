@@ -25,6 +25,22 @@ pub enum TraceEvent {
         until: SimTime,
         part: Option<PartId>,
     },
+    /// Taken from where it waited onto a vehicle.
+    Loaded {
+        part: PartId,
+        fleet: usize,
+        vehicle: usize,
+    },
+    VehicleFailed {
+        fleet: usize,
+        vehicle: usize,
+        failure: usize,
+    },
+    VehicleRepaired {
+        fleet: usize,
+        vehicle: usize,
+        failure: usize,
+    },
     /// Unloaded at the end of a transport (`conveyor`).
     Delivered {
         part: PartId,

@@ -844,6 +844,15 @@ pub struct Fleet {
     pub unload_time: Distribution,
     /// Where the vehicles are when the run starts.
     pub home: Node,
+    /// Parts one vehicle carries on a trip.
+    pub carries: u32,
+    /// The longest a vehicle that isn't full waits where it loads for more
+    /// parts of the same transport (zero: it leaves with what's ready).
+    pub waits: SimTime,
+    /// Index into [`Spec::schedules`]; `None` works around the clock.
+    pub schedule: Option<usize>,
+    /// Counted in time only, per vehicle.
+    pub failures: Vec<Failure>,
 }
 
 impl Conveyor {
