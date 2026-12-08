@@ -6,6 +6,36 @@ use std::path::{Path, PathBuf};
 
 use simulancer_model::{DataFiles, Layout, LoadError, Model, ScenarioError};
 
+/// Data files already read, as (path, contents): a run's, to read again.
+pub struct MemData<'a>(pub &'a [(String, String)]);
+
+impl DataFiles for MemData<'_> {
+    fn read(&self, path: &str) -> Result<String, String> {
+        self.0
+            .iter()
+            .find(|(p, _)| p == path)
+            .map(|(_, text)| text.clone())
+            .ok_or_else(|| format!("the run has no data file `{path}`"))
+    }
+}
+
+/// The spec of a model text with its observed data resampled for resample
+/// `b` ([`simulancer_model::load_resampled`]).
+pub fn resampled(
+    source: &str,
+    data: &dyn DataFiles,
+    b: u32,
+) -> Result<simulancer_engine::Spec, String> {
+    simulancer_model::load_resampled(source, data, b)
+        .map(|m| m.spec)
+        .map_err(|e| {
+            format!(
+                "resample {b} of the observed data: {}",
+                e.render("model", source)
+            )
+        })
+}
+
 /// Reads the data files a model names (`file:`), relative to a folder: the
 /// model's own.
 pub struct DirData(PathBuf);

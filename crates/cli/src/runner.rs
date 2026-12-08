@@ -18,6 +18,7 @@ use crate::measures::{self, Measure};
 use crate::observed;
 use crate::output;
 use crate::precision::{self, KeyResult, PrecisionCheck};
+use crate::uncertainty::InputUncertainty;
 use crate::warmup::{self, Both, PartsInSystem, WarmupCheck};
 
 pub struct RunOptions<'a> {
@@ -29,6 +30,9 @@ pub struct RunOptions<'a> {
     pub progress: Option<&'a AtomicU32>,
     /// The results to check for precision (a project's); none means the sinks'.
     pub key_results: &'a [KeyResult],
+    /// The model's spec with its observed data resampled for resample b
+    /// (1-based), for `experiment.input_uncertainty`; without it, none is run.
+    pub resampled: Option<&'a dyn Fn(u32) -> Result<Spec, String>>,
 }
 
 pub struct RunOutcome {
@@ -48,6 +52,8 @@ pub struct RunOutcome {
     pub files: Vec<PathBuf>,
     /// The replication the event log is for, if one was written.
     pub logged_replication: Option<u32>,
+    /// How much the observed data adds to the uncertainty, when asked for.
+    pub uncertainty: Option<InputUncertainty>,
 }
 
 pub fn execute(model: &Model, options: &RunOptions, out_dir: &Path) -> Result<RunOutcome, String> {
@@ -75,9 +81,11 @@ pub fn execute(model: &Model, options: &RunOptions, out_dir: &Path) -> Result<Ru
     let events_parquet = out_dir.join("events.parquet");
 
     let started = Instant::now();
+    // What the replications use, apart from the options (whose resampling isn't shared across threads).
+    let (log_replication, progress) = (options.log_replication, options.progress);
     let results = parallel_replications(replications, options.threads, |r| {
         let mut parts = PartsInSystem::new(&spec);
-        let result = if log_events && r == options.log_replication {
+        let result = if log_events && r == log_replication {
             let header = output::event_log_header(&model.name, &spec, r);
             let mut logs = EventLogs {
                 jsonl: if event_log.jsonl {
@@ -103,7 +111,7 @@ pub fn execute(model: &Model, options: &RunOptions, out_dir: &Path) -> Result<Ru
         } else {
             simulate(&spec, r, &mut parts)
         };
-        if let Some(progress) = options.progress {
+        if let Some(progress) = progress {
             progress.fetch_add(1, Ordering::Relaxed);
         }
         Ok((result, parts.finish()))
@@ -126,6 +134,18 @@ pub fn execute(model: &Model, options: &RunOptions, out_dir: &Path) -> Result<Ru
     let expectations = expect::check(&expected, &measures);
     let observations = observed::compare(&observed, &measures);
     let line = crate::line::check(&spec, &measures);
+    let uncertainty = match (spec.experiment.input_resamples, options.resampled) {
+        (Some(b), Some(resampled)) => Some(crate::uncertainty::assess(
+            model,
+            &spec,
+            &measures,
+            b,
+            resampled,
+            options.threads,
+            options.progress,
+        )?),
+        _ => None,
+    };
 
     let write = |name: &str, f: &dyn Fn(&Path) -> std::io::Result<()>| -> Result<PathBuf, String> {
         let path = out_dir.join(name);
@@ -138,6 +158,7 @@ pub fn execute(model: &Model, options: &RunOptions, out_dir: &Path) -> Result<Ru
         expectations: &expectations,
         observations: &observations,
         line: line.as_ref(),
+        uncertainty: uncertainty.as_ref(),
     };
     let mut files = vec![
         write("report.html", &|p| {
@@ -173,6 +194,7 @@ pub fn execute(model: &Model, options: &RunOptions, out_dir: &Path) -> Result<Ru
         elapsed,
         files,
         logged_replication: log_events.then_some(options.log_replication),
+        uncertainty,
     })
 }
 

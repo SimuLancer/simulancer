@@ -19,6 +19,7 @@ mod roles;
 mod runner;
 mod scenarios;
 mod server;
+mod uncertainty;
 mod warmup;
 
 use std::fs;
@@ -248,6 +249,7 @@ fn compare_scenarios(args: &CompareArgs) -> Result<(), String> {
     // The precision only says when to warn; it can differ.
     let settings = |x: &simulancer_engine::spec::Experiment| simulancer_engine::spec::Experiment {
         precision: None,
+        input_resamples: None,
         ..x.clone()
     };
     if settings(e) != settings(&scenario_spec.experiment) {
@@ -342,6 +344,8 @@ fn test_models(args: &TestArgs) -> Result<bool, String> {
                 layout: layout.as_ref().map(|l| &l.layout),
                 progress: None,
                 key_results: &[],
+                // Tests check expected results; they don't resample the data.
+                resampled: None,
             },
             &out_dir,
         )?;
@@ -456,6 +460,10 @@ fn run(args: &RunArgs) -> Result<(), String> {
         .output_dir
         .clone()
         .unwrap_or_else(|| Path::new("results").join(&model.name));
+    let source = std::fs::read_to_string(&args.model)
+        .map_err(|e| format!("can't read {}: {e}", args.model.display()))?;
+    let data = files::DirData::next_to(&args.model);
+    let resample = |b: u32| files::resampled(&source, &data, b);
     let outcome = runner::execute(
         &model,
         &runner::RunOptions {
@@ -465,6 +473,7 @@ fn run(args: &RunArgs) -> Result<(), String> {
             layout: layout.as_ref().map(|l| &l.layout),
             progress: None,
             key_results: &[],
+            resampled: Some(&resample),
         },
         &out_dir,
     )?;
@@ -509,6 +518,28 @@ fn run(args: &RunArgs) -> Result<(), String> {
     }
     if let Some(warning) = outcome.precision.as_ref().and_then(precision_warning) {
         println!("\n{warning}");
+    }
+    if let Some(u) = &outcome.uncertainty {
+        // The sinks' rows: the rest are in summary.json and the report.
+        println!(
+            "\nwith the observed data's uncertainty ({} resamples of {} replications each):",
+            u.resamples, u.replications
+        );
+        for row in u.rows.iter().filter(|r| r.object_type == "sink") {
+            let format = outcome
+                .measures
+                .iter()
+                .find(|(m, _)| m.object == row.object && m.name == row.measure)
+                .map(|(m, summary)| report::Format::for_measure(m.unit, summary.mean));
+            let show = |v: f64| format.as_ref().map_or(format!("{v:.3}"), |f| f.value(v));
+            println!(
+                "  {:<28} ± {} without it, ± {} with it ({:.0}% of the variance from the data)",
+                format!("{} {}", row.object, row.measure),
+                show(row.simulation_half_width),
+                show(row.half_width),
+                row.input_share * 100.0
+            );
+        }
     }
     if n < 2 {
         println!("\nwarning: confidence intervals need at least 2 replications");

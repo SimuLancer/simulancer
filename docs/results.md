@@ -24,6 +24,7 @@ The same model with the same seed gives byte-identical files, whatever the numbe
 - **How full the conveyors run:** mean parts against capacity, and how often each conveyor was full.
 - **Queues:** how many wait on average and at most, how long each waits (mean and 90th percentile), the share served within the target wait where the model sets one, and how often a limited queue is full.
 - **What it costs:** with [costs](models.md#costs), each object's cost and its share of the total. With a `value_added` server too, *Where each part's cost goes* splits what the parts that left at each sink cost into value-added processing, other processing, travel and waiting, in the colors of their time, and says how much of the total is on no part.
+- **How much the observed data adds**, with `input_uncertainty`: the sinks' results and those the data moves most, with the run's own interval, the interval once the data's uncertainty counts, and the data's share. See [How much the data adds](methods/input-uncertainty.md).
 - **Variation across replications:** one dot per replication with the mean and its confidence interval, so a single lucky run can't pass for the answer.
 - **Warm-up check:** parts in the system over time, with the model's warm-up shaded and a suggested one. See [Warm-up](methods/warmup.md).
 - **Replications check:** whether the key results' intervals are as narrow as the model's precision asks (± 5% by default), and about how many replications would make them so. See [How many replications](methods/replications.md#how-many-replications).

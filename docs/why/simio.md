@@ -82,7 +82,7 @@ The training figure is AnyLogic's published price for a public course, used as a
 - **Your own objects:** there's no way to build a new kind of object.
 - **Task sequences** on a server, and workers that carry parts. Workers [walk](../models.md#units-that-walk) between the servers that need them.
 - **State and output statistics of any expression:** a model's [measures](../models.md#measures-measures) record any expression for each part (a tally), and its variables report their mean and highest over time, but not a formula of them over time.
-- **Input analysis** beyond fitting: input parameters, and how much the inputs' sample size adds to the results' uncertainty.
+- **Input parameters**, and which input contributes most to the uncertainty. SimuLancer [tells how much the observed data adds](../methods/input-uncertainty.md) in all, by resampling it.
 - **Optimization** as broad as OptQuest's: SimuLancer searches up to six decisions, from the current values or from the best of combinations spread over their ranges, one step at a time, for one key result, and can keep another key result within a target (such as the least cost with throughput at least 60 /h). It isn't a metaheuristic like OptQuest's: past its start, it only looks near the best it has found.
 - **Maturity.** A vendor with support, courses and consultants. SimuLancer is young, has one maintainer, and its model format can still change.
 

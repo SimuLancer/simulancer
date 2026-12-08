@@ -1017,6 +1017,10 @@ pub struct Experiment {
     /// How narrow the key results' confidence intervals should be, as a
     /// share of the mean (0.05 for ±5%). Only reported; the run doesn't use it.
     pub precision: Option<f64>,
+    /// How many times to resample the observed data and run again, to tell
+    /// how much the data's sample size adds to the results' uncertainty.
+    /// The engine doesn't use it: the run does.
+    pub input_resamples: Option<u32>,
 }
 
 /// A distribution of durations. All parameters are in seconds.
