@@ -2951,6 +2951,17 @@ struct SelectRequest {
     /// whose answer says the difference to use from then on).
     difference: Option<f64>,
     share: Option<f64>,
+    /// Only alternatives whose other key result meets a target count.
+    constraint: Option<SelectConstraint>,
+}
+
+/// A key result an alternative must keep at least or at most at a value
+/// (written as for `expect:`: `60`, `30 min`, `85%`).
+#[derive(Deserialize)]
+struct SelectConstraint {
+    result: String,
+    at_least: Option<String>,
+    at_most: Option<String>,
 }
 
 /// Most replications a selection may ask for.
@@ -3073,22 +3084,130 @@ async fn select_step(
         alpha: 0.05,
         limit: SELECT_LIMIT,
     };
-    match crate::kn::step(&values, &candidates, setup) {
+    // With a constraint: whether each alternative meets it (None: not known
+    // yet), from its interval at this stage.
+    let meets: Vec<Option<bool>> = match &request.constraint {
+        None => vec![Some(true); names.len()],
+        Some(c) => match constraint_check(&state, &comparison, c, r, request.alternatives) {
+            Ok(meets) => meets,
+            Err(message) => return error(StatusCode::BAD_REQUEST, message),
+        },
+    };
+    let candidates: Vec<usize> = candidates
+        .into_iter()
+        .filter(|&i| meets[i] != Some(false))
+        .collect();
+    let dropped: Vec<&str> = request
+        .candidates
+        .iter()
+        .flatten()
+        .filter(|n| {
+            names
+                .iter()
+                .position(|x| x == *n)
+                .is_some_and(|i| meets[i] == Some(false))
+        })
+        .map(String::as_str)
+        .collect();
+    if candidates.is_empty() {
+        return Json(json!({
+            "survivors": [],
+            "dropped": dropped,
+            "next": null,
+            "replications": r,
+            "difference": delta,
+            "limited": false,
+            "unit": spec.unit.file_name(),
+        }))
+        .into_response();
+    }
+    match crate::kn::step_with(&values, &candidates, setup, &|i| meets[i] == Some(true)) {
         Ok(step) => {
             let mean = |i: usize| values[i][..r].iter().sum::<f64>() / r as f64;
             Json(json!({
-                "survivors": step.survivors.iter().map(|&i| json!({ "name": names[i], "mean": mean(i) })).collect::<Vec<_>>(),
+                "survivors": step.survivors.iter().map(|&i| json!({ "name": names[i], "mean": mean(i), "meets": meets[i] })).collect::<Vec<_>>(),
+                "dropped": dropped,
                 "next": step.next,
                 "replications": r,
                 "most": step.most,
                 "difference": delta,
-                "limited": step.next.is_none() && step.survivors.len() > 1,
+                "limited": step.next.is_none() && (step.survivors.len() > 1 || step.survivors.first().is_some_and(|&i| meets[i].is_none())),
                 "unit": spec.unit.file_name(),
             }))
             .into_response()
         }
         Err(e) => error(StatusCode::UNPROCESSABLE_ENTITY, e),
     }
+}
+
+/// Whether each of a comparison's alternatives meets a constraint on a key
+/// result, over its first `r` replications: yes when its one-sided interval
+/// is wholly on the right side of the target, no when wholly on the wrong
+/// side, unknown otherwise. Each at 1 − 0.05 / `alternatives` (Bonferroni),
+/// so the answer for all of them together holds with 95% confidence.
+fn constraint_check(
+    state: &AppState,
+    comparison: &ComparisonJob,
+    c: &SelectConstraint,
+    r: usize,
+    alternatives: usize,
+) -> Result<Vec<Option<bool>>, String> {
+    let Some(spec) = comparison
+        .exposed
+        .results
+        .iter()
+        .find(|x| x.label == c.result)
+    else {
+        return Err(format!("this version has no key result `{}`", c.result));
+    };
+    let (text, at_least) = match (&c.at_least, &c.at_most) {
+        (Some(t), None) => (t, true),
+        (None, Some(t)) => (t, false),
+        _ => return Err("a constraint has `at_least` or `at_most`, one of them".into()),
+    };
+    let target = crate::expect::read_value(spec.unit, &simulancer_model::read_limit(text))
+        .map_err(|wanted| format!("the target for `{}` is {wanted}, not `{text}`", c.result))?;
+    let jobs = state.jobs.lock().expect("jobs lock");
+    let alpha = 0.05 / alternatives.max(1) as f64;
+    let mut out = Vec::new();
+    for item in &comparison.items {
+        let values: Vec<f64> = jobs
+            .iter()
+            .find(|j| j.id == item.run)
+            .and_then(|j| j.measures.clone())
+            .and_then(|m| {
+                m.iter()
+                    .find(|m| m.object == spec.object && m.name == spec.measure)
+                    .map(|m| m.values.iter().take(r).copied().collect())
+            })
+            .unwrap_or_default();
+        let n = values.len();
+        if n < 2 || values.iter().any(|v| !v.is_finite()) {
+            out.push(None);
+            continue;
+        }
+        let mean = values.iter().sum::<f64>() / n as f64;
+        let sd = (values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / (n - 1) as f64).sqrt();
+        let half = simulancer_engine::stats::t_quantile(1.0 - alpha, (n - 1) as f64) * sd
+            / (n as f64).sqrt();
+        let (low, high) = (mean - half, mean + half);
+        out.push(if at_least {
+            if low >= target {
+                Some(true)
+            } else if high < target {
+                Some(false)
+            } else {
+                None
+            }
+        } else if high <= target {
+            Some(true)
+        } else if low > target {
+            Some(false)
+        } else {
+            None
+        });
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -3679,6 +3798,48 @@ mod tests {
             .await;
             assert_eq!(got, status);
         }
+
+        // A constraint on another key result (#159): what can't meet it is dropped.
+        let everyone = json!(["Current setup", "Buffer 6", "Buffer 12", "Buffer 24"]);
+        let with = |constraint: Value| {
+            json!({ "comparison": id, "result": "Parts shipped per hour", "first": 30, "alternatives": 4,
+                    "share": 0.01, "candidates": everyone, "constraint": constraint })
+        };
+        let (status, none) = call(
+            &app,
+            "POST",
+            "/api/v1/select",
+            Some(with(json!({ "result": "Lead time", "at_most": "1 s" }))),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{none}");
+        assert_eq!(none["survivors"], json!([]));
+        assert_eq!(none["dropped"].as_array().unwrap().len(), 4, "{none}");
+        let (_, all) = call(
+            &app,
+            "POST",
+            "/api/v1/select",
+            Some(with(json!({ "result": "Lead time", "at_most": "10 d" }))),
+        )
+        .await;
+        assert!(
+            all["survivors"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|s| s["meets"] == true),
+            "{all}"
+        );
+        assert_eq!(all["dropped"], json!([]));
+        let (status, bad) = call(
+            &app,
+            "POST",
+            "/api/v1/select",
+            Some(with(json!({ "result": "Lead time", "at_most": "5" }))),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(bad["error"].as_str().unwrap().contains("a time"), "{bad}");
         fs::remove_dir_all(root).unwrap();
     }
 

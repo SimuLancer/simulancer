@@ -142,7 +142,7 @@ function startFinding() {
     state.message = { kind: "error", text: "None of this version's key results says whether higher or lower is better, so there's no best to find." };
     return render();
   }
-  state.finding = { picked: sweepable().slice(0, 2).map(d => d.id), result: result.label, share: 2 };
+  state.finding = { picked: sweepable().slice(0, 2).map(d => d.id), result: result.label, share: 2, limit: null, wide: false };
   state.selection = null;
   render();
 }
@@ -186,6 +186,33 @@ function neighbours(dec, value) {
   return [values[i - 1], values[i + 1]].filter(v => v !== undefined);
 }
 
+/** Up to `n` combinations spread over every decision's whole range, for a search to start
+ *  from the best of (a Latin hypercube: each decision's values evenly spread, each in its own
+ *  order). The order comes from a fixed seed, so the same decisions give the same spread. */
+function spread(decs, n) {
+  let seed = 1;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const columns = decs.map(d => {
+    const values = ordered(d);
+    const picks = Array.from({ length: n }, (_, j) => values[Math.min(values.length - 1, Math.floor((j + 0.5) * values.length / n))]);
+    for (let i = picks.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [picks[i], picks[j]] = [picks[j], picks[i]];
+    }
+    return picks;
+  });
+  const out = [];
+  for (let j = 0; j < n; j++) {
+    const values = Object.fromEntries(decs.map((d, i) => [d.id, columns[i][j]]));
+    const name = comboName(decs, values);
+    if (!decs.every(d => equal(values[d.id], d.current)) && !out.some(x => x.name === name)) out.push({ name, decisions: values });
+  }
+  return out;
+}
+
+/** What a target on a key result looks like, for its field. */
+const targetExample = r => r?.unit === "s" ? "30 min" : r?.unit === "fraction" ? "85%" : "60";
+
 /** The most scenarios one step of the search can need, besides where it is. */
 const mostNeighbours = decs => decs.reduce((n, d) => n + (d.kind === "choice" ? ordered(d).length - 1 : Math.min(2, ordered(d).length - 1)), 0);
 
@@ -194,7 +221,7 @@ function findingForm() {
   const decs = sweepable();
   const picked = decs.filter(d => f.picked.includes(d.id));
   const toggle = (id, on) => { f.picked = on ? [...f.picked, id] : f.picked.filter(x => x !== id); render(); };
-  let hint, ready = picked.length > 0 && f.share > 0;
+  let hint, ready = picked.length > 0 && f.share > 0 && !(f.limit && !f.limit.value);
   if (!picked.length) hint = "Pick one or more decisions.";
   else if (picked.length <= 2) {
     hint = `Tries ${combinations(picked).length + 1} combinations, the current one included, on the same random numbers. ` +
@@ -210,7 +237,11 @@ function findingForm() {
     hint = `Every combination of ${picked.length} decisions is too many to try, so this searches: from the current values, it tries one step up and one step down ` +
       "of each decision (every other option of a choice), on the same random numbers, and the best, picked as above with 95% confidence, " +
       `is where the next step starts. It stops when none of the values one step away is better (at most ${MOST_STEPS} steps). ` +
-      "That's the best nearby: a combination farther away could still be better.";
+      "That's the best nearby: a combination farther away could still be better." +
+      (f.wide ? ` Looking wider first, it starts from the best of ${MOST_COMBINATIONS - 1} combinations spread over the whole ranges.` : "");
+  }
+  if (f.limit) {
+    hint += ` Combinations that don't keep ${targetText(f.limit) || "the target"}, with 95% confidence, are left out; one not known yet stays, but can't push the others out.`;
   }
   return el("div", { class: "card", id: "finding", style: "margin-top: 14px" },
     el("h3", { class: "card-title" }, "Find the best values"),
@@ -224,11 +255,36 @@ function findingForm() {
           ...rankable().map(r => el("option", { value: r.label, selected: r.label === f.result || null }, `${r.label} (${r.better} is better)`)))),
       el("label", {}, "Differences under (%) don't matter",
         el("input", { id: "find-share", type: "number", min: "0.1", step: "0.5", value: f.share, onchange: e => { f.share = Number(e.target.value); render(); } }))),
+    limitFields(f),
+    picked.length > 2 && picked.length <= MOST_SEARCHED
+      ? el("label", { class: "check" },
+          el("input", { type: "checkbox", id: "find-wide", checked: f.wide || null, onchange: e => { f.wide = e.target.checked; render(); } }),
+          "Look wider first: try combinations spread over the whole ranges, and search from the best of them")
+      : null,
     el("p", { class: "hint", id: "finding-hint" }, hint),
     el("div", { class: "actions" },
       el("button", { onclick: () => { state.finding = null; render(); } }, "Cancel"),
       el("span", { style: "flex: 1" }),
       el("button", { class: "primary", id: "find-start", disabled: !ready || null, onclick: () => findBest(picked) }, "Find the best")));
+}
+
+/** An optional target on another key result: only combinations that keep it count. */
+function limitFields(f) {
+  const others = state.detail.results.filter(r => r.label !== f.result);
+  if (!others.length) return null;
+  const l = f.limit;
+  const result = others.find(r => r.label === l?.result);
+  return el("div", { class: "row finding-fields", id: "find-limit" },
+    el("label", {}, "Only where",
+      el("select", { id: "find-limit-result", onchange: e => { f.limit = e.target.value ? { result: e.target.value, op: l?.op || "at_most", value: "" } : null; render(); } },
+        el("option", { value: "", selected: !l || null }, "no other result matters"),
+        ...others.map(r => el("option", { value: r.label, selected: r.label === l?.result || null }, r.label)))),
+    l ? el("label", {}, "is",
+      el("select", { id: "find-limit-op", onchange: e => { l.op = e.target.value; render(); } },
+        el("option", { value: "at_least", selected: l.op === "at_least" || null }, "at least"),
+        el("option", { value: "at_most", selected: l.op === "at_most" || null }, "at most"))) : null,
+    l ? el("label", {}, "Target",
+      el("input", { id: "find-limit-value", value: l.value, placeholder: targetExample(result), onchange: e => { l.value = e.target.value.trim(); render(); } })) : null);
 }
 
 /** Picks the best of `scenarios` (and of the current setup, with `withCurrent`) on one key result: stages
@@ -237,6 +293,8 @@ function findingForm() {
 async function selectBest(scenarios, f, label, withCurrent = true) {
   const k0 = scenarios.length + (withCurrent ? 1 : 0);
   let alive = scenarios, currentAlive = withCurrent, first = null, difference = null, replications = null, stage = 1;
+  // Those that don't meet the target (with one), in the order they were found out.
+  const dropped = [];
   // Every candidate's mean at the first stage: the same replications, on the same random numbers.
   const means = {};
   for (;;) {
@@ -262,6 +320,7 @@ async function selectBest(scenarios, f, label, withCurrent = true) {
       comparison: c.id, result: f.result, first, alternatives: k0,
       candidates: [...(currentAlive ? ["Current setup"] : []), ...alive.map(x => x.name)],
       ...(difference === null ? { share: f.share / 100 } : { difference }),
+      ...(f.limit ? { constraint: { result: f.limit.result, [f.limit.op]: f.limit.value } } : {}),
     });
     if (!step.ok) {
       state.message = { kind: "error", text: step.data.error || "The selection couldn't go on." };
@@ -269,11 +328,12 @@ async function selectBest(scenarios, f, label, withCurrent = true) {
       return null;
     }
     const s = step.data;
+    dropped.push(...(s.dropped || []));
     difference = s.difference;
     const names = s.survivors.map(x => x.name);
     currentAlive = names.includes("Current setup");
     alive = alive.filter(x => names.includes(x.name));
-    if (s.next === null) return { survivors: s.survivors, limited: s.limited, stages: stage, replications: s.replications, first, total: k0, difference, unit: s.unit, means };
+    if (s.next === null) return { survivors: s.survivors, limited: s.limited, stages: stage, replications: s.replications, first, total: k0, difference, unit: s.unit, means, dropped, limit: f.limit };
     replications = s.next;
     stage++;
   }
@@ -291,6 +351,16 @@ async function findBest(decs) {
   // A local search: each step picks the best of where it is and the values one step away.
   let at = Object.fromEntries(decs.map(d => [d.id, d.current]));
   const path = [];
+  // Looking wider first: the best of combinations spread over the ranges is where it starts.
+  if (f.wide) {
+    const spots = spread(decs, MOST_COMBINATIONS - 1);
+    const s = await selectBest(spots, f, `Finding the best values for ${f.result}, looking wider first`);
+    if (!s) return;
+    const best = s.survivors[0]?.name;
+    const from = at;
+    if (best && best !== "Current setup") at = spots.find(x => x.name === best).decisions;
+    path.push({ from, to: at, wide: true, tried: s.total, replications: s.replications });
+  }
   for (let step = 1; ; step++) {
     const isCurrent = decs.every(d => equal(at[d.id], d.current));
     const here = isCurrent ? "Current setup" : comboName(decs, at);
@@ -308,13 +378,20 @@ async function findBest(decs) {
     const scenarios = isCurrent ? near : [{ name: here, decisions: at }, ...near];
     const s = await selectBest(scenarios, f, `Finding the best values for ${f.result}, step ${step}`, isCurrent || backHome);
     if (!s) return;
+    if (!s.survivors.length) {
+      // With a target, nothing here or one step away keeps it.
+      state.selection = { ...s, result: f.result, search: { decs: decs.map(d => d.id), at, path, stopped: false, none: true } };
+      return render();
+    }
     // It moves only for a gain that matters: KN can tell apart differences smaller than the one that
-    // matters, and walking on those would only spend replications.
+    // matters, and walking on those would only spend replications. Where it is doesn't count when it
+    // misses the target: it moves to the best that keeps it, whatever the gain.
     const best = s.survivors[0].name;
+    const hereMeets = !s.dropped.includes(here);
     const sign = state.detail.results.find(r => r.label === f.result)?.better === "lower" ? -1 : 1;
     const gain = (s.means[best] - s.means[here]) * sign;
-    const tiny = best !== here && !s.survivors.some(x => x.name === here) && !(gain >= s.difference);
-    const stays = best === here || s.survivors.some(x => x.name === here) || tiny;
+    const tiny = hereMeets && best !== here && !s.survivors.some(x => x.name === here) && !(gain >= s.difference);
+    const stays = hereMeets && (best === here || s.survivors.some(x => x.name === here) || tiny);
     const from = at;
     if (!stays) at = best === "Current setup" ? Object.fromEntries(decs.map(d => [d.id, d.current])) : scenarios.find(x => x.name === best).decisions;
     path.push({ from, to: at, tiny, tried: s.total, replications: s.replications });
@@ -338,16 +415,21 @@ function selectionCard() {
     const steps = s.search.path.length;
     return el("div", { class: "card selection", id: "selection", style: "margin-top: 14px" },
       el("h3", { class: "card-title" }, `Best values for ${s.result}`),
-      moved.length
+      s.search.none
+        ? el("p", {}, `Nothing ${moved.length ? "here" : "from the current values"} or one step away keeps ${targetText(s.limit)}, with 95% confidence.`)
+        : null,
+      s.search.none ? null : moved.length
         ? el("p", {}, "Change ", ...moved.flatMap((d, i) => [i ? (i === moved.length - 1 ? " and " : ", ") : "", el("b", {}, `${d.label} to ${valueText(d, s.search.at[d.id])}`)]),
             decs.length > moved.length ? `, and keep ${decs.filter(d => !moved.includes(d)).map(d => d.label).join(", ")} as now` : "", ` (${spec?.better || "best"} is better).`)
         : el("p", {}, "The current values are already the best nearby: no value one step away is better."),
-      el("p", {}, s.search.stopped
+      s.search.none ? null : el("p", {}, s.search.stopped
         ? `The search stopped after ${steps} steps without settling: a better combination may lie farther on.`
         : `None of the values one step away from it is better by ${amount} or more, with 95% confidence. It's the best nearby, which a combination farther away could still beat.`),
+      s.search.none ? null : meetsText(s),
       el("ol", { class: "search-path" }, ...s.search.path.map(p => {
         const changed = decs.filter(d => !equal(p.from[d.id], p.to[d.id]));
-        return el("li", {}, changed.length
+        return el("li", {}, p.wide ? (changed.length ? `Looked wider: starts from ${changed.map(d => `${d.label} ${valueText(d, p.to[d.id])}`).join(", ")}` : "Looked wider: the current values are the best start")
+          : changed.length
           ? changed.map(d => `${d.label}: ${valueText(d, p.from[d.id])} → ${valueText(d, p.to[d.id])}`).join("; ")
           : p.tiny ? `Stays: the best one step away gains less than ${amount}` : "Stays: none one step away is better",
           el("span", { class: "hint" }, ` · ${p.tried} tried, ${p.replications} replications at the end`));
@@ -355,14 +437,36 @@ function selectionCard() {
       el("p", { class: "hint" }, "The comparison below is the last step's last stage."));
   }
   const [best] = s.survivors;
+  if (!best) {
+    return el("div", { class: "card selection", id: "selection", style: "margin-top: 14px" },
+      el("h3", { class: "card-title" }, `Best for ${s.result}`),
+      el("p", {}, `None of the ${s.total} combinations keeps ${targetText(s.limit)}, with 95% confidence.`),
+      el("p", { class: "hint" }, "Try a target that's easier to keep, or decisions that move it."));
+  }
   return el("div", { class: "card selection", id: "selection", style: "margin-top: 14px" },
     el("h3", { class: "card-title" }, `Best for ${s.result}`),
     s.limited
       ? el("p", {}, `After ${s.replications} replications, ${s.survivors.length} combinations are still within ${amount} of each other: `,
           ...s.survivors.flatMap((x, i) => [i ? ", " : "", el("b", {}, name(x.name))]), ". Any of them will do, as far as the model can tell.")
       : el("p", {}, el("b", {}, name(best.name)), ` is the best (${spec?.better || "best"} is better), with 95% confidence: if another were better by ${amount} or more, this would have found it.`),
+    meetsText(s),
     el("p", { class: "hint" }, `${s.total} combinations, in ${s.stages} stage${s.stages === 1 ? "" : "s"}: each started with ${s.first} replications, and those still in the running at the end had ${s.replications}. ` +
       "The comparison below is the last stage."));
+}
+
+/** "Lead time at most 30 min". */
+const targetText = l => l ? `${l.result} ${l.op === "at_least" ? "at least" : "at most"} ${l.value}` : "";
+
+/** Whether the best keeps the target, when there is one, and how many didn't. */
+function meetsText(s) {
+  if (!s.limit) return null;
+  const best = s.survivors[0];
+  const missed = s.dropped.length;
+  return el("p", { id: "selection-limit" },
+    best.meets === true
+      ? `It keeps ${targetText(s.limit)}, with 95% confidence for every combination checked.`
+      : `It may not keep ${targetText(s.limit)}: after ${s.replications} replications its interval still reaches past the target.`,
+    missed ? ` ${missed} ${missed === 1 ? "combination doesn't" : "combinations don't"} keep it, and ${missed === 1 ? "was" : "were"} left out.` : "");
 }
 
 /** A difference in a result's unit, for people. */

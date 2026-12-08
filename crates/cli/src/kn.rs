@@ -52,7 +52,22 @@ pub struct Setup {
 /// replication, all on the same replications (common random numbers), the
 /// first `n0` of them the first stage's. `candidates` are the alternatives
 /// still in the running.
+#[cfg(test)]
 pub fn step(values: &[Vec<f64>], candidates: &[usize], setup: Setup) -> Result<Step, String> {
+    step_with(values, candidates, setup, &|_| true)
+}
+
+/// One stage of KN where only some alternatives may drop others: with a
+/// constraint, one not yet known to meet it can't eliminate one that does
+/// (it might turn out not to meet it), though it can be eliminated. The
+/// selection goes on while one that can't drop others is still in the
+/// running with a better mean than every one that can.
+pub fn step_with(
+    values: &[Vec<f64>],
+    candidates: &[usize],
+    setup: Setup,
+    may_drop: &dyn Fn(usize) -> bool,
+) -> Result<Step, String> {
     let Setup {
         n0,
         k0,
@@ -116,7 +131,7 @@ pub fn step(values: &[Vec<f64>], candidates: &[usize], setup: Setup) -> Result<S
             let need = h2 * s2(i, l) / (delta * delta);
             most = most.max(need.floor() as u32 + 1);
             let w = (delta / (2.0 * rf) * (need - rf)).max(0.0);
-            if mean(i) < mean(l) - w {
+            if may_drop(l) && mean(i) < mean(l) - w {
                 keep = false;
             }
         }
@@ -124,14 +139,20 @@ pub fn step(values: &[Vec<f64>], candidates: &[usize], setup: Setup) -> Result<S
             survivors.push(i);
         }
     }
+    // Settled once the best survivor may drop the others: an undecided one
+    // ahead of it needs more replications first.
+    let settled = survivors.first().is_some_and(|&i| may_drop(i));
     // Past every pair's need, W is zero: the best mean wins.
-    let next = if survivors.len() <= 1 || r as u32 >= most {
+    let next = if settled && (survivors.len() <= 1 || r as u32 >= most) {
         survivors.truncate(1);
         None
     } else if r as u32 >= limit {
         None
-    } else {
+    } else if settled {
         Some((2 * r as u32).min(most).min(limit))
+    } else {
+        // Undecided ahead: more replications to settle it, past `most` if need be.
+        Some((2 * r as u32).min(limit))
     };
     Ok(Step {
         survivors,
@@ -184,6 +205,30 @@ mod tests {
                 Some(n) => add(&mut values, n as usize),
             }
         }
+    }
+
+    #[test]
+    fn one_not_known_to_meet_a_constraint_drops_none() {
+        // Alternative 1 is far better, but not known to meet the constraint:
+        // it can't drop 0, and the selection asks for more replications.
+        let values = vec![vec![0.0, 0.1, -0.1, 0.0], vec![10.0, 10.1, 9.9, 10.0]];
+        let setup = Setup {
+            n0: 4,
+            k0: 2,
+            sign: 1.0,
+            delta: 0.5,
+            alpha: 0.05,
+            limit: 100,
+        };
+        let s = step_with(&values, &[0, 1], setup, &|i| i == 0).unwrap();
+        assert_eq!(s.survivors, [1, 0]);
+        assert_eq!(s.next, Some(8));
+        // Once it's known to meet it, it wins at once.
+        let s = step_with(&values, &[0, 1], setup, &|_| true).unwrap();
+        assert_eq!((s.survivors, s.next), (vec![1], None));
+        // At the limit, the selection stops with it still undecided.
+        let s = step_with(&values, &[0, 1], Setup { limit: 4, ..setup }, &|i| i == 0).unwrap();
+        assert_eq!((s.survivors, s.next), (vec![1, 0], None));
     }
 
     #[test]

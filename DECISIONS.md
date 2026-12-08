@@ -397,6 +397,16 @@ On 2026-12-01 the user asked for both remaining steps of #88 that don't need an 
   - `theme.js` gained `THEME.section(add)` so a page can add a section to the picker; `common.js` adds this one.
   - **FlexSim, AnyLogic and Plant Simulation (2026-12-07, #186):** added once their comparison pages had concept maps. The six choices sit in two columns, since the picker is 230 px wide. Each term must appear in its tool's page: `crates/cli/tests/docs.rs` reads `OTHER_TERMS` from `common.js` and fails on a term the page doesn't have, so the two can't drift apart. Terms are singular, as the pages' tables write them.
 
+## The rest of the optimizer: a wider look and a target (2026-12-07, issue #159)
+
+- **Still driven by the page,** through `POST /api/v1/select`, as the local search was: the issue's choice between one engine call and steps from the page stays with the steps, which show progress and reuse the comparisons. The CLI and Python can follow with the same `select` steps.
+- **A target on another key result** (the issue's "least cost with throughput at least 60 /h", generalized to any key result, at least or at most): `select` takes `constraint: { result, at_least | at_most }`, written as an `expect:` limit and read for the result's unit (`read_limit` and `expect::read_value`).
+  - At each stage, each alternative's one-sided interval over its replications, at 1 − 0.05/k (Bonferroni over the alternatives that started), says it keeps the target, misses it (dropped from then on, listed in `dropped`) or isn't known yet.
+  - `kn::step_with` takes who may eliminate: only alternatives known to keep the target do, so one that later turns out to miss can't have pushed out the true best. When the leader isn't known yet, the step asks for more replications (past KN's need if it must, up to the limit). Survivors carry `meets`. This is in the spirit of Andradóttir and Kim (2010) without their sequential feasibility test: simpler, and conservative.
+  - In the local search, a point that misses the target doesn't count as where the search is: it moves to the best that keeps it whatever the gain. With nothing left, the page says nothing tried keeps the target.
+- **Global search:** *Look wider first* runs one selection over 12 combinations spread over the ranges (a Latin hypercube with a fixed seed, so it's reproducible) and the current values, and the local search starts from the winner; the path shows it as its first line. A metaheuristic (scatter search, a genetic algorithm) was weighed and left out: each of its many candidates needs replications to be compared honestly, and the page's selections are what make its answers trustworthy.
+- **Docs:** the comparison pages no longer say there's no global search or constrained objective; what's left is that the search isn't a metaheuristic. `docs/why/index.md` and `arena.md` still described the optimizer before the local search, and were fixed here.
+
 ## Tables a model looks things up in (2026-12-07, issue #190)
 
 - **Syntax:** `tables: { name: { file, key, by?, units? } }`. Formulas read `name.column` (the parser's atom sees a table's name followed by `.`); the issue's alternative, `lookup(table, column)`, reads worse in a formula and isn't needed since tables, attributes and variables share one namespace.

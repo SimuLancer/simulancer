@@ -84,4 +84,24 @@ Every combination of more decisions is too many to run (three decisions with ten
 
 The result is the **best nearby**: a combination none of whose neighbours is better by the difference that matters, with KN's 95% guarantee at each step. A combination farther away could still be better, as with any local search. Two decisions that only help together (each worse alone) won't be found from the current values.
 
+### Looking wider first
+
+**Look wider first** starts the search somewhere better than the current values. Before the first step, the page tries 12 combinations spread over the decisions' whole ranges, a *Latin hypercube*: each decision's values split into 12 even slices, one value from each slice, and the slices paired in a shuffled order. The order comes from a fixed seed, so the same decisions give the same combinations. KN picks the best of those and of the current values, and the search starts there.
+
+That finds combinations far from the current values that one step at a time would never reach, such as two decisions that only help together. It's still not a search of every combination: a narrow peak between the 12 can be missed.
+
+### A target on another key result
+
+**Only where** keeps another key result within a target while finding the best: the most parts shipped with the lead time at most 30 minutes, or the least cost with throughput at least 60 /h. The target is written as for [expected results](../models.md#expected-results-expect): a time with its unit, a percentage, or a plain number.
+
+At every stage, each combination's 95% interval for the other result is checked against the target. The confidence is split among the combinations (Bonferroni), so the answers hold for all of them together:
+
+- **Keeps it** when the whole interval is on the right side.
+- **Misses it** when the whole interval is on the wrong side: it's left out from then on.
+- **Not known yet** otherwise: it stays, but it can't push others out, since it might turn out to miss. While it's ahead of every combination known to keep the target, it gets more replications, until it's settled or the replications run out (then the page says it may not keep the target).
+
+In a search, a combination that misses the target never counts as where the search is: it moves to the best that keeps it, whatever the gain. When nothing it tries keeps the target, the page says so. This is close in spirit to Andradóttir and Kim's selection with constraints, but it checks feasibility with intervals at each stage rather than with their sequential test.
+
+Andradóttir, S. and Kim, S.-H. (2010), *Fully sequential procedures for comparing constrained systems via simulation*, Naval Research Logistics 57(5), 403–421.
+
 Kim, S.-H. and Nelson, B. L. (2001), *A fully sequential procedure for indifference-zone selection in simulation*, ACM TOMACS 11(3), 251–273.

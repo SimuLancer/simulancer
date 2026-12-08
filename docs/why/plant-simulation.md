@@ -73,7 +73,7 @@ The training figure is AnyLogic's published price for a public course, used as a
 - **Libraries** for workers with footpaths and work places, transporters on tracks, turntables and transfer stations, fluids, and value stream maps.
 - **Energy analysis**, and costs as detailed as the Cost Analyzer's. SimuLancer has [costs](../models.md#costs) per object and per part, worked out from what the run measures.
 - **Tables written during a run** (TableFile). SimuLancer reads CSV files kept with the project, as columns of observed data and as [tables](../models.md#tables-tables) looked up by MU name or attribute, but doesn't write during a run.
-- **Optimization** as broad as the GAWizard's: SimuLancer searches up to six decisions locally, one step at a time, for one key result. There's no global search, and no objective with constraints such as the least cost with throughput at least 60 /h yet ([#159](https://github.com/SimuLancer/simulancer/issues/159)).
+- **Optimization** as broad as the GAWizard's: SimuLancer searches up to six decisions, from the current values or from the best of combinations spread over their ranges, one step at a time, for one key result, and can keep another key result within a target (such as the least cost with throughput at least 60 /h). It isn't a metaheuristic like OptQuest's: past its start, it only looks near the best it has found.
 - **Interfaces** to PLCs and plant systems: OPC UA, MQTT, PLCSIM Advanced, SIMIT. SimuLancer has an [HTTP API](../api.md) and result files.
 - **Maturity.** A vendor with support, courses and consultants. SimuLancer is young, has one maintainer, and its model format can still change.
 
@@ -155,7 +155,7 @@ The biggest difference is where parts wait:
 | **ExperimentManager** (input values, output values) | Decisions (a number with limits, or named options) and key results; scenarios on the Simulation page compared in pairs on common random numbers; `simulancer compare` in the CLI |
 | Observations per experiment, confidence intervals | `replications`, at 95%. The **Replications check** says how many would make the key results as precise as `precision` asks |
 | Statistics start (warm-up) | `warmup`; the **Warm-up check** says whether it's long enough and suggests one |
-| **GAWizard**, neural networks | **Find the best values…**: every combination of two decisions with KN, or a local search over three to six ([Finding the best values](../methods/comparisons.md#finding-the-best-values)). No global search, and no objective with constraints (#159) |
+| **GAWizard**, neural networks | **Find the best values…**: every combination of two decisions with KN, or a local search over three to six, optionally from a wider look and with a target on another key result ([Finding the best values](../methods/comparisons.md#finding-the-best-values)). Optionally from the best of combinations spread over the ranges, and keeping another key result within a target |
 | Reports, exported tables | The report; `summary.json`, `replications.csv` or `replications.parquet`, and the event log |
 | 3D view | 2D animation of the event log, in the browser |
 | Expected values checked by hand | Expected results (`expect:`), checked on every run and by `simulancer test` in CI ([Expected results](../models.md#expected-results-expect)) |

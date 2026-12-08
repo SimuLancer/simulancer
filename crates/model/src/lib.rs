@@ -173,6 +173,12 @@ pub enum ThroughputPer {
 }
 
 /// Parses and validates a model from YAML source text.
+/// A limit as written outside a model (a target on the Simulation page),
+/// with every reading it allows, like an expected result's.
+pub fn read_limit(text: &str) -> Bound {
+    build::read_limit(text)
+}
+
 pub fn load_str(source: &str) -> Result<Model, LoadError> {
     load_with_data(source, &NoDataFiles)
 }
