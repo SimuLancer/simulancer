@@ -17,7 +17,7 @@ The same model with the same seed gives byte-identical files, whatever the numbe
 ## The report
 
 - **Headline tiles:** throughput and time in system at the sinks, how often sources were stopped or lost parts, and the total cost and cost per part when the model has [costs](models.md#costs). Each comes with its 95% confidence interval and the range across replications.
-- **The model's measures:** each of the model's own [measures](models.md#measures-measures), with what it measures and its confidence interval.
+- **The model's measures:** each of the model's own [measures](definitions/measures.md), with what it measures and its confidence interval.
 - **Where each server's time goes:** busy, blocked (its output was full), failed and idle (nothing to work on), as shares of its capacity over the measured time (over its shifts, for a server with a schedule).
 - **The line's V-graph**, when the model is a serial line: each machine's rate while working and after failures, the bottleneck at the tip, and the buffers between machines in time of the bottleneck's output, with whether each one covers an average stop of the machine beside it and makes it up before the next. See [The V-graph of a line](methods/v-graph.md).
 - **Where the parts' time goes**, once a server is marked `value_added`: for each sink, a part's time in system split into value-added processing, other processing, travel and waiting, and the value-added share. See [Servers](models.md#servers).
@@ -73,7 +73,7 @@ Values are in standard units (seconds, fractions, parts, parts per hour), with t
 }
 ```
 
-The model's own [measures](models.md#measures-measures) are in `measures` like the built-in ones, with `object_type` `measure` and the measure's name as `object`: `time` (seconds), `throughput` or `mean parts`. The same goes for `replications.csv` and `replications.parquet`.
+The model's own [measures](definitions/measures.md) are in `measures` like the built-in ones, with `object_type` `measure` and the measure's name as `object`: `time` (seconds), `throughput` or `mean parts`. The same goes for `replications.csv` and `replications.parquet`.
 
 `expectations` (when the model has [expected results](models.md#expected-results-expect)) has one entry per expectation, with its limits in standard units, the mean and half-width, and `met`.
 

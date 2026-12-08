@@ -854,6 +854,14 @@ const DEFINITIONS = [
   ["experiment", () => "Experiment", tree => [experimentSummary(tree)], experimentPanel],
 ];
 
+/** Each definition's page in the documentation (docs/definitions/). */
+const DEFINITION_HELP = {
+  "part-types": "definitions/part-types/", attributes: "definitions/attributes/", variables: "definitions/variables/",
+  resources: "definitions/resources/", vehicles: "definitions/vehicles/", lines: "definitions/paced-lines/",
+  schedules: "definitions/schedules/", measures: "definitions/measures/", distributions: "definitions/distributions/",
+  data: "definitions/data-files/", experiment: "definitions/experiment/",
+};
+
 /** What the panel on the right shows when the page opens or the selection is deleted. */
 const EXPERIMENT = { definition: "experiment" };
 
@@ -879,7 +887,6 @@ function definitionsPanel() {
       }, el("b", {}, title()), el("span", {}, list.length ? list.join(", ") : "none yet"),
         otherTerm(id) ? el("span", { class: "term" }, otherTerm(id)) : null);
     }),
-    el("p", { class: "hint" }, "Defined once for the whole model; sources, servers and connections use them. The experiment says how the model runs."),
   ];
 }
 
@@ -1634,7 +1641,6 @@ function dataPanel(tree) {
       el("pre", { class: "data-preview" }, f.preview.join("\n") + (f.rows > f.preview.length - 1 ? "\n…" : "")));
   };
   return el("div", { class: "data-files" },
-    el("p", { class: "hint" }, "CSV files the model reads: observed times, group sizes, arrival times. A file is saved with the project as soon as it's added, and every run keeps a copy of the files it read."),
     el("button", { class: "primary", id: "data-add", onclick: () => addDataFile() }, "Add a CSV file…"),
     state.data.length
       ? el("div", { class: "stack" }, ...state.data.map(card))
@@ -1729,7 +1735,7 @@ function panel(tree) {
   }
   if (sel.definition) {
     const [, title, , editor] = DEFINITIONS.find(([id]) => id === sel.definition);
-    return el("div", { class: "definition" }, el("h3", {}, title()),
+    return el("div", { class: "definition" }, el("h3", {}, title(), helpLink(DEFINITION_HELP[sel.definition], title())),
       el("div", { class: "kind" }, "Definition", otherTerm(sel.definition) ? ` · ${otherTerm(sel.definition)}` : ""), editor(tree));
   }
   const node = tree[sel.section]?.[sel.name];
@@ -2186,7 +2192,6 @@ function schedulesPanel(tree) {
   const schedules = Object.entries(tree.schedules || {});
   return el("div", { class: "group", id: "schedules" },
     el("div", { class: "group-title" }, "Schedules"),
-    el("p", { class: "hint", style: "margin: 0 0 8px" }, "Working times that repeat every week; the simulation starts on Monday at 00:00. Sources, servers and resources can follow one."),
     ...schedules.map(([name, sch]) => {
       const path = `schedules.${name}`;
       const error = errorFor(path);
@@ -2276,7 +2281,6 @@ function resourcesPanel(tree) {
   const resources = Object.keys(tree.resources || {});
   return el("div", { class: "group", id: "resources" },
     el("div", { class: "group-title" }, "Resources"),
-    el("p", { class: "hint", style: "margin: 0 0 8px" }, say("Operators, tools or fixtures that servers share. A server holds what it needs while it processes a part.")),
     ...resources.map(r => el("div", { class: "resource" },
       el("div", { class: "row", style: "align-items: center" },
         el("input", { value: r, "aria-label": `resource ${r}`, "data-resource": r, onchange: e => renameResource(r, e.target.value.trim()) }),
@@ -2403,7 +2407,6 @@ function vehiclesPanel(tree) {
   const homes = ["sources", "servers", "sinks"].flatMap(x => Object.keys(tree[x] || {}));
   return el("div", { class: "group", id: "vehicles" },
     el("div", { class: "group-title" }, "Vehicles"),
-    el("p", { class: "hint", style: "margin: 0 0 8px" }, say("Forklifts, carts, AGVs or trucks that carry parts along transports.")),
     ...fleets.map(f => el("div", { class: "resource" },
       el("div", { class: "row", style: "align-items: center" },
         el("input", { value: f, "aria-label": `vehicles ${f}`, "data-fleet": f, onchange: e => renameFleet(f, e.target.value.trim()) }),
@@ -2427,7 +2430,6 @@ function linesPanel(tree) {
   if (!lines.length) return null;
   return el("div", { class: "group", id: "lines" },
     el("div", { class: "group-title" }, "Paced lines"),
-    el("p", { class: "hint", style: "margin: 0 0 8px" }, say("Stations that move their parts on together every takt; a station that isn't done stops the line.")),
     ...lines.map(([name, l]) => el("div", { class: "resource" },
       el("b", {}, name), el("span", { class: "sub" }, (l.stations || []).join(" → ")),
       field("Takt", `lines.${name}.takt`),
@@ -2573,7 +2575,6 @@ function partTypesPanel(tree) {
   const types = typesOf(tree);
   return el("div", { class: "group", id: "part-types" },
     el("div", { class: "group-title" }, say("Part types")),
-    el("p", { class: "hint", style: "margin: 0 0 8px" }, "Sources create these. Process times and routing can differ by type."),
     wordsField(tree),
     ...types.map(t => el("div", { class: "row", style: "margin-bottom: 6px; align-items: center" },
       el("input", { value: t, "aria-label": `part type ${t}`, "data-type": t, onchange: e => renamePartType(t, e.target.value.trim()) }),
@@ -2666,7 +2667,6 @@ function attributesPanel(tree) {
   const names = attributesOf(tree);
   return el("div", { class: "group", id: "attributes" },
     el("div", { class: "group-title" }, say("Part attributes")),
-    el("p", { class: "hint", style: "margin: 0 0 8px" }, say("Values each part carries, like a due date or how many times it was reworked. Sources and servers set them with formulas.")),
     ...names.map(a => el("div", { class: "resource" },
       el("div", { class: "row", style: "align-items: center" },
         el("input", { value: a, "aria-label": `attribute ${a}`, "data-attribute": a, onchange: e => renameAttribute(a, e.target.value.trim()) }),
@@ -2710,7 +2710,6 @@ function distributionsPanel(tree) {
   const users = distributionUsers(tree);
   return el("div", { class: "group", id: "distributions" },
     el("div", { class: "group-title" }, "Distributions"),
-    el("p", { class: "hint", style: "margin: 0 0 8px" }, "Time distributions with a name, defined once and used by several objects: change one here and every object that uses it changes. Each object still draws its own random numbers. In a time field, pick “One of the model's distributions”."),
     ...distributionsOf(tree).map(name => {
       const used = users[name] || [];
       return el("div", { class: "resource", "data-distribution": name },
@@ -2752,7 +2751,6 @@ function variablesPanel(tree) {
   const names = variablesOf(tree);
   return el("div", { class: "group", id: "variables" },
     el("div", { class: "group-title" }, "Variables"),
-    el("p", { class: "hint", style: "margin: 0 0 8px" }, say("Numbers the whole model shares, like the parts inside an area or whether a line is on. Sources, servers and sinks change them with Sets; formulas and held queues read them. The results report each one's mean over time and its highest value.")),
     ...names.map(v => el("div", { class: "resource" },
       el("div", { class: "row", style: "align-items: center" },
         el("input", { value: v, "aria-label": `variable ${v}`, "data-variable": v, onchange: e => renameVariable(v, e.target.value.trim()) }),
@@ -2881,7 +2879,6 @@ function measuresPanel(tree) {
   const names = measuresOf(tree);
   return el("div", { class: "group", id: "measures" },
     el("div", { class: "group-title" }, "Measures"),
-    el("p", { class: "hint", style: "margin: 0 0 8px" }, say("Results of your own, besides the built-in ones: how long parts take between two points, how many go through an object, how many are in some objects together, or a formula's value for each part, like its lateness. They show in the report and can be key results.")),
     ...names.map(m => measureEditor(tree, m)),
     el("button", { id: "add-measure", onclick: () => addMeasure(tree) }, "+ Measure"));
 }

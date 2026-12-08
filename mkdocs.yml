@@ -50,6 +50,18 @@ nav:
   - Tutorial: tutorial.md
   - Guide:
       - Model files: models.md
+      - Definitions:
+          - Part types: definitions/part-types.md
+          - Part attributes: definitions/attributes.md
+          - Variables: definitions/variables.md
+          - Resources: definitions/resources.md
+          - Vehicles and transports: definitions/vehicles.md
+          - Paced lines: definitions/paced-lines.md
+          - Schedules: definitions/schedules.md
+          - Measures: definitions/measures.md
+          - Distributions: definitions/distributions.md
+          - Data files and tables: definitions/data-files.md
+          - Experiment: definitions/experiment.md
       - Scenarios: scenarios.md
       - Results: results.md
   - Modeling guides:
@@ -81,6 +93,10 @@ nav:
       - Architecture: architecture.md
   - Deploying: deploy.md
   - About: about.md
+
+# Strict builds also fail on a link to a heading that isn't there.
+validation:
+  anchors: warn
 
 markdown_extensions:
   - admonition

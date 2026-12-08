@@ -54,5 +54,5 @@ measures:
 ## In the results
 
 - Each sink reports its own throughput and time in system, so *scrap* shows the scrap rate and how late scrap is found.
-- Reworked parts take longer: the [measure](../models.md#measures-measures) *reworked_lead_time* is the time in system of the parts shipped after a fix, and *sent_back* how many go back per hour. Compare the time in system at shipping with and without rework (set the 0.1 to 0 in a scenario) to see what quality costs in lead time.
+- Reworked parts take longer: the [measure](../definitions/measures.md) *reworked_lead_time* is the time in system of the parts shipped after a fix, and *sent_back* how many go back per hour. Compare the time in system at shipping with and without rework (set the 0.1 to 0 in a scenario) to see what quality costs in lead time.
 - The machine's *busy* includes rework, which is capacity taken from new parts.

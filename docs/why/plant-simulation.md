@@ -70,9 +70,9 @@ The training figure is AnyLogic's published price for a public course, used as a
 
 - **3D** and the Tecnomatix suite around it: CAD import, robotics and process planning in the same data. SimuLancer animates in 2D.
 - **SimTalk.** SimuLancer's logic is attributes, variables, formulas, routing rules, signals and held queues; there's no process language, and the model language grows a step at a time as real models need it ([#103](https://github.com/SimuLancer/simulancer/issues/103)).
-- **Libraries** for footpaths and work places, transporters on tracks, turntables and transfer stations, fluids, and value stream maps. Workers [walk](../models.md#units-that-walk) straight between servers.
+- **Libraries** for footpaths and work places, transporters on tracks, turntables and transfer stations, fluids, and value stream maps. Workers [walk](../definitions/resources.md#units-that-walk) straight between servers.
 - **Costs as detailed as the Cost Analyzer's,** and standby in the energy analysis. SimuLancer has [costs](../models.md#costs) per object and per part, and [energy](../models.md#energy) from the power in each state.
-- **Tables written during a run** (TableFile). SimuLancer reads CSV files kept with the project, as columns of observed data and as [tables](../models.md#tables-tables) looked up by MU name or attribute, but doesn't write during a run.
+- **Tables written during a run** (TableFile). SimuLancer reads CSV files kept with the project, as columns of observed data and as [tables](../definitions/data-files.md#tables-tables) looked up by MU name or attribute, but doesn't write during a run.
 - **Optimization** as broad as the GAWizard's: SimuLancer searches up to six decisions, from the current values or from the best of combinations spread over their ranges, one step at a time, for one key result, and can keep another key result within a target (such as the least cost with throughput at least 60 /h). It isn't a metaheuristic like OptQuest's: past its start, it only looks near the best it has found.
 - **Interfaces** to PLCs and plant systems: OPC UA, MQTT, PLCSIM Advanced, SIMIT. SimuLancer has an [HTTP API](../api.md) and result files.
 - **Maturity.** A vendor with support, courses and consultants. SimuLancer is young, has one maintainer, and its model format can still change.
@@ -143,8 +143,8 @@ The biggest difference is where parts wait:
 | **Method** (SimTalk), entrance and exit controls | `sets` on a source, server or sink: attributes and variables from formulas. No general logic |
 | **Generator** (a Method called on a clock) | None |
 | A Method waiting for a condition (`waituntil`) | A queue's `hold: { until: "..." }` on variables, or `hold: { signal: ... }` |
-| **TableFile** | [Tables](../models.md#tables-tables) read from CSV files, looked up by part type (MU name) or a number attribute; columns of data files for distributions and arrival times |
-| Statistics on objects, **Chart** | Built-in results, and the model's [measures](../models.md#measures-measures): the time between two points, parts through an object, parts in some objects together, and an expression for each MU as it leaves an object |
+| **TableFile** | [Tables](../definitions/data-files.md#tables-tables) read from CSV files, looked up by part type (MU name) or a number attribute; columns of data files for distributions and arrival times |
+| Statistics on objects, **Chart** | Built-in results, and the model's [measures](../definitions/measures.md): the time between two points, parts through an object, parts in some objects together, and an expression for each MU as it leaves an object |
 | **Bottleneck Analyzer**, **Sankey diagram** | Where each server's time goes; the [V-graph](../methods/v-graph.md) of a serial line |
 | Cost Analyzer | [Costs](../models.md#costs): rates on objects, the model's total cost and cost per part |
 

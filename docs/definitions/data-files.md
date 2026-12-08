@@ -1,0 +1,51 @@
+# Data files and tables (`tables`)
+
+CSV files the model reads: observed times, group sizes, arrival times, and tables of values by part type or by an attribute. A file is saved with the project as soon as it's added, and every run keeps a copy of the files it read.
+
+## Using observed data
+
+- **`empirical(...)`** takes observed times and draws between them: sorted, the values split the range into gaps that are equally likely, and a draw falls uniformly inside its gap (Law's continuous empirical distribution). It never goes below the smallest value or above the largest. It needs at least two different values, and takes up to 10,000.
+- **`discrete(...)`** draws only the values it lists. Give each a percentage (they must add up to 100%) or a plain weight (`2 min: 3, 5 min: 7`); values without probabilities are equally likely, so `discrete(...)` of observed values replays them as they are, repeats included.
+- **`simulancer fit data.csv --column minutes`** suggests a distribution for a column of observed durations: it fits exponential, uniform, triangular, lognormal, gamma and Weibull, ranks them by how far each is from the data (the Kolmogorov-Smirnov distance), and prints each as the expression to paste. `--empirical` prints the values as `empirical(...)` instead. See [Command line](../cli.md#fit).
+- **On the Modeling page**, every time distribution has **Fit from data…**: pick a CSV file, choose the column and the unit its values are in, and the same ranking appears; **Use** puts a distribution (or the values as they are, up to 1,000 of them) in the model. The file isn't kept: only the expression goes into the model.
+- **A column of a data file:** `empirical` and `discrete` can read their values from a CSV file instead of listing them, so long series stay out of the model:
+
+  ```yaml
+  process_time: "empirical(file: data/service.csv, column: minutes, unit: min)"
+  ```
+
+  - `file` is a path relative to the model file (in a project, to the project folder), inside it: `data/service.csv`, not `../service.csv`. CSV, TSV or plain text, separated by commas, semicolons or tabs, with a decimal comma when the separator isn't a comma. A first row that isn't numbers is the header.
+  - `column` is a header name or a position (`2`); a file with one column doesn't need it. Blank cells are skipped. Up to a million values.
+  - `unit` is the unit of the file's numbers (`s`, `min`, `h`, `d`); without it, the model's `units.time`.
+  - `discrete(file: ...)` draws only the values in the file, each as often as it appears there. For a count (`group`), the values must be whole numbers: `group: "discrete(file: data/truck_loads.csv)"`.
+  - On the Modeling page, data files are under **Definitions › Data files**, and every time distribution offers **From a data file**. A project keeps its data files in its `data/` folder; each is saved as a version as soon as it's added, and every run keeps a copy of the files it read, so its results can always be traced to the data.
+
+Which to use: a fitted distribution smooths the data and can draw values a little outside what was observed, which suits most process times. `empirical` keeps the shape of the data when no distribution fits. `discrete` suits values that only come in steps, like a fixed set of recipes.
+
+## Tables (`tables`)
+
+Product data often lives in a spreadsheet: a process time per product, a due-date allowance per customer class. A **table** reads it from a CSV file kept with the model, so it isn't copied into the model by hand:
+
+```yaml
+tables:
+  products: { file: data/products.csv, key: product }               # rows by part type
+  allowance: { file: data/allowance.csv, key: class, by: priority }  # rows by an attribute
+servers:
+  cut: { process_time: products.cut_time }                          # a time per part type
+sources:
+  orders: { creates: { frame: 0.6, fork: 0.4 }, interarrival: "5 min", sets: { due: "now + allowance.hours * 1 h" } }
+```
+
+```text
+product;cut_time [min];batch        class,hours
+frame;2,5;10                        1,4
+fork;1,5;20                         3,8
+                                    5,24
+```
+
+- **The file** has a header. `key` names the column that finds a part's row; the other columns are values: plain numbers, or times when their header has a unit in brackets (`cut_time [min]`) or the table says so (`units: { cut_time: min }`, in `s`, `min`, `h` or `d`). Separators and decimal commas as for [data files](#using-observed-data).
+- **By part type** (the default): the key column names part types. Rows for types the model doesn't have are skipped. **By an attribute** (`by: priority`, a plain-number attribute): the key column holds numbers, and a part's row is the last one whose key is at or below its value, or the first row when it's below them all, like a step: classes 1 and 2 get 4 h, 3 and 4 get 8 h, 5 and up 24 h.
+- **In formulas,** `table.column` is the column's value for the part, anywhere a formula goes: `sets`, routing conditions, a measure's `record` or `when`. A table by part type needs a row for every part type for that. Its columns' names are its header's, without the unit, so they follow the rule for names.
+- **As a time per part type,** a time column of a table by part type stands in for a process time: `process_time: products.cut_time` is the same as `{ frame: "2.5 min", fork: "1.5 min" }`. Types without a row have no time, which is an error if they get to the server.
+- **Read once,** when the model loads, and copied into each run as data files are, so results can be traced to the data. Nothing writes to a table during a run: the event log and the result files carry what a run produces.
+- **On the Modeling page:** under **Definitions › Data files**, **Use as a table…** turns a file into a table, with its key column and how rows are found. A server's process time offers **A table's column, per part type**.

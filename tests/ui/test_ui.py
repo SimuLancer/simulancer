@@ -1445,4 +1445,25 @@ b.js("const d = document.querySelector('iframe.report').contentDocument; [...d.q
 time.sleep(0.5)
 b.screenshot(f"{out}/42-input-uncertainty-report.png")
 b.js("document.getElementById('close-run').click()")
+# --- The page's own option lists: a click on a <select> opens them, a click picks.
+b.go(url + "/modeling?project=iu-line")
+b.wait("return document.querySelector('.diagram > svg .object') !== null", 10)
+click_in_diagram("server mill")
+b.wait("return document.getElementById('f-drawn') !== null", 10)
+b.js("document.getElementById('f-drawn').dispatchEvent(new MouseEvent('mousedown', {bubbles: true, button: 0}))")
+listed = b.js("""const l = document.querySelector('.select-list'), s = document.getElementById('f-drawn');
+  return l && {rows: l.querySelectorAll('[role=option]').length, options: s.options.length,
+    current: l.querySelector('.current')?.textContent.slice(1), selected: s.selectedOptions[0].textContent}""")
+check(listed and listed["rows"] == listed["options"] and listed["current"] == listed["selected"], f"option list: {listed}")
+b.screenshot(f"{out}/43-option-list.png")
+other = b.js("const r = [...document.querySelectorAll('.select-list [role=option]:not(.current)')][0]; r.click(); return r.textContent")
+b.wait(f"return document.getElementById('f-drawn')?.selectedOptions[0].textContent === {other!r} && !document.querySelector('.select-list')", 10)
+b.js("document.getElementById('f-drawn').dispatchEvent(new MouseEvent('mousedown', {bubbles: true, button: 0}))")
+b.js("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")
+check(b.js("return document.querySelector('.select-list') === null"), "Escape closes the option list")
+# --- Each definition's editor has a ? to its page of the documentation; the list doesn't.
+define("resources")
+check(b.js("return document.querySelector('#side-definitions .help-link') === null"), "no ? in the list of definitions")
+check(b.js("return document.querySelector('.definition h3 .help-link')?.href") == "https://simulancer.github.io/simulancer/definitions/resources/", "the definition's title links to its page")
+b.screenshot(f"{out}/44-definitions-help.png")
 print("web UI sessions (Modeling and Simulation): all checks passed")

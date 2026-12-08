@@ -64,134 +64,23 @@ Times can be random. Write a distribution with its parameters in time units:
 | Empirical | `"empirical(2 min, 3.5 min, 4 min, 7 min)"` | observed values, in any order |
 | Discrete | `"discrete(2 min: 30%, 5 min: 70%)"` | values with their probabilities |
 
-Parameters can be named (`mean: 10 min`) or given in order.
+Parameters can be named (`mean: 10 min`) or given in order. A time can also be drawn from observed values in a [data file](definitions/data-files.md#using-observed-data), or be a [distribution with a name](definitions/distributions.md) the model defines once.
 
-### Using observed data
+## Definitions
 
-- **`empirical(...)`** takes observed times and draws between them: sorted, the values split the range into gaps that are equally likely, and a draw falls uniformly inside its gap (Law's continuous empirical distribution). It never goes below the smallest value or above the largest. It needs at least two different values, and takes up to 10,000.
-- **`discrete(...)`** draws only the values it lists. Give each a percentage (they must add up to 100%) or a plain weight (`2 min: 3, 5 min: 7`); values without probabilities are equally likely, so `discrete(...)` of observed values replays them as they are, repeats included.
-- **`simulancer fit data.csv --column minutes`** suggests a distribution for a column of observed durations: it fits exponential, uniform, triangular, lognormal, gamma and Weibull, ranks them by how far each is from the data (the Kolmogorov-Smirnov distance), and prints each as the expression to paste. `--empirical` prints the values as `empirical(...)` instead. See [Command line](cli.md#fit).
-- **On the Modeling page**, every time distribution has **Fit from data…**: pick a CSV file, choose the column and the unit its values are in, and the same ranking appears; **Use** puts a distribution (or the values as they are, up to 1,000 of them) in the model. The file isn't kept: only the expression goes into the model.
-- **A column of a data file:** `empirical` and `discrete` can read their values from a CSV file instead of listing them, so long series stay out of the model:
+What the model defines once and its objects use. On the Modeling page they're under **Definitions**, in the bar on the left, and the ? beside each one's title opens its page:
 
-  ```yaml
-  process_time: "empirical(file: data/service.csv, column: minutes, unit: min)"
-  ```
-
-  - `file` is a path relative to the model file (in a project, to the project folder), inside it: `data/service.csv`, not `../service.csv`. CSV, TSV or plain text, separated by commas, semicolons or tabs, with a decimal comma when the separator isn't a comma. A first row that isn't numbers is the header.
-  - `column` is a header name or a position (`2`); a file with one column doesn't need it. Blank cells are skipped. Up to a million values.
-  - `unit` is the unit of the file's numbers (`s`, `min`, `h`, `d`); without it, the model's `units.time`.
-  - `discrete(file: ...)` draws only the values in the file, each as often as it appears there. For a count (`group`), the values must be whole numbers: `group: "discrete(file: data/truck_loads.csv)"`.
-  - On the Modeling page, data files are under **Definitions › Data files**, and every time distribution offers **From a data file**. A project keeps its data files in its `data/` folder; each is saved as a version as soon as it's added, and every run keeps a copy of the files it read, so its results can always be traced to the data.
-
-Which to use: a fitted distribution smooths the data and can draw values a little outside what was observed, which suits most process times. `empirical` keeps the shape of the data when no distribution fits. `discrete` suits values that only come in steps, like a fixed set of recipes.
-
-### Named distributions
-
-A distribution several objects share can be defined once, with a name, under `distributions:`, and used by that name in place of one written out:
-
-```yaml
-distributions:
-  machining: "triangular(1 min, 1.4 min, 2.1 min)"
-  service: "empirical(file: data/service.csv, column: minutes, unit: min)"
-servers:
-  lathe_a: { process_time: machining }
-  lathe_b: { process_time: machining }
-  desk: { process_time: { walk_in: service, appointment: "4 min" } }
-```
-
-- **Any time distribution** can be named: process times (one, or one per part type), interarrival times, failures' uptime and downtime, changeovers, patience, restocking lead times, and vehicles' loading and unloading. Group sizes and formulas take distributions written out.
-- **Shared definition, separate random numbers:** each object still draws from its own stream, so two machines using `machining` don't draw the same times, and changing one object's stream doesn't move the other's.
-- **One change, every use:** a scenario that changes `distributions.machining`, or a decision option that does, changes it in every object that uses it.
-- **Checks:** an unknown name is an error at the field, listing the model's distributions. A mistake in a definition is reported once, at the definition. A name follows the usual rule (letters, digits, `_` and `-`, starting with a letter or `_`). An unused distribution is fine.
-- **On the Modeling page:** they're under **Definitions › Distributions**, each edited with the same control as any time field, with who uses it. In a time field, **One of the model's distributions** picks one.
-
-### Tables (`tables`)
-
-Product data often lives in a spreadsheet: a process time per product, a due-date allowance per customer class. A **table** reads it from a CSV file kept with the model, so it isn't copied into the model by hand:
-
-```yaml
-tables:
-  products: { file: data/products.csv, key: product }               # rows by part type
-  allowance: { file: data/allowance.csv, key: class, by: priority }  # rows by an attribute
-servers:
-  cut: { process_time: products.cut_time }                          # a time per part type
-sources:
-  orders: { creates: { frame: 0.6, fork: 0.4 }, interarrival: "5 min", sets: { due: "now + allowance.hours * 1 h" } }
-```
-
-```text
-product;cut_time [min];batch        class,hours
-frame;2,5;10                        1,4
-fork;1,5;20                         3,8
-                                    5,24
-```
-
-- **The file** has a header. `key` names the column that finds a part's row; the other columns are values: plain numbers, or times when their header has a unit in brackets (`cut_time [min]`) or the table says so (`units: { cut_time: min }`, in `s`, `min`, `h` or `d`). Separators and decimal commas as for [data files](#using-observed-data).
-- **By part type** (the default): the key column names part types. Rows for types the model doesn't have are skipped. **By an attribute** (`by: priority`, a plain-number attribute): the key column holds numbers, and a part's row is the last one whose key is at or below its value, or the first row when it's below them all, like a step: classes 1 and 2 get 4 h, 3 and 4 get 8 h, 5 and up 24 h.
-- **In formulas,** `table.column` is the column's value for the part, anywhere a formula goes: `sets`, routing conditions, a measure's `record` or `when`. A table by part type needs a row for every part type for that. Its columns' names are its header's, without the unit, so they follow the rule for names.
-- **As a time per part type,** a time column of a table by part type stands in for a process time: `process_time: products.cut_time` is the same as `{ frame: "2.5 min", fork: "1.5 min" }`. Types without a row have no time, which is an error if they get to the server.
-- **Read once,** when the model loads, and copied into each run as data files are, so results can be traced to the data. Nothing writes to a table during a run: the event log and the result files carry what a run produces.
-- **On the Modeling page:** under **Definitions › Data files**, **Use as a table…** turns a file into a table, with its key column and how rows are found. A server's process time offers **A table's column, per part type**.
-
-## Part types (`entities`)
-
-```yaml
-entities:
-  frame: {}
-  wheel: {}
-```
-
-A model has at least one part type. With several, sources can create a mix, and servers can take different times and send each type its own way. Results then include, for each sink, the throughput and time in system of each type.
-
-## Attributes
-
-```yaml
-attributes:
-  due: { default: "0 s" }        # a time
-  rework: { default: 0 }         # a plain number
-sources:
-  orders:
-    creates: order
-    interarrival: "exponential(5 min)"
-    sets: { due: "now + uniform(2 h, 6 h)" }
-servers:
-  repair:
-    process_time: "10 min"
-    sets: { rework: "rework + 1" }
-```
-
-Attributes are values each part carries, like a due date or how many times it was reworked. Part types already tell parts apart by kind; attributes are for values that differ from part to part.
-
-- **Declared once,** with a default: a plain number (`0`) or a time (`0 s`). That's what each part starts with, and what the attribute holds from then on. At most 8 per model.
-- **`sets` on a source** applies to each new part. **`sets` on a server** applies when a part's processing finishes, before it picks its way out. Formulas apply in the order written, each seeing the values set before it.
-- **Split parts** inherit the finished part's attributes. **An assembled part** keeps those of the component whose clock it keeps (`keeps_clock_of`, or its earliest component).
-- **Formulas** use attribute names, `now` (the simulation clock), numbers, times with units (`4 h`), `+ - * /`, parentheses and distributions, which draw a new value each time: `uniform(2 h, 6 h)` draws a time, and `uniform(1, 10)` a plain number. Plain numbers never take the model's default unit here.
-- **Units are checked:** a time plus a plain number, or a time set into a number attribute, is an error at that line. A time divided by a time is a plain number (`(due - now) / 1 h`).
-- **Names:** attribute names use letters, digits and `_` (`-` means minus), and can't be a word formulas use (`now`, `type`, `and`, `or`, `not`, a unit or a distribution).
-- **Event log:** each value set is a `set` event (`part`, `attribute`, `value`; times in seconds), and the header lists the attributes.
-
-## Variables
-
-```yaml
-variables:
-  inside: 0          # parts between the gate and shipping
-  limit: 5           # a cap, which can be a decision
-servers:
-  door:
-    process_time: "0 s"
-    sets: { inside: "inside + 1" }
-sinks:
-  shipping: { sets: { inside: "inside - 1" } }
-```
-
-Variables are numbers the whole model shares, where attributes belong to each part: counters, flags, a limit. Arena calls them variables, Simio state variables.
-
-- **Declared once,** with a starting value (a plain number), which every replication starts from. Its starting value can be a decision on the Simulation page, like any number in the model.
-- **Changed by `sets`,** written like an attribute's: on a source (each new part), a server (when a part's processing finishes) or a sink (as each part arrives; sinks set only variables). The formula can read the part's attributes, other variables and `now`.
-- **Read by formulas** anywhere attributes are: routing conditions (`by_condition`), other `sets`, a measure's `when`, and a [held queue's](#holding-parts-hold) condition.
-- **Names** follow the attributes' rules, and a variable can't share its name with an attribute.
-- **Results:** each variable's mean over time and its highest value (`variable` rows: *mean*, *maximum*), over the measured period.
+- [Part types](definitions/part-types.md) (`entities`): the kinds of parts sources create.
+- [Part attributes](definitions/attributes.md) (`attributes`): values each part carries.
+- [Variables](definitions/variables.md) (`variables`): numbers the whole model shares.
+- [Resources](definitions/resources.md) (`resources`): operators, tools or fixtures servers share.
+- [Vehicles and transports](definitions/vehicles.md) (`vehicles`, `transports`): what carries parts between objects.
+- [Paced lines](definitions/paced-lines.md) (`lines`): stations that move on together every takt.
+- [Schedules](definitions/schedules.md) (`schedules`): weekly working times, and capacity by time of day.
+- [Measures](definitions/measures.md) (`measures`): results of your own.
+- [Distributions](definitions/distributions.md) (`distributions`): time distributions with a name.
+- [Data files and tables](definitions/data-files.md) (`tables`): observed values and tables read from CSV files.
+- [Experiment](definitions/experiment.md) (`experiment`): replications, run length, warm-up and seed.
 
 ## Sources
 
@@ -224,7 +113,7 @@ sources:
       arrival_times: { file: data/arrivals_2026_11_03.csv, column: minute, unit: min }
   ```
 
-  The times count from the start of the run (00:00 of the first day, warm-up included), in any order; two equal times are two arrivals at once. Every replication sees the same arrivals, so the confidence intervals cover only the model's other randomness (process times, routing...), and the report says so. None arrive after the last time in the file. A part that can't get on (`when_blocked: wait`) delays the next arrival until it does, as with `interarrival`. A source that replays times has no `schedule` or `arrivals_per_hour`: the file already says when parts come. `file`, `column` and `unit` work as for [a distribution from a data file](#using-observed-data).
+  The times count from the start of the run (00:00 of the first day, warm-up included), in any order; two equal times are two arrivals at once. Every replication sees the same arrivals, so the confidence intervals cover only the model's other randomness (process times, routing...), and the report says so. None arrive after the last time in the file. A part that can't get on (`when_blocked: wait`) delays the next arrival until it does, as with `interarrival`. A source that replays times has no `schedule` or `arrivals_per_hour`: the file already says when parts come. `file`, `column` and `unit` work as for [a distribution from a data file](definitions/data-files.md#using-observed-data).
 - **A mix of types:** each arrival's type is drawn with the given shares, which must add up to 1.
 - **Arrivals in groups:** `group: 20` (or `group: { min: 20, max: 30 }`, each size equally likely, or `group: "discrete(10: 20%, 20: 80%)"`) makes each arrival bring that many parts at once, like a truck of pallets. They get on in order; once one has to wait, the rest wait behind it, and the next arrival time starts when the last has got on. With `when_blocked: drop`, each part that finds no room is lost. All of a group arrive at the same instant, so a queue with room for one takes one of them before the next object takes anything.
 - **`when_blocked`:** what happens when the outgoing conveyor is full.
@@ -272,7 +161,7 @@ servers:
     output: { rule: probability, weights: { c_ship: 0.9, c_rework: 0.1 } }
 ```
 
-- **Processing:** a server takes a part when it's up and has a free slot. Its slots can open and close with the time of day: see [Capacity by time of day](#capacity-by-time-of-day).
+- **Processing:** a server takes a part when it's up and has a free slot. Its slots can open and close with the time of day: see [Capacity by time of day](definitions/schedules.md#capacity-by-time-of-day).
 - **Failures every N parts:** `counts: parts` counts parts processed instead of time, for a tool change every 500 cycles or a cleaning every 200 batches: `{ name: tool_change, counts: parts, uptime: 500, downtime: "10 min" }`. `uptime` is then a number of parts, or `discrete(...)` of them (`"discrete(480: 50%, 520: 50%)"`), and the count starts again after each repair. The server stops once the part that reaches the count is done, before it takes another, and the finished part leaves if there's room. A batch or a kit counts once. With a capacity above 1 the server counts for all its slots, and parts still in the others pause (or restart, with `on_failure: restart`) as with any failure. Unlike a time, the number of stops follows the speed: a faster machine changes tools more often per hour.
 - **Blocking:** a finished part stays in its slot until its outgoing conveyor has room. The server shows as *blocked* during that time.
 - **Process time per part type:** every type that can reach the server must have a time.
@@ -337,7 +226,7 @@ Objects connect with conveyors and queues (together, *connections*). Several out
       - { to: c_ok }
   ```
 
-  Conditions are [formulas](#attributes) that compare (`<`, `<=`, `>`, `>=`, `==`, `!=`) and combine (`and`, `or`, `not`, parentheses), and can test the part's type: `type == frame`. They're checked when the part is ready to leave, after the server's `sets`. A draw in a condition (`uniform(0, 1) < 0.1`) is new for each part; to use one draw in several routes, set it into an attribute first (see the assembly-line template).
+  Conditions are [formulas](definitions/attributes.md) that compare (`<`, `<=`, `>`, `>=`, `==`, `!=`) and combine (`and`, `or`, `not`, parentheses), and can test the part's type: `type == frame`. They're checked when the part is ready to leave, after the server's `sets`. A draw in a condition (`uniform(0, 1) < 0.1`) is new for each part; to use one draw in several routes, set it into an attribute first (see the assembly-line template).
 
 | `input` rule | The server takes |
 |---|---|
@@ -394,136 +283,6 @@ sinks:
 - **Until a condition:** the front part waits while `until` is false. It reads only the model's variables, not `now` or random draws, since it's checked when a variable changes: `inside < limit` caps the parts in an area (CONWIP with a counter), `line_on == 1` follows a switch another object sets.
 - **Meanwhile** a held part counts as waiting in the queue: its waiting time and the queue's results include the hold, and it can give up (`patience`).
 
-## Paced lines
-
-```yaml
-lines:
-  front: { stations: [frame, drum], takt: "2.5 min" }
-```
-
-- **Stations move on together:** the stations of a paced line (servers in flow order, each holding one part) let their finished parts go only when the line moves: every `takt`. If a station isn't done when the takt is up, the whole line waits for it, and the next takt counts from when it moves. A failure at one station stops the whole line.
-- **Between stations**, use a queue or a short conveyor with room for one part, so the line has no buffers.
-- **Results:** the line reports *moves*, *stops* (takts that had to wait), *stopped* (the share of its working time it waited) and *stops caused by* each station (the last one to finish).
-
-## Vehicles and transports
-
-```yaml
-vehicles:
-  forklifts: { count: 3, speed: "2 m/s", load_time: "20 s", unload_time: "20 s", home: unload }
-transports:
-  to_racks: { from: unload, to: putaway, by: forklifts, distance: "60 m" }
-```
-
-- **A transport** connects two objects like a conveyor or queue, but a vehicle carries each part. A part ready to leave on it waits where it is; the nearest idle vehicle drives there (empty), loads it, drives the `distance`, unloads it, and stays there until it's needed again. Parts waiting longest are fetched first.
-- **Empty trips** are as long as a transport between the two places (either way); without one, as long as the transport the vehicle is fetching for.
-- **Capacity** (optional) counts parts waiting, carried and delivered; when it's full, the object feeding the transport is blocked.
-- **Several parts a trip:** `carries: 6` (1 by default) lets a vehicle take up to that many parts waiting at the transport's start. It claims them when it's sent, takes any that came while it drove there, and loads them one by one (`load_time` each); at the other end it unloads them one by one. Then it leaves, unless it isn't full and `waits` allows waiting for more: `waits: "10 min"` is the longest, counted from when it has loaded what was there. Parts that come meanwhile get on as they come; it leaves as soon as it's full. A trip loads at one transport and unloads at its end.
-- **Shifts:** `schedule` stops the fleet off shift: no vehicle is sent for a part. A vehicle on a trip finishes it; one waiting to fill up leaves with what it has. Vehicles wait off shift where they are. With `finish_work` on the schedule, the fleet also carries the parts that were already waiting when the shift ended, then stops.
-- **Failures:** `failures`, as on [servers](#servers), with `counts: busy_time` (the default: driving, loading, waiting or unloading) or `clock_time`, never `parts`. Each vehicle has its own clocks. When one's time comes during a trip, it finishes the trip (delivers what it carries) and then goes down; off shift, its clocks pause. `on_failure` doesn't apply.
-- **Results:** the transport reports *waiting for pickup* (from ready to the vehicle's arrival), mean parts and throughput; the vehicles report *busy* (travelling, loading, waiting to fill up or unloading), *empty travel* and *trips*, with *parts per trip* when they carry several, *failed* and *failures* when they fail, and *off shift* with a schedule. Busy, empty travel and failed are shares of the time on shift.
-- Transports aren't in layout files: they're drawn straight between where vehicles stop at their objects, and the animation shows the vehicles moving. What the vehicles look like (a forklift, an AGV, a pallet jack, a tugger train or a truck) is in the layout file, under `vehicles`.
-
-## Resources
-
-```yaml
-resources:
-  operator: { capacity: 2 }        # units available; or by time of day (see Schedules)
-servers:
-  lathe_a: { process_time: "30 s", needs: { operator: 1 } }
-  lathe_b: { process_time: "30 s", needs: { operator: 1 } }
-```
-
-- **Starting:** a server starts a part only when it can take every unit it needs at once. It never holds some units while waiting for others, so servers can't deadlock over them.
-- **Holding:** units are held while processing, including during a failure mid-part. They go back as soon as processing ends, even if the part then waits for room on its conveyor.
-- **Waiting:** servers waiting for units are served first come, first served, including against the server that just gave them back.
-- **Priority:** `order: [lathe_b, lathe_a]` serves the servers listed first, in that order, when several are waiting; servers not listed follow, first come, first served. A server that can't start (it needs more units than are free) doesn't hold back one behind it that can.
-- **Results:** each resource reports *busy*, the share of its units in use (while on shift, if it has a schedule). Each server that needs resources reports *waiting for resources*, the share of its working time a part was ready but the units weren't. That time is part of *idle*.
-
-### Units that walk
-
-```yaml
-resources:
-  operator:
-    capacity: 2
-    walks: { speed: "1.2 m/s", home: lathe_a, distances: { lathe_a: { lathe_b: "12 m", mill: "20 m" }, lathe_b: { mill: "9 m" } } }
-```
-
-Without `walks`, a unit is wherever it's needed the moment it's free. With it, each unit is at a server, and walking takes time:
-
-- **Where they are:** every unit starts at `home` (a server). A unit stays where it finished its last part, until it's needed elsewhere.
-- **Who goes:** when a server starts a part, it takes the nearest free units (on duty first). The part waits in its slot until the last of them gets there, at `speed`, then its setup and processing start. A batch waits once.
-- **Distances:** between each pair of servers that need the resource, and its home, either way. Pairs not under `distances` take `distance` (`distance: "10 m"`); with neither, it's an error naming the missing pairs. On the Modeling page they come from the drawing (straight lines), and **Distances from the drawing** measures them again after objects move.
-- **Results:** *busy* counts walking. *Walking* is the share of the units' time on shift spent walking, and *meters walked* is the distance over the measured period. The server waiting for a unit to walk there counts that time as *waiting for resources*, not busy. In the animation, drawn units walk at the model's speed and stay where they worked.
-- **Not covered:** routes around obstacles (distances are as given), units carrying parts (that's a vehicle), and sequences of several tasks. A resource parts carry (`takes`) can't walk.
-
-### Resources parts carry
-
-```yaml
-resources:
-  cards: { capacity: 30 }                                  # at most 30 orders between release and ship (CONWIP)
-servers:
-  release: { process_time: "0 s", takes: { cards: 1 } }    # each part takes a card as it starts here...
-  ship:    { process_time: "2 min", gives_back: [cards] }  # ...and gives it back when done here
-```
-
-- **`takes`** works like `needs` (all at once, together with `needs`; for a batch, for each part of it), but the part keeps the units after it leaves, until it's done at a server whose **`gives_back`** names the resource. The same model covers CONWIP and kanban cards, pallets and fixtures, and beds taken at admission and given back at discharge.
-- **Carried along:** an assembled part carries what its components did; when a part is split, the first part made carries what it did. A part that gives up waiting in a queue gives back what it carries.
-- **Checked when loading:** every resource parts take is given back somewhere, and no part can reach a sink still carrying it (each way from a `takes` passes a `gives_back`). A resource parts carry can't have a schedule. At most 4 resources can be carried.
-- **Results:** *busy* is the share of units out, held by a server or carried by a part: for CONWIP cards, the work in process over the cap.
-
-## Schedules
-
-```yaml
-schedules:
-  two_shifts:
-    shifts: ["06:00-14:00", "14:00-22:00"]   # a shift ending at or before its start ends the next day
-    days: [mon, tue, wed, thu, fri]          # optional; every day when absent
-servers:
-  lathe: { process_time: "5 min", schedule: two_shifts }
-resources:
-  operator: { capacity: 2, schedule: two_shifts }
-sources:
-  arrivals: { creates: part, interarrival: "10 min", schedule: two_shifts }
-```
-
-- **Finishing the work in hand:** with `finish_work: true` on a schedule, servers and resources that follow it keep working after a shift ends while there's still work for them: parts in the server, on their way in, or still being worked on upstream. They stop once there's none left, and report *overtime per week*. Sources stop on time, so nobody new comes in: a bank closes its doors at 16:00 and its staff serve everyone inside, then go home.
-
-Schedules repeat every week, and the simulation starts on **Monday at 00:00**. Shifts are written in 24-hour clock time, from `00:00` to `24:00`; a night shift is written `22:00-06:00`. Overlapping shifts merge.
-
-Off shift:
-
-- **A server stops, as if it had failed.**
-  - The part being processed pauses and resumes at the next shift.
-  - Nothing is taken in or sent out.
-  - Failure clocks pause.
-  - A repair in progress carries on.
-- **A resource hands out no units.** Units already in use finish their part first.
-- **A source creates nothing.** The first part of each shift arrives at the shift's start.
-- **Results over working time:** for servers and resources that follow a schedule, *busy*, *blocked*, *failed* and *idle* are shares of their working time, so a teller busy 54% of their shift reads 54%, not 12% of the week. *Off shift* is the share of the whole week they were off. While off shift a server counts as off, even if it's being repaired.
-
-### Capacity by time of day
-
-A server's or resource's `capacity` can change with the time of day, written like a source's `arrivals_per_hour`: periods of the day, each with a whole number.
-
-```yaml
-resources:
-  teller:
-    capacity: { "09:00-11:00": 3, "11:00-14:00": 5, "14:00-16:00": 2 }   # tellers on duty
-    schedule: weekdays
-servers:
-  call_center:
-    capacity: { "08:00-12:00": 6, "12:00-18:00": 9, "18:00-22:00": 4 }   # agents answering
-    process_time: "exponential(4 min)"
-```
-
-- **The same every day.** Outside the periods the capacity is zero. A period can run past midnight (`"22:00-02:00"`). With a `schedule` too, it applies only on shift: the schedule says which days, the periods say how many.
-- **When it drops,** nothing is interrupted: a slot or unit in use finishes its part first, and no new part starts until fewer are in use than the new capacity. When it rises, waiting parts start at once.
-- **Finishing the work in hand:** after a shift with `finish_work: true`, a server or resource keeps the capacity it had at the shift's end until the work is done, even if its last period ends with the shift.
-- **Results** are shares of the capacity on duty: *busy* is units (or slots) in use over those on duty, so a team of 5 at lunch isn't reported as half idle in the morning. *Off shift* is the share of the most it ever has (the largest period's) that wasn't on duty; a unit finishing a part after its period ended counts as on duty.
-- **As a decision:** a period's number is a path like any other, so `path: resources.teller.capacity.11:00-14:00` makes the lunch staffing a decision on the Simulation page. A choice can swap the whole plan: `changes: { resources.teller.capacity: { "09:00-16:00": 4 } }`.
-- **Not for** batch servers or a paced line's stations (their capacity is a number), and failure clocks don't pause when the capacity is zero: use a schedule for closed hours if the server has failures that wear by clock time.
-- **In the animation,** a server is drawn with its largest capacity and a resource's people are all drawn; the closed ones just stay idle.
-
 ## Sinks
 
 ```yaml
@@ -532,7 +291,7 @@ sinks:
   scrap: { sets: { scrapped: "scrapped + 1" }, signals: refill }
 ```
 
-A sink can set [variables](#variables) and send [signals](#holding-parts-hold) as each part arrives.
+A sink can set [variables](definitions/variables.md) and send [signals](#holding-parts-hold) as each part arrives.
 
 Every part must be able to reach a sink, and every server must be reachable from a source.
 
@@ -578,24 +337,6 @@ servers:
 - **On the Modeling page:** a server's **Energy** section, closed until used, with the price of a kWh. Vehicles' power is set in the model file.
 - **Not covered:** standby (switching off after being idle a while), which would change what happens.
 
-## Experiment
-
-```yaml
-experiment:
-  replications: 30
-  warmup: "8 h"          # optional: statistics start after it
-  run_length: "120 h"    # measured time, after the warm-up
-  seed: 20261009         # same seed, same results
-  precision: 5%          # optional: how narrow the key results' intervals should be
-  input_uncertainty: { resamples: 20 }   # optional: how much the observed data adds
-```
-
-Each replication uses its own random streams, named after the objects that draw from them. Changing one object doesn't change the random numbers of the others, which keeps comparisons between scenarios fair.
-
-`precision` doesn't change the run: it's the half-width of the 95% interval wanted for the key results, as a share of their mean (± 5% if it's left out; shares of time are judged at a fifth of it, in points). When a key result is wider, `run` warns and the report says how many replications would do. See [How many replications](methods/replications.md#how-many-replications).
-
-`input_uncertainty` resamples the observed data in the model's data files (2 to 200 times) and runs the model again for each, to tell how much the data's sample size adds to the results' uncertainty. The run takes that many times longer. See [How much the data adds](methods/input-uncertainty.md).
-
 ## Outputs
 
 ```yaml
@@ -608,29 +349,6 @@ outputs:
 - `event_log` writes every event of one replication (the first, or `simulancer run --log-replication`): `jsonl` is what the animation replays, `parquet` is the same events in a file about a tenth of the size, for pandas, R or DuckDB, and `[jsonl, parquet]` writes both. None by default. See [The event log](results.md#the-event-log).
 - `summary` lists which measures to report; all of them by default.
 - `throughput_per` sets what every throughput (and every [cost](#costs)) is counted per. `hour`, `day` and `week` are calendar time: a line that works 80 hours a week and ships 1,900 machines a week reports 11.3 /h. A schedule's name counts per hour of that schedule's working time instead: the same line reports 23.8 /working h with `throughput_per: two_shifts`.
-
-## Measures (`measures`)
-
-Results of the model's own, besides the built-in ones. Each has a name and is one of four kinds:
-
-```yaml
-measures:
-  cut_to_pack: { from: cutting, to: packing }            # the time between two points
-  frames_to_pack: { from: cutting, to: packing, of: frame }
-  reworked: { count: shipping, when: "rework >= 1" }     # parts through an object
-  press_area: { level: [press_in, press, press_out] }    # parts in some objects together
-  lateness: { record: "now - due", at: shipping }       # a formula for each part
-```
-
-- **The time between two points** (`from`, `to`): from when a part enters `from` (is made, for a source) until it next leaves `to` (reaches it, for a sink). Each part's clock starts the first time it enters `from` and stops when it leaves `to`, so a rework loop inside the stretch counts, and a part that goes around the whole stretch again is measured again. Parts that never reach `to` (scrapped, routed elsewhere, still in the system at the end) aren't measured. Reports *time*, the mean over the parts measured.
-- **Parts through an object** (`count`): parts that leave a source, server, conveyor, queue or transport, or reach a sink. Reports *throughput*, per the model's `throughput_per` like every throughput.
-- **Parts in some objects together** (`level`): servers, conveyors, queues and transports, one or a list. Reports *mean parts*: the average number in all of them at once, over time. A server holds the parts in its slots (busy or blocked) and those collected for a batch or kit.
-- **A formula for each part** (`record`, `at`): the value of a formula, worked out for each part as it leaves `at` (reaches it, for a sink), like a part's lateness at shipping (`now - due`, negative when it's early) or how many times it was reworked (`rework`). The formula uses the part's attributes, the model's variables and `now`, like [`sets`](#attributes), and can't draw at random. Reports the *mean*, *minimum* and *maximum* of the values, a time with its unit when the formula is a time, and a plain number otherwise. Arena's Record (an expression) and Simio's tally statistics.
-- **`of`** (a part type, or a list) and **`when`** (a condition, like routes' `when`) pick which parts count, for every kind but `level`. They're checked when the part is counted: as it leaves `to`, or the object it's counted or recorded at. `when` can't draw at random.
-
-A split part's pieces keep its clocks, and each is measured. An assembled part keeps the clocks of the component whose clock it keeps (see [Batches and assembly](#batches-and-assembly)), as it does its attributes. After the warm-up, a part is measured when it gets to `to`, even if its clock started before: the same rule as time in system.
-
-A measure's name can't be an object's name, since results name both the same way: `{ object: reworked, measure: throughput }` in [`expect`](#expected-results-expect), [`observed`](#observed-values-observed) and a project's key results. Measures are always reported (`outputs.summary` doesn't list them), in the report's *The model's measures* section and in the result files with `object_type` `measure`. Measuring never changes what happens: the other results are the same with or without them. A model can have at most 8 measures of the time between two points. On the Modeling page they're under *Definitions*, *Measures*.
 
 ## Expected results (`expect`)
 
@@ -701,4 +419,4 @@ resources:
 - Every conveyor has a `path`. Queues and transports aren't listed: they're drawn straight between their objects. A path can start and end under an object's drawing (its position is a fine end point): the drawing stops it at the object's edge.
 - `vehicles` (optional) says what each fleet is drawn as: `forklifts: { model: forklift }`. A fleet can be a `forklift` (the default), an `agv`, a `pallet_jack` (walked behind by its operator), a `tugger` (a tow tractor with two carts) or a `truck` (a flatbed). Vehicles stop on the floor in front of an object, drive straight between those stops facing the way they go, and carry their load on the forks, the deck, the first cart or the bed. The Modeling diagram shows each fleet parked where it starts (`home`). A fleet the model doesn't have, or a look that isn't one of these, is a warning.
 - `entities` (optional) says what each part type is drawn as: `customer: { model: person }`. A part type can be a `box` (the default), a `pallet` or a `person`. Where a model has several part types, a box or pallet gets a sticker in the type's color and a person a shirt in it. People wait in front of a server rather than on it. A part type the model doesn't have, or a look that isn't one of these, is a warning.
-- `resources` (optional) draws a resource's units as people: `operator: { position: [6, 0, 3], model: worker }`. `position` is where they wait while free (in rows of up to six), and the look is a `worker` (the default, with a vest and helmet) or a `clerk`. In the animation the nearest free one walks to the server that takes it and stands at the unit working (behind a counter, at a bench, else at the front right corner); when it's free it stays there for two minutes, in case more work comes, then walks back. This is only a picture: in the model, resources don't move and walking takes no time, unless they [walk](#units-that-walk), and then they walk at its speed and stay where they worked. A server whose `needs` are all drawn this way doesn't draw its own operators. A resource the model doesn't have, or a look that isn't one of these, is a warning. Resources the layout doesn't list aren't drawn.
+- `resources` (optional) draws a resource's units as people: `operator: { position: [6, 0, 3], model: worker }`. `position` is where they wait while free (in rows of up to six), and the look is a `worker` (the default, with a vest and helmet) or a `clerk`. In the animation the nearest free one walks to the server that takes it and stands at the unit working (behind a counter, at a bench, else at the front right corner); when it's free it stays there for two minutes, in case more work comes, then walks back. This is only a picture: in the model, resources don't move and walking takes no time, unless they [walk](definitions/resources.md#units-that-walk), and then they walk at its speed and stay where they worked. A server whose `needs` are all drawn this way doesn't draw its own operators. A resource the model doesn't have, or a look that isn't one of these, is a warning. Resources the layout doesn't list aren't drawn.
