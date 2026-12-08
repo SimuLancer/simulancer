@@ -397,6 +397,15 @@ On 2026-12-01 the user asked for both remaining steps of #88 that don't need an 
   - `theme.js` gained `THEME.section(add)` so a page can add a section to the picker; `common.js` adds this one.
   - **FlexSim, AnyLogic and Plant Simulation (2026-12-07, #186):** added once their comparison pages had concept maps. The six choices sit in two columns, since the picker is 230 px wide. Each term must appear in its tool's page: `crates/cli/tests/docs.rs` reads `OTHER_TERMS` from `common.js` and fails on a term the page doesn't have, so the two can't drift apart. Terms are singular, as the pages' tables write them.
 
+## Calibration (2026-12-07, issue #193)
+
+- **The command line first,** as the issue planned: `simulancer calibrate <model> --vary path=low..high … [--write scenario.yaml]`. The API and the Modeling page wait until it's clear what the page needs (a long job with progress, like a run's); calibration is the modeler's, so it stays off the Simulation page.
+- **What varies:** numbers by scenario path with limits, not project decisions: a model file has no decisions, and the inputs worth calibrating (a downtime nobody logged) are seldom offered to managers. A number with a unit keeps it (`"7.5 min"`). The start is the model's value, clamped to the limits; a path that isn't a number (in that unit) is an error.
+- **Distance:** the sum of squared relative errors of the model's means against the observed means (absolute when the observed mean is 0; no model value is infinitely far). Relative, so results in different units weigh alike, which was the issue's open question; weights can come later.
+- **Search:** a pattern search (coordinate steps of a quarter of each range, first improvement, halving), at most 80 candidates, all on the same random numbers (the run's own replications) so the objective is smooth enough to search. It isn't the #159 KN search: calibration isn't picking a best with a guarantee, and observed data has its own noise.
+- **The answer** says before and after for the values and for each observed result (the same comparison as a run's), warns about over-fitting with the method page's advice (keep periods out, check against them), and `--write` gives a scenario of the changes.
+- **Sensitivity** across all inputs (a tornado chart, the issue's other question) is left for its own issue.
+
 ## How much the observed data adds (2026-12-07, issue #192)
 
 - **What's resampled:** the data files, through a `DataFiles` wrapper (`data::Resampled`) when the model is loaded again for each resample (`load_resampled`), so every place that reads observed values gets resampled rows without the engine knowing. Tables and arrival-time files are kept: lookups and traces aren't samples (resampling arrival times would make bursts of equal times). Distributions written in the model aren't covered (a fitted one keeps no data), as the issue foresaw. A resample whose rows all came out equal is drawn again (up to 100 times), since `empirical` needs two values.

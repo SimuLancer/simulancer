@@ -79,7 +79,7 @@ The training figure is AnyLogic's published price for a public course. The works
 - **The libraries:** pedestrians, rail, road traffic, fluids, and the Material Handling Library's conveyor networks, cranes, robots and free-space AGVs.
 - **3D and GIS maps.** SimuLancer animates in 2D, on its own drawing.
 - **Databases and Excel written during a run, or read live.** SimuLancer reads CSV files kept with the project, as columns of observed data and as [tables](../models.md#tables-tables) looked up by part type or attribute, but doesn't write during a run.
-- **Calibration and sensitivity experiments**, and **optimization** as broad as OptQuest's: SimuLancer searches up to six decisions, from the current values or from the best of combinations spread over their ranges, one step at a time, for one key result, and can keep another key result within a target (such as the least cost with throughput at least 60 /h). It isn't a metaheuristic like OptQuest's: past its start, it only looks near the best it has found.
+- **Sensitivity experiments** across many inputs at once, and **optimization** as broad as OptQuest's: SimuLancer searches up to six decisions, from the current values or from the best of combinations spread over their ranges, one step at a time, for one key result, and can keep another key result within a target (such as the least cost with throughput at least 60 /h). It isn't a metaheuristic like OptQuest's: past its start, it only looks near the best it has found.
 - **Maturity.** A vendor with support, courses and a large community. SimuLancer is young, has one maintainer, and its model format can still change.
 
 If your models are agent-based, system dynamics, or depend on Java, SimuLancer isn't a replacement. Process models built from the Process Modeling Library's blocks often are.
@@ -151,7 +151,7 @@ The biggest difference is how the flowchart is drawn:
 | **Compare runs** | Scenarios compared in pairs on common random numbers, with each difference's interval and a verdict in words |
 | **Optimization** (OptQuest) | **Find the best values…**: every combination of two decisions with KN, or a local search over three to six ([Finding the best values](../methods/comparisons.md#finding-the-best-values)) |
 | **Sensitivity analysis** | **Try every value** of one decision |
-| **Calibration** | No automatic calibration; `observed:` says whether the model agrees with what the real system did ([Validating your model](../methods/model-validation.md)) |
+| **Calibration** | `simulancer calibrate`: the values of chosen numbers, within limits, that bring the results closest to `observed:` ([Calibrating](../methods/model-validation.md#calibrating)) |
 | Warm-up, written into the experiment | `warmup`; the **Warm-up check** says whether it's long enough and suggests one |
 | Datasets, statistics, charts on the canvas | The report, and `summary.json`, `replications.csv` or `replications.parquet` |
 | AnyLogic Cloud | The Simulation page, on your own server |
