@@ -597,6 +597,20 @@ struct ResourceState {
     overtime_units: TimeAverage,
     busy: TimeAverage,
     off: TimeAverage,
+    /// Units that walk (`walks:`): where each is, and whether it's free.
+    units: Vec<WalkingUnit>,
+    /// Meters walked since the warm-up, and units walking.
+    walked: f64,
+    walking: TimeAverage,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct WalkingUnit {
+    /// The server it's at, or walking to.
+    at: usize,
+    free: bool,
+    /// When it gets there.
+    until: SimTime,
 }
 
 struct Sim<'a, O: Observer> {
@@ -617,6 +631,8 @@ struct Sim<'a, O: Observer> {
     resources: Vec<ResourceState>,
     /// Servers waiting for resource units, in the order they started waiting.
     resource_queue: VecDeque<usize>,
+    /// Per server and slot: the walking units (resource, unit) it holds.
+    walkers: Vec<Vec<Vec<(usize, usize)>>>,
     /// Per conveyor: restocking sources that check after each part leaves it.
     restockers: Vec<Vec<usize>>,
     /// Some server or resource is finishing work after its shift.
@@ -835,7 +851,24 @@ impl<'a, O: Observer> Sim<'a, O> {
                     overtime_units: TimeAverage::default(),
                     busy: TimeAverage::default(),
                     off: TimeAverage::default(),
+                    units: r.walks.as_ref().map_or(Vec::new(), |w| {
+                        vec![
+                            WalkingUnit {
+                                at: w.home,
+                                free: true,
+                                until: SimTime::ZERO,
+                            };
+                            r.capacity as usize
+                        ]
+                    }),
+                    walked: 0.0,
+                    walking: TimeAverage::default(),
                 })
+                .collect(),
+            walkers: spec
+                .servers
+                .iter()
+                .map(|s| vec![Vec::new(); s.capacity as usize])
                 .collect(),
             resource_queue: VecDeque::new(),
             closing: false,
@@ -1105,6 +1138,8 @@ impl<'a, O: Observer> Sim<'a, O> {
                 Event::Pull { server } => self.pull(server),
                 Event::Delivery { source, parts } => self.delivery(source, parts),
                 Event::Vehicle { fleet, vehicle } => self.vehicle_step(fleet, vehicle),
+                // Units got to a server: its part starts (time averages change).
+                Event::Walked { server } => self.mark_server(server),
                 Event::VehicleWait {
                     fleet,
                     vehicle,
@@ -2673,6 +2708,52 @@ impl<'a, O: Observer> Sim<'a, O> {
         self.close_fleet(fleet);
     }
 
+    // --- Walking units ---
+
+    /// Sends the units `server` needs of resources that walk, for the part in
+    /// `slot`: the nearest free ones (on duty first). Returns how long until
+    /// the last gets there.
+    fn walk_to(&mut self, server: usize, slot: usize) -> SimTime {
+        let spec = self.spec;
+        let mut longest = SimTime::ZERO;
+        for &(r, n) in &spec.servers[server].needs {
+            let Some(w) = &spec.resources[r].walks else {
+                continue;
+            };
+            for _ in 0..n {
+                let res = &mut self.resources[r];
+                let on_duty = res.capacity as usize;
+                let nearest = |duty_only: bool| {
+                    res.units
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, u)| u.free && (!duty_only || *i < on_duty))
+                        .min_by(|a, b| {
+                            w.distances[a.1.at][server].total_cmp(&w.distances[b.1.at][server])
+                        })
+                        .map(|(i, _)| i)
+                };
+                let Some(i) = nearest(true).or_else(|| nearest(false)) else {
+                    break;
+                };
+                let unit = &mut res.units[i];
+                let meters = w.distances[unit.at][server];
+                let time = duration(meters / w.speed);
+                unit.free = false;
+                unit.at = server;
+                unit.until = self.now + time;
+                res.walked += meters;
+                longest = longest.max(time);
+                self.walkers[server][slot].push((r, i));
+            }
+        }
+        if longest > SimTime::ZERO {
+            self.events
+                .schedule(self.now + longest, Event::Walked { server });
+        }
+        longest
+    }
+
     // --- Servers ---
 
     /// The server may be able to take a part. With one input it takes it
@@ -2869,6 +2950,9 @@ impl<'a, O: Observer> Sim<'a, O> {
                 s.rng
                     .sample(self.spec.servers[server].process_time.get(entity)),
             );
+        // The batch waits for units that walk; the first slot holds them.
+        let walk = self.walk_to(server, first);
+        let total_with_walk = walk + total;
         for (i, mut part) in parts.into_iter().enumerate() {
             self.take_carried(server, &mut part);
             let s = &mut self.servers[server];
@@ -2876,11 +2960,11 @@ impl<'a, O: Observer> Sim<'a, O> {
             s.set_up_for[slot] = Some(entity);
             s.slots[slot] = Slot::Busy {
                 part,
-                finish: self.now + total,
+                finish: self.now + total_with_walk,
                 total,
                 holds: i == 0,
             };
-            self.schedule_process_done(server, slot, self.now + total);
+            self.schedule_process_done(server, slot, self.now + total_with_walk);
             self.observer.record(
                 self.now,
                 TraceEvent::StartedProcess {
@@ -3066,13 +3150,20 @@ impl<'a, O: Observer> Sim<'a, O> {
                 s.rng
                     .sample(self.spec.servers[server].process_time.get(part.entity)),
             );
+        // Units that walk come first; the part waits for them in its slot.
+        let walk = if holds {
+            self.walk_to(server, slot)
+        } else {
+            SimTime::ZERO
+        };
+        let s = &mut self.servers[server];
         s.slots[slot] = Slot::Busy {
             part,
-            finish: self.now + total,
+            finish: self.now + walk + total,
             total,
             holds,
         };
-        self.schedule_process_done(server, slot, self.now + total);
+        self.schedule_process_done(server, slot, self.now + walk + total);
         self.observer.record(
             self.now,
             TraceEvent::StartedProcess {
@@ -3148,6 +3239,9 @@ impl<'a, O: Observer> Sim<'a, O> {
             self.charged += cost;
         }
         if holds {
+            for (r, unit) in std::mem::take(&mut self.walkers[server][slot]) {
+                self.resources[r].units[unit].free = true;
+            }
             for &(r, units) in &spec.needs {
                 self.resources[r].in_use -= units;
                 self.observer.record(
@@ -3474,6 +3568,15 @@ impl<'a, O: Observer> Sim<'a, O> {
     /// parts.
     fn server_sample(&self, server: usize) -> [u64; 8] {
         let s = &self.servers[server];
+        // Slots whose part waits for units walking there: not busy yet.
+        let walking = if s.is_up() {
+            s.slots
+                .iter()
+                .filter(|x| matches!(x, Slot::Busy { finish, total, .. } if *finish - *total > self.now))
+                .count() as u64
+        } else {
+            0
+        };
         let capacity = u64::from(self.spec.servers[server].capacity);
         // Slots it could work with: none off shift; with a capacity by time
         // of day, those open now, or more while closed ones finish a part.
@@ -3491,7 +3594,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         } else if s.is_up() {
             let count = |f: fn(&Slot) -> bool| s.slots.iter().filter(|x| f(x)).count() as u64;
             (
-                count(|x| matches!(x, Slot::Busy { .. })),
+                count(|x| matches!(x, Slot::Busy { .. })) - walking,
                 count(|x| matches!(x, Slot::Blocked { .. })),
                 0,
             )
@@ -3503,7 +3606,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             busy,
             blocked,
             failed,
-            u64::from(s.waiting_for_resources),
+            u64::from(s.waiting_for_resources || walking > 0),
             u64::from(s.closing),
             if s.closing { available } else { 0 },
             (s.slots.iter().filter(|x| !matches!(x, Slot::Idle)).count()
@@ -3606,6 +3709,8 @@ impl<'a, O: Observer> Sim<'a, O> {
         }
         for (r, spec) in self.resources.iter_mut().zip(&self.spec.resources) {
             r.busy.set(now, u64::from(r.in_use));
+            r.walking
+                .set(now, r.units.iter().filter(|u| u.until > now).count() as u64);
             // With a capacity by time of day: units off duty, of the most
             // there are (units finishing a part count as on duty).
             let off = match spec.capacity_by_time {
@@ -3708,6 +3813,8 @@ impl<'a, O: Observer> Sim<'a, O> {
         }
         for r in &mut self.resources {
             r.busy.reset(now);
+            r.walked = 0.0;
+            r.walking.reset(now);
             r.off.reset(now);
             r.overtime.reset(now);
             r.overtime_units.reset(now);
@@ -3835,6 +3942,10 @@ impl<'a, O: Observer> Sim<'a, O> {
                     ResourceResult {
                         // Of the time it's on shift (all the time without a schedule).
                         busy: r.busy.mean() / f64::from(spec.capacity) / working_share(off_shift),
+                        walking: r.walking.mean()
+                            / f64::from(spec.capacity)
+                            / working_share(off_shift),
+                        walked: r.walked,
                         off_shift,
                         overtime: r.overtime.mean(),
                         overtime_on_duty: r.overtime_units.mean() / f64::from(spec.capacity),

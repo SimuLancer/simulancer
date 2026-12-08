@@ -397,6 +397,16 @@ On 2026-12-01 the user asked for both remaining steps of #88 that don't need an 
   - `theme.js` gained `THEME.section(add)` so a page can add a section to the picker; `common.js` adds this one.
   - **FlexSim, AnyLogic and Plant Simulation (2026-12-07, #186):** added once their comparison pages had concept maps. The six choices sit in two columns, since the picker is 230 px wide. Each term must appear in its tool's page: `crates/cli/tests/docs.rs` reads `OTHER_TERMS` from `common.js` and fails on a term the page doesn't have, so the two can't drift apart. Terms are singular, as the pages' tables write them.
 
+## Units that walk (2026-12-07, issue #189)
+
+- **The model:** `walks: { speed, home, distance?, distances? }` on a resource. `distances` is a map of maps (`a: { b: "12 m" }`), read either way, because server names can contain `-`, so `a-b` keys would be ambiguous. Every pair among the servers that need the resource and its home needs a distance, from the map or the `distance` default, else an error lists the missing pairs. A resource parts carry can't walk.
+- **Distances in the model, not read from the layout at run time:** the engine and the CLI don't depend on a drawing, as with conveyor lengths, which the Modeling page writes from the drawing too. The page fills `distances` with straight lines between the servers' positions when walking is turned on, and **Distances from the drawing** measures them again.
+- **Engine:** walking resources keep each unit's server and whether it's free. When a server starts a part (or a batch, or a kit) holding units, `walk_to` takes the nearest free units (on duty first, else any free), moves them, and the slot's `finish` is the walk plus the work. So a slot whose processing hasn't started yet (`finish − total > now`) counts as *waiting for resources*, not *busy*, and a `Walked` event at the arrival updates the time averages. Units are freed when the slot's part is done, and stay at that server. The units a slot holds are kept per server and slot (`walkers`).
+- **Same dispatch as vehicles:** the nearest free one goes. Choosing the unit free longest, or letting a more urgent call interrupt a unit on its way, were the issue's open questions; neither is needed for the first models.
+- **Failures:** a failure during the walk suspends the slot like any other; with `resume`, the rest of the walk is part of what's left, a simplification (the unit is shown as still walking after the repair).
+- **Results:** *walking* (share of on-shift unit time) and *meters walked*, only for resources that walk. *Busy* includes walking, as a vehicle's includes empty travel.
+- **Animation:** the header gives each walking resource's speed. Drawn units walk at it and don't go back to their spot when idle (they stay where they worked, as in the model); the engine and the page both pick the nearest free unit, over the model's distances and the drawing respectively.
+
 ## The rest of the optimizer: a wider look and a target (2026-12-07, issue #159)
 
 - **Still driven by the page,** through `POST /api/v1/select`, as the local search was: the issue's choice between one engine call and steps from the page stays with the steps, which show progress and reuse the comparisons. The CLI and Python can follow with the same `select` steps.

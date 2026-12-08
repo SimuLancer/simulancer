@@ -276,6 +276,21 @@ pub struct Resource {
     /// (indices into [`Spec::servers`]); others follow in the order they
     /// started waiting.
     pub order: Vec<usize>,
+    /// Units that walk to the servers that need them; `None` for units that
+    /// are wherever they're needed.
+    pub walks: Option<Walks>,
+}
+
+/// How a resource's units walk between servers.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Walks {
+    /// Meters per second.
+    pub speed: f64,
+    /// The server where every unit is when the run starts.
+    pub home: usize,
+    /// Meters between each pair of servers, indexed like [`Spec::servers`]
+    /// both ways (`distances[a][b]`), zero from a server to itself.
+    pub distances: Vec<Vec<f64>>,
 }
 
 /// When something works, repeating every week. Time 0 is Monday 00:00.

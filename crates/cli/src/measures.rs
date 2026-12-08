@@ -393,6 +393,15 @@ fn collect_selected(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult
             add("resource", &res.name, "busy", Unit::Fraction, &|r| {
                 r.resources[i].busy
             });
+            // Units that walk: the share of their time walking, and how far.
+            if res.walks.is_some() {
+                add("resource", &res.name, "walking", Unit::Fraction, &|r| {
+                    r.resources[i].walking
+                });
+                add("resource", &res.name, "meters walked", Unit::Count, &|r| {
+                    r.resources[i].walked
+                });
+            }
             if res.schedule.is_some() || res.capacity_by_time.is_some() {
                 add("resource", &res.name, "off shift", Unit::Fraction, &|r| {
                     r.resources[i].off_shift

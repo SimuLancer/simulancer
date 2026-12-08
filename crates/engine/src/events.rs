@@ -73,6 +73,10 @@ pub(crate) enum Event {
         fleet: usize,
         vehicle: usize,
     },
+    /// Walking units got to a server.
+    Walked {
+        server: usize,
+    },
     /// A vehicle waiting for more parts has waited long enough. Stale if
     /// `generation` no longer matches the vehicle's.
     VehicleWait {

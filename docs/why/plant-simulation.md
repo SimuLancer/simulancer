@@ -70,7 +70,7 @@ The training figure is AnyLogic's published price for a public course, used as a
 
 - **3D** and the Tecnomatix suite around it: CAD import, robotics and process planning in the same data. SimuLancer animates in 2D.
 - **SimTalk.** SimuLancer's logic is attributes, variables, formulas, routing rules, signals and held queues; there's no process language, and the model language grows a step at a time as real models need it ([#103](https://github.com/SimuLancer/simulancer/issues/103)).
-- **Libraries** for workers with footpaths and work places, transporters on tracks, turntables and transfer stations, fluids, and value stream maps.
+- **Libraries** for footpaths and work places, transporters on tracks, turntables and transfer stations, fluids, and value stream maps. Workers [walk](../models.md#units-that-walk) straight between servers.
 - **Energy analysis**, and costs as detailed as the Cost Analyzer's. SimuLancer has [costs](../models.md#costs) per object and per part, worked out from what the run measures.
 - **Tables written during a run** (TableFile). SimuLancer reads CSV files kept with the project, as columns of observed data and as [tables](../models.md#tables-tables) looked up by MU name or attribute, but doesn't write during a run.
 - **Optimization** as broad as the GAWizard's: SimuLancer searches up to six decisions, from the current values or from the best of combinations spread over their ranges, one step at a time, for one key result, and can keep another key result within a target (such as the least cost with throughput at least 60 /h). It isn't a metaheuristic like OptQuest's: past its start, it only looks near the best it has found.
@@ -129,7 +129,7 @@ The biggest difference is where parts wait:
 
 | Plant Simulation | SimuLancer | Notes |
 |---|---|---|
-| **Worker**, **WorkerPool**, **Broker** | Resource (`needs`), drawn as people | Units held while a server processes. Workers don't walk footpaths: the animation shows them moving, but walking takes no time in the model |
+| **Worker**, **WorkerPool**, **Broker** | Resource (`needs`), drawn as people | Units held while a server processes. With `walks`, they walk between servers at a speed, over distances from the drawing (straight, not footpaths) |
 | An MU keeping a worker or carrier between stations | `takes` and `gives_back` | Pallets, skids, kanban cards ([Kanban line template](../guides/templates.md)) |
 | **Transporter** on a **Track**, AGV | Vehicles and transports | A fleet with `count`, `speed`, `load_time`, `unload_time` and a `home`; on demand, with distances per transport. `carries` for several MUs a trip, `schedule` and `failures` |
 | **ShiftCalendar** | Schedules (`shifts`, `days`); a server's or resource's `capacity` by time of day | |

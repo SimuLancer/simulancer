@@ -80,7 +80,7 @@ The training figure is AnyLogic's published price for a public course, used as a
 - **Processes** and add-on process triggers. SimuLancer's logic is attributes, variables, formulas, routing rules and held queues; there's no process language, and the model language grows a step at a time as real models need it ([#103](https://github.com/SimuLancer/simulancer/issues/103)).
 - **Data tables written during a run**, and binding them to spreadsheets or databases. SimuLancer reads CSV files kept with the project, as columns of observed data and as [tables](../models.md#tables-tables) looked up by part type or attribute, but doesn't write during a run.
 - **Your own objects:** there's no way to build a new kind of object.
-- **Workers that move**, and task sequences on a server.
+- **Task sequences** on a server, and workers that carry parts. Workers [walk](../models.md#units-that-walk) between the servers that need them.
 - **State and output statistics of any expression:** a model's [measures](../models.md#measures-measures) record any expression for each part (a tally), and its variables report their mean and highest over time, but not a formula of them over time.
 - **Input analysis** beyond fitting: input parameters, and how much the inputs' sample size adds to the results' uncertainty.
 - **Optimization** as broad as OptQuest's: SimuLancer searches up to six decisions, from the current values or from the best of combinations spread over their ranges, one step at a time, for one key result, and can keep another key result within a target (such as the least cost with throughput at least 60 /h). It isn't a metaheuristic like OptQuest's: past its start, it only looks near the best it has found.
@@ -129,7 +129,7 @@ The biggest difference is where parts wait:
 | **Sink** | Sink | Throughput and time in system per sink, and per part type |
 | **Resource** | Resource | `capacity`, `schedule`; its `order` says which waiting servers get units first |
 | Resource seized in one object and released in another | `takes` and `gives_back` | A part keeps units between two servers: pallets, beds, kanban and CONWIP cards ([Kanban line template](../guides/templates.md)) |
-| **Worker** | A resource drawn as people | The animation shows them walking to the server, but in the model resources don't move and walking takes no time. Workers that carry parts: not yet |
+| **Worker** | A resource drawn as people | With `walks`, units walk between servers at a speed, over distances from the drawing, and the nearest free one goes. Workers that carry parts: not yet |
 | **Vehicle** | Vehicles and transports | A fleet with `count`, `speed`, `load_time`, `unload_time` and a `home`; on-demand, one part a trip or several (`carries`, waiting up to `waits` to fill up), with distances per transport; a `schedule` and `failures`. No fixed routes yet |
 
 ### Links and nodes

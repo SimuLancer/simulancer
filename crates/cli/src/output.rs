@@ -380,7 +380,13 @@ pub fn event_log_header(model_name: &str, spec: &Spec, replication: u32) -> serd
             "accumulating": c.accumulating,
         })).collect::<Vec<_>>(),
         "sinks": spec.sinks.iter().map(|s| &s.name).collect::<Vec<_>>(),
-        "resources": spec.resources.iter().map(|r| json!({ "name": r.name, "capacity": r.capacity })).collect::<Vec<_>>(),
+        "resources": spec.resources.iter().map(|r| {
+            let mut v = json!({ "name": r.name, "capacity": r.capacity });
+            if let Some(w) = &r.walks {
+                v["walks"] = json!({ "speed": w.speed });
+            }
+            v
+        }).collect::<Vec<_>>(),
         "vehicles": spec.vehicles.iter().map(|f| json!({ "name": f.name, "count": f.count, "home": node(f.home) })).collect::<Vec<_>>(),
     })
 }

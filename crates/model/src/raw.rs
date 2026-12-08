@@ -835,6 +835,21 @@ pub struct RawResource {
     pub order: Option<Spanned<Vec<Spanned<String>>>>,
     /// Cost rates per unit.
     pub cost: Option<RawCost>,
+    /// Units walk from server to server.
+    pub walks: Option<Spanned<RawWalks>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RawWalks {
+    pub speed: Spanned<Scalar>,
+    /// The server where the units are when the run starts.
+    pub home: Spanned<String>,
+    /// Between any two servers not in `distances`.
+    pub distance: Option<Spanned<Scalar>>,
+    /// Server -> server -> distance, either way.
+    #[serde(default)]
+    pub distances: OrderedMap<OrderedMap<Spanned<Scalar>>>,
 }
 
 /// Working times that repeat every week.

@@ -10,7 +10,8 @@ use simulancer_engine::spec::{
     Distribution, Experiment, Expr, Failure, FailureClock, Fleet, Hold, InputRule, LookupKey,
     MAX_ATTRIBUTES, MAX_CARRIED, MAX_TIMED, Measure, MeasureKind, Node, OnFailure, OrderQuantity,
     PacedLine, PartCosts, PartFilter, PerType, Place, QueueOrder, Resource, Restock, Routing,
-    Schedule, Server, ServerKind, SetTarget, Sink, Source, Spec, Uptime, Variable, WhenBlocked,
+    Schedule, Server, ServerKind, SetTarget, Sink, Source, Spec, Uptime, Variable, Walks,
+    WhenBlocked,
 };
 
 use crate::ThroughputPer;
@@ -681,12 +682,14 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                 ),
             }
         }
+        let walks = r.walks.as_ref().and_then(|w| b.walks(&raw, name, w));
         resources.push(Resource {
             name: name.value.clone(),
             capacity,
             capacity_by_time,
             schedule,
             order,
+            walks,
         });
     }
 
@@ -2807,6 +2810,142 @@ impl Builder<'_> {
 
     /// An optional `schedule:` reference: `Some(None)` when absent,
     /// `Some(Some(i))` when known, `None` (an error) when unknown.
+    /// How a resource's units walk (`walks:`): the servers that need it and
+    /// its home need a distance between each pair, from `distances` or
+    /// `distance`.
+    fn walks(
+        &mut self,
+        raw: &RawModel,
+        name: &Spanned<String>,
+        w: &Spanned<raw::RawWalks>,
+    ) -> Option<Walks> {
+        let w_ = &w.value;
+        let servers: Vec<&str> = raw
+            .servers
+            .0
+            .iter()
+            .map(|(n, _)| n.value.as_str())
+            .collect();
+        let speed = self.positive_quantity(&w_.speed, Dimension::Speed, "a walking speed");
+        let home = servers.iter().position(|s| *s == w_.home.value);
+        if home.is_none() {
+            self.error(
+                &w_.home,
+                format!(
+                    "`home` is the server `{}`'s units start at, and `{}` isn't a server",
+                    name.value, w_.home.value
+                ),
+            );
+        }
+        // Resources parts carry go with the parts, not on foot.
+        let carried = raw
+            .servers
+            .0
+            .iter()
+            .any(|(_, s)| s.takes.0.iter().any(|(n, _)| n.value == name.value));
+        if carried {
+            self.error(
+                w,
+                format!(
+                    "`{}` is carried by parts (`takes`), so its units don't walk on their own",
+                    name.value
+                ),
+            );
+        }
+        let default = match &w_.distance {
+            None => None,
+            Some(d) => self.quantity(d, Dimension::Length).filter(|d| *d >= 0.0),
+        };
+        let n = servers.len();
+        let mut distances = vec![vec![f64::NAN; n]; n];
+        for (i, row) in distances.iter_mut().enumerate() {
+            row[i] = 0.0;
+        }
+        let mut ok = speed.is_some() && home.is_some() && !carried;
+        for (a, row) in &w_.distances.0 {
+            let Some(i) = servers.iter().position(|s| *s == a.value) else {
+                self.error(
+                    a,
+                    format!(
+                        "`distances` are between servers, and `{}` isn't one",
+                        a.value
+                    ),
+                );
+                ok = false;
+                continue;
+            };
+            for (b, d) in &row.0 {
+                let Some(j) = servers.iter().position(|s| *s == b.value) else {
+                    self.error(
+                        b,
+                        format!(
+                            "`distances` are between servers, and `{}` isn't one",
+                            b.value
+                        ),
+                    );
+                    ok = false;
+                    continue;
+                };
+                match self.quantity(d, Dimension::Length) {
+                    Some(m) if m >= 0.0 => {
+                        distances[i][j] = m;
+                        distances[j][i] = m;
+                    }
+                    Some(_) => {
+                        self.error(d, "a distance can't be negative".to_string());
+                        ok = false;
+                    }
+                    None => ok = false,
+                }
+            }
+        }
+        // Where the units go: the servers that need them, and home.
+        let mut places: Vec<usize> = raw
+            .servers
+            .0
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, s))| s.needs.0.iter().any(|(r, _)| r.value == name.value))
+            .map(|(i, _)| i)
+            .collect();
+        if let Some(h) = home
+            && !places.contains(&h)
+        {
+            places.push(h);
+        }
+        let mut missing = Vec::new();
+        for (x, &i) in places.iter().enumerate() {
+            for &j in &places[x + 1..] {
+                if distances[i][j].is_nan() {
+                    match default {
+                        Some(d) => {
+                            distances[i][j] = d;
+                            distances[j][i] = d;
+                        }
+                        None => missing.push(format!("{} and {}", servers[i], servers[j])),
+                    }
+                }
+            }
+        }
+        if !missing.is_empty() {
+            self.error(
+                w,
+                format!(
+                    "`{}` walks, and has no distance between {}: list them under `distances`, or give a `distance` for the rest",
+                    name.value,
+                    missing.join(", ")
+                ),
+            );
+            ok = false;
+        }
+        // Pairs no unit walks between can stay unknown.
+        ok.then(|| Walks {
+            speed: speed.expect("checked"),
+            home: home.expect("checked"),
+            distances,
+        })
+    }
+
     /// The model's tables (`tables:`), read from their files. A table with an
     /// error is left out, so formulas naming it fail too.
     fn tables(
