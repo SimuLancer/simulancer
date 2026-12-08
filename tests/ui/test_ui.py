@@ -1461,10 +1461,9 @@ b.wait(f"return document.getElementById('f-drawn')?.selectedOptions[0].textConte
 b.js("document.getElementById('f-drawn').dispatchEvent(new MouseEvent('mousedown', {bubbles: true, button: 0}))")
 b.js("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")
 check(b.js("return document.querySelector('.select-list') === null"), "Escape closes the option list")
-# --- Each definition has a ? to its part of the documentation.
+# --- Each definition's editor has a ? to its page of the documentation; the list doesn't.
 define("resources")
-helps = b.js("return [...document.querySelectorAll('.definition-item')].map(d => d.querySelector('.help-link')?.href || '')")
-check(helps and all(h.startswith("https://simulancer.github.io/simulancer/models/#") for h in helps), f"definition help links: {helps}")
-check(b.js("return document.querySelector('.definition h3 .help-link')?.href.endsWith('#resources')"), "the definition's title links to its help")
+check(b.js("return document.querySelector('#side-definitions .help-link') === null"), "no ? in the list of definitions")
+check(b.js("return document.querySelector('.definition h3 .help-link')?.href") == "https://simulancer.github.io/simulancer/definitions/resources/", "the definition's title links to its page")
 b.screenshot(f"{out}/44-definitions-help.png")
 print("web UI sessions (Modeling and Simulation): all checks passed")

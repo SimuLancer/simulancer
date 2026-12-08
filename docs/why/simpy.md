@@ -134,7 +134,7 @@ for size in [3, 5, 8, 12]:                     # your own sweep, in Python
     print(size, r.mean("shipping", "throughput"))
 ```
 
-Data preparation goes the same way: clean the data in pandas, and write the CSV files the model reads ([Using observed data](../models.md#using-observed-data)).
+Data preparation goes the same way: clean the data in pandas, and write the CSV files the model reads ([Using observed data](../definitions/data-files.md#using-observed-data)).
 
 ## SimPy's concepts in SimuLancer
 
@@ -159,7 +159,7 @@ Data preparation goes the same way: clean the data in pandas, and write the CSV 
 | `AllOf` | An assembly waits for its whole kit |
 | Attributes on the entity object | `attributes`, at most 8 per model, numbers or times |
 | `random` or NumPy draws | Distributions written in the model (`"triangular(1 min, 1.4 min, 2.1 min)"`), from streams named after objects |
-| Monitoring by callbacks or patched methods | Built-in results, and the model's [measures](../models.md#measures-measures) |
+| Monitoring by callbacks or patched methods | Built-in results, and the model's [measures](../definitions/measures.md) |
 
 ## Sources
 

@@ -1181,7 +1181,8 @@ async function startAnimation(container, run) {
 /** Every <select> opens the page's own list of options instead of the browser's,
  *  which is unstyled on Linux and looks lost with one option. The <select> stays
  *  underneath and keeps the value: picking an option sets it and fires `change`, so
- *  code and tests use it as before. Touch screens keep the system's picker. */
+ *  code and tests use it as before. On a touch screen a tap opens it too (the
+ *  system's picker there is a bare modal list). */
 const SELECT_LIST = { open: null };
 
 function closeSelectList(focus = true) {
@@ -1256,7 +1257,7 @@ document.addEventListener("mousedown", e => {
   const open = SELECT_LIST.open;
   if (open && open.list.contains(e.target)) return;
   const select = e.target.closest?.("select");
-  if (select && !select.multiple && !select.disabled && e.button === 0 && !matchMedia("(pointer: coarse)").matches) {
+  if (select && !select.multiple && !select.disabled && e.button === 0) {
     e.preventDefault();
     if (open?.select === select) return closeSelectList();
     select.focus();
@@ -1297,7 +1298,29 @@ document.addEventListener("keydown", e => {
 document.addEventListener("scroll", e => {
   if (SELECT_LIST.open && !SELECT_LIST.open.list.contains(e.target)) closeSelectList(false);
 }, true);
-window.addEventListener("resize", () => closeSelectList(false));
+// A tap on a <select>: cancelling the touch's end keeps the system's picker (and the
+// mouse events after it) from opening; a touch that moved was a scroll.
+const SELECT_TOUCH = { x: 0, y: 0 };
+document.addEventListener("touchstart", e => {
+  SELECT_TOUCH.x = e.touches[0].clientX;
+  SELECT_TOUCH.y = e.touches[0].clientY;
+}, { capture: true, passive: true });
+document.addEventListener("touchend", e => {
+  const select = e.target.closest?.("select");
+  if (!select || select.multiple || select.disabled) return;
+  const t = e.changedTouches[0];
+  if (Math.hypot(t.clientX - SELECT_TOUCH.x, t.clientY - SELECT_TOUCH.y) > 10) return;
+  e.preventDefault();
+  if (SELECT_LIST.open?.select === select) return closeSelectList();
+  select.focus({ preventScroll: true });
+  openSelectList(select);
+}, { capture: true, passive: false });
+// Only a change of width: a phone's address bar showing or hiding changes the height.
+let selectListWidth = window.innerWidth;
+window.addEventListener("resize", () => {
+  if (window.innerWidth !== selectListWidth) closeSelectList(false);
+  selectListWidth = window.innerWidth;
+});
 window.addEventListener("blur", () => closeSelectList(false));
 
 // --- themes (web/theme.js) ---------------------------------------------------

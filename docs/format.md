@@ -87,7 +87,7 @@ atom       = "(", formula, ")" | number, [" ", time-unit] | "now" | attribute | 
 lookup     = table, ".", column ;
 ```
 
-A variable is always a plain number. A held queue's `until` reads only variables and numbers. Each formula has a kind: a time, a plain number or a condition. Kinds are checked: a time plus a number is an error, a time divided by a time is a number, and only conditions combine with `and`, `or` and `not`. Bare numbers in formulas are plain numbers; default units don't apply. A `lookup` is a [table](models.md#tables-tables)'s column for the part: a time when the column has a unit, a plain number otherwise.
+A variable is always a plain number. A held queue's `until` reads only variables and numbers. Each formula has a kind: a time, a plain number or a condition. Kinds are checked: a time plus a number is an error, a time divided by a time is a number, and only conditions combine with `and`, `or` and `not`. Bare numbers in formulas are plain numbers; default units don't apply. A `lookup` is a [table](definitions/data-files.md#tables-tables)'s column for the part: a time when the column has a unit, a plain number otherwise.
 
 ## A model file
 

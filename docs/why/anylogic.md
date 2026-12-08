@@ -78,7 +78,7 @@ The training figure is AnyLogic's published price for a public course. The works
 - **Statecharts, events and dynamic events.**
 - **The libraries:** pedestrians, rail, road traffic, fluids, and the Material Handling Library's conveyor networks, cranes, robots and free-space AGVs.
 - **3D and GIS maps.** SimuLancer animates in 2D, on its own drawing.
-- **Databases and Excel written during a run, or read live.** SimuLancer reads CSV files kept with the project, as columns of observed data and as [tables](../models.md#tables-tables) looked up by part type or attribute, but doesn't write during a run.
+- **Databases and Excel written during a run, or read live.** SimuLancer reads CSV files kept with the project, as columns of observed data and as [tables](../definitions/data-files.md#tables-tables) looked up by part type or attribute, but doesn't write during a run.
 - **Sensitivity experiments** across many inputs at once, and **optimization** as broad as OptQuest's: SimuLancer searches up to six decisions, from the current values or from the best of combinations spread over their ranges, one step at a time, for one key result, and can keep another key result within a target (such as the least cost with throughput at least 60 /h). It isn't a metaheuristic like OptQuest's: past its start, it only looks near the best it has found.
 - **Maturity.** A vendor with support, courses and a large community. SimuLancer is young, has one maintainer, and its model format can still change.
 
@@ -126,7 +126,7 @@ The biggest difference is how the flowchart is drawn:
 | **Combine**, **Assembler** | Assembly (`assembles`, `makes`) | A kit of given types becomes one new part |
 | **Split** | `splits_into` | Each finished part becomes N parts of another type |
 | **Match** | Not yet | An assembly takes any parts of the kit's types, not matching ones |
-| **TimeMeasureStart**, **TimeMeasureEnd** | A measure with `from` and `to` ([Measures](../models.md#measures-measures)) | |
+| **TimeMeasureStart**, **TimeMeasureEnd** | A measure with `from` and `to` ([Measures](../definitions/measures.md)) | |
 | **Conveyor** (Process Modeling Library) | Conveyor | Length, speed and spacing; accumulating or not |
 | **Pickup**, **Dropoff**, **MoveTo** | Not yet | |
 | `onEnter`, `onExit` actions | `sets` on a source, server or sink: attributes and variables from formulas | |

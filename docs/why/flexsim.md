@@ -81,11 +81,11 @@ The training figure is AnyLogic's published price for a public course, used as a
 
 - **3D** and its realism: racks, robots, cranes, elevators and people walking a floor plan. SimuLancer animates in 2D.
 - **Process Flow** and **FlexScript**. SimuLancer's logic is attributes, variables, formulas, routing rules, signals and held queues; there's no process language, and the model language grows a step at a time as real models need it ([#103](https://github.com/SimuLancer/simulancer/issues/103)).
-- **Task executers with task sequences**: operators that carry and do several jobs in order, robots, cranes and elevators. Resources in SimuLancer can [walk](../models.md#units-that-walk) to the servers that need them, but don't carry, and a vehicle's trip goes from one place to one other.
+- **Task executers with task sequences**: operators that carry and do several jobs in order, robots, cranes and elevators. Resources in SimuLancer can [walk](../definitions/resources.md#units-that-walk) to the servers that need them, but don't carry, and a vehicle's trip goes from one place to one other.
 - **Conveyor details**: decision points, photo eyes, merges and transfers. SimuLancer's conveyors have a length, a speed and a spacing, and accumulate or not.
 - **Warehousing**: racks with slots and storage rules. A queue with a capacity and restocking stands in for a store of goods.
 - **The Fluid library**, **A\* navigation**, the **People** module for healthcare, and **emulation** against real PLCs.
-- **Global tables written during a run.** SimuLancer reads CSV files kept with the project, as columns of observed data and as [tables](../models.md#tables-tables) looked up by part type or attribute, but doesn't write during a run.
+- **Global tables written during a run.** SimuLancer reads CSV files kept with the project, as columns of observed data and as [tables](../definitions/data-files.md#tables-tables) looked up by part type or attribute, but doesn't write during a run.
 - **Optimization** as broad as OptQuest's: SimuLancer searches up to six decisions, from the current values or from the best of combinations spread over their ranges, one step at a time, for one key result, and can keep another key result within a target (such as the least cost with throughput at least 60 /h). It isn't a metaheuristic like OptQuest's: past its start, it only looks near the best it has found.
 - **Maturity.** A vendor with support, courses and consultants. SimuLancer is young, has one maintainer, and its model format can still change.
 
@@ -161,8 +161,8 @@ The biggest difference is where parts wait:
 | **Zones** (a WIP limit across objects) | Resources parts carry (a CONWIP card), or a hold on a variable |
 | **Triggers** (OnEntry, OnExit, OnProcessFinish) in FlexScript | `sets` on a source, server or sink: attributes and variables from formulas |
 | **Time Tables** | Schedules (`shifts`, `days`); a server's or resource's `capacity` by time of day |
-| **Global Tables** | [Tables](../models.md#tables-tables) read from CSV files, looked up by part type or a number attribute, in formulas and as process times per type; columns of data files for distributions and arrival times |
-| **Statistics Collectors**, **Calculated Tables** | Built-in results, and the model's [measures](../models.md#measures-measures): the time between two points, parts through an object, parts in some objects together, and an expression for each part as it leaves an object |
+| **Global Tables** | [Tables](../definitions/data-files.md#tables-tables) read from CSV files, looked up by part type or a number attribute, in formulas and as process times per type; columns of data files for distributions and arrival times |
+| **Statistics Collectors**, **Calculated Tables** | Built-in results, and the model's [measures](../definitions/measures.md): the time between two points, parts through an object, parts in some objects together, and an expression for each part as it leaves an object |
 | **FlexScript**, the module SDK in C++ | None: models use the built-in objects; the [templates](../getting-started.md) are the starting points |
 
 ### Experiments and results

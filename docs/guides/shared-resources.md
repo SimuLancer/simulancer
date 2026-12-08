@@ -47,7 +47,7 @@ experiment:
       walks: { speed: "1.2 m/s", home: cnc_a, distances: { cnc_a: { cnc_b: "15 m" } } }
   ```
 
-  The Modeling page fills the distances from the drawing. See [Units that walk](../models.md#units-that-walk).
+  The Modeling page fills the distances from the drawing. See [Units that walk](../definitions/resources.md#units-that-walk).
 - **Units that travel with the part.** `takes` and `gives_back` keep a unit with the part between two servers: pallets and fixtures, beds from admission to discharge, or kanban and CONWIP cards that cap the work in process:
 
   ```yaml

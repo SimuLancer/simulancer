@@ -87,11 +87,12 @@ fn other_tools_terms_match_their_pages() {
     );
 }
 
-/// The ? next to each definition on the Modeling page (`DEFINITION_HELP` in
-/// modeling.js) opens a section of a docs page: every one must be a heading there,
-/// as MkDocs names it (lower case, words joined by `-`, punctuation dropped).
+/// The ? in the title of each definition's editor on the Modeling page
+/// (`DEFINITION_HELP` in modeling.js) opens that definition's docs page, or a
+/// section of one: the page must exist and the section be a heading on it, as
+/// MkDocs names it (lower case, words joined by `-`, punctuation dropped).
 #[test]
-fn definition_help_links_point_at_headings() {
+fn definition_help_links_point_at_pages() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let js = fs::read_to_string(root.join("src/web/modeling.js")).unwrap();
     let block = js
@@ -109,19 +110,26 @@ fn definition_help_links_point_at_headings() {
     };
     let mut links = 0;
     let mut missing = Vec::new();
-    for target in block.split('"').filter(|p| p.contains("/#")) {
-        let (page, anchor) = target.split_once("/#").unwrap();
-        let text = fs::read_to_string(root.join(format!("../../docs/{page}.md")))
-            .unwrap_or_else(|_| panic!("no docs/{page}.md for {target}"));
-        let found = text
-            .lines()
-            .filter_map(|l| l.strip_prefix('#'))
-            .any(|h| slug(h.trim_start_matches('#')) == anchor);
+    for target in block
+        .split('"')
+        .filter(|p| p.ends_with('/') || p.contains("/#"))
+    {
+        let (page, anchor) = target.split_once('#').unwrap_or((target, ""));
+        let file = root.join(format!("../../docs/{}.md", page.trim_end_matches('/')));
+        let Ok(text) = fs::read_to_string(&file) else {
+            missing.push(format!("{target}: no {}", file.display()));
+            continue;
+        };
+        let found = anchor.is_empty()
+            || text
+                .lines()
+                .filter_map(|l| l.strip_prefix('#'))
+                .any(|h| slug(h.trim_start_matches('#')) == anchor);
         if !found {
-            missing.push(target.to_string());
+            missing.push(format!("{target}: no heading `{anchor}`"));
         }
         links += 1;
     }
     assert!(links >= 10, "found only {links} help links");
-    assert!(missing.is_empty(), "help links to no heading: {missing:?}");
+    assert!(missing.is_empty(), "help links to nothing: {missing:?}");
 }

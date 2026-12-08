@@ -854,12 +854,12 @@ const DEFINITIONS = [
   ["experiment", () => "Experiment", tree => [experimentSummary(tree)], experimentPanel],
 ];
 
-/** Where each definition is explained in the documentation. */
+/** Each definition's page in the documentation (docs/definitions/). */
 const DEFINITION_HELP = {
-  "part-types": "models/#part-types-entities", attributes: "models/#attributes", variables: "models/#variables",
-  resources: "models/#resources", vehicles: "models/#vehicles-and-transports", lines: "models/#paced-lines",
-  schedules: "models/#schedules", measures: "models/#measures-measures", distributions: "models/#named-distributions",
-  data: "models/#using-observed-data", experiment: "models/#experiment",
+  "part-types": "definitions/part-types/", attributes: "definitions/attributes/", variables: "definitions/variables/",
+  resources: "definitions/resources/", vehicles: "definitions/vehicles/", lines: "definitions/paced-lines/",
+  schedules: "definitions/schedules/", measures: "definitions/measures/", distributions: "definitions/distributions/",
+  data: "definitions/data-files/", experiment: "definitions/experiment/",
 };
 
 /** What the panel on the right shows when the page opens or the selection is deleted. */
@@ -880,14 +880,12 @@ function definitionsPanel() {
     el("h2", {}, "Definitions"),
     ...items.map(([id, title, names]) => {
       const list = tree ? names(tree) : [];
-      return el("div", { class: "definition-item" },
-        el("button", {
-          id: `define-${id}`, class: state.selected?.definition === id ? "component current" : "component",
-          disabled: tree ? null : true,
-          onclick: () => pickInPanel({ definition: id }),
-        }, el("b", {}, title()), el("span", {}, list.length ? list.join(", ") : "none yet"),
-          otherTerm(id) ? el("span", { class: "term" }, otherTerm(id)) : null),
-        helpLink(DEFINITION_HELP[id], title()));
+      return el("button", {
+        id: `define-${id}`, class: state.selected?.definition === id ? "component current" : "component",
+        disabled: tree ? null : true,
+        onclick: () => pickInPanel({ definition: id }),
+      }, el("b", {}, title()), el("span", {}, list.length ? list.join(", ") : "none yet"),
+        otherTerm(id) ? el("span", { class: "term" }, otherTerm(id)) : null);
     }),
   ];
 }
