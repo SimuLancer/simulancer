@@ -22,9 +22,9 @@ it runs on a laptop, a CI job or a shared server for the whole team.
 ## Features
 
 - **Models as text.** One YAML file per model, with errors that point at the line. Scenarios list only what changes. Diff and review them like code.
-- **Manufacturing, logistics and services.** Sources, servers with failures, accumulating conveyors, queues, paced lines, vehicles, shared resources, shifts, part types and attributes, batches, assembly and splitting, restocking.
-- **Statistics done right.** Every result is a mean with a 95% confidence interval over replications. Scenarios are compared on common random numbers, and every run checks its warm-up.
-- **Validated.** The engine is tested against exact results from queueing theory on every build.
+- **Manufacturing, logistics and services.** Sources, servers with failures, accumulating conveyors, queues, paced lines, vehicles, shared resources and workers who walk between machines, shifts, part types and attributes, priorities and preemption, batches, assembly and splitting, restocking, lookup tables, costs and energy.
+- **Statistics done right.** Every result is a mean with a 95% confidence interval over replications. Scenarios are compared on common random numbers, and every run checks its warm-up. The best values of up to six decisions are chosen with selection procedures that account for the noise.
+- **Validated.** The engine is tested against exact results from queueing theory on every build. A model is compared with what the real system did, can be calibrated to it, and tells how much short data widens its intervals.
 - **A web app for two audiences.** Engineers draw and version models on the *Modeling* page. Managers build scenarios from the decisions the model offers on the *Simulation* page and read the answer in words: *"Lead time: 9.10 min → 7.24 min, down 20% (between 18% and 23%) · better"*.
 - **Easy to run anywhere.** One static Linux binary (plus git) or a small Docker image. The reports are single HTML files that work offline.
 
