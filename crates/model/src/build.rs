@@ -411,6 +411,44 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         };
         let load_time = b.distribution(f.load_time.as_ref().unwrap_or(&zero));
         let unload_time = b.distribution(f.unload_time.as_ref().unwrap_or(&zero));
+        let carries = match &f.carries {
+            None => Some(1),
+            Some(n) if (1..=1000).contains(&n.value) => Some(n.value),
+            Some(n) => {
+                b.error(
+                    n,
+                    format!(
+                        "vehicles `{}` carry from 1 to 1000 parts a trip, not {}",
+                        name.value, n.value
+                    ),
+                );
+                None
+            }
+        };
+        let waits = match &f.waits {
+            None => Some(SimTime::ZERO),
+            Some(w) => b.quantity(w, Dimension::Time).and_then(|t| {
+                if t < 0.0 {
+                    b.error(w, "`waits` can't be negative".to_string());
+                    None
+                } else {
+                    Some(SimTime::from_secs_f64(t))
+                }
+            }),
+        };
+        if let Some(w) = &f.waits
+            && f.carries.as_ref().is_none_or(|n| n.value <= 1)
+        {
+            b.error(
+                w,
+                format!(
+                    "vehicles `{}` carry one part a trip, so they never wait for more: give them `carries` too",
+                    name.value
+                ),
+            );
+        }
+        let schedule = b.schedule_ref(name, &f.schedule, &schedule_names);
+        let fleet_failures = b.failures(&format!("vehicles `{}`", name.value), &f.failures, false);
         let home = match objects.get(f.home.value.as_str()) {
             Some(Object {
                 kind: Kind::Source,
@@ -435,9 +473,25 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                 None
             }
         };
-        if let (Some(speed), Some(load_time), Some(unload_time), Some(home)) =
-            (speed, load_time, unload_time, home)
-        {
+        if let (
+            Some(speed),
+            Some(load_time),
+            Some(unload_time),
+            Some(home),
+            Some(carries),
+            Some(waits),
+            Some(schedule),
+            Some(failures),
+        ) = (
+            speed,
+            load_time,
+            unload_time,
+            home,
+            carries,
+            waits,
+            schedule,
+            fleet_failures,
+        ) {
             vehicles.push(Fleet {
                 name: name.value.clone(),
                 count: f.count.value.max(1),
@@ -445,6 +499,10 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                 load_time,
                 unload_time,
                 home,
+                carries,
+                waits,
+                schedule,
+                failures,
             });
         }
     }
@@ -704,60 +762,11 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                 ),
             }
         }
-        let mut failures = Vec::new();
-        let mut failures_ok = true;
-        for (j, f) in s.failures.iter().enumerate() {
-            b.check_name(&f.name);
-            if s.failures[..j].iter().any(|g| g.name.value == f.name.value) {
-                b.error(
-                    &f.name,
-                    format!(
-                        "server `{}` has two failures named `{}`",
-                        name.value, f.name.value
-                    ),
-                );
-            }
-            let uptime = match f.counts {
-                raw::FailureClock::Parts => {
-                    let count = match &f.uptime.value {
-                        Scalar::Number(n) if n.fract() == 0.0 && *n >= 0.0 => {
-                            raw::RawCount::Fixed(*n as u64)
-                        }
-                        Scalar::Number(n) => raw::RawCount::Text(n.to_string()),
-                        Scalar::Text(t) => match t.trim().parse::<u64>() {
-                            Ok(n) => raw::RawCount::Fixed(n),
-                            Err(_) => raw::RawCount::Text(t.clone()),
-                        },
-                    };
-                    let at = Spanned {
-                        value: count,
-                        referenced: f.uptime.referenced,
-                        defined: f.uptime.defined,
-                    };
-                    b.count(&at, "a failure's `uptime` in parts")
-                        .map(Uptime::Parts)
-                }
-                _ => b.distribution(&f.uptime).map(Uptime::Time),
+        let (failures, failures_ok) =
+            match b.failures(&format!("server `{}`", name.value), &s.failures, true) {
+                Some(f) => (f, true),
+                None => (Vec::new(), false),
             };
-            let downtime = b.distribution(&f.downtime);
-            match (uptime, downtime) {
-                (Some(uptime), Some(downtime)) => failures.push(Failure {
-                    name: f.name.value.clone(),
-                    uptime,
-                    downtime,
-                    clock: match f.counts {
-                        raw::FailureClock::BusyTime => FailureClock::BusyTime,
-                        raw::FailureClock::ClockTime => FailureClock::ClockTime,
-                        raw::FailureClock::Parts => FailureClock::Parts,
-                    },
-                    on_failure: match f.on_failure {
-                        raw::OnFailure::Resume => OnFailure::Resume,
-                        raw::OnFailure::Restart => OnFailure::Restart,
-                    },
-                }),
-                _ => failures_ok = false,
-            }
-        }
         let splits_into = match &s.splits_into {
             None => Some(None),
             Some(split) => match split.value.0.as_slice() {
@@ -2648,6 +2657,77 @@ impl Builder<'_> {
 
     /// An optional `schedule:` reference: `Some(None)` when absent,
     /// `Some(Some(i))` when known, `None` (an error) when unknown.
+    /// A server's or a fleet's failures; `None` after an error. Only servers
+    /// count parts.
+    fn failures(
+        &mut self,
+        owner: &str,
+        list: &[raw::RawFailure],
+        parts_allowed: bool,
+    ) -> Option<Vec<Failure>> {
+        let mut failures = Vec::new();
+        let mut ok = true;
+        for (j, f) in list.iter().enumerate() {
+            self.check_name(&f.name);
+            if list[..j].iter().any(|g| g.name.value == f.name.value) {
+                self.error(
+                    &f.name,
+                    format!("{owner} has two failures named `{}`", f.name.value),
+                );
+            }
+            let uptime = match f.counts {
+                raw::FailureClock::Parts if !parts_allowed => {
+                    self.error(
+                        &f.name,
+                        format!(
+                            "{owner}'s failures count time (`busy_time` or `clock_time`), not parts"
+                        ),
+                    );
+                    None
+                }
+                raw::FailureClock::Parts => {
+                    let count = match &f.uptime.value {
+                        Scalar::Number(n) if n.fract() == 0.0 && *n >= 0.0 => {
+                            raw::RawCount::Fixed(*n as u64)
+                        }
+                        Scalar::Number(n) => raw::RawCount::Text(n.to_string()),
+                        Scalar::Text(t) => match t.trim().parse::<u64>() {
+                            Ok(n) => raw::RawCount::Fixed(n),
+                            Err(_) => raw::RawCount::Text(t.clone()),
+                        },
+                    };
+                    let at = Spanned {
+                        value: count,
+                        referenced: f.uptime.referenced,
+                        defined: f.uptime.defined,
+                    };
+                    self.count(&at, "a failure's `uptime` in parts")
+                        .map(Uptime::Parts)
+                }
+                _ => self.distribution(&f.uptime).map(Uptime::Time),
+            };
+            let downtime = self.distribution(&f.downtime);
+            match (uptime, downtime) {
+                (Some(uptime), Some(downtime)) => failures.push(Failure {
+                    name: f.name.value.clone(),
+                    uptime,
+                    downtime,
+                    clock: match f.counts {
+                        raw::FailureClock::BusyTime => FailureClock::BusyTime,
+                        raw::FailureClock::ClockTime => FailureClock::ClockTime,
+                        raw::FailureClock::Parts => FailureClock::Parts,
+                    },
+                    on_failure: match f.on_failure {
+                        raw::OnFailure::Resume => OnFailure::Resume,
+                        raw::OnFailure::Restart => OnFailure::Restart,
+                    },
+                }),
+                _ => ok = false,
+            }
+        }
+        ok.then_some(failures)
+    }
+
     fn schedule_ref(
         &mut self,
         object: &Spanned<String>,

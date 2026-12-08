@@ -498,6 +498,33 @@ impl<'a, W: Write> EventLog<'a, W> {
                 r#"{{"t":{t},"type":"finished_process","part":{part},"server":"{}"}}"#,
                 s.servers[server].name
             ),
+            TraceEvent::Loaded {
+                part,
+                fleet,
+                vehicle,
+            } => writeln!(
+                self.out,
+                r#"{{"t":{t},"type":"loaded","part":{part},"fleet":"{}","vehicle":{vehicle}}}"#,
+                s.vehicles[fleet].name
+            ),
+            TraceEvent::VehicleFailed {
+                fleet,
+                vehicle,
+                failure,
+            } => writeln!(
+                self.out,
+                r#"{{"t":{t},"type":"vehicle_failed","fleet":"{}","vehicle":{vehicle},"failure":"{}"}}"#,
+                s.vehicles[fleet].name, s.vehicles[fleet].failures[failure].name
+            ),
+            TraceEvent::VehicleRepaired {
+                fleet,
+                vehicle,
+                failure,
+            } => writeln!(
+                self.out,
+                r#"{{"t":{t},"type":"vehicle_repaired","fleet":"{}","vehicle":{vehicle},"failure":"{}"}}"#,
+                s.vehicles[fleet].name, s.vehicles[fleet].failures[failure].name
+            ),
             TraceEvent::Failed { server, failure } => writeln!(
                 self.out,
                 r#"{{"t":{t},"type":"failed","server":"{}","failure":"{}"}}"#,

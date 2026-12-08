@@ -711,6 +711,13 @@ pub struct RawFleet {
     pub home: Spanned<String>,
     /// Cost rates per vehicle.
     pub cost: Option<RawCost>,
+    /// Parts one vehicle carries on a trip (1 by default).
+    pub carries: Option<Spanned<u32>>,
+    /// The longest a vehicle that isn't full waits for more parts where it loads.
+    pub waits: Option<Spanned<Scalar>>,
+    pub schedule: Option<Spanned<String>>,
+    #[serde(default)]
+    pub failures: Vec<RawFailure>,
 }
 
 /// `150`, or `{ pallet: 150 }` when the part type has to be named.

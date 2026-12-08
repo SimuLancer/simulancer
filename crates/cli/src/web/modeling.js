@@ -2144,7 +2144,7 @@ function freeScheduleName(tree) {
 /** Every place that names a schedule, as [path, schedule]. */
 function scheduleUsers(tree) {
   const per = tree.outputs?.throughput_per;
-  return ["sources", "servers", "resources"].flatMap(section =>
+  return ["sources", "servers", "resources", "vehicles"].flatMap(section =>
     Object.entries(tree[section] || {}).filter(([, o]) => o.schedule).map(([n, o]) => [`${section}.${n}.schedule`, o.schedule]))
     .concat(per && per in (tree.schedules || {}) ? [["outputs.throughput_per", per]] : []);
 }
@@ -2282,7 +2282,7 @@ function vehiclesPanel(tree) {
   const homes = ["sources", "servers", "sinks"].flatMap(x => Object.keys(tree[x] || {}));
   return el("div", { class: "group", id: "vehicles" },
     el("div", { class: "group-title" }, "Vehicles"),
-    el("p", { class: "hint", style: "margin: 0 0 8px" }, say("Forklifts, carts or AGVs that carry parts along transports, one at a time.")),
+    el("p", { class: "hint", style: "margin: 0 0 8px" }, say("Forklifts, carts, AGVs or trucks that carry parts along transports.")),
     ...fleets.map(f => el("div", { class: "resource" },
       el("div", { class: "row", style: "align-items: center" },
         el("input", { value: f, "aria-label": `vehicles ${f}`, "data-fleet": f, onchange: e => renameFleet(f, e.target.value.trim()) }),
@@ -2294,7 +2294,8 @@ function vehiclesPanel(tree) {
         field("Load time", `vehicles.${f}.load_time`, "text", [], "0 s"),
         field("Unload time", `vehicles.${f}.unload_time`, "text", [], "0 s")),
       field("Start at", `vehicles.${f}.home`, "select", homes),
-      costSection(`vehicles.${f}`, [["per_hour", "Per hour, each vehicle"], ["busy_per_hour", "Extra per hour busy, each vehicle"]]))),
+      fleetSections(tree, f),
+      costSection(`vehicles.${f}`, [["per_hour", tree.vehicles[f].schedule ? "Per hour on shift, each vehicle" : "Per hour, each vehicle"], ["busy_per_hour", "Extra per hour busy, each vehicle"]]))),
     el("button", { id: "add-vehicles", onclick: () => setChange(`vehicles.${freeName(tree, "forklifts")}`, { count: 1, speed: "1.5 m/s", home: homes[0] || "" }) }, "+ Vehicles"));
 }
 
@@ -2310,6 +2311,24 @@ function linesPanel(tree) {
       el("b", {}, name), el("span", { class: "sub" }, (l.stations || []).join(" → ")),
       field("Takt", `lines.${name}.takt`),
       el("button", { class: "link danger", onclick: () => setChange(`lines.${name}`, null) }, "Remove the line"))));
+}
+
+/** How much a vehicle carries a trip, and when the fleet works: sections closed until used. */
+function fleetSections(tree, f) {
+  const fleet = tree.vehicles[f];
+  const carries = Number(fleet.carries) || 1;
+  const failureCount = (fleet.failures || []).length;
+  const joined = (...parts) => parts.filter(Boolean).join(" · ");
+  return [
+    section("vehicles", "load", "Load", { used: carries > 1, summary: carries > 1 ? `${carries} ${say("parts")} a trip` : say("one part a trip") },
+      field(say("Parts per trip"), `vehicles.${f}.carries`, "int", [], "1"),
+      // Waiting for more only means something when it can carry more than one.
+      carries > 1 ? field("Waits for more, at most", `vehicles.${f}.waits`, "text", [], "0 s: leaves with what's ready") : null),
+    section("vehicles", "availability", "Availability", { used: !!fleet.schedule || failureCount > 0,
+      summary: joined(fleet.schedule, failureCount && `${failureCount} failure${failureCount === 1 ? "" : "s"}`) },
+      scheduleField(tree, `vehicles.${f}.schedule`, "Works"),
+      failures(tree, `vehicles.${f}`, false)),
+  ];
 }
 
 /** What a fleet's vehicles are drawn as (a layout change, like an object's). */
@@ -3322,7 +3341,8 @@ function costRate(costPath, key, label, placeholder) {
     error ? el("div", { class: "message" }, error.message) : null);
 }
 
-function failures(tree, p) {
+/** A server's or a fleet's failures; only servers count parts. */
+function failures(tree, p, parts = true) {
   const path = `${p}.failures`;
   const list = getAt(tree, path) || [];
   const add = () => setChange(path, [...clone(list), {
@@ -3331,7 +3351,7 @@ function failures(tree, p) {
   const remove = i => setChange(path, list.filter((_, j) => j !== i));
   return el("div", { class: "group" },
     el("div", { class: "group-title" }, "Failures"),
-    list.length ? null : el("p", { class: "hint", style: "margin: 0 0 8px" }, "This server never fails."),
+    list.length ? null : el("p", { class: "hint", style: "margin: 0 0 8px" }, parts ? "This server never fails." : "These vehicles never fail."),
     list.map((f, i) => el("div", { style: "margin-bottom: 10px" },
       el("div", { class: "row", style: "align-items: center; margin-bottom: 6px" },
         el("strong", {}, f.name), el("button", { onclick: () => remove(i), style: "flex: 0" }, "Remove")),
@@ -3341,9 +3361,10 @@ function failures(tree, p) {
         : distField("Uptime between failures", `${path}.${i}.uptime`),
       distField("Downtime (repair)", `${path}.${i}.downtime`),
       el("div", { class: "row" },
-        field("Uptime counts", `${path}.${i}.counts`, "select", ["busy_time", "clock_time", "parts"], null,
+        field("Uptime counts", `${path}.${i}.counts`, "select", ["busy_time", "clock_time", ...(parts ? ["parts"] : [])], null,
           v => { if ((v === "parts") !== (f.counts === "parts")) setChange(`${path}.${i}.uptime`, v === "parts" ? 500 : "exponential(1 h)"); }),
-        field(say("Interrupted part"), `${path}.${i}.on_failure`, "select", ["resume", "restart"])))),
+        // A vehicle finishes its trip before it fails: nothing is interrupted.
+        parts ? field(say("Interrupted part"), `${path}.${i}.on_failure`, "select", ["resume", "restart"]) : null))),
     el("button", { onclick: add }, "Add a failure"));
 }
 

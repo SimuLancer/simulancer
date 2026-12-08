@@ -73,6 +73,24 @@ pub(crate) enum Event {
         fleet: usize,
         vehicle: usize,
     },
+    /// A vehicle waiting for more parts has waited long enough. Stale if
+    /// `generation` no longer matches the vehicle's.
+    VehicleWait {
+        fleet: usize,
+        vehicle: usize,
+        generation: u64,
+    },
+    VehicleFailure {
+        fleet: usize,
+        vehicle: usize,
+        mode: usize,
+        generation: u64,
+    },
+    VehicleRepair {
+        fleet: usize,
+        vehicle: usize,
+        mode: usize,
+    },
     /// A restocking source with periodic review checks its stock.
     Review {
         source: usize,
