@@ -13,25 +13,50 @@ const TYPE_COLORS = 6;
 
 // --- terms from another tool (issue #88) ---------------------------------------
 
-/** What Arena and Simio call SimuLancer's concepts, from the concept maps in
- *  docs/why/arena.md and docs/why/simio.md. Shown next to SimuLancer's own words,
- *  never instead of them, so the docs and the model file always match the page. */
+/** What other tools call SimuLancer's concepts, from the concept maps in
+ *  docs/why/<tool>.md (crates/cli/tests/docs.rs checks that every term is there).
+ *  Shown next to SimuLancer's own words, never instead of them, so the docs and the
+ *  model file always match the page. */
 const OTHER_TERMS = {
   arena: {
     name: "Arena",
     sources: "Create", servers: "Process", sinks: "Dispose",
     conveyors: "Conveyor", queues: "Queue", transports: "Transporter, Transport",
-    "part-types": "Entity types", attributes: "Attributes", variables: "Variables",
-    resources: "Resources", vehicles: "Transporters", schedules: "Schedules",
+    "part-types": "Entity type", attributes: "Attribute", variables: "Variable",
+    resources: "Resource", vehicles: "Transporter", schedules: "Schedule",
     measures: "Record, Statistic", experiment: "Run Setup",
   },
   simio: {
     name: "Simio",
     sources: "Source", servers: "Server", sinks: "Sink",
-    conveyors: "Conveyor, Path", queues: "Connector", transports: "Vehicle on a path",
-    "part-types": "ModelEntity types", attributes: "Entity states", variables: "Model states",
-    resources: "Resource, Worker", vehicles: "Vehicle", schedules: "Work schedules",
-    measures: "Tally, state statistics", experiment: "Run setup",
+    conveyors: "Conveyor, Path", queues: "Connector", transports: "Vehicle",
+    "part-types": "Entity type", attributes: "Entity state", variables: "Model state",
+    resources: "Resource, Worker", vehicles: "Vehicle", schedules: "Work schedule",
+    measures: "Tally, state and output statistics", experiment: "Run setup",
+  },
+  flexsim: {
+    name: "FlexSim",
+    sources: "Source", servers: "Processor", sinks: "Sink",
+    conveyors: "Conveyor", queues: "Queue", transports: "Transporter, AGV",
+    "part-types": "Item type", attributes: "Label on a flowitem", variables: "Global variable",
+    resources: "Operator", vehicles: "Transporter, AGV", schedules: "Time Tables",
+    measures: "Statistics Collectors", experiment: "Experimenter",
+  },
+  anylogic: {
+    name: "AnyLogic",
+    sources: "Source", servers: "Service, Delay", sinks: "Sink",
+    conveyors: "Conveyor", queues: "Queue", transports: "Transporter fleet",
+    "part-types": "Agent type", attributes: "Parameter or variable of the flowing agent", variables: "Variable of Main",
+    resources: "ResourcePool", vehicles: "Transporter fleet", schedules: "Schedule",
+    measures: "TimeMeasureStart, TimeMeasureEnd", experiment: "Simulation experiment",
+  },
+  "plant-simulation": {
+    name: "Plant Simulation",
+    sources: "Source", servers: "SingleProc, ParallelProc", sinks: "Drain",
+    conveyors: "Line", queues: "Buffer", transports: "Transporter on a Track",
+    "part-types": "MU class", attributes: "User-defined attribute", variables: "Global Variable",
+    resources: "Worker, WorkerPool", vehicles: "Transporter", schedules: "ShiftCalendar",
+    measures: "Statistics, Chart", experiment: "EventController, ExperimentManager",
   },
 };
 const TERMS_KEY = "simulancer.terms";
@@ -53,8 +78,8 @@ THEME.section?.((pop, refill) => {
   title.style.marginTop = "10px";
   title.textContent = "Also show the terms of";
   const modes = document.createElement("div");
-  modes.className = "theme-pop__modes";
-  for (const [id, name] of [["", "None"], ["arena", "Arena"], ["simio", "Simio"]]) {
+  modes.className = "theme-pop__modes terms";
+  for (const [id, name] of [["", "None"], ...Object.entries(OTHER_TERMS).map(([id, t]) => [id, t.name])]) {
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = name;

@@ -37,3 +37,52 @@ fn guide_models_load() {
     assert!(checked >= 7, "found only {checked} models in docs/guides");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// The web pages can show another tool's name for each concept (`OTHER_TERMS` in
+/// common.js). Each name must be in that tool's comparison page (in any case, bold or not), docs/why/<tool>.md,
+/// so the two never say different things.
+#[test]
+fn other_tools_terms_match_their_pages() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let js = fs::read_to_string(root.join("src/web/common.js")).unwrap();
+    let block = js
+        .split("const OTHER_TERMS = {")
+        .nth(1)
+        .and_then(|rest| rest.split("\n};").next())
+        .expect("OTHER_TERMS in common.js");
+    let mut tool = String::new();
+    let mut page = String::new();
+    let mut tools = 0;
+    let mut missing = Vec::new();
+    for line in block.lines() {
+        let line = line.trim();
+        if let Some(id) = line.strip_suffix(": {") {
+            tool = id.trim_matches('"').to_string();
+            page = fs::read_to_string(root.join(format!("../../docs/why/{tool}.md")))
+                .unwrap_or_else(|_| panic!("no docs/why/{tool}.md for the terms of {tool}"))
+                .to_lowercase()
+                .replace("**", "");
+            tools += 1;
+            continue;
+        }
+        // `key: "value",` pairs: a value is a quoted piece right after a colon (a
+        // quoted key, like "part-types", comes before one).
+        let pieces: Vec<&str> = line.split('"').collect();
+        for (i, value) in pieces.iter().enumerate().skip(1).step_by(2) {
+            if !pieces[i - 1].trim_end().ends_with(':') {
+                continue;
+            }
+            for term in value.split(", ") {
+                if !page.contains(&term.to_lowercase()) {
+                    missing.push(format!("{tool}: \"{term}\""));
+                }
+            }
+        }
+    }
+    assert!(tools >= 5, "found the terms of only {tools} tools");
+    assert!(
+        missing.is_empty(),
+        "terms not in their docs/why page:\n{}",
+        missing.join("\n")
+    );
+}

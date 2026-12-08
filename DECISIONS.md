@@ -394,6 +394,7 @@ On 2026-12-01 the user asked for both remaining steps of #88 that don't need an 
   - The terms come from the concept maps in `docs/why/`.
   - The terms are shown **next to** SimuLancer's words, never instead: the docs, the model file and error messages keep one vocabulary. This is the issue's "lighter option".
   - `theme.js` gained `THEME.section(add)` so a page can add a section to the picker; `common.js` adds this one.
+  - **FlexSim, AnyLogic and Plant Simulation (2026-12-07, #186):** added once their comparison pages had concept maps. The six choices sit in two columns, since the picker is 230 px wide. Each term must appear in its tool's page: `crates/cli/tests/docs.rs` reads `OTHER_TERMS` from `common.js` and fails on a term the page doesn't have, so the two can't drift apart. Terms are singular, as the pages' tables write them.
 
 ## Non-accumulating conveyors (2026-11-27, issue #103, first part)
 
