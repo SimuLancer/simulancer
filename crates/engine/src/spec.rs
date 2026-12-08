@@ -736,20 +736,33 @@ pub enum QueueOrder {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Failure {
     pub name: String,
-    /// Time between failures, measured on [`Failure::clock`].
-    pub uptime: Distribution,
+    /// Time between failures, measured on [`Failure::clock`], or parts
+    /// between them (with [`FailureClock::Parts`], and only then).
+    pub uptime: Uptime,
     pub downtime: Distribution,
     pub clock: FailureClock,
     pub on_failure: OnFailure,
 }
 
-/// Which time counts toward the next failure.
+/// What counts toward the next failure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FailureClock {
     /// Only time spent processing.
     BusyTime,
     /// All simulated time, whatever the server is doing.
     ClockTime,
+    /// Parts processed (a batch or a kit counts once). The server stops once
+    /// the part that reaches the count is done.
+    Parts,
+}
+
+/// How long a server works between two failures of one kind.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Uptime {
+    /// A time, on a [`FailureClock::BusyTime`] or [`FailureClock::ClockTime`] clock.
+    Time(Distribution),
+    /// A number of parts processed ([`FailureClock::Parts`]).
+    Parts(Count),
 }
 
 /// What happens to a part being processed when the server fails.

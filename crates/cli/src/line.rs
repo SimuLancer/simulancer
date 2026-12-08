@@ -9,7 +9,7 @@
 //! beside them.
 
 use serde::Serialize;
-use simulancer_engine::spec::{Arrivals, ConnectionKind, Node, PerType, ServerKind, Spec};
+use simulancer_engine::spec::{Arrivals, ConnectionKind, Node, PerType, ServerKind, Spec, Uptime};
 use simulancer_engine::stats::Summary;
 
 use crate::measures::{Measure, Unit};
@@ -157,8 +157,17 @@ pub fn check(spec: &Spec, measures: &[(Measure, Summary)]) -> Option<LineCheck> 
                 .filter(|t| *t > 0.0)
                 .map(|t| f64::from(s.capacity) * 3600.0 / t);
             // Stops per second of uptime, and seconds down per second of uptime.
+            // A failure counted in parts is up for that many process times
+            // (spread over the slots); without one process time, it's left out.
             let (rate, down) = s.failures.iter().fold((0.0, 0.0), |(r, d), f| {
-                let up = f.uptime.mean().max(f64::MIN_POSITIVE);
+                let up = match &f.uptime {
+                    Uptime::Time(t) => t.mean(),
+                    Uptime::Parts(n) => match process_time {
+                        Some(t) => n.mean() * t / f64::from(s.capacity.max(1)),
+                        None => return (r, d),
+                    },
+                }
+                .max(f64::MIN_POSITIVE);
                 (r + 1.0 / up, d + f.downtime.mean() / up)
             });
             let availability = 1.0 / (1.0 + down);

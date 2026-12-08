@@ -110,7 +110,7 @@ The biggest difference is where parts wait:
 | **SingleProc** | Server | `process_time` (one, or one per part type) |
 | **ParallelProc** | Server with a `capacity` | Parts processed at the same time |
 | Setup time (on a change of MU name) | `changeover` | One setup for any change of type, or one per change (`standard->premium: "8 min"`) |
-| Failures: availability and MTTR | `failures` with `uptime` and `downtime` | Availability A and MTTR give a mean uptime of MTTR × A / (1 − A): 95% and 10 min make 190 min. `counts: busy_time` or `clock_time` |
+| Failures: availability and MTTR | `failures` with `uptime` and `downtime` | Availability A and MTTR give a mean uptime of MTTR × A / (1 − A): 95% and 10 min make 190 min. `counts: busy_time` or `clock_time`; `counts: parts` for failures every N MUs |
 | **Buffer** | Queue with a `capacity` | A buffer's dwell time: a conveyor with that travel time, or a server in between |
 | **PlaceBuffer** | Queue (`first_in`) | |
 | **Sorter** | Queue with an `order` | Lowest or highest of an attribute, or by type |

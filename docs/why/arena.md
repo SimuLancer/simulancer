@@ -124,7 +124,7 @@ Most of what an Arena modeler knows carries over: entities flow through a networ
 | Arena | SimuLancer |
 |---|---|
 | **Resource** (capacity, schedule) | Resource (`capacity`, `schedule`); servers `needs` its units |
-| **Resource** failures | Failures belong to servers (`failures`), with `busy_time` or `clock_time` clocks |
+| **Resource** failures | Failures belong to servers (`failures`), with `busy_time` or `clock_time` clocks, or `parts` for Arena's Count failures |
 | **Queue** (FIFO, LIFO, lowest/highest attribute value) | A queue's `order`: `first_in`, `last_in`, `{ lowest: attr }`, `{ highest: attr }`, `{ by_type: [...] }` |
 | **Schedule** (capacity over time) | Schedules (`shifts`, `days`): on or off, weekly; arrivals vary by time of day with `arrivals_per_hour` |
 | **Set** (resource sets) | Server `capacity`, or one resource with several units |
