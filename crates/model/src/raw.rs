@@ -32,6 +32,8 @@ pub struct RawModel {
     /// Tables formulas look things up in: name -> its file and key.
     #[serde(default)]
     pub tables: OrderedMap<RawTable>,
+    /// What a kWh costs, in the model's currency (with `energy:` on objects).
+    pub energy_price: Option<Spanned<f64>>,
     #[serde(default)]
     pub sources: OrderedMap<RawSource>,
     #[serde(default)]
@@ -610,6 +612,18 @@ pub struct RawServer {
     pub value_added: bool,
     /// Cost rates per unit of capacity.
     pub cost: Option<RawCost>,
+    /// Power per state, per unit of capacity.
+    pub energy: Option<Spanned<RawEnergy>>,
+}
+
+/// Power drawn in each state, in kW: `12`, `"12 kW"` or `"500 W"`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RawEnergy {
+    pub working: Option<Spanned<Scalar>>,
+    pub idle: Option<Spanned<Scalar>>,
+    pub failed: Option<Spanned<Scalar>>,
+    pub off: Option<Spanned<Scalar>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -742,6 +756,8 @@ pub struct RawFleet {
     pub schedule: Option<Spanned<String>>,
     #[serde(default)]
     pub failures: Vec<RawFailure>,
+    /// Power per state, per vehicle.
+    pub energy: Option<Spanned<RawEnergy>>,
 }
 
 /// `150`, or `{ pallet: 150 }` when the part type has to be named.

@@ -1802,7 +1802,8 @@ function panel(tree) {
           inputRule(tree, p, inputs),
           outputRule(tree, p, outputs)),
         attributesSection("servers", node, setsField(tree, p, say("when a part is done, before it leaves")), signalsField(tree, p, say("when a part is done"))),
-        costSection(p, timeRates(tree, node, node.batch ? "each batch" : "each slot")));
+        costSection(p, timeRates(tree, node, node.batch ? "each batch" : "each slot")),
+        energySection(tree, p, node, node.batch ? "each batch" : "each slot"));
     }
     case "conveyors":
       return el("div", {}, header,
@@ -3378,6 +3379,46 @@ function preemptField(tree, p, node) {
         onchange: e => batch(() => { setChange(`${p}.preempts`, e.target.checked || null); if (!e.target.checked) setChange(`${p}.on_preempt`, null); }),
       }), say(`A part ahead by this order takes ${node.to} from one in service`)),
     node.preempts ? field(say("The part taken out, when it starts again"), `${p}.on_preempt`, "select", ["resume", "restart"]) : null);
+}
+
+/** Power drawn in each state (#194), and what a kWh costs (one price for the model). */
+function energySection(tree, p, node, each) {
+  const e = node.energy || {};
+  const states = [["working", "Working"], ["idle", "Idle (or blocked, or waiting)"], ["failed", "Failed"], ["off", "Off shift"]];
+  const set = Object.keys(e).length;
+  const kw = (key, label) => {
+    const path = `${p}.energy.${key}`;
+    // A change can't add a key under a map that isn't there: the first power adds `energy`.
+    const id = `f-${path.replace(/\W/g, "-")}`;
+    return el("div", { class: `field${isChanged(path) ? " changed" : ""}` },
+      el("label", { for: id }, `${label}, ${each}`),
+      el("input", {
+        id, value: e[key] ?? "", placeholder: "0 kW", "data-energy": key,
+        onchange: ev => {
+          const raw = ev.target.value.trim().replace(",", ".");
+          const v = raw === "" ? null : /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
+          batch(() => {
+            if (!node.energy) { if (v !== null) setChange(`${p}.energy`, { [key]: v }); }
+            else setChange(path, v);
+            const left = getAt(currentTree(), `${p}.energy`);
+            if (left && !Object.keys(left).length) setChange(`${p}.energy`, null);
+          });
+        },
+      }));
+  };
+  return section(p.split(".")[0], "energy", "Energy", { used: set > 0, summary: set ? `${e.working ?? 0} working` : "" },
+    el("p", { class: "hint", style: "margin: 0 0 8px" }, "Power in each state, in kW (or W). The report gives each object's mean power and the energy per part."),
+    ...states.map(([k, l]) => kw(k, l)),
+    set ? el("div", { class: `field${isChanged("energy_price") ? " changed" : ""}${errorFor("energy_price") ? " error" : ""}` },
+      el("label", { for: "f-energy-price" }, "Price of a kWh (the whole model)"),
+      el("input", {
+        id: "f-energy-price", value: tree.energy_price ?? "", placeholder: "none: no energy cost", inputmode: "decimal",
+        onchange: ev => {
+          const raw = ev.target.value.trim().replace(",", ".");
+          setChange("energy_price", raw === "" ? null : Number.isFinite(Number(raw)) ? Number(raw) : raw);
+        },
+      }),
+      errorFor("energy_price") ? el("div", { class: "message" }, errorFor("energy_price").message) : null) : null);
 }
 
 // --- costs -------------------------------------------------------------------------------------

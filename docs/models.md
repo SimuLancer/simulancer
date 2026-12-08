@@ -564,6 +564,20 @@ queues:
 - **Each part's cost, split:** once a server is marked [`value_added`](#servers), each part is charged as it goes, and each sink reports what its parts cost (a mean per part, after the warm-up) in four: *value-added cost* and *other processing cost* (its setup and processing time at a server, at the slot's `per_hour` plus `busy_per_hour`, and at the same rates for the resource units the server holds), *travel cost* (a vehicle's rates from being sent for the parts to unloading them, shared by the parts of the trip; unloading a part is that part's) and *waiting cost* (a queue's `per_part_hour`). A batch's slot and units are shared by its parts; a split part's cost is shared by its pieces, and an assembled part costs what its components did. The model also reports *cost not on parts*: the total cost minus what parts were charged. That's capacity idle, blocked or failed, overtime above the regular rate, what sources' parts cost, and resources parts carry. Arena splits each entity's cost this way (VA, NVA, wait, transfer and other).
 - **Rates are numbers in the model**, so a rate can be a [decision](scenarios.md) like any other number. Costs are worked out from the results after each run: they never change the random numbers, so comparing two scenarios' costs is as precise as comparing their other results.
 
+### Energy
+
+```yaml
+energy_price: 0.18                     # what a kWh costs, in the model's currency
+servers:
+  oven: { capacity: 2, process_time: "40 min", energy: { working: 12, idle: "3 kW", failed: "500 W", off: 0 } }
+```
+
+- **Power in each state,** in kW (a plain number, or `"12 kW"`, `"500 W"`), per unit of capacity on servers (a batch, for a batch server) and per vehicle under `vehicles:`. Idle includes blocked and waiting for resources. A state left out draws nothing.
+- **Worked out after the run,** from the share of time in each state, like costs: it never changes the random numbers.
+- **Results:** each object's *mean power (kW)*, and the model's, with the *energy per part (kWh)* shipped. With `energy_price`, the energy's *cost* (object `energy`) is part of the *total cost*.
+- **On the Modeling page:** a server's **Energy** section, closed until used, with the price of a kWh. Vehicles' power is set in the model file.
+- **Not covered:** standby (switching off after being idle a while), which would change what happens.
+
 ## Experiment
 
 ```yaml

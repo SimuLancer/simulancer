@@ -114,6 +114,35 @@ pub struct Outputs {
     pub throughput_per: ThroughputPer,
     /// Cost rates set on objects (`cost:`): the run reports costs when any is.
     pub costs: Costs,
+    /// Power per state set on servers and vehicles (`energy:`).
+    pub energy: Energy,
+}
+
+/// Power drawn by servers (per unit of capacity) and vehicles (per vehicle)
+/// in each state, in kW, and what a kWh costs.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Energy {
+    pub servers: Vec<Option<Power>>,
+    pub vehicles: Vec<Option<Power>>,
+    pub price: Option<f64>,
+}
+
+impl Energy {
+    pub fn any(&self) -> bool {
+        self.servers
+            .iter()
+            .chain(&self.vehicles)
+            .any(Option::is_some)
+    }
+}
+
+/// kW while working (busy), idle (or blocked, or waiting), failed and off shift.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Power {
+    pub working: f64,
+    pub idle: f64,
+    pub failed: f64,
+    pub off: f64,
 }
 
 /// Cost rates (`cost:` on objects), plain numbers in the model's one

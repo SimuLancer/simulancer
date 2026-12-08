@@ -1077,6 +1077,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
     };
 
     let costs = costs(&mut b, &raw);
+    let energy = energy(&mut b, &raw);
 
     if !b.diagnostics.is_empty() {
         // File order; errors without a position last.
@@ -1127,8 +1128,88 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             summary: raw.outputs.summary,
             throughput_per,
             costs,
+            energy,
         },
     })
+}
+
+/// Power per state on servers and vehicles (`energy:`), in kW, and the price
+/// of a kWh.
+fn energy(b: &mut Builder, raw: &RawModel) -> crate::Energy {
+    let mut power = |owner: &str, e: &Spanned<raw::RawEnergy>| {
+        let mut read = |v: &Option<Spanned<Scalar>>, state: &str| -> Option<f64> {
+            let Some(v) = v else { return Some(0.0) };
+            let kw = match &v.value {
+                Scalar::Number(n) => Some(*n),
+                Scalar::Text(t) => {
+                    let t = t.trim();
+                    if let Some(n) = t.strip_suffix("kW") {
+                        n.trim().parse::<f64>().ok()
+                    } else if let Some(n) = t.strip_suffix('W') {
+                        n.trim().parse::<f64>().ok().map(|w| w / 1000.0)
+                    } else {
+                        t.parse::<f64>().ok()
+                    }
+                }
+            };
+            match kw {
+                Some(kw) if kw.is_finite() && kw >= 0.0 => Some(kw),
+                _ => {
+                    b.error(v, format!("{owner}'s power when {state} is zero or more kW, like `12`, `\"12 kW\"` or `\"500 W\"`"));
+                    None
+                }
+            }
+        };
+        let e = &e.value;
+        let (working, idle, failed, off) = (
+            read(&e.working, "working"),
+            read(&e.idle, "idle"),
+            read(&e.failed, "failed"),
+            read(&e.off, "off shift"),
+        );
+        Some(crate::Power {
+            working: working?,
+            idle: idle?,
+            failed: failed?,
+            off: off?,
+        })
+    };
+    let servers = raw
+        .servers
+        .0
+        .iter()
+        .map(|(n, s)| {
+            s.energy
+                .as_ref()
+                .and_then(|e| power(&format!("server `{}`", n.value), e))
+        })
+        .collect();
+    let vehicles = raw
+        .vehicles
+        .0
+        .iter()
+        .map(|(n, f)| {
+            f.energy
+                .as_ref()
+                .and_then(|e| power(&format!("vehicles `{}`", n.value), e))
+        })
+        .collect();
+    let price = raw.energy_price.as_ref().and_then(|p| {
+        if p.value.is_finite() && p.value >= 0.0 {
+            Some(p.value)
+        } else {
+            b.error(
+                p,
+                "`energy_price` is what a kWh costs: zero or more".to_string(),
+            );
+            None
+        }
+    });
+    crate::Energy {
+        servers,
+        vehicles,
+        price,
+    }
 }
 
 /// The rates the engine charges to parts, to split each part's cost by what

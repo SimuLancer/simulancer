@@ -75,7 +75,16 @@ const WEEK: f64 = 7.0 * 24.0 * 3600.0;
 /// cost per part come last.
 pub fn collect(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult]) -> Vec<Measure> {
     let mut out = collect_selected(spec, outputs, results);
-    if outputs.costs.any() {
+    if outputs.energy.any() {
+        for m in energy(spec, outputs, results) {
+            let at = out
+                .iter()
+                .rposition(|o| o.object_type == m.object_type && o.object == m.object)
+                .map_or(out.len(), |i| i + 1);
+            out.insert(at, m);
+        }
+    }
+    if outputs.costs.any() || (outputs.energy.any() && outputs.energy.price.is_some()) {
         for m in costs(spec, outputs, results) {
             // After the object's last measure, or at the end.
             let at = out
@@ -116,6 +125,87 @@ type Of<'a> = Box<dyn Fn(&ReplicationResult) -> f64 + 'a>;
 
 /// What each object with `cost:` rates cost, and the model's total and cost
 /// per part shipped, over each replication's measured period.
+/// Each server's and fleet's mean power (kW) from the share of time in each
+/// state, the model's, and the energy per part shipped (kWh).
+fn energy_parts(spec: &Spec, outputs: &Outputs) -> Vec<(&'static str, String, Of<'static>)> {
+    let mut parts: Vec<(&'static str, String, Of)> = Vec::new();
+    for (i, p) in outputs.energy.servers.iter().enumerate() {
+        let Some(p) = *p else { continue };
+        let s = &spec.servers[i];
+        let units = match s.kind {
+            ServerKind::Batch(n) => f64::from(s.capacity) / f64::from(n),
+            _ => f64::from(s.capacity),
+        };
+        parts.push((
+            "server",
+            s.name.clone(),
+            Box::new(move |r: &ReplicationResult| {
+                let s = &r.servers[i];
+                let on = 1.0 - s.off_shift;
+                units
+                    * (on
+                        * (p.working * s.busy
+                            + p.idle * (s.idle + s.blocked)
+                            + p.failed * s.failed)
+                        + p.off * s.off_shift)
+            }),
+        ));
+    }
+    for (i, p) in outputs.energy.vehicles.iter().enumerate() {
+        let Some(p) = *p else { continue };
+        let units = f64::from(spec.vehicles[i].count);
+        parts.push((
+            "vehicles",
+            spec.vehicles[i].name.clone(),
+            Box::new(move |r: &ReplicationResult| {
+                let v = &r.vehicles[i];
+                let on = 1.0 - v.off_shift;
+                let idle = (1.0 - v.busy - v.failed).max(0.0);
+                units
+                    * (on * (p.working * v.busy + p.idle * idle + p.failed * v.failed)
+                        + p.off * v.off_shift)
+            }),
+        ));
+    }
+    parts
+}
+
+fn energy(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult]) -> Vec<Measure> {
+    let parts = energy_parts(spec, outputs);
+    let mut out: Vec<Measure> = parts
+        .iter()
+        .map(|(object_type, object, f)| Measure {
+            object_type,
+            object: object.clone(),
+            name: "mean power (kW)".into(),
+            unit: Unit::Count,
+            values: results.iter().map(f).collect(),
+        })
+        .collect();
+    let total = |r: &ReplicationResult| parts.iter().map(|(_, _, f)| f(r)).sum::<f64>();
+    out.push(Measure {
+        object_type: "model",
+        object: "model".into(),
+        name: "mean power (kW)".into(),
+        unit: Unit::Count,
+        values: results.iter().map(total).collect(),
+    });
+    out.push(Measure {
+        object_type: "model",
+        object: "model".into(),
+        name: "energy per part (kWh)".into(),
+        unit: Unit::Count,
+        values: results
+            .iter()
+            .map(|r| {
+                let shipped: u64 = r.sinks.iter().map(|s| s.exited).sum();
+                total(r) * r.measured / 3600.0 / shipped as f64
+            })
+            .collect(),
+    });
+    out
+}
+
 fn costs(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult]) -> Vec<Measure> {
     let (period_hours, _, per_unit) = per_period(spec, outputs);
     let Costs {
@@ -222,6 +312,19 @@ fn costs(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult]) -> Vec<M
                 )
             }),
         ));
+    }
+    // Energy at its price: the kW of every object that has a power, over the hours measured.
+    if let Some(price) = outputs.energy.price {
+        let power = energy_parts(spec, outputs);
+        if !power.is_empty() {
+            parts.push((
+                "energy",
+                "energy",
+                Box::new(move |r: &ReplicationResult| {
+                    price * power.iter().map(|(_, _, f)| f(r)).sum::<f64>() * r.measured / 3600.0
+                }),
+            ));
+        }
     }
     let rate = |amount: f64, r: &ReplicationResult| amount / r.measured * 3600.0 * period_hours;
     let mut out: Vec<Measure> = parts
@@ -807,6 +910,45 @@ experiment: { replications: 1, warmup: "1 h", run_length: "10 h", seed: 1 }
             .find(|m| m.object == object && m.name == name)
             .unwrap_or_else(|| panic!("no {object} {name}"))
             .values[0]
+    }
+
+    #[test]
+    fn energy_from_the_time_in_each_state() {
+        // Two slots busy a quarter of the time: 10 kW working, 2 kW idle.
+        let yaml = COSTED.replace(
+            "cost: { per_hour: 60, busy_per_hour: 30 } }",
+            "cost: { per_hour: 60, busy_per_hour: 30 }, energy: { working: \"10 kW\", idle: \"2000 W\" } }",
+        ) + "energy_price: 0.5\n";
+        let model = simulancer_model::load_str(&yaml).unwrap();
+        let result = simulancer_engine::simulate(&model.spec, 1, &mut simulancer_engine::NoTrace);
+        let busy = result.servers[0].busy;
+        let measures = collect(&model.spec, &model.outputs, &[result]);
+        let kw = value(&measures, "machine", "mean power (kW)");
+        assert!(
+            (kw - 2.0 * (10.0 * busy + 2.0 * (1.0 - busy))).abs() < 1e-9,
+            "{kw}"
+        );
+        assert!((busy - 0.25).abs() < 0.01);
+        assert_eq!(value(&measures, "model", "mean power (kW)"), kw);
+        let per_part = value(&measures, "model", "energy per part (kWh)");
+        assert!((per_part - kw / 60.0).abs() < 0.01, "{per_part}");
+        // At 0.5 a kWh, the energy costs 0.5 × kW an hour, in the total.
+        let energy = value(&measures, "energy", "cost");
+        assert!((energy - 0.5 * kw).abs() < 1e-9, "{energy}");
+        let total = value(&measures, "model", "total cost");
+        let machine = value(&measures, "machine", "cost");
+        let operator = value(&measures, "operator", "cost");
+        let arrivals = value(&measures, "arrivals", "cost");
+        assert!(
+            (total - (machine + operator + arrivals + energy)).abs() < 1e-6,
+            "{total}"
+        );
+        // A power that isn't one is refused.
+        let bad = COSTED.replace(
+            "cost: { per_hour: 60, busy_per_hour: 30 } }",
+            "cost: { per_hour: 60, busy_per_hour: 30 }, energy: { working: \"12 hp\" } }",
+        );
+        assert!(simulancer_model::load_str(&bad).is_err());
     }
 
     #[test]
