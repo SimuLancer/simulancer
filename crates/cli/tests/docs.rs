@@ -86,3 +86,42 @@ fn other_tools_terms_match_their_pages() {
         missing.join("\n")
     );
 }
+
+/// The ? next to each definition on the Modeling page (`DEFINITION_HELP` in
+/// modeling.js) opens a section of a docs page: every one must be a heading there,
+/// as MkDocs names it (lower case, words joined by `-`, punctuation dropped).
+#[test]
+fn definition_help_links_point_at_headings() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let js = fs::read_to_string(root.join("src/web/modeling.js")).unwrap();
+    let block = js
+        .split("const DEFINITION_HELP = {")
+        .nth(1)
+        .and_then(|rest| rest.split("\n};").next())
+        .expect("DEFINITION_HELP in modeling.js");
+    let slug = |heading: &str| {
+        let kept: String = heading
+            .to_lowercase()
+            .chars()
+            .filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-' || *c == '_')
+            .collect();
+        kept.split_whitespace().collect::<Vec<_>>().join("-")
+    };
+    let mut links = 0;
+    let mut missing = Vec::new();
+    for target in block.split('"').filter(|p| p.contains("/#")) {
+        let (page, anchor) = target.split_once("/#").unwrap();
+        let text = fs::read_to_string(root.join(format!("../../docs/{page}.md")))
+            .unwrap_or_else(|_| panic!("no docs/{page}.md for {target}"));
+        let found = text
+            .lines()
+            .filter_map(|l| l.strip_prefix('#'))
+            .any(|h| slug(h.trim_start_matches('#')) == anchor);
+        if !found {
+            missing.push(target.to_string());
+        }
+        links += 1;
+    }
+    assert!(links >= 10, "found only {links} help links");
+    assert!(missing.is_empty(), "help links to no heading: {missing:?}");
+}

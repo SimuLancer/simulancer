@@ -99,6 +99,17 @@ THEME.section?.((pop, refill) => {
 
 // --- helpers -----------------------------------------------------------------
 
+/** Where the ? links go: SimuLancer's documentation site. */
+const HELP = "https://simulancer.github.io/simulancer/";
+
+/** A small ? that opens a page of the documentation (`models/#resources`) in a new tab. */
+function helpLink(page, what) {
+  return el("a", { class: "help-link", href: HELP + page, target: "_blank", rel: "noopener", title: `Help: ${what}`, "aria-label": `Help: ${what}` },
+    svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" },
+      svg("circle", { cx: 12, cy: 12, r: 9 }), svg("path", { d: "M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.4v.6" }), svg("circle", { class: "dot", cx: 12, cy: 17, r: 1 })));
+}
+
+
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -1164,6 +1175,130 @@ async function startAnimation(container, run) {
   };
   a.frame = requestAnimationFrame(draw);
 }
+
+// --- option lists ------------------------------------------------------------------
+
+/** Every <select> opens the page's own list of options instead of the browser's,
+ *  which is unstyled on Linux and looks lost with one option. The <select> stays
+ *  underneath and keeps the value: picking an option sets it and fires `change`, so
+ *  code and tests use it as before. Touch screens keep the system's picker. */
+const SELECT_LIST = { open: null };
+
+function closeSelectList(focus = true) {
+  const open = SELECT_LIST.open;
+  if (!open) return;
+  SELECT_LIST.open = null;
+  open.list.remove();
+  open.select.removeAttribute("aria-expanded");
+  if (focus && open.select.isConnected) open.select.focus();
+}
+
+function openSelectList(select) {
+  closeSelectList(false);
+  const rows = [];
+  const option = (o, i) => {
+    const row = el("div", {
+      class: `select-option${o.selected ? " current" : ""}${o.disabled ? " disabled" : ""}`,
+      role: "option", "aria-selected": o.selected ? "true" : "false", "aria-disabled": o.disabled ? "true" : null,
+    }, el("span", { class: "select-check", "aria-hidden": "true" }, o.selected ? "✓" : ""), o.textContent);
+    row.addEventListener("mousedown", e => e.preventDefault());
+    row.addEventListener("click", () => pick(i));
+    row.addEventListener("mousemove", () => activate(rows.indexOf(row)));
+    rows.push(row);
+    row.index = i;
+    row.text = o.textContent.trim().toLowerCase();
+    return row;
+  };
+  const items = [];
+  let i = 0;
+  for (const child of select.children) {
+    if (child.tagName === "OPTGROUP") {
+      items.push(el("div", { class: "select-group", role: "presentation" }, child.label));
+      for (const o of child.children) items.push(option(o, i++));
+    } else if (child.tagName === "OPTION") items.push(option(child, i++));
+  }
+  const list = el("div", { class: "select-list", role: "listbox", "aria-label": select.getAttribute("aria-label") || null }, ...items);
+  document.body.append(list);
+  const pick = index => {
+    const o = select.options[index];
+    if (!o || o.disabled) return;
+    const changed = select.selectedIndex !== index;
+    closeSelectList();
+    if (changed) {
+      select.selectedIndex = index;
+      select.dispatchEvent(new Event("input", { bubbles: true }));
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  };
+  let active = -1;
+  const activate = k => {
+    if (k < 0 || k >= rows.length) return;
+    rows[active]?.classList.remove("active");
+    active = k;
+    rows[k].classList.add("active");
+    rows[k].scrollIntoView({ block: "nearest" });
+  };
+  // Below the field, or above it when there's more room there.
+  const r = select.getBoundingClientRect();
+  const below = window.innerHeight - r.bottom - 8, above = r.top - 8;
+  const up = below < Math.min(list.scrollHeight, 240) && above > below;
+  list.style.minWidth = `${r.width}px`;
+  list.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - list.offsetWidth - 8))}px`;
+  list.style.maxHeight = `${Math.max(120, Math.min(320, up ? above : below))}px`;
+  if (up) list.style.bottom = `${window.innerHeight - r.top + 4}px`;
+  else list.style.top = `${r.bottom + 4}px`;
+  select.setAttribute("aria-expanded", "true");
+  SELECT_LIST.open = { select, list, rows, pick: () => rows[active] && pick(rows[active].index), activate, active: () => active };
+  activate(Math.max(0, rows.findIndex(row => row.index === select.selectedIndex)));
+}
+
+document.addEventListener("mousedown", e => {
+  const open = SELECT_LIST.open;
+  if (open && open.list.contains(e.target)) return;
+  const select = e.target.closest?.("select");
+  if (select && !select.multiple && !select.disabled && e.button === 0 && !matchMedia("(pointer: coarse)").matches) {
+    e.preventDefault();
+    if (open?.select === select) return closeSelectList();
+    select.focus();
+    openSelectList(select);
+  } else if (open) closeSelectList(false);
+}, true);
+
+document.addEventListener("keydown", e => {
+  const open = SELECT_LIST.open;
+  if (open) {
+    const moves = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 };
+    if (e.key in moves) open.activate(Math.max(0, Math.min(open.rows.length - 1, open.active() + moves[e.key])));
+    else if (e.key === "Home") open.activate(0);
+    else if (e.key === "End") open.activate(open.rows.length - 1);
+    else if (e.key === "Enter" || e.key === " ") open.pick();
+    else if (e.key === "Escape") closeSelectList();
+    else if (e.key === "Tab") return closeSelectList(false);
+    else if (e.key.length === 1) {
+      // Typing a letter goes to the next option that starts with it.
+      const k = e.key.toLowerCase(), n = open.rows.length;
+      for (let step = 1; step <= n; step++) {
+        const j = (open.active() + step) % n;
+        if (open.rows[j].text.startsWith(k)) { open.activate(j); break; }
+      }
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+    return;
+  }
+  const select = e.target.closest?.("select");
+  if (select && !select.multiple && (e.key === "Enter" || e.key === " " || e.key === "F4" || (e.altKey && e.key === "ArrowDown"))) {
+    e.preventDefault();
+    openSelectList(select);
+  }
+}, true);
+
+// Scrolling something else or resizing would leave the list behind its field.
+document.addEventListener("scroll", e => {
+  if (SELECT_LIST.open && !SELECT_LIST.open.list.contains(e.target)) closeSelectList(false);
+}, true);
+window.addEventListener("resize", () => closeSelectList(false));
+window.addEventListener("blur", () => closeSelectList(false));
 
 // --- themes (web/theme.js) ---------------------------------------------------
 
