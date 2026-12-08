@@ -41,6 +41,8 @@ pub struct Spec {
     /// Signals objects send (`signals:`) and held queues wait for, by name.
     pub signals: Vec<String>,
     pub experiment: Experiment,
+    /// Rates for splitting each part's cost; `None` when not needed.
+    pub part_costs: Option<PartCosts>,
 }
 
 /// A number the whole model shares, starting at `initial` in each replication.
@@ -731,6 +733,24 @@ pub enum QueueOrder {
     /// By part type: indexed by [`Spec::entities`], each type's rank (lower
     /// goes first); ties first in, first out.
     ByType(Vec<usize>),
+}
+
+/// Cost rates the engine charges to each part as it goes, so a part's cost
+/// can be split by what it was doing: processing that adds value, other
+/// processing, travel and waiting. Set only when a model has costs and a
+/// server that adds value. All per second.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PartCosts {
+    /// A part processing at a server, per second of setup and processing: a
+    /// slot's rate on shift and busy (a batch's, split among its parts).
+    pub servers: Vec<f64>,
+    /// Each unit of a resource a server holds while it processes the part.
+    pub resources: Vec<f64>,
+    /// Each vehicle, from being sent for the parts to unloading them, split
+    /// among the parts of the trip.
+    pub vehicles: Vec<f64>,
+    /// A part waiting in a queue, indexed like [`Spec::conveyors`].
+    pub queues: Vec<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

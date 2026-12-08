@@ -431,36 +431,50 @@ function valueAdded(container) {
       const share = measure("sink", name, "value-added share");
       const label = el("div", { class: "row-label" }, el("strong", {}, name),
         el("span", {}, `${share ? fmt(share, share.mean) : ""} of the time in system adds value`));
-      const h = 24, gap = 2, r = 4;
-      const chart = svg("svg", { height: h, viewBox: `0 0 ${width} ${h}`, role: "img",
-        "aria-label": `${name}: ` + parts.map(([m, , l]) => `${l} ${fmt(m, m.mean)}`).join(", ") });
-      let x = 0;
-      parts.forEach(([m, v, partLabel], i) => {
-        const w = Math.max(0, (m.mean / total) * width - (i < parts.length - 1 ? gap : 0));
-        const first = i === 0, last = i === parts.length - 1;
-        const d = `M${x + (first ? r : 0)},0 H${x + w - (last ? r : 0)}` +
-          (last ? ` Q${x + w},0 ${x + w},${r} V${h - r} Q${x + w},${h} ${x + w - r},${h}` : ` V${h}`) +
-          ` H${x + (first ? r : 0)}` +
-          (first ? ` Q${x},${h} ${x},${h - r} V${r} Q${x},0 ${x + r},0` : ` V0`) + " Z";
-        const seg = svg("path", { d, fill: `var(${v})` });
-        hoverable(seg, () => [[`${fmt(m, m.mean)} ${ci(m)}`, `${name} · ${partLabel}`, `var(${v})`]]);
-        chart.append(seg);
-        const text = fmt(m, m.mean);
-        if (w >= text.length * 7 + 16) {
-          const t = svg("text", { x: x + 8, y: h / 2 + 4, class: "inside" });
-          t.style.fill = `var(${v.replace("--", "--on-")})`;
-          t.textContent = text;
-          t.style.pointerEvents = "none";
-          chart.append(t);
-        }
-        x += w + gap;
-      });
-      rows.append(el("div", {}, label, chart));
+      rows.append(el("div", {}, label, stackedBar(name, parts, total, width)));
     }
   };
   draw();
   addEventListener("resize", draw);
 }
+
+/** One bar split into segments, each [measure, color variable, label], with
+ *  their means adding up to `total`. */
+function stackedBar(name, parts, total, width) {
+  const h = 24, gap = 2, r = 4;
+  const chart = svg("svg", { height: h, viewBox: `0 0 ${width} ${h}`, role: "img",
+    "aria-label": `${name}: ` + parts.map(([m, , l]) => `${l} ${fmt(m, m.mean)}`).join(", ") });
+  let x = 0;
+  parts.forEach(([m, v, partLabel], i) => {
+    const w = Math.max(0, (m.mean / total) * width - (i < parts.length - 1 ? gap : 0));
+    const first = i === 0, last = i === parts.length - 1;
+    const d = `M${x + (first ? r : 0)},0 H${x + w - (last ? r : 0)}` +
+      (last ? ` Q${x + w},0 ${x + w},${r} V${h - r} Q${x + w},${h} ${x + w - r},${h}` : ` V${h}`) +
+      ` H${x + (first ? r : 0)}` +
+      (first ? ` Q${x},${h} ${x},${h - r} V${r} Q${x},0 ${x + r},0` : ` V0`) + " Z";
+    const seg = svg("path", { d, fill: `var(${v})` });
+    hoverable(seg, () => [[`${fmt(m, m.mean)} ${ci(m)}`, `${name} · ${partLabel}`, `var(${v})`]]);
+    chart.append(seg);
+    const text = fmt(m, m.mean);
+    if (w >= text.length * 7 + 16) {
+      const t = svg("text", { x: x + 8, y: h / 2 + 4, class: "inside" });
+      t.style.fill = `var(${v.replace("--", "--on-")})`;
+      t.textContent = text;
+      t.style.pointerEvents = "none";
+      chart.append(t);
+    }
+    x += w + gap;
+  });
+  return chart;
+}
+
+/** Where each part's cost goes, with the same colors as its time. */
+const COST_SPLIT = [
+  ["value-added cost", "--failed", "Value-added"],
+  ["other processing cost", "--busy", "Other processing"],
+  ["travel cost", "--blocked", "Travel"],
+  ["waiting cost", "--idle", "Waiting"],
+];
 
 /** A serial line's V-graph (issue #158): each machine's rate in line order, the
  *  bottleneck at the tip, and the buffers between machines as the gaps, in time
@@ -757,7 +771,34 @@ function costs(container) {
       "parts cost as they arrive and while they wait. The total over the parts shipped is the cost per part.")),
     el("div", { class: "card" }, rows)));
 
+  // Once a server adds value: what each part leaving at a sink cost, by what it was doing.
+  const sinks = data.sinks.filter(name => measure("sink", name, "value-added cost"));
+  const split = el("div", { class: "rows" });
+  if (sinks.length) {
+    const rest = measure("model", "model", "cost not on parts");
+    const legend = el("div", { class: "legend" }, ...COST_SPLIT.map(([, v, label]) => {
+      const i = el("i"); i.style.background = `var(${v})`;
+      return el("span", {}, i, label);
+    }));
+    container.lastChild.append(
+      el("h3", {}, words("Where each part's cost goes")),
+      el("p", { class: "note" }, words(
+        "For the parts that left at each sink after warm-up: the cost of their processing at servers that add value and elsewhere " +
+        "(the server's rates on shift and busy, and the resources it held), of the vehicles that carried them, and of waiting in queues. " +
+        (rest ? `The rest, ${fmt(rest, rest.mean)}, is on no part: capacity idle, blocked or failed, overtime above the regular rate, parts bought, and resources parts carry.` : ""))),
+      el("div", { class: "card" }, legend, split));
+  }
+
   const draw = () => {
+    split.replaceChildren();
+    for (const name of sinks) {
+      const parts = COST_SPLIT.map(([key, v, label]) => [measure("sink", name, key), v, label]).filter(([m]) => m && m.mean > 0);
+      const total = parts.reduce((a, [m]) => a + m.mean, 0);
+      if (!total) continue;
+      const label = el("div", { class: "row-label" }, el("strong", {}, name),
+        el("span", {}, `${fmt(parts[0][0], total)} a ${WORDS.one}`));
+      split.append(el("div", {}, label, stackedBar(name, parts, total, split.clientWidth)));
+    }
     rows.replaceChildren();
     const width = rows.clientWidth;
     const top = Math.max(...list.map(m => m.mean ?? 0), 0) || 1;

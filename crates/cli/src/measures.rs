@@ -235,6 +235,45 @@ fn costs(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult]) -> Vec<M
         })
         .collect();
     let total = |r: &ReplicationResult| parts.iter().map(|(_, _, f)| f(r)).sum::<f64>();
+    // With a server that adds value: what each part leaving at a sink cost,
+    // split by what it was doing, and what no part was charged.
+    if spec.part_costs.is_some() {
+        for (i, sink) in spec.sinks.iter().enumerate() {
+            for (k, name) in [
+                "value-added cost",
+                "other processing cost",
+                "travel cost",
+                "waiting cost",
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                out.push(Measure {
+                    object_type: "sink",
+                    object: sink.name.clone(),
+                    name: name.into(),
+                    unit: Unit::Money,
+                    values: results
+                        .iter()
+                        .map(|r| {
+                            let t = &r.sinks[i].cost[k];
+                            if t.count > 0 { t.mean() } else { f64::NAN }
+                        })
+                        .collect(),
+                });
+            }
+        }
+        out.push(Measure {
+            object_type: "model",
+            object: "model".into(),
+            name: "cost not on parts".into(),
+            unit: per_unit,
+            values: results
+                .iter()
+                .map(|r| rate((total(r) - r.charged_to_parts).max(0.0), r))
+                .collect(),
+        });
+    }
     out.push(Measure {
         object_type: "model",
         object: "model".into(),
@@ -731,6 +770,61 @@ experiment: { replications: 1, warmup: "1 h", run_length: "10 h", seed: 1 }
             .find(|m| m.object == object && m.name == name)
             .unwrap_or_else(|| panic!("no {object} {name}"))
             .values[0]
+    }
+
+    #[test]
+    fn a_parts_cost_split_by_what_it_was_doing() {
+        // The machine adds value: each part's 30 s there costs its slot's
+        // 90 an hour and its operator's 20 an hour, 0.75 + 1/6.
+        let yaml = COSTED.replace(
+            "process_time: \"30 s\",",
+            "process_time: \"30 s\", value_added: true,",
+        );
+        let model = simulancer_model::load_str(&yaml).unwrap();
+        let result = simulancer_engine::simulate(&model.spec, 1, &mut simulancer_engine::NoTrace);
+        let measures = collect(&model.spec, &model.outputs, &[result]);
+        let va = value(&measures, "done", "value-added cost");
+        assert!((va - (0.75 + 1.0 / 6.0)).abs() < 1e-9, "{va}");
+        assert_eq!(value(&measures, "done", "other processing cost"), 0.0);
+        assert_eq!(value(&measures, "done", "travel cost"), 0.0);
+        // Nothing waits: a part a minute, two slots.
+        assert_eq!(value(&measures, "done", "waiting cost"), 0.0);
+        // The rest: the machine's and operators' idle time (90 + 30) and the
+        // parts bought (120), per hour.
+        let rest = value(&measures, "model", "cost not on parts");
+        assert!((rest - 240.0).abs() < 0.5, "{rest}");
+        let total = value(&measures, "model", "total cost");
+        assert!((total - rest - 60.0 * va).abs() < 0.5, "{total}");
+        // The rows sit with the sink's, the totals last.
+        let n = measures.len();
+        assert_eq!(measures[n - 3].name, "cost not on parts");
+        let at = measures
+            .iter()
+            .position(|m| m.name == "value-added cost")
+            .unwrap();
+        assert_eq!(measures[at - 1].object, "done");
+
+        // A queue's waiting cost: 100 an hour per part waiting.
+        let waiting = COSTED
+            .replace(
+                "process_time: \"30 s\",",
+                "process_time: \"75 s\", value_added: true,",
+            )
+            .replace("capacity: 2, process_time", "capacity: 1, process_time")
+            .replace(
+                "interarrival: \"1 min\"",
+                "interarrival: \"exponential(100 s)\"",
+            );
+        let model = simulancer_model::load_str(&waiting).unwrap();
+        let result = simulancer_engine::simulate(&model.spec, 1, &mut simulancer_engine::NoTrace);
+        let wait = result.conveyors[0].time.mean();
+        let measures = collect(&model.spec, &model.outputs, &[result]);
+        let cost = value(&measures, "done", "waiting cost");
+        assert!(wait > 60.0, "{wait}");
+        assert!(
+            (cost / (wait * 100.0 / 3600.0) - 1.0).abs() < 0.02,
+            "{cost} for {wait} s"
+        );
     }
 
     #[test]
