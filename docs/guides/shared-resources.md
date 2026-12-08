@@ -38,6 +38,16 @@ experiment:
 - **A resource or more capacity?** A server with `capacity: 2` has two slots that work in parallel. Use a resource when the limit is shared between servers (one crane for three bays), or when people come and go on their own schedule.
 - **All at once.** A server starts only when it can take every unit it `needs` at once, and gives them back when processing ends, even if the part then waits for room downstream. A server never holds some units while waiting for others, so a model can't deadlock over resources.
 - **Who goes first.** Waiting servers are served first come, first served, unless the resource lists an `order`.
+- **Walking between machines.** By default a free unit is wherever it's needed at once. When the walk matters (one operator for machines far apart), `walks` gives the units a speed, a home server and the distances between the servers; each unit stays where it finished and the nearest free one goes:
+
+  ```yaml
+  resources:
+    operator:
+      capacity: 2
+      walks: { speed: "1.2 m/s", home: cnc_a, distances: { cnc_a: { cnc_b: "15 m" } } }
+  ```
+
+  The Modeling page fills the distances from the drawing. See [Units that walk](../models.md#units-that-walk).
 - **Units that travel with the part.** `takes` and `gives_back` keep a unit with the part between two servers: pallets and fixtures, beds from admission to discharge, or kanban and CONWIP cards that cap the work in process:
 
   ```yaml
@@ -51,5 +61,6 @@ experiment:
 ## In the results
 
 - Each resource reports *busy*: the share of its units in use (over its shifts, with a schedule).
-- Each server that needs resources reports *waiting for resources*: the share of its working time a part was ready but the units weren't there. A high value with an idle machine is the classic sign that people, not machines, are the bottleneck.
+- Each server that needs resources reports *waiting for resources*: the share of its working time a part was ready but the units weren't there. A high value with an idle machine is the classic sign that people, not machines, are the bottleneck. With `walks`, the time a part waits for the operator to get there counts here too.
+- A resource that walks also reports *walking* (the share of its units' time spent walking) and *meters walked*.
 - Try one more operator, or a different `order`, as [scenarios](../scenarios.md).

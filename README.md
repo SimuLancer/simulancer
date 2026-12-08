@@ -26,6 +26,8 @@ changes:
 
 Scenario files work anywhere a model does (`validate`, `run`, `compare`). Errors point at the change that caused them.
 
+`simulancer calibrate model.yaml --vary 'servers.mill.failures.0.downtime=4 min..20 min'` finds the values, within limits, that bring the model's results closest to what the real system did (the model's `observed:` values). See [Validating your model](https://simulancer.github.io/simulancer/methods/model-validation/#calibrating).
+
 `compare` runs both models on the same random numbers (paired replications) and reports each measure's difference with a 95% confidence interval, plus a verdict: higher, lower, or no clear difference. Example: doubling conveyor c2 raises throughput by 1.1 ± 0.1 parts/h, but parts spend 5.0 ± 0.5 min longer in the system.
 
 `run` runs the replications in parallel and prints every measure as mean ± 95% confidence interval. It writes these files to `results/<model name>/`:
@@ -44,7 +46,7 @@ simulancer serve --data ./data --port 8080
 Then open `http://localhost:8080` and pick a project (or create one). Each project opens two ways:
 
 - **Modeling.** Draw the model on its diagram (drag sources, servers and sinks from the Components panel onto it, connect them by dragging from the dot on one object to the next and choosing a conveyor, queue or transport, drag them into place; conveyor lengths follow the drawing), and click machines, conveyors and queues to change them; part types, attributes, resources, vehicles and schedules are under *Definitions*, in the bar on the left; errors show next to the field as you type. Run to check, **save a version** with a short message, then **publish** it to the Simulation page. Under *Decisions*, also in the bar on the left, choose what can be changed on the Simulation page ("⚑ Make this a decision" under a number, or "Offer as an option…" for a set of edits) and which results it shows. On the project's *Documentation* page, a third door beside Modeling and Simulation, write down in Markdown what the model can't say for itself: assumptions, business rules, where the data comes from. Everyone reads it there, including the people who decide. Versions are git commits and tags in the project's repository; nobody needs to know git.
-- **Simulation.** Published versions only. Build scenarios from the decisions the model offers (a set of options, or a number within limits), compare them with the current setup, and read the answer in plain language: *"Lead time: 9.10 min → 7.24 min, down 20% (between 18% and 23%) · better"*. Every scenario's report and 2D animation are one click away.
+- **Simulation.** Published versions only. Build scenarios from the decisions the model offers (a set of options, or a number within limits), compare them with the current setup, and read the answer in plain language: *"Lead time: 9.10 min → 7.24 min, down 20% (between 18% and 23%) · better"*. Or let it **find the best values** of up to six decisions, with a target another result must meet (*lead time at most 1 d*). Every scenario's report and 2D animation are one click away.
 
 Everything the pages do goes through the documented HTTP API (`docs/api.md`): projects, versions, runs and results as JSON, for scripts and integrations.
 
