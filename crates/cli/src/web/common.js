@@ -723,6 +723,14 @@ class Replay {
         this.leave(e.part, e.server, e.t);
         this.servers[e.server].waiting.push(e.part);
         break;
+      case "preempted": {
+        // Taken out of service for a more urgent part: back in line.
+        const s = this.servers[e.server];
+        s.busy = s.busy.filter(p => p !== e.part);
+        this.slots.delete(e.part);
+        this.conveyors[e.conveyor].belt.push({ part: e.part, pos: 0, since: e.t });
+        break;
+      }
       case "consumed": {
         // A kit's component (collected), or a finished part that was split.
         const s = this.servers[e.server];

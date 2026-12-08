@@ -115,7 +115,7 @@ The SimPy version is the right size for this question. Each next question costs 
 
 - **Python.** Any logic Python can express, any library, a debugger. SimuLancer's logic is attributes, variables, formulas, routing rules, signals and held queues, and the model language grows a step at a time as real models need it ([#103](https://github.com/SimuLancer/simulancer/issues/103)).
 - **Any shape of model.** SimPy models anything that can be written as processes and events: networks, agents with their own rules, preemption, custom resources. SimuLancer models flows of parts through objects.
-- **Preemption.** SimPy's `PreemptiveResource` lets a higher-priority request take a resource from a lower one. SimuLancer has priorities in queues, but nothing is taken from a part in progress except by a failure.
+- **Preemption of resources.** SimPy's `PreemptiveResource` lets a higher-priority request take a resource from a lower one. SimuLancer's queues can [preempt](../models.md#queues) a server (a more urgent part takes its slot), but a resource a server holds isn't taken on its own.
 - **A few lines for a small question.** For a model that size, a SimPy script is quick to write, and SimuLancer's files and commands are more than it needs.
 
 ## Keeping Python
@@ -149,7 +149,7 @@ Data preparation goes the same way: clean the data in pandas, and write the CSV 
 | `Resource` requested while working at a machine (an operator) | A resource, in the server's `needs` |
 | A request held across several steps | `takes` and `gives_back` |
 | `PriorityResource` | A queue's `order`: lowest or highest of an attribute, or by type |
-| `PreemptiveResource` | None |
+| `PreemptiveResource` | A queue that preempts its server (`preempts: true`), by its order |
 | `Store`, with or without capacity | A queue, with or without `capacity` |
 | `FilterStore` | Routing `by_type` or `by_condition`; an assembly that takes the kit's types |
 | `PriorityStore` | A queue with an `order` |

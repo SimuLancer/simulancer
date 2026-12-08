@@ -1819,6 +1819,7 @@ function panel(tree) {
         el("p", { class: "hint", style: "margin: 0 0 12px" }, say(`${node.from} → ${node.to}. Parts wait here in line, with no travel time.`)),
         capacityField(`${p}.capacity`),
         queueOrderField(tree, p),
+        preemptField(tree, p, node),
         field("Target wait (for a service level)", `${p}.target_wait`, "text", [], "none, e.g. 5 min"),
         patienceField(tree, p),
         holdField(tree, p),
@@ -3363,6 +3364,20 @@ function queueOrderField(tree, p) {
       options.map(([v, text]) => el("option", { value: v, selected: v === current ? true : null }, text))),
     ...orderList(listed, o => setChange(path, { by_type: o })),
     error ? el("div", { class: "message" }, error.message) : null);
+}
+
+/** With an order that ranks parts, into a server: whether a part ahead takes the server from
+ *  one in service (#191), and what the one taken out does when it starts again. */
+function preemptField(tree, p, node) {
+  const ranks = node.order && typeof node.order === "object";
+  if (!ranks || !tree.servers?.[node.to]) return node.preempts ? field("Preempts", `${p}.preempts`) : null;
+  return el("div", {},
+    el("label", { class: "check" },
+      el("input", {
+        type: "checkbox", id: "f-queue-preempts", checked: node.preempts ? true : null,
+        onchange: e => batch(() => { setChange(`${p}.preempts`, e.target.checked || null); if (!e.target.checked) setChange(`${p}.on_preempt`, null); }),
+      }), say(`A part ahead by this order takes ${node.to} from one in service`)),
+    node.preempts ? field(say("The part taken out, when it starts again"), `${p}.on_preempt`, "select", ["resume", "restart"]) : null);
 }
 
 // --- costs -------------------------------------------------------------------------------------

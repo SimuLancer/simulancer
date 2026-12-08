@@ -397,6 +397,15 @@ On 2026-12-01 the user asked for both remaining steps of #88 that don't need an 
   - `theme.js` gained `THEME.section(add)` so a page can add a section to the picker; `common.js` adds this one.
   - **FlexSim, AnyLogic and Plant Simulation (2026-12-07, #186):** added once their comparison pages had concept maps. The six choices sit in two columns, since the picker is 230 px wide. Each term must appear in its tool's page: `crates/cli/tests/docs.rs` reads `OTHER_TERMS` from `common.js` and fails on a term the page doesn't have, so the two can't drift apart. Terms are singular, as the pages' tables write them.
 
+## Preemption (2026-12-07, issue #191)
+
+- **On the queue, by its order:** `preempts: true` on a queue whose `order` ranks parts (an attribute or by type; `first_in` can't say who's more urgent), feeding a server that takes one part per slot (not a batch, kit or paced station). The issue waited for a real model; the user asked for every issue in this round, so it was built from the issue's sketch, kept small.
+- **When:** a part that becomes the queue's front (it got on ahead of everything waiting) checks the server: up, no idle slot, and a busy slot whose part it goes before. The victim is the furthest back by the order, the latest started of equals (it has done least). The slot is emptied (its `ProcessDone` cancelled), held units and walking units freed, and the server takes the front part through the usual pull when its `ReachEnd` fires, so input rules and resources work as for any start.
+- **The part taken out** goes back in the preempting queue (the issue's "back to the front of the queue", by the order: behind the part that took its place), with `Part::left`, the processing it does when it starts again: what was left (`resume`, the default) or all of it (`restart`, like a failure's). Its setup isn't repeated. The time it worked counts as processing (value-added or not) and is charged with costs. It comes back even if the queue is full (it was already in the system), and isn't counted as entering again.
+- **Patience** on a preempting queue is refused: a part's scheduled give-up from its first wait could fire after it came back. Allowing both needs the give-up keyed to each stay, which waits for a model that needs it.
+- **Results and log:** servers fed by a preempting queue report *preempted*; the event log has `preempted` (part, server, queue), and the animation moves the part back to the queue.
+- **Not covered:** preempting a resource a server holds (SimPy's `PreemptiveResource`), only the server's slot.
+
 ## Units that walk (2026-12-07, issue #189)
 
 - **The model:** `walks: { speed, home, distance?, distances? }` on a resource. `distances` is a map of maps (`a: { b: "12 m" }`), read either way, because server names can contain `-`, so `a-b` keys would be ambiguous. Every pair among the servers that need the resource and its home needs a distance, from the map or the `distance` default, else an error lists the missing pairs. A resource parts carry can't walk.

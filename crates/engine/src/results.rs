@@ -55,6 +55,8 @@ pub struct ServerResult {
     /// Parts that left the server.
     pub processed: u64,
     pub failures: u64,
+    /// Parts taken out of service for a more urgent one (`preempts`).
+    pub preempted: u64,
     /// Share of working time a part was ready but resource units weren't
     /// (part of `idle`).
     pub waiting_for_resources: f64,
