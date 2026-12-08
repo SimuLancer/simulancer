@@ -671,6 +671,18 @@ fn collect_selected(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult
             MeasureKind::Level { .. } => add("measure", &m.name, "mean parts", Unit::Parts, &|r| {
                 r.measures[i].mean_parts
             }),
+            // A formula's values: their mean, and the lowest and highest.
+            MeasureKind::Record { time, .. } => {
+                let unit = if time { Unit::Seconds } else { Unit::Count };
+                let of =
+                    |r: &ReplicationResult, f: fn(&simulancer_engine::results::Tally) -> f64| {
+                        let t = &r.measures[i].time;
+                        if t.count > 0 { f(t) } else { f64::NAN }
+                    };
+                add("measure", &m.name, "mean", unit, &|r| of(r, |t| t.mean()));
+                add("measure", &m.name, "minimum", unit, &|r| of(r, |t| t.min));
+                add("measure", &m.name, "maximum", unit, &|r| of(r, |t| t.max));
+            }
         }
     }
     // The model's variables: their mean over time, and the highest.
@@ -730,6 +742,12 @@ pub fn describe(spec: &Spec, m: &spec::Measure, many: &str) -> String {
             let names: Vec<&str> = places.iter().map(name).collect();
             format!("{} in {} together", capitalized(many), names.join(", "))
         }
+        MeasureKind::Record {
+            at,
+            formula,
+            filter,
+            ..
+        } => format!("`{formula}` on {}{}", leaving(at), only(filter)),
     }
 }
 

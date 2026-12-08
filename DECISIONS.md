@@ -397,6 +397,14 @@ On 2026-12-01 the user asked for both remaining steps of #88 that don't need an 
   - `theme.js` gained `THEME.section(add)` so a page can add a section to the picker; `common.js` adds this one.
   - **FlexSim, AnyLogic and Plant Simulation (2026-12-07, #186):** added once their comparison pages had concept maps. The six choices sit in two columns, since the picker is 230 px wide. Each term must appear in its tool's page: `crates/cli/tests/docs.rs` reads `OTHER_TERMS` from `common.js` and fails on a term the page doesn't have, so the two can't drift apart. Terms are singular, as the pages' tables write them.
 
+## Measures that record a formula (2026-12-07, issue #188)
+
+- **A fourth kind of measure:** `{ record: <formula>, at: <object> }`, with `of` and `when` like the others. The formula is parsed like `sets` (attributes, variables, `now`), checked not to draw at random (measuring never changes what happens) and not to be a condition (counting parts for which something holds is `count` with `when`, and the message says so). Its kind decides the unit: a time is reported in seconds, a number as a count.
+- **When:** as the part leaves `at`, or reaches it for a sink: the same hook as `count`, so a source records at creation and a server when the part moves on after processing (after its `sets`).
+- **Results:** *mean*, *minimum* and *maximum* of the values (the measure's `Tally`, the one time-between measures use). A percentile would need a histogram per measure; nobody has asked.
+- **Over time:** not added. Variables already report their mean and highest over time, and no model has needed a formula of variables over time. The issue's second kind waits for one.
+- **Modeling page:** *A value for each part* in the measure editor's kinds, with the formula in a plain field (as `when`) and *at* as an object choice. Renaming an attribute, variable or object rewrites `record` and `at` as it rewrites `when` and `from`/`to`.
+
 ## Each part's cost, split by what it was doing (2026-12-07, issue #187)
 
 - **Charged as it goes, in the engine:** costs were worked out from results after the run, which can't say what each part cost. `Spec::part_costs` carries the rates per second (built by the model only when the model has costs and a `value_added` server: the times are split only then too), and each part's `Spent::cost` adds up four amounts:

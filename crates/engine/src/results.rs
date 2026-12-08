@@ -170,7 +170,8 @@ pub struct TypeResult {
 /// One of the model's own measures; which field applies depends on its kind.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct MeasureResult {
-    /// Time between two points: seconds, for the parts that got there.
+    /// Time between two points: seconds, for the parts that got there. A
+    /// record: the values recorded (seconds for a time).
     pub time: Tally,
     /// Parts counted (a count measure), or measured (time between).
     pub count: u64,

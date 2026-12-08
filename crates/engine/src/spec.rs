@@ -103,6 +103,15 @@ pub enum MeasureKind {
     Count { at: Place, filter: PartFilter },
     /// The mean number of parts in these servers and connections together.
     Level { places: Vec<Place> },
+    /// A formula's value for each part that leaves `at` (reaches it, for a
+    /// sink): seconds when `time`. `formula` is its text, for people.
+    Record {
+        at: Place,
+        value: Expr,
+        time: bool,
+        formula: String,
+        filter: PartFilter,
+    },
 }
 
 /// An object a measure starts or ends at.

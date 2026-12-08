@@ -23,6 +23,8 @@ enum Hook {
     End { measure: usize, slot: usize },
     /// Count the part for the measure.
     Count(usize),
+    /// Record the measure's formula for the part.
+    Record(usize),
 }
 
 pub(crate) struct Tracker<'a> {
@@ -66,6 +68,11 @@ impl<'a> Tracker<'a> {
                 MeasureKind::Count { at, .. } => {
                     let at = t.index(*at);
                     t.on_leave[at].push(Hook::Count(measure));
+                    t.active = true;
+                }
+                MeasureKind::Record { at, .. } => {
+                    let at = t.index(*at);
+                    t.on_leave[at].push(Hook::Record(measure));
                     t.active = true;
                 }
                 MeasureKind::Level { .. } => {}
@@ -125,6 +132,17 @@ impl<'a> Tracker<'a> {
                         self.counts[measure] += 1;
                     }
                 }
+                Hook::Record(measure) => {
+                    if self.counts_part(measure, entity, attributes, variables, now) {
+                        let MeasureKind::Record { value, .. } = &self.spec.measures[measure].kind
+                        else {
+                            unreachable!("a record hook belongs to a record measure")
+                        };
+                        let v = value.eval(attributes, entity, now, variables, &mut self.rng);
+                        self.times[measure].add(v);
+                        self.counts[measure] += 1;
+                    }
+                }
                 Hook::Start(_) => {}
             }
         }
@@ -139,7 +157,9 @@ impl<'a> Tracker<'a> {
         now: SimTime,
     ) -> bool {
         let filter: &PartFilter = match &self.spec.measures[measure].kind {
-            MeasureKind::Between { filter, .. } | MeasureKind::Count { filter, .. } => filter,
+            MeasureKind::Between { filter, .. }
+            | MeasureKind::Count { filter, .. }
+            | MeasureKind::Record { filter, .. } => filter,
             MeasureKind::Level { .. } => return false,
         };
         (filter.types.is_empty() || filter.types.contains(&entity))

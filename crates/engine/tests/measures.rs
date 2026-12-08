@@ -196,3 +196,61 @@ measures:
         m.time
     );
 }
+
+#[test]
+fn a_record_keeps_a_formula_for_each_part() {
+    // Each part's rework count at shipping, only for frames, and the time
+    // it was made recorded as `now` when it leaves the source.
+    let yaml = format!(
+        "{CELL}measures:\n  reworks: {{ record: rework, at: shipping, of: frame }}\n  made: {{ record: now, at: arrivals }}\n  frames_shipped: {{ count: shipping, of: frame }}\n  reworked_frames: {{ count: shipping, of: frame, when: \"rework >= 1\" }}\n"
+    );
+    let r = run(&yaml);
+    let reworks = &r.measures[0];
+    assert_eq!(
+        reworks.count, r.measures[2].count,
+        "one value per frame shipped"
+    );
+    assert_eq!(reworks.time.min, 0.0);
+    assert!(reworks.time.max >= 2.0, "some frame fixed twice");
+    // The mean is at least the share reworked (some count twice).
+    let share = r.measures[3].count as f64 / r.measures[2].count as f64;
+    assert!(
+        reworks.time.mean() >= share && reworks.time.mean() < share * 1.3,
+        "{} vs {share}",
+        reworks.time.mean()
+    );
+    // `now` at the source: the times parts were made, after the warm-up.
+    let made = &r.measures[1].time;
+    assert!(made.min >= 8.0 * 3600.0 && made.max <= 208.0 * 3600.0);
+    assert!(
+        (made.mean() - 108.0 * 3600.0).abs() < 2.0 * 3600.0,
+        "{}",
+        made.mean()
+    );
+}
+
+#[test]
+fn record_errors() {
+    let errors = |measures: &str| match simulancer_model::load_str(&format!(
+        "{CELL}measures:\n{measures}"
+    )) {
+        Ok(_) => panic!("expected an error"),
+        Err(e) => e
+            .diagnostics()
+            .iter()
+            .map(|d| d.message.clone())
+            .collect::<Vec<_>>()
+            .join("\n"),
+    };
+    assert!(errors("  a: { record: \"rework >= 1\", at: shipping }\n").contains("is a condition"));
+    assert!(
+        errors("  a: { record: \"rework + uniform(1, 2)\", at: shipping }\n")
+            .contains("can't draw at random")
+    );
+    assert!(errors("  a: { record: rework }\n").contains("needs `at`"));
+    assert!(errors("  a: { at: shipping }\n").contains("has `at` but no `record`"));
+    assert!(
+        errors("  a: { record: rework, at: shipping, count: shipping }\n").contains("mixes kinds")
+    );
+    assert!(errors("  a: { record: rework, at: nowhere }\n").contains("there's no `nowhere`"));
+}

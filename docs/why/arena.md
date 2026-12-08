@@ -78,7 +78,7 @@ The training figure is AnyLogic's published price for a public course, used as a
 
 - **3D.** Arena animates in 3D; SimuLancer in 2D.
 - **Some logic modules** (Search, Match, Pickup, Dropoff) and Arena's **SIMAN blocks**. Hold and Signal have a counterpart (a queue's `hold`, an object's `signals`), and so do global variables (`variables`), but there's no scripting language: the model language grows a step at a time as real models need it ([#103](https://github.com/SimuLancer/simulancer/issues/103)). Pull production needs none of it: kanban and CONWIP cards are resources the parts carry, as in the [Kanban line template](../guides/templates.md).
-- **Most custom statistics** (Record, Statistic): a model can [measure](../models.md#measures-measures) the time between two points, parts through an object and parts in some objects together, by part type or condition, but not any expression it records.
+- **Statistics over time of any expression** (Statistic's time-persistent kind): a model's [measures](../models.md#measures-measures) record any expression for each part, and its variables report their mean and highest over time, but not a formula of them over time.
 - **Reading and writing files** during a run.
 - **An optimizer** that searches over several decisions at once.
 - **Maturity.** Decades of users, courses, consultants and a textbook. SimuLancer is young, has one maintainer, and its model format can still change.
@@ -115,7 +115,7 @@ Most of what an Arena modeler knows carries over: entities flow through a networ
 | **Batch** (temporary) + **Separate** (split) | `batch` | Processed together, then leave one by one |
 | **Separate** (duplicate) | `splits_into` | One part becomes N parts of another type |
 | **Assign** | `sets` on a source, server or sink | Attributes and variables; a sink sets variables only |
-| **Record** | Built-in results, and the model's [measures](../models.md#measures-measures) | `{ from, to }` for the time between two points (Record's time interval), `{ count }` for a counter |
+| **Record** | Built-in results, and the model's [measures](../models.md#measures-measures) | `{ from, to }` for the time between two points (Record's time interval), `{ count }` for a counter, `{ record, at }` for an expression |
 | **Dispose** | Sink | Throughput and time in system per sink, and per part type |
 
 ### Data modules

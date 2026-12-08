@@ -1748,6 +1748,41 @@ impl Builder<'_> {
                     ),
                 );
             }
+            if let Some(record) = &m.record {
+                let kind = if m.from.is_some()
+                    || m.to.is_some()
+                    || m.count.is_some()
+                    || m.level.is_some()
+                {
+                    self.error(
+                        name,
+                        format!(
+                            "measure `{}` mixes kinds: it has either `from` and `to`, or `count`, or `level`, or `record` and `at`; make one measure of each",
+                            name.value
+                        ),
+                    );
+                    None
+                } else {
+                    self.record_measure(raw, objects, types, names, name, m, record)
+                };
+                if let Some(kind) = kind {
+                    out.push(Measure {
+                        name: name.value.clone(),
+                        kind,
+                    });
+                }
+                continue;
+            }
+            if let Some(at) = &m.at {
+                self.error(
+                    at,
+                    format!(
+                        "measure `{}` has `at` but no `record`: it records a formula, like `now - due`, as parts leave `at`",
+                        name.value
+                    ),
+                );
+                continue;
+            }
             let kind = match (&m.from, &m.to, &m.count, &m.level) {
                 (Some(from), Some(to), None, None) => {
                     let from = self.measure_place(raw, objects, name, from, "from");
@@ -1848,7 +1883,7 @@ impl Builder<'_> {
                     self.error(
                         name,
                         format!(
-                            "measure `{}` needs `from` and `to` (the time between two points), `count` (parts through an object) or `level` (parts in some objects together)",
+                            "measure `{}` needs `from` and `to` (the time between two points), `count` (parts through an object), `level` (parts in some objects together) or `record` and `at` (a formula for each part)",
                             name.value
                         ),
                     );
@@ -1875,7 +1910,74 @@ impl Builder<'_> {
         out
     }
 
-    /// The object a measure's `what` (`from`, `to`, `count` or `level`) names.
+    /// A measure that records a formula (`record`) as parts leave `at`.
+    #[allow(clippy::too_many_arguments)]
+    fn record_measure(
+        &mut self,
+        raw: &RawModel,
+        objects: &HashMap<&str, Object>,
+        types: &Types,
+        names: &Names,
+        name: &Spanned<String>,
+        m: &raw::RawMeasure,
+        record: &Spanned<Scalar>,
+    ) -> Option<MeasureKind> {
+        let Some(at) = &m.at else {
+            self.error(
+                record,
+                format!(
+                    "measure `{}` records a formula, and needs `at`: the object parts leave (or the sink they reach) when it's recorded",
+                    name.value
+                ),
+            );
+            return None;
+        };
+        let place = self.measure_place(raw, objects, name, at, "at");
+        let text = match &record.value {
+            Scalar::Number(n) => n.to_string(),
+            Scalar::Text(t) => t.clone(),
+        };
+        let value = match formula::parse(&text, names) {
+            Ok((expr, _)) if draws(&expr) => {
+                self.error(
+                    record,
+                    format!(
+                        "measure `{}`: `record` can't draw at random, since measuring never changes what happens",
+                        name.value
+                    ),
+                );
+                None
+            }
+            Ok((_, FormulaKind::Truth)) => {
+                self.error(
+                    record,
+                    format!(
+                        "`record` is a value, like `now - due` or `rework`, but `{}` is a condition; to count the parts it holds for, use `count` with `when`",
+                        text.trim()
+                    ),
+                );
+                None
+            }
+            Ok((expr, kind)) => Some((expr, kind == FormulaKind::Time)),
+            Err(message) => {
+                self.error(record, message);
+                None
+            }
+        };
+        let filter = self.part_filter(name, m, types, names);
+        match (place, value, filter) {
+            (Some(at), Some((value, time)), Some(filter)) => Some(MeasureKind::Record {
+                at,
+                value,
+                time,
+                formula: text.trim().to_string(),
+                filter,
+            }),
+            _ => None,
+        }
+    }
+
+    /// The object a measure's `what` (`from`, `to`, `count`, `level` or `at`) names.
     fn measure_place(
         &mut self,
         raw: &RawModel,

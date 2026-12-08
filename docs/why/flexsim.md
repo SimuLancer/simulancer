@@ -162,7 +162,7 @@ The biggest difference is where parts wait:
 | **Triggers** (OnEntry, OnExit, OnProcessFinish) in FlexScript | `sets` on a source, server or sink: attributes and variables from formulas |
 | **Time Tables** | Schedules (`shifts`, `days`); a server's or resource's `capacity` by time of day |
 | **Global Tables** | Values per part type in the model (process time per type, routes by type); columns of data files for distributions and arrival times |
-| **Statistics Collectors**, **Calculated Tables** | Built-in results, and the model's [measures](../models.md#measures-measures): the time between two points, parts through an object, parts in some objects together |
+| **Statistics Collectors**, **Calculated Tables** | Built-in results, and the model's [measures](../models.md#measures-measures): the time between two points, parts through an object, parts in some objects together, and an expression for each part as it leaves an object |
 | **FlexScript**, the module SDK in C++ | None: models use the built-in objects; the [templates](../getting-started.md) are the starting points |
 
 ### Experiments and results

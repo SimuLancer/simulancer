@@ -144,7 +144,7 @@ The biggest difference is where parts wait:
 | **Generator** (a Method called on a clock) | None |
 | A Method waiting for a condition (`waituntil`) | A queue's `hold: { until: "..." }` on variables, or `hold: { signal: ... }` |
 | **TableFile** | Values per part type in the model; columns of data files for distributions and arrival times |
-| Statistics on objects, **Chart** | Built-in results, and the model's [measures](../models.md#measures-measures): the time between two points, parts through an object, parts in some objects together |
+| Statistics on objects, **Chart** | Built-in results, and the model's [measures](../models.md#measures-measures): the time between two points, parts through an object, parts in some objects together, and an expression for each MU as it leaves an object |
 | **Bottleneck Analyzer**, **Sankey diagram** | Where each server's time goes; the [V-graph](../methods/v-graph.md) of a serial line |
 | Cost Analyzer | [Costs](../models.md#costs): rates on objects, the model's total cost and cost per part |
 

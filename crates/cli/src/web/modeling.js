@@ -2680,12 +2680,14 @@ function freeAttributeName(names) {
   for (let i = names.length + 1; ; i++) if (!names.includes(`attribute_${i}`)) return `attribute_${i}`;
 }
 
-/** Applies `rewrite` to every formula in sources' and servers' `sets`, and in measures' `when`. */
+/** Applies `rewrite` to every formula in sources' and servers' `sets`, and in measures' `when` and `record`. */
 function rewriteFormulas(tree, rewrite, renameKey = k => k) {
   for (const [m, measure] of Object.entries(tree.measures || {})) {
-    if (typeof measure.when !== "string") continue;
-    const next = rewrite(measure.when);
-    if (next !== measure.when) setChange(`measures.${m}.when`, next);
+    for (const key of ["when", "record"]) {
+      if (typeof measure[key] !== "string") continue;
+      const next = rewrite(measure[key]);
+      if (next !== measure[key]) setChange(`measures.${m}.${key}`, next);
+    }
   }
   for (const [q, queue] of Object.entries(tree.queues || {})) {
     if (typeof queue.hold?.until !== "string") continue;
@@ -2745,11 +2747,12 @@ function deleteAttribute(name) {
 
 const measuresOf = tree => Object.keys(tree.measures || {});
 /** A measure's kind, from the keys it has. */
-const measureKind = m => m?.level !== undefined ? "level" : m?.count !== undefined ? "count" : "time";
+const measureKind = m => m?.record !== undefined ? "record" : m?.level !== undefined ? "level" : m?.count !== undefined ? "count" : "time";
 const MEASURE_KINDS = [
   ["time", "Time between two points"],
   ["count", "Parts through an object"],
   ["level", "Parts in some objects together"],
+  ["record", "A value for each part"],
 ];
 
 /** Results of the model's own, besides the built-in ones (`measures:`). */
@@ -2757,7 +2760,7 @@ function measuresPanel(tree) {
   const names = measuresOf(tree);
   return el("div", { class: "group", id: "measures" },
     el("div", { class: "group-title" }, "Measures"),
-    el("p", { class: "hint", style: "margin: 0 0 8px" }, say("Results of your own, besides the built-in ones: how long parts take between two points, how many go through an object, or how many are in some objects together. They show in the report and can be key results.")),
+    el("p", { class: "hint", style: "margin: 0 0 8px" }, say("Results of your own, besides the built-in ones: how long parts take between two points, how many go through an object, how many are in some objects together, or a formula's value for each part, like its lateness. They show in the report and can be key results.")),
     ...names.map(m => measureEditor(tree, m)),
     el("button", { id: "add-measure", onclick: () => addMeasure(tree) }, "+ Measure"));
 }
@@ -2778,7 +2781,11 @@ function measureEditor(tree, m) {
       objectChoice(`${p}.to`, say("Until it leaves (or reaches a sink)"), objects)]
     : kind === "count"
       ? [objectChoice(`${p}.count`, say("Parts leaving (or reaching a sink)"), objects)]
-      : [levelChoice(tree, `${p}.level`, [...graph.servers, ...connections])];
+      : kind === "record"
+        ? [field("Value", `${p}.record`),
+          el("p", { class: "hint", style: "margin: -4px 0 8px" }, say("A formula of the part's attributes, the model's variables and now, like now - due; its mean, lowest and highest are reported.")),
+          objectChoice(`${p}.at`, say("For each part leaving (or reaching a sink)"), objects)]
+        : [levelChoice(tree, `${p}.level`, [...graph.servers, ...connections])];
   return el("div", { class: "resource", "data-measure": m },
     el("div", { class: "row", style: "align-items: center" },
       el("input", { value: m, "aria-label": `measure ${m}`, onchange: e => renameMeasure(m, e.target.value.trim()) }),
@@ -2793,9 +2800,10 @@ function measureEditor(tree, m) {
 function newMeasure(tree, kind, old = {}) {
   const graph = graphOf(tree);
   const keep = kind === "level" ? {} : Object.fromEntries(["of", "when"].filter(k => old[k] !== undefined).map(k => [k, old[k]]));
-  if (kind === "count") return { count: old.to || old.count || graph.sinks[0] || graph.servers[0], ...keep };
+  if (kind === "count") return { count: old.to || old.count || old.at || graph.sinks[0] || graph.servers[0], ...keep };
   if (kind === "level") return { level: graph.servers.slice(0, 1) };
-  return { from: old.from || graph.sources[0], to: old.to || old.count || graph.sinks[0], ...keep };
+  if (kind === "record") return { record: attributesOf(tree)[0] || "now", at: old.to || old.count || old.at || graph.sinks[0], ...keep };
+  return { from: old.from || graph.sources[0], to: old.to || old.count || old.at || graph.sinks[0], ...keep };
 }
 
 function addMeasure(tree) {
@@ -2868,7 +2876,7 @@ function renameMeasure(oldName, newName) {
 function renameInMeasures(tree, oldName, newName) {
   for (const [m, value] of Object.entries(tree.measures || {})) {
     const next = { ...value };
-    for (const key of ["from", "to", "count"]) if (next[key] === oldName) next[key] = newName;
+    for (const key of ["from", "to", "count", "at"]) if (next[key] === oldName) next[key] = newName;
     if ([].concat(next.level ?? []).includes(oldName)) next.level = [].concat(next.level).map(x => x === oldName ? newName : x);
     if (!equal(next, value)) setChange(`measures.${m}`, next);
   }
