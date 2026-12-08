@@ -29,6 +29,9 @@ pub struct RawModel {
     /// written out: name -> distribution.
     #[serde(default)]
     pub distributions: OrderedMap<Spanned<Scalar>>,
+    /// Tables formulas look things up in: name -> its file and key.
+    #[serde(default)]
+    pub tables: OrderedMap<RawTable>,
     #[serde(default)]
     pub sources: OrderedMap<RawSource>,
     #[serde(default)]
@@ -607,6 +610,19 @@ pub struct RawServer {
     pub value_added: bool,
     /// Cost rates per unit of capacity.
     pub cost: Option<RawCost>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RawTable {
+    /// A CSV file kept with the model, with a header.
+    pub file: Spanned<String>,
+    /// The column that names each row's part type, or holds its key.
+    pub key: Spanned<String>,
+    /// A plain-number attribute to find rows by, instead of the part type.
+    pub by: Option<Spanned<String>>,
+    /// Units of time columns: column -> `s`, `min`, `h` or `d`.
+    pub units: Option<Spanned<OrderedMap<String>>>,
 }
 
 #[derive(Debug, Deserialize)]

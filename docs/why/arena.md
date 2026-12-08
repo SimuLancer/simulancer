@@ -79,7 +79,7 @@ The training figure is AnyLogic's published price for a public course, used as a
 - **3D.** Arena animates in 3D; SimuLancer in 2D.
 - **Some logic modules** (Search, Match, Pickup, Dropoff) and Arena's **SIMAN blocks**. Hold and Signal have a counterpart (a queue's `hold`, an object's `signals`), and so do global variables (`variables`), but there's no scripting language: the model language grows a step at a time as real models need it ([#103](https://github.com/SimuLancer/simulancer/issues/103)). Pull production needs none of it: kanban and CONWIP cards are resources the parts carry, as in the [Kanban line template](../guides/templates.md).
 - **Statistics over time of any expression** (Statistic's time-persistent kind): a model's [measures](../models.md#measures-measures) record any expression for each part, and its variables report their mean and highest over time, but not a formula of them over time.
-- **Reading and writing files** during a run.
+- **Writing files** during a run. A model reads CSV files kept with the project, as observed data and as [tables](../models.md#tables-tables), when it loads.
 - **An optimizer** that searches over several decisions at once.
 - **Maturity.** Decades of users, courses, consultants and a textbook. SimuLancer is young, has one maintainer, and its model format can still change.
 

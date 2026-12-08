@@ -117,6 +117,52 @@ pub fn read_column(
     Ok(values)
 }
 
+/// A table in a data file (`tables:`): its header and its rows of fields. The
+/// first row must be the header. `number` reads a field as a number, with a
+/// decimal comma when the separator isn't a comma.
+pub struct TableText {
+    pub header: Vec<String>,
+    pub rows: Vec<Vec<String>>,
+    comma: bool,
+}
+
+impl TableText {
+    pub fn number(&self, field: &str) -> Option<f64> {
+        let field = if self.comma {
+            field.to_string()
+        } else {
+            field.replace(',', ".")
+        };
+        field.trim().parse::<f64>().ok().filter(|v| v.is_finite())
+    }
+}
+
+pub fn read_table(data: &dyn DataFiles, path: &str) -> Result<TableText, String> {
+    check_path(path)?;
+    let text = data.read(path)?;
+    let mut all = rows(&text);
+    let Some(header) = all.next() else {
+        return Err(format!("{path} is empty"));
+    };
+    if header.iter().all(|f| is_number(f)) {
+        return Err(format!(
+            "{path} needs a header: a first row naming its columns"
+        ));
+    }
+    let rows: Vec<Vec<String>> = all.collect();
+    if rows.len() > MOST_ROWS {
+        return Err(format!(
+            "{path} has {} rows; a data file may have at most {MOST_ROWS}",
+            rows.len()
+        ));
+    }
+    Ok(TableText {
+        header,
+        rows,
+        comma: separator(&text) == Some(','),
+    })
+}
+
 /// Values and their cumulative shares (for `discrete`): each different value
 /// once, as likely as it's frequent.
 pub fn frequencies(values: &[f64]) -> (Vec<f64>, Vec<f64>) {

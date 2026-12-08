@@ -7,14 +7,14 @@ use serde_saphyr::Spanned;
 use simulancer_engine::SimTime;
 use simulancer_engine::spec::{
     Arrivals, Attribute, CapacityProfile, Changeover, ConnectionKind, Conveyor, Count,
-    Distribution, Experiment, Expr, Failure, FailureClock, Fleet, Hold, InputRule, MAX_ATTRIBUTES,
-    MAX_CARRIED, MAX_TIMED, Measure, MeasureKind, Node, OnFailure, OrderQuantity, PacedLine,
-    PartCosts, PartFilter, PerType, Place, QueueOrder, Resource, Restock, Routing, Schedule,
-    Server, ServerKind, SetTarget, Sink, Source, Spec, Uptime, Variable, WhenBlocked,
+    Distribution, Experiment, Expr, Failure, FailureClock, Fleet, Hold, InputRule, LookupKey,
+    MAX_ATTRIBUTES, MAX_CARRIED, MAX_TIMED, Measure, MeasureKind, Node, OnFailure, OrderQuantity,
+    PacedLine, PartCosts, PartFilter, PerType, Place, QueueOrder, Resource, Restock, Routing,
+    Schedule, Server, ServerKind, SetTarget, Sink, Source, Spec, Uptime, Variable, WhenBlocked,
 };
 
 use crate::ThroughputPer;
-use crate::data::{DataFiles, FileArgs, frequencies, read_column};
+use crate::data::{DataFiles, FileArgs, frequencies, read_column, read_table};
 use crate::diagnostic::{Diagnostic, Position};
 use crate::expr::{constant, parse_time_distribution_with};
 use crate::formula::{self, Kind as FormulaKind, Names};
@@ -32,6 +32,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         diagnostics: Vec::new(),
         data,
         named: HashMap::new(),
+        tables: Vec::new(),
     };
 
     if raw.format.value != FORMAT {
@@ -164,10 +165,13 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             ),
         }
     }
+    let tables = b.tables(&raw, &entity_names, &attribute_kinds, &variable_names);
+    b.tables = tables.clone();
     let names = Names {
         attributes: &attribute_kinds,
         entities: &entity_names,
         variables: &variable_names,
+        tables: &tables,
     };
     // Signals: named by the objects that send them, in the order first sent.
     let mut signal_names: Vec<String> = Vec::new();
@@ -1085,6 +1089,14 @@ fn part_costs(spec: &Spec, costs: &Costs) -> Option<PartCosts> {
     })
 }
 
+/// A table column's name and the unit in its header, if any: `cut_time [min]`.
+fn column_name(header: &str) -> (&str, Option<&str>) {
+    match header.split_once('[') {
+        Some((name, rest)) => (name.trim(), rest.strip_suffix(']').map(str::trim)),
+        None => (header.trim(), None),
+    }
+}
+
 /// Whether a formula draws at random.
 fn draws(e: &Expr) -> bool {
     match e {
@@ -1096,7 +1108,8 @@ fn draws(e: &Expr) -> bool {
         | Expr::Attribute(_)
         | Expr::Variable(_)
         | Expr::Now
-        | Expr::IsType(_) => false,
+        | Expr::IsType(_)
+        | Expr::Lookup { .. } => false,
     }
 }
 
@@ -1716,6 +1729,8 @@ struct Builder<'a> {
     /// The model's named distributions (`distributions:`); `None` for one
     /// with an error, reported at its definition.
     named: HashMap<String, Option<Distribution>>,
+    /// The model's tables (`tables:`), for times read from a column.
+    tables: Vec<formula::Table>,
 }
 
 impl Builder<'_> {
@@ -2612,6 +2627,7 @@ impl Builder<'_> {
                     attributes: &[],
                     entities: &[],
                     variables,
+                    tables: &[],
                 };
                 match formula::parse(&until.value, &names) {
                     Ok((expr, _)) if only_variables(&expr) => Some(Hold::Condition(expr)),
@@ -2791,6 +2807,252 @@ impl Builder<'_> {
 
     /// An optional `schedule:` reference: `Some(None)` when absent,
     /// `Some(Some(i))` when known, `None` (an error) when unknown.
+    /// The model's tables (`tables:`), read from their files. A table with an
+    /// error is left out, so formulas naming it fail too.
+    fn tables(
+        &mut self,
+        raw: &RawModel,
+        entities: &[&str],
+        attributes: &[(&str, FormulaKind)],
+        variables: &[&str],
+    ) -> Vec<formula::Table> {
+        let mut out = Vec::new();
+        for (name, t) in &raw.tables.0 {
+            self.check_name(name);
+            if let Some(message) = formula::reserved(&name.value) {
+                self.error(name, message.replace("an attribute's", "a table's"));
+                continue;
+            }
+            if attributes.iter().any(|(a, _)| *a == name.value)
+                || variables.contains(&name.value.as_str())
+            {
+                self.error(
+                    name,
+                    format!("`{}` is already an attribute or a variable; a table needs a name of its own", name.value),
+                );
+                continue;
+            }
+            let text = match read_table(self.data, &t.file.value) {
+                Ok(text) => text,
+                Err(message) => {
+                    self.error(&t.file, message);
+                    continue;
+                }
+            };
+            let file = &t.file.value;
+            let Some(key_column) = text
+                .header
+                .iter()
+                .position(|h| column_name(h).0 == t.key.value)
+            else {
+                self.error(
+                    &t.key,
+                    format!(
+                        "{file} has no column `{}` (columns: {})",
+                        t.key.value,
+                        text.header.join(", ")
+                    ),
+                );
+                continue;
+            };
+            // Each value column's name and unit: `cut_time [min]`, or `units`.
+            let units = t.units.as_ref().map(|u| &u.value.0);
+            let mut columns = Vec::new();
+            let mut ok = true;
+            for (i, header) in text.header.iter().enumerate() {
+                if i == key_column {
+                    continue;
+                }
+                let (column, unit) = column_name(header);
+                let unit = units
+                    .and_then(|u| {
+                        u.iter()
+                            .find(|(c, _)| c.value == column)
+                            .map(|(_, u)| u.as_str())
+                    })
+                    .or(unit);
+                let scale = match unit {
+                    None => None,
+                    Some(u) => match parse_quantity(
+                        &format!("1 {u}"),
+                        Dimension::Time,
+                        &DefaultUnits::default(),
+                    ) {
+                        Ok(s) => Some(s),
+                        Err(_) => {
+                            self.error(
+                                &t.file,
+                                format!("{file}: the unit of `{column}` is `{u}`, and a table's units are times: s, min, h or d"),
+                            );
+                            ok = false;
+                            continue;
+                        }
+                    },
+                };
+                columns.push((i, column.to_string(), scale));
+            }
+            if let Some(u) = units {
+                for (c, _) in u {
+                    if !columns.iter().any(|(_, n, _)| *n == c.value) {
+                        self.error(
+                            c,
+                            format!(
+                                "`units` names `{}`, and {file} has no such value column",
+                                c.value
+                            ),
+                        );
+                        ok = false;
+                    }
+                }
+            }
+            // The rows' keys: part types, or numbers for an attribute.
+            let key = match &t.by {
+                None => None,
+                Some(by) => match attributes.iter().position(|(a, _)| *a == by.value) {
+                    Some(i) if attributes[i].1 == FormulaKind::Number => Some(i),
+                    Some(_) => {
+                        self.error(
+                            by,
+                            format!(
+                                "`by` names a plain-number attribute, and `{}` holds a time",
+                                by.value
+                            ),
+                        );
+                        ok = false;
+                        None
+                    }
+                    None => {
+                        self.error(
+                            by,
+                            format!("`by` names an attribute, and there's no `{}`", by.value),
+                        );
+                        ok = false;
+                        None
+                    }
+                },
+            };
+            let mut rows: Vec<(f64, usize)> = Vec::new(); // (key, row)
+            for (r, row) in text.rows.iter().enumerate() {
+                let field = row.get(key_column).map_or("", |f| f.as_str());
+                let line = r + 2;
+                match key {
+                    None => {
+                        // Rows for part types the model doesn't have are skipped.
+                        if let Some(e) = entities.iter().position(|e| *e == field) {
+                            if rows.iter().any(|(k, _)| *k == e as f64) {
+                                self.error(
+                                    &t.file,
+                                    format!(
+                                        "{file}, row {line}: part type `{field}` has a row already"
+                                    ),
+                                );
+                                ok = false;
+                            }
+                            rows.push((e as f64, r));
+                        }
+                    }
+                    Some(_) => match text.number(field) {
+                        Some(k) => {
+                            if rows.iter().any(|(x, _)| *x == k) {
+                                self.error(
+                                    &t.file,
+                                    format!("{file}, row {line}: key {k} has a row already"),
+                                );
+                                ok = false;
+                            }
+                            rows.push((k, r));
+                        }
+                        None => {
+                            self.error(
+                                &t.file,
+                                format!("{file}, row {line}: the key `{field}` isn't a number"),
+                            );
+                            ok = false;
+                        }
+                    },
+                }
+            }
+            if key.is_some() && rows.is_empty() {
+                self.error(&t.file, format!("{file} has no rows"));
+                ok = false;
+            }
+            rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut values_of = Vec::new();
+            for (i, column, scale) in &columns {
+                let mut values = Vec::with_capacity(rows.len());
+                for &(_, r) in &rows {
+                    let field = text.rows[r].get(*i).map_or("", |f| f.as_str());
+                    match text.number(field) {
+                        Some(v) => values.push(v * scale.unwrap_or(1.0)),
+                        None => {
+                            self.error(
+                                &t.file,
+                                format!(
+                                    "{file}, row {}: `{field}` in `{column}` isn't a number",
+                                    r + 2
+                                ),
+                            );
+                            ok = false;
+                            break;
+                        }
+                    }
+                }
+                values_of.push(values);
+            }
+            if !ok {
+                continue;
+            }
+            let (lookup, missing) = match key {
+                None => (
+                    LookupKey::Type,
+                    entities
+                        .iter()
+                        .enumerate()
+                        .filter(|(e, _)| !rows.iter().any(|(k, _)| *k == *e as f64))
+                        .map(|(_, n)| n.to_string())
+                        .collect(),
+                ),
+                Some(index) => (
+                    LookupKey::Attribute {
+                        index,
+                        keys: rows.iter().map(|(k, _)| *k).collect(),
+                    },
+                    Vec::new(),
+                ),
+            };
+            let columns = columns
+                .iter()
+                .zip(values_of)
+                .map(|((_, column, scale), values)| {
+                    let kind = if scale.is_some() {
+                        FormulaKind::Time
+                    } else {
+                        FormulaKind::Number
+                    };
+                    // By part type: one value per type, NaN for those without a row.
+                    let values: Vec<f64> = match key {
+                        None => (0..entities.len())
+                            .map(|e| {
+                                rows.iter()
+                                    .position(|(k, _)| *k == e as f64)
+                                    .map_or(f64::NAN, |at| values[at])
+                            })
+                            .collect(),
+                        Some(_) => values,
+                    };
+                    (column.clone(), kind, values.into())
+                })
+                .collect();
+            out.push(formula::Table {
+                name: name.value.clone(),
+                key: lookup,
+                columns,
+                missing,
+            });
+        }
+        out
+    }
+
     /// A server's or a fleet's failures; `None` after an error. Only servers
     /// count parts.
     fn failures(
@@ -3376,6 +3638,46 @@ impl Builder<'_> {
         types: &Types,
         what: &str,
     ) -> Option<PerType<Distribution>> {
+        // A time column of a table by part type: one constant time per type.
+        if let raw::RawPerType::Same(Scalar::Text(text)) = &value.value
+            && let Some((table, column)) = text.trim().split_once('.')
+            && let Some(t) = self.tables.iter().find(|t| t.name == table)
+        {
+            let t = t.clone();
+            let Some((_, kind, values)) = t.columns.iter().find(|(c, _, _)| c == column) else {
+                let columns: Vec<String> = t.columns.iter().map(|c| format!("`{}`", c.0)).collect();
+                self.error(
+                    value,
+                    format!(
+                        "table `{table}` has no column `{column}` (columns: {})",
+                        columns.join(", ")
+                    ),
+                );
+                return None;
+            };
+            if t.key != LookupKey::Type {
+                self.error(
+                    value,
+                    format!("a time per part type reads a table found by part type, and `{table}` is found by an attribute"),
+                );
+                return None;
+            }
+            if *kind != FormulaKind::Time {
+                self.error(
+                    value,
+                    format!("`{table}.{column}` holds plain numbers: give the column a unit, in its header (`{column} [min]`) or in the table's `units`"),
+                );
+                return None;
+            }
+            // Part types without a row have no time: the same check as a
+            // per-type map that leaves one out says so if they get here.
+            return Some(PerType::ByType(
+                values
+                    .iter()
+                    .map(|v| (!v.is_nan()).then_some(Distribution::Constant(*v)))
+                    .collect(),
+            ));
+        }
         match &value.value {
             raw::RawPerType::Same(v) => Some(PerType::Same(self.distribution_at(value, v, "")?)),
             raw::RawPerType::ByType(map) => {
@@ -4052,7 +4354,11 @@ fn observations(
 fn only_variables(expr: &Expr) -> bool {
     match expr {
         Expr::Value(_) | Expr::Seconds(_) | Expr::Variable(_) => true,
-        Expr::Attribute(_) | Expr::Now | Expr::Draw { .. } | Expr::IsType(_) => false,
+        Expr::Attribute(_)
+        | Expr::Now
+        | Expr::Draw { .. }
+        | Expr::IsType(_)
+        | Expr::Lookup { .. } => false,
         Expr::Neg(x) | Expr::Not(x) => only_variables(x),
         Expr::Binary(_, a, b) => only_variables(a) && only_variables(b),
     }

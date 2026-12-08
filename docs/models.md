@@ -106,6 +106,34 @@ servers:
 - **Checks:** an unknown name is an error at the field, listing the model's distributions. A mistake in a definition is reported once, at the definition. A name follows the usual rule (letters, digits, `_` and `-`, starting with a letter or `_`). An unused distribution is fine.
 - **On the Modeling page:** they're under **Definitions › Distributions**, each edited with the same control as any time field, with who uses it. In a time field, **One of the model's distributions** picks one.
 
+### Tables (`tables`)
+
+Product data often lives in a spreadsheet: a process time per product, a due-date allowance per customer class. A **table** reads it from a CSV file kept with the model, so it isn't copied into the model by hand:
+
+```yaml
+tables:
+  products: { file: data/products.csv, key: product }               # rows by part type
+  allowance: { file: data/allowance.csv, key: class, by: priority }  # rows by an attribute
+servers:
+  cut: { process_time: products.cut_time }                          # a time per part type
+sources:
+  orders: { creates: { frame: 0.6, fork: 0.4 }, interarrival: "5 min", sets: { due: "now + allowance.hours * 1 h" } }
+```
+
+```text
+product;cut_time [min];batch        class,hours
+frame;2,5;10                        1,4
+fork;1,5;20                         3,8
+                                    5,24
+```
+
+- **The file** has a header. `key` names the column that finds a part's row; the other columns are values: plain numbers, or times when their header has a unit in brackets (`cut_time [min]`) or the table says so (`units: { cut_time: min }`, in `s`, `min`, `h` or `d`). Separators and decimal commas as for [data files](#using-observed-data).
+- **By part type** (the default): the key column names part types. Rows for types the model doesn't have are skipped. **By an attribute** (`by: priority`, a plain-number attribute): the key column holds numbers, and a part's row is the last one whose key is at or below its value, or the first row when it's below them all, like a step: classes 1 and 2 get 4 h, 3 and 4 get 8 h, 5 and up 24 h.
+- **In formulas,** `table.column` is the column's value for the part, anywhere a formula goes: `sets`, routing conditions, a measure's `record` or `when`. A table by part type needs a row for every part type for that. Its columns' names are its header's, without the unit, so they follow the rule for names.
+- **As a time per part type,** a time column of a table by part type stands in for a process time: `process_time: products.cut_time` is the same as `{ frame: "2.5 min", fork: "1.5 min" }`. Types without a row have no time, which is an error if they get to the server.
+- **Read once,** when the model loads, and copied into each run as data files are, so results can be traced to the data. Nothing writes to a table during a run: the event log and the result files carry what a run produces.
+- **On the Modeling page:** under **Definitions › Data files**, **Use as a table…** turns a file into a table, with its key column and how rows are found. A server's process time offers **A table's column, per part type**.
+
 ## Part types (`entities`)
 
 ```yaml

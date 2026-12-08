@@ -7,7 +7,9 @@
 //! be added to a plain number. Plain numbers are always plain numbers here;
 //! the model's default units don't apply.
 
-use simulancer_engine::spec::{BinaryOp, Expr};
+use std::sync::Arc;
+
+use simulancer_engine::spec::{BinaryOp, Expr, LookupKey};
 
 use crate::expr::{is_distribution, parse_number_distribution, parse_time_distribution};
 use crate::units::{DefaultUnits, Dimension, parse_quantity};
@@ -39,6 +41,20 @@ pub struct Names<'a> {
     pub entities: &'a [&'a str],
     /// The model's variables, in [`simulancer_engine::Spec`] order: plain numbers.
     pub variables: &'a [&'a str],
+    /// The model's tables, read as `table.column`.
+    pub tables: &'a [Table],
+}
+
+/// A table formulas look things up in (`tables:`), read from its file.
+#[derive(Debug, Clone)]
+pub struct Table {
+    pub name: String,
+    pub key: LookupKey,
+    /// Each column's name, what it holds, and its value for each part type
+    /// (with [`LookupKey::Type`]) or each key.
+    pub columns: Vec<(String, Kind, Arc<[f64]>)>,
+    /// By part type: the part types it has no row for.
+    pub missing: Vec<String>,
 }
 
 const TIME_UNITS: &[&str] = &["ms", "s", "min", "h", "d"];
@@ -341,6 +357,9 @@ impl Parser<'_> {
         if word == "now" {
             return Ok((Expr::Now, Kind::Time));
         }
+        if let Some(table) = self.names.tables.iter().find(|t| t.name == word) {
+            return self.lookup(table);
+        }
         if let Some(i) = self.names.attributes.iter().position(|(n, _)| *n == word) {
             return Ok((Expr::Attribute(i), self.names.attributes[i].1));
         }
@@ -372,6 +391,53 @@ impl Parser<'_> {
             } else {
                 known.join(", ")
             }
+        ))
+    }
+
+    /// After a table's name: `.column`, the column's value for the part.
+    fn lookup(&mut self, table: &Table) -> Result<(Expr, Kind), String> {
+        let columns = || {
+            table
+                .columns
+                .iter()
+                .map(|(c, _, _)| format!("`{c}`"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        if !self.rest().starts_with('.') {
+            return Err(format!(
+                "`{}` is a table: name a column, like `{}.{}`, in `{}`",
+                table.name,
+                table.name,
+                table.columns.first().map_or("column", |c| c.0.as_str()),
+                self.whole()
+            ));
+        }
+        self.pos += 1;
+        let column = self.peek_word().to_string();
+        let Some((_, kind, values)) = table.columns.iter().find(|(c, _, _)| *c == column) else {
+            return Err(format!(
+                "table `{}` has no column `{column}` (columns: {})",
+                table.name,
+                columns()
+            ));
+        };
+        if !table.missing.is_empty() {
+            return Err(format!(
+                "table `{}` has no row for part type{} {}: every part type needs one for a formula to look it up",
+                table.name,
+                if table.missing.len() == 1 { "" } else { "s" },
+                table.missing.join(", ")
+            ));
+        }
+        self.pos += column.len();
+        Ok((
+            Expr::Lookup {
+                name: format!("{}.{column}", table.name).into(),
+                key: table.key.clone(),
+                values: values.clone(),
+            },
+            *kind,
         ))
     }
 
@@ -473,6 +539,7 @@ mod tests {
         attributes: ATTRIBUTES,
         entities: &["frame", "wheel-set"],
         variables: &[],
+        tables: &[],
     };
 
     fn kind(text: &str) -> Kind {
