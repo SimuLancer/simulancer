@@ -62,6 +62,10 @@ enum Command {
         /// Layout file to check [default: <model>.layout.yaml next to the model, if present].
         #[arg(long)]
         layout: Option<PathBuf>,
+        /// Folder the model's data files (`file:`) are read from [default: the
+        /// model's folder, or a scenario's base's].
+        #[arg(long)]
+        data_dir: Option<PathBuf>,
     },
     /// Run a model's experiment, print a summary and write result files.
     Run(RunArgs),
@@ -98,6 +102,14 @@ struct CalibrateArgs {
     /// Write a scenario file with the calibrated values.
     #[arg(long)]
     write: Option<PathBuf>,
+    /// Write calibration.json (the values, the distances and the observed
+    /// results before and after) in this folder.
+    #[arg(short, long)]
+    output_dir: Option<PathBuf>,
+    /// Folder the model's data files (`file:`) are read from [default: the
+    /// model's folder, or a scenario's base's].
+    #[arg(long)]
+    data_dir: Option<PathBuf>,
 }
 
 #[derive(Args)]
@@ -114,6 +126,10 @@ struct TestArgs {
     /// Where to write each model's result files [default: results/<model name>].
     #[arg(short, long)]
     output_dir: Option<PathBuf>,
+    /// Folder the model's data files (`file:`) are read from [default: the
+    /// model's folder, or a scenario's base's].
+    #[arg(long)]
+    data_dir: Option<PathBuf>,
 }
 
 #[derive(Args)]
@@ -148,6 +164,10 @@ struct CompareArgs {
     /// Where to write comparison.json [default: results/<base>-vs-<scenario>].
     #[arg(short, long)]
     output_dir: Option<PathBuf>,
+    /// Folder both models' data files (`file:`) are read from [default: each
+    /// model's folder, or a scenario's base's].
+    #[arg(long)]
+    data_dir: Option<PathBuf>,
 }
 
 #[derive(Args)]
@@ -169,13 +189,21 @@ struct RunArgs {
     /// Layout file for the animation [default: <model>.layout.yaml next to the model, if present].
     #[arg(long)]
     layout: Option<PathBuf>,
+    /// Folder the model's data files (`file:`) are read from [default: the
+    /// model's folder, or a scenario's base's].
+    #[arg(long)]
+    data_dir: Option<PathBuf>,
 }
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
     match &cli.command {
-        Command::Validate { model, layout } => {
-            let Some(loaded) = load(model) else {
+        Command::Validate {
+            model,
+            layout,
+            data_dir,
+        } => {
+            let Some(loaded) = load(model, data_dir.as_deref()) else {
                 return ExitCode::FAILURE;
             };
             print!("{}", describe(model, &loaded));
@@ -248,8 +276,8 @@ fn thread_count(requested: Option<usize>) -> usize {
 }
 
 /// Loads a model or a scenario, printing any errors to stderr.
-fn load(path: &Path) -> Option<Model> {
-    match files::load_model(path) {
+fn load(path: &Path, data_dir: Option<&Path>) -> Option<Model> {
+    match files::load_model(path, data_dir) {
         Ok(model) => Some(model),
         Err(failure) => {
             eprint!("{}", failure.render());
@@ -259,8 +287,9 @@ fn load(path: &Path) -> Option<Model> {
 }
 
 fn compare_scenarios(args: &CompareArgs) -> Result<(), String> {
-    let base = load(&args.base).ok_or("the base model has errors (see above)")?;
-    let scenario = load(&args.scenario).ok_or("the scenario has errors (see above)")?;
+    let data_dir = args.data_dir.as_deref();
+    let base = load(&args.base, data_dir).ok_or("the base model has errors (see above)")?;
+    let scenario = load(&args.scenario, data_dir).ok_or("the scenario has errors (see above)")?;
     let (mut base_spec, mut scenario_spec) = (base.spec.clone(), scenario.spec.clone());
     if let Some(n) = args.replications {
         if n == 0 {
@@ -351,8 +380,8 @@ fn expectations_text(outcomes: &[expect::Outcome]) -> String {
 fn test_models(args: &TestArgs) -> Result<bool, String> {
     let (mut met, mut total, mut failed_models) = (0, 0, Vec::new());
     for path in &args.models {
-        let model =
-            load(path).ok_or_else(|| format!("{} has errors (see above)", path.display()))?;
+        let model = load(path, args.data_dir.as_deref())
+            .ok_or_else(|| format!("{} has errors (see above)", path.display()))?;
         let out_dir = match &args.output_dir {
             Some(dir) if args.models.len() > 1 => dir.join(&model.name),
             Some(dir) => dir.clone(),
@@ -469,14 +498,20 @@ fn fit_command(args: &FitArgs) -> Result<(), String> {
 }
 
 fn calibrate_command(args: &CalibrateArgs) -> Result<(), String> {
-    let source = std::fs::read_to_string(&args.model)
-        .map_err(|e| format!("can't read {}: {e}", args.model.display()))?;
+    if args.write.is_some()
+        && simulancer_model::is_scenario(&fs::read_to_string(&args.model).unwrap_or_default())
+    {
+        return Err(
+            "--write writes a scenario of a model file: give the model, not a scenario".into(),
+        );
+    }
+    let source = files::full_source(&args.model)?;
     let params = args
         .vary
         .iter()
         .map(|v| calibrate::Parameter::parse(v))
         .collect::<Result<Vec<_>, _>>()?;
-    let data = files::DirData::next_to(&args.model);
+    let data = files::data_for(&args.model, args.data_dir.as_deref());
     let c = calibrate::calibrate(
         &source,
         &data,
@@ -501,6 +536,40 @@ fn calibrate_command(args: &CalibrateArgs) -> Result<(), String> {
     println!(
         "\nA calibrated model matches the periods it was tuned to: check it against periods it wasn't calibrated on before trusting it."
     );
+    if let Some(dir) = &args.output_dir {
+        fs::create_dir_all(dir).map_err(|e| format!("can't create {}: {e}", dir.display()))?;
+        let parameters: Vec<_> = params
+            .iter()
+            .zip(&c.start)
+            .zip(&c.values)
+            .map(|((p, start), value)| {
+                serde_json::json!({
+                    "path": p.path, "low": p.low, "high": p.high, "unit": p.unit,
+                    "start": start, "value": value,
+                    "start_text": p.text(*start), "value_text": p.text(*value),
+                })
+            })
+            .collect();
+        let observed: Vec<_> = c
+            .observed
+            .iter()
+            .map(|o| serde_json::json!({ "before": o.before, "after": o.after }))
+            .collect();
+        let json = serde_json::json!({
+            "format": "simulancer-calibration/0.1",
+            "simulancer_version": env!("CARGO_PKG_VERSION"),
+            "runs": c.runs,
+            "distance_before": c.distance_before,
+            "distance": c.distance,
+            "parameters": parameters,
+            "changes": c.changes,
+            "observed": observed,
+        });
+        let path = dir.join("calibration.json");
+        let text = serde_json::to_string_pretty(&json).expect("plain JSON values");
+        fs::write(&path, text).map_err(|e| format!("can't write {}: {e}", path.display()))?;
+        println!("wrote {}", path.display());
+    }
     if let Some(path) = &args.write {
         let name = simulancer_model::to_tree(&source)
             .ok()
@@ -533,7 +602,8 @@ fn relative_to(model: &Path, scenario: &Path) -> String {
 }
 
 fn run(args: &RunArgs) -> Result<(), String> {
-    let model = load(&args.model).ok_or("the model has errors (see above)")?;
+    let model =
+        load(&args.model, args.data_dir.as_deref()).ok_or("the model has errors (see above)")?;
     let layout = match files::load_layout(&args.model, args.layout.as_deref(), &model) {
         Ok(layout) => layout,
         Err(failure) => {
@@ -548,9 +618,10 @@ fn run(args: &RunArgs) -> Result<(), String> {
         .output_dir
         .clone()
         .unwrap_or_else(|| Path::new("results").join(&model.name));
-    let source = std::fs::read_to_string(&args.model)
-        .map_err(|e| format!("can't read {}: {e}", args.model.display()))?;
-    let data = files::DirData::next_to(&args.model);
+    // The whole model (a scenario's base with its changes), so a scenario's
+    // data are resampled as the model it describes.
+    let source = files::full_source(&args.model)?;
+    let data = files::data_for(&args.model, args.data_dir.as_deref());
     let resample = |b: u32| files::resampled(&source, &data, b);
     let outcome = runner::execute(
         &model,

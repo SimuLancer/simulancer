@@ -119,11 +119,47 @@ pub fn read(path: &Path) -> Result<String, LoadFailure> {
     })
 }
 
-/// Loads a model or a scenario file.
-pub fn load_model(path: &Path) -> Result<Model, LoadFailure> {
+/// Where a model's data files are read from: `data_dir` when given, or the
+/// folder of the model (a scenario's base).
+pub fn data_for(path: &Path, data_dir: Option<&Path>) -> DirData {
+    match data_dir {
+        Some(dir) => DirData::in_dir(dir.to_path_buf()),
+        None => {
+            let source = fs::read_to_string(path).unwrap_or_default();
+            match simulancer_model::parse_scenario(&source) {
+                Ok(s) if simulancer_model::is_scenario(&source) => {
+                    DirData::next_to(&scenario_base(path, &s.base.value))
+                }
+                _ => DirData::next_to(path),
+            }
+        }
+    }
+}
+
+/// The whole model a file describes, as YAML: the file itself, or a
+/// scenario's base with its changes made.
+pub fn full_source(path: &Path) -> Result<String, String> {
+    let source =
+        fs::read_to_string(path).map_err(|e| format!("can't read {}: {e}", path.display()))?;
+    if !simulancer_model::is_scenario(&source) {
+        return Ok(source);
+    }
+    let scenario = simulancer_model::parse_scenario(&source)
+        .map_err(|e| e.render(&path.display().to_string(), &source))?;
+    let base_path = scenario_base(path, &scenario.base.value);
+    let base = fs::read_to_string(&base_path)
+        .map_err(|e| format!("can't read {}: {e}", base_path.display()))?;
+    simulancer_model::merge(&scenario, &base)
+        .map(|m| m.text)
+        .map_err(|e| e.render(&path.display().to_string(), &source))
+}
+
+/// Loads a model or a scenario file, reading data files from `data_dir` when
+/// given (see [`data_for`]).
+pub fn load_model(path: &Path, data_dir: Option<&Path>) -> Result<Model, LoadFailure> {
     let source = read(path)?;
     if !simulancer_model::is_scenario(&source) {
-        return simulancer_model::load_with_data(&source, &DirData::next_to(path))
+        return simulancer_model::load_with_data(&source, &data_for(path, data_dir))
             .map_err(|error| invalid(path.to_path_buf(), source, error, None));
     }
     let scenario = match simulancer_model::parse_scenario(&source) {
@@ -135,7 +171,7 @@ pub fn load_model(path: &Path) -> Result<Model, LoadFailure> {
     match simulancer_model::load_scenario_with_data(
         &scenario,
         &base_source,
-        &DirData::next_to(&base_path),
+        &data_for(path, data_dir),
     ) {
         Ok(model) => Ok(model),
         Err(ScenarioError::Scenario(error)) => {
