@@ -50,7 +50,15 @@ nav:
   - Getting started: getting-started.md
   - Tutorial: tutorial.md
   - Guide:
-      - Model files: models.md
+      - How a model works: models.md
+      - Objects:
+          - Sources: objects/sources.md
+          - Servers: objects/servers.md
+          - Batches and assembly: objects/batches.md
+          - Conveyors: objects/conveyors.md
+          - Queues: objects/queues.md
+          - Sinks: objects/sinks.md
+          - Routing and merging: objects/routing.md
       - Definitions:
           - Part types: definitions/part-types.md
           - Part attributes: definitions/attributes.md

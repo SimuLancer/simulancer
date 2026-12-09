@@ -1,13 +1,14 @@
 """Takes the documentation's screenshots: the tutorial's Packing line, built
 from a blank project the way docs/tutorial.md tells it, the conveyor line's
-warm-up check, the bottling line's V-graph, and the warehouse template's
-vehicles for docs/definitions/vehicles.md.
+warm-up check, the bottling line's V-graph, the warehouse template's
+vehicles for docs/definitions/vehicles.md, and an object's panel for each page
+under docs/objects/.
 
 Usage: docs_screenshots.py <server url> <marionette port> <screenshot dir> <conveyor-line report.html>
 Run by tests/ui/docs-screenshots.sh, which starts the server (on a new, empty
 data folder) and Firefox, then converts the screenshots for docs/images/.
 """
-import base64, json, sys, time, urllib.request
+import base64, json, sys, time, urllib.error, urllib.request
 from marionette import Browser
 
 url, port, out, report, line_report = sys.argv[1].rstrip("/"), int(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5]
@@ -189,3 +190,31 @@ b.wait("return document.querySelector('[data-vehicles=forklifts]') !== null", 10
 b.js("document.querySelector('[data-vehicles=forklifts]').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
 b.wait("return document.getElementById('f-vehicles-forklifts-count') !== null", 10)
 shot("definitions-vehicles")
+
+# 9. An object's panel for each page under docs/objects/, from the templates.
+def project(template):
+    request = urllib.request.Request(url + "/api/v1/projects", method="POST",
+        data=json.dumps({"id": template, "template": template}).encode(), headers={"content-type": "application/json"})
+    try:
+        urllib.request.urlopen(request).close()
+    except urllib.error.HTTPError as e:  # made by an earlier shot
+        if e.code != 409:
+            raise
+
+for page, template, selector, name in [
+    ("sources", "bank-branch", "data-object", "door"),
+    ("servers", "two-cells", "data-object", "mill_b"),
+    ("batches", "bike-assembly", "data-object", "assembly"),
+    ("conveyors", "two-cells", "data-connection", "c_a"),
+    ("queues", "bank-branch", "data-connection", "teller_line"),
+    ("sinks", "assembly-line", "data-object", "scrap"),
+    ("routing", "two-cells", "data-object", "inspect"),
+]:
+    project(template)
+    b.go(f"{url}/modeling?project={template}")
+    b.wait(f"return document.querySelector('[{selector}=\"{name}\"]') !== null", 10)
+    b.js(f"document.querySelector('[{selector}=\"{name}\"]').dispatchEvent(new MouseEvent('click', {{bubbles: true}}))")
+    b.wait(f"return document.querySelector('.panel h3')?.textContent === {name!r}", 10)
+    if page == "routing":  # the Flow section, with the output rule
+        b.js("const f = document.querySelector('.panel details[data-section=flow]'); f.open = true; f.scrollIntoView({block: 'start'})")
+    shot(f"objects-{page}")

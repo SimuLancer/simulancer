@@ -39,7 +39,7 @@ it runs on a laptop, a CI job or a shared server for the whole team.
 - [Why open source](why/index.md): what's wrong with commercial simulation tools, how SimuLancer answers each problem, and a comparison table; and, tool by tool, what [Arena](why/arena.md), [Simio](why/simio.md), [FlexSim](why/flexsim.md), [Plant Simulation](why/plant-simulation.md) and [AnyLogic](why/anylogic.md) cost and what changes when you switch, and [what changes for SimPy users](why/simpy.md).
 - [Getting started](getting-started.md): download it, run an example, open the web app.
 - [Tutorial](tutorial.md): build a model from scratch on the Modeling page and compare a scenario.
-- [Model files](models.md): the YAML format, object by object.
+- [How a model works](models.md): the YAML format, then a page for each object and definition.
 - [Modeling guides](guides/index.md): failures, shifts, shared operators, rework, restocking, vehicles and priorities, each with a complete model, plus choosing distributions and a checklist.
 - [Methods](methods/replications.md): replications, warm-up, comparisons and how the engine is validated.
 - [HTTP API](api.md): everything the web app does, for scripts and integrations.

@@ -1,4 +1,4 @@
-# Model files
+# How a model works
 
 A model is one YAML file (format `simulancer/0.1`). The Modeling page writes the same files, so everything here can also be done there.
 
@@ -82,218 +82,45 @@ What the model defines once and its objects use. On the Modeling page they're un
 - [Data files and tables](definitions/data-files.md) (`tables`): observed values and tables read from CSV files.
 - [Experiment](definitions/experiment.md) (`experiment`): replications, run length, warm-up and seed.
 
-## Sources
+## Objects
 
-```yaml
-sources:
-  arrivals:
-    creates: frame                       # or a mix: { frame: 0.25, wheel: 0.75 }
-    interarrival: "exponential(1 min)"   # time between arrivals
-    when_blocked: wait                   # wait (default) or drop
-    output: { rule: round_robin }        # needed with several outgoing conveyors
-```
+What parts flow through, each with a page of its own. On the Modeling page they're under **Components**, in the bar on the left, and the connections are made by dragging from one object to the next.
 
-- **The first part** arrives at time 0 (with `interarrival`).
-- **Arrivals by time of day:** instead of `interarrival`, give `arrivals_per_hour`, a rate for each period of the day:
+### Sources
 
-  ```yaml
-  sources:
-    door:
-      creates: customer
-      arrivals_per_hour: { "10:00-12:00": 40, "12:00-14:00": 70, "14:00-16:00": 45 }
-  ```
+Where parts come in: on a clock, at rates by time of day, from the arrival times in a data file, or in groups. See [Sources](objects/sources.md).
 
-  Arrivals are random (a Poisson process) at each period's rate, the same every day, and none outside the periods. A period can run past midnight (`"22:00-02:00"`). With a `schedule` too, the source only creates parts while both say so (e.g. the rate by time of day, on weekdays only).
-- **Arrival times from a data file:** instead of `interarrival`, `arrival_times` replays the arrivals that happened, from a column of times:
+### Restocking
 
-  ```yaml
-  sources:
-    door:
-      creates: customer
-      arrival_times: { file: data/arrivals_2026_11_03.csv, column: minute, unit: min }
-  ```
+A source can keep a queue stocked instead, ordering when the stock runs low. See [Restocking a queue](objects/sources.md#restocking-a-queue).
 
-  The times count from the start of the run (00:00 of the first day, warm-up included), in any order; two equal times are two arrivals at once. Every replication sees the same arrivals, so the confidence intervals cover only the model's other randomness (process times, routing...), and the report says so. None arrive after the last time in the file. A part that can't get on (`when_blocked: wait`) delays the next arrival until it does, as with `interarrival`. A source that replays times has no `schedule` or `arrivals_per_hour`: the file already says when parts come. `file`, `column` and `unit` work as for [a distribution from a data file](definitions/data-files.md#using-observed-data).
-- **A mix of types:** each arrival's type is drawn with the given shares, which must add up to 1.
-- **Arrivals in groups:** `group: 20` (or `group: { min: 20, max: 30 }`, each size equally likely, or `group: "discrete(10: 20%, 20: 80%)"`) makes each arrival bring that many parts at once, like a truck of pallets. They get on in order; once one has to wait, the rest wait behind it, and the next arrival time starts when the last has got on. With `when_blocked: drop`, each part that finds no room is lost. All of a group arrive at the same instant, so a queue with room for one takes one of them before the next object takes anything.
-- **`when_blocked`:** what happens when the outgoing conveyor is full.
-  - `wait` stops the source until there's room. The next interarrival time starts when the part gets on.
-  - `drop` discards the part and counts it as lost.
+### Servers
 
-## Restocking
+Machines, stations and people that work on parts, with failures, schedules, resources, changeovers and splitting. See [Servers](objects/servers.md).
 
-A source can keep a queue stocked instead of creating parts on a clock:
+### Batches and assembly
 
-```yaml
-sources:
-  trucks:
-    creates: pallet
-    restocks: racks              # the queue it keeps stocked
-    reorder_point: 250           # order when the stock position falls to this
-    order: 25                    # parts per order; or order_up_to: 300
-    lead_time: "uniform(18 h, 30 h)"
-    review_every: "1 d"          # optional: check periodically instead of all the time
-queues:
-  racks: { from: putaway, to: break_pallet, capacity: 300, starts_with: 150 }
-```
+Servers that work on several parts together, or turn a kit of parts into one new part. See [Batches and assembly](objects/batches.md).
 
-- **The stock position** is what the queue holds, plus what the source has delivered that hasn't got to the queue yet (on the dock, being put away), plus what's on order. When it's at or below `reorder_point`, the source orders: `order` parts at a time, as many orders as it takes to get above the reorder point, or with `order_up_to`, enough to bring the position up to that level.
-- **When it checks:** every time a part leaves the queue, or with `review_every`, at that interval from time 0.
-- **Deliveries** come after the `lead_time`, all at once, like a group arrival. With a `schedule`, a delivery that comes off shift waits for the next shift.
-- **`starts_with`** puts parts in a queue at time 0: `150`, or `{ pallet: 150 }` when more than one part type travels on it.
-- **Results:** the source reports *orders placed* and *on order* (mean parts ordered and not yet delivered); a stocked queue reports *empty*, the share of time it was out of stock.
+### Routing and merging
 
-## Servers
+How parts choose a way out of an object with several, and how a server chooses among the parts waiting. See [Routing and merging](objects/routing.md).
 
-```yaml
-servers:
-  mill:
-    capacity: 1                          # parts processed at the same time (default 1); or by time of day
-    process_time: "triangular(1 min, 1.4 min, 2.1 min)"
-    # or per part type: { frame: "2 min", wheel: "30 s" }
-    failures:
-      - name: breakdown
-        uptime: "exponential(1 h)"       # operating time between failures
-        downtime: "uniform(5 min, 15 min)"
-        counts: busy_time                # busy_time (default): wears only while processing; clock_time: always; parts: see below
-        on_failure: resume               # resume (default) or restart the interrupted part
-    input: { rule: first_come }          # needed with several incoming conveyors
-    output: { rule: probability, weights: { c_ship: 0.9, c_rework: 0.1 } }
-```
+### Conveyors
 
-- **Processing:** a server takes a part when it's up and has a free slot. Its slots can open and close with the time of day: see [Capacity by time of day](definitions/schedules.md#capacity-by-time-of-day).
-- **Failures every N parts:** `counts: parts` counts parts processed instead of time, for a tool change every 500 cycles or a cleaning every 200 batches: `{ name: tool_change, counts: parts, uptime: 500, downtime: "10 min" }`. `uptime` is then a number of parts, or `discrete(...)` of them (`"discrete(480: 50%, 520: 50%)"`), and the count starts again after each repair. The server stops once the part that reaches the count is done, before it takes another, and the finished part leaves if there's room. A batch or a kit counts once. With a capacity above 1 the server counts for all its slots, and parts still in the others pause (or restart, with `on_failure: restart`) as with any failure. Unlike a time, the number of stops follows the speed: a faster machine changes tools more often per hour.
-- **Blocking:** a finished part stays in its slot until its outgoing conveyor has room. The server shows as *blocked* during that time.
-- **Process time per part type:** every type that can reach the server must have a time.
-- **`needs`:** resource units the server holds while it processes a part (see below).
-- **Changeovers:** `changeover: "8 min"` adds a setup whenever a station starts a part of another type than the last it started; `changeover: { standard->premium: "8 min", premium->standard: "5 min" }` gives a time per change (changes not listed take none). With a capacity above 1, each slot remembers its own last type. The setup is part of the processing time (and of *busy*); servers report *changeovers* (how many) and *changeover* (the share of working time spent setting up).
-- **Splitting:** `splits_into: { carton: 10 }` (or `{ carton: { min: 8, max: 12 } }`, or `{ carton: "discrete(6: 50%, 12: 50%)" }`) turns each part the server finishes into that many parts of another type, like a pallet broken into cartons. They leave one by one, and keep the time the original part arrived, so time in system counts from then.
-- **Batches and kits:** see [Batches and assembly](#batches-and-assembly).
-- **`value_added: true`** marks a server whose processing adds value to the part (machining, assembly), as opposed to inspecting, counting or moving it around. Once a server in the model has it, each sink also reports where its parts' time went: *value-added time* (processing at such servers), *other processing time* (processing elsewhere, setups included), *travel time* (a conveyor's length at its speed, a transport's trip) and *waiting time* (the rest: in queues, blocked, waiting for resources or repairs), plus the *value-added share* of the time in system. Arena reports these as VA, NVA, transfer and wait times. An assembled part keeps the times of the component whose clock it keeps; split parts inherit the original's.
+Connections parts travel along, at a speed, with room for so many. See [Conveyors](objects/conveyors.md).
 
-## Batches and assembly
+### Queues
 
-```yaml
-servers:
-  oven:
-    batch: 8                          # processes 8 parts together
-    process_time: "20 min"
-  assembly:
-    assembles: { frame: 1, wheel: 2 }   # a kit
-    makes: bike                         # the part type a kit becomes
-    process_time: "5 min"
-```
+Connections where parts wait in line, with no travel time, in an order; they can be limited, let parts give up, hold them until a signal, or preempt a server. See [Queues](objects/queues.md).
 
-- **Batches:**
-  - A batch server collects parts from its inputs until the batch is full, then processes them all at once, with one process time and one set of resource units.
-  - The parts then leave one by one.
-  - Capacity defaults to one batch. A capacity of 16 with `batch: 8` processes two batches at once.
-  - A partial batch waits until it's full.
-- **Kits:**
-  - An assembly server collects one kit at a time.
-  - It takes a waiting part only if the kit still needs its type. Other parts wait on their conveyor.
-  - A complete kit becomes one new part of the `makes` type and is processed like any part. Its time in system counts from its earliest component, or, with `keeps_clock_of: order`, from its earliest component of that type: an order picked from stock is timed from when the order came in, not from when the stock arrived.
-- **Collecting** happens while the server is up, even if all its slots are busy. A batch or kit starts when there are enough free slots and resource units.
-- **One process time:** batch and assembly servers take a single time, not one per part type.
-- **Checks for assemblies:**
-  - Every part type that can reach the server must be in the kit.
-  - Every type in the kit must be able to reach it.
-  - Routing after the server sees only the `makes` type.
+### Transports
 
-## Routing and merging
+Connections that [vehicles](definitions/vehicles.md) carry parts along.
 
-Objects connect with conveyors and queues (together, *connections*). Several outgoing connections need an `output` rule; several incoming ones need an `input` rule. There are no hidden defaults. Rules name connections, whether conveyors or queues.
+### Sinks
 
-| `output` rule | Parts go to |
-|---|---|
-| `probability` | a conveyor drawn at random, with `weights` (adding up to 1) |
-| `round_robin` | each conveyor in turn |
-| `first_available` | the first conveyor, in order, with room |
-| `shortest_queue` | the conveyor holding the fewest parts, among those with room |
-| `by_type` | the conveyor given for the part's type: `routes: { frame: c_paint, wheel: c_ship }` |
-| `by_condition` | the first route whose condition holds (see below) |
-
-- **Waiting:** with `probability`, `round_robin`, `by_type` and `by_condition`, a part waits for its conveyor. With the other two, it takes whichever gets room first.
-- **`by_type`:** every type that can reach the object must have a route.
-- **`by_condition`:** a list of routes, each with a condition, ending with one without: it takes every other part, so no part is left without a way out.
-
-  ```yaml
-  output:
-    rule: by_condition
-    routes:
-      - { when: "rework >= 2", to: c_scrap }
-      - { when: "due < now", to: c_express }
-      - { to: c_ok }
-  ```
-
-  Conditions are [formulas](definitions/attributes.md) that compare (`<`, `<=`, `>`, `>=`, `==`, `!=`) and combine (`and`, `or`, `not`, parentheses), and can test the part's type: `type == frame`. They're checked when the part is ready to leave, after the server's `sets`. A draw in a condition (`uniform(0, 1) < 0.1`) is new for each part; to use one draw in several routes, set it into an attribute first (see the assembly-line template).
-
-| `input` rule | The server takes |
-|---|---|
-| `first_come` | the part that reached the end of its conveyor first |
-| `priority` | from the first conveyor in `order: [c_rework, c_new]` that has a part waiting |
-| `round_robin` | from each conveyor in turn, skipping empty ones |
-| `lowest` | the waiting part with the lowest value of an attribute: `{ rule: lowest, by: due }` (ties: the one that got there first) |
-| `highest` | the waiting part with the highest value: `{ rule: highest, by: value }` |
-
-## Conveyors
-
-```yaml
-conveyors:
-  c1: { from: arrivals, to: mill, length: "12 m", speed: "0.5 m/s", spacing: "0.5 m" }
-```
-
-- **Accumulating** (the default): parts queue up at the end when the next object can't take them, closing the gaps between them.
-- **Non-accumulating:** with `type: non_accumulating`, the whole belt stops while the part at its end can't leave, and starts again, all parts together, when it does. The gaps between parts stay while it's stopped; parts can still be put on at its entrance (they wait there), one spacing behind the last. Use it for chain and slat conveyors, and lines where parts must keep their pitch.
-- **Capacity:** a conveyor holds `floor(length / spacing)` parts.
-
-## Queues
-
-```yaml
-queues:
-  teller_line: { from: kiosk, to: tellers, capacity: 15, target_wait: "5 min", patience: "exponential(20 min)" }
-  backlog:     { from: orders, to: pick }        # no capacity: no limit
-```
-
-- **Waiting in line:** a queue connects two objects like a conveyor, but parts don't travel: they're at its end as soon as they get on, and leave in the queue's `order`.
-- **Order:** which part goes next. `first_in` (the default), `last_in`, `{ lowest: <attribute> }` (e.g. the earliest due date), `{ highest: <attribute> }`, or `{ by_type: [appointment, walk_in] }` (types not listed come after those listed). Ties go first in, first out. A part in service stays there, unless the queue preempts (below).
-- **Preemption:** with `preempts: true`, a part that gets to the front of the queue ahead of a part the server is working on (by the queue's `order`, which has to rank parts: by an attribute or by type), when the server has no slot free, takes that part's slot: an emergency patient takes the doctor from a routine one. The part taken out (the furthest back by the order, the latest started of equals) goes back in this queue, behind the one that took its place, and when it starts again it does what it had left (`on_preempt: resume`, the default) or all of it again (`restart`). Resources it held go back meanwhile. The server reports *preempted* (how many). The queue's `capacity` doesn't keep a part taken out from coming back, and a preempting queue can't have `patience`. The server takes one part at a time per slot: not a batch, a kit or a paced line's station.
-- **Capacity:** how many parts can wait. Without it, there's no limit. When it's full, the object feeding it is blocked (or a source drops the part, with `when_blocked: drop`), as with a full conveyor.
-- **Drawing:** queues aren't in the layout file; they're drawn straight between their objects, as a lane painted on the floor where parts wait, so moving an object never changes a queue.
-- **Giving up:** with `patience`, each part draws how long it will wait as it gets on (one time or distribution, or one per part type: `{ appointment: "30 min", walk_in: "exponential(10 min)" }`). If it's still waiting when that time is up, it leaves and is counted as lost, which makes room in a full queue. The queue reports *gave up*: the share of those that left the line without being served. Parts a queue starts with (`starts_with`) don't give up.
-- **Service level:** with `target_wait`, the queue also reports *within target wait*, the share of parts that waited at most that long ("95% served within 5 minutes").
-- **Results:** mean and most parts waiting; *gave up* (with `patience`); *waiting time* (the mean), *waiting time (90th percentile)* and *longest wait*; *waiting time of* each part type when several wait there; the share of time full (for a limited queue); and throughput. The percentile comes from a histogram with bins 1% apart, so it's within about half a percent of the exact value.
-
-Use a queue when the time to get from one object to the next doesn't matter, or for any line of people or store of goods. Use a conveyor when travel time and room along the way matter.
-
-### Holding parts (`hold`)
-
-A queue can keep its parts until something else lets them go, like Arena's Hold and Signal or Simio's Wait and Fire:
-
-```yaml
-queues:
-  staging:  { from: cutting, to: kitting, hold: { signal: truck_in } }              # until a signal
-  dock:     { from: kitting, to: loading, hold: { signal: truck_in, releases: 20 } }  # 20 at most per signal
-  gate:     { from: orders, to: door, hold: { until: "inside < limit" } }           # until a condition holds
-sinks:
-  trucks: { signals: truck_in }
-```
-
-- **Until a signal:** `signals:` on a source, server or sink sends one each time a part is created there, finishes there or arrives there (after its `sets`). Each signal lets go the parts waiting in the queue at that moment, `releases` of them at most (all by default), front first; parts that get on later wait for the next signal. A signal must be awaited by some queue, and a queue's signal must be sent by some object.
-- **Until a condition:** the front part waits while `until` is false. It reads only the model's variables, not `now` or random draws, since it's checked when a variable changes: `inside < limit` caps the parts in an area (CONWIP with a counter), `line_on == 1` follows a switch another object sets.
-- **Meanwhile** a held part counts as waiting in the queue: its waiting time and the queue's results include the hold, and it can give up (`patience`).
-
-## Sinks
-
-```yaml
-sinks:
-  shipping: {}
-  scrap: { sets: { scrapped: "scrapped + 1" }, signals: refill }
-```
-
-A sink can set [variables](definitions/variables.md) and send [signals](#holding-parts-hold) as each part arrives.
-
-Every part must be able to reach a sink, and every server must be reachable from a source.
+Where parts leave, and where throughput and time in system are reported. See [Sinks](objects/sinks.md).
 
 ## Costs
 
@@ -320,7 +147,7 @@ queues:
 - **A unit** is a slot of a server (one batch, for a batch server), a unit of a resource or a vehicle. A server with `capacity: 2` and `per_hour: 6` costs 12 an hour on shift.
 - **Off shift** costs nothing. While a server is failed, `per_hour` still counts.
 - **Results:** each object with a rate reports its *cost*, and the model reports *total cost*, both per `throughput_per` (an hour by default), and *cost per part*: the total over the parts that reached a sink. They're in the report's *What it costs* section and in the result files, with object `model` for the two totals, whatever `outputs.summary` lists, and can be [expected results](#expected-results-expect) (`{ object: model, measure: total cost, at_most: 6500 }`) or key results.
-- **Each part's cost, split:** once a server is marked [`value_added`](#servers), each part is charged as it goes, and each sink reports what its parts cost (a mean per part, after the warm-up) in four: *value-added cost* and *other processing cost* (its setup and processing time at a server, at the slot's `per_hour` plus `busy_per_hour`, and at the same rates for the resource units the server holds), *travel cost* (a vehicle's rates from being sent for the parts to unloading them, shared by the parts of the trip; unloading a part is that part's) and *waiting cost* (a queue's `per_part_hour`). A batch's slot and units are shared by its parts; a split part's cost is shared by its pieces, and an assembled part costs what its components did. The model also reports *cost not on parts*: the total cost minus what parts were charged. That's capacity idle, blocked or failed, overtime above the regular rate, what sources' parts cost, and resources parts carry. Arena splits each entity's cost this way (VA, NVA, wait, transfer and other).
+- **Each part's cost, split:** once a server is marked [`value_added`](objects/servers.md#how-it-works), each part is charged as it goes, and each sink reports what its parts cost (a mean per part, after the warm-up) in four: *value-added cost* and *other processing cost* (its setup and processing time at a server, at the slot's `per_hour` plus `busy_per_hour`, and at the same rates for the resource units the server holds), *travel cost* (a vehicle's rates from being sent for the parts to unloading them, shared by the parts of the trip; unloading a part is that part's) and *waiting cost* (a queue's `per_part_hour`). A batch's slot and units are shared by its parts; a split part's cost is shared by its pieces, and an assembled part costs what its components did. The model also reports *cost not on parts*: the total cost minus what parts were charged. That's capacity idle, blocked or failed, overtime above the regular rate, what sources' parts cost, and resources parts carry. Arena splits each entity's cost this way (VA, NVA, wait, transfer and other).
 - **Rates are numbers in the model**, so a rate can be a [decision](scenarios.md) like any other number. Costs are worked out from the results after each run: they never change the random numbers, so comparing two scenarios' costs is as precise as comparing their other results.
 
 ### Energy

@@ -1,6 +1,6 @@
 # Modeling guides
 
-[Model files](../models.md) is the reference, object by object. These guides go the other way: they start from something a real system does and show how to model it, with a complete model you can paste into a file and run, what to look at in the results, and the usual mistakes.
+[How a model works](../models.md) and the pages of each object and definition are the reference. These guides go the other way: they start from something a real system does and show how to model it, with a complete model you can paste into a file and run, what to look at in the results, and the usual mistakes.
 
 | Guide | When the system has... |
 |---|---|

@@ -4,7 +4,7 @@ Open-source discrete event simulation. Models are plain YAML files: you can diff
 
 **Documentation:** [simulancer.github.io/simulancer](https://simulancer.github.io/simulancer/), with a tutorial, the model format, the methods, the HTTP API, and [why it exists](https://simulancer.github.io/simulancer/why/): the problems with commercial simulation tools and a comparison.
 
-> Early development. Sources, accumulating conveyors, queues, servers with failures, sinks, part types, part attributes set with formulas, shared resources and workers who walk, shifts, vehicles, paced lines, priorities and preemption, batches and assembly, restocking, lookup tables, costs and energy; validated against queueing theory. The model format is described in [docs/models.md](docs/models.md).
+> Early development. Sources, accumulating conveyors, queues, servers with failures, sinks, part types, part attributes set with formulas, shared resources and workers who walk, shifts, vehicles, paced lines, priorities and preemption, batches and assembly, restocking, lookup tables, costs and energy; validated against queueing theory. The model format is described in [docs/models.md](docs/models.md), with a page per object in [docs/objects/](docs/objects/).
 
 ## Usage
 

@@ -102,7 +102,7 @@ THEME.section?.((pop, refill) => {
 /** Where the ? links go: SimuLancer's documentation site. */
 const HELP = "https://simulancer.github.io/simulancer/";
 
-/** A small ? that opens a page of the documentation (`models/#resources`) in a new tab. */
+/** A small ? that opens a page of the documentation (`definitions/resources/`) in a new tab. */
 function helpLink(page, what) {
   return el("a", { class: "help-link", href: HELP + page, target: "_blank", rel: "noopener", title: `Help: ${what}`, "aria-label": `Help: ${what}` },
     svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" },

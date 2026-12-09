@@ -1,6 +1,6 @@
 # Format specification
 
-This page specifies SimuLancer's file formats precisely enough for another program to read and write them. [Model files](models.md) explains what each key *does*; this page says what's *valid*. Where they differ, the implementation (`crates/model`) is the reference, and the difference is a bug in one of them.
+This page specifies SimuLancer's file formats precisely enough for another program to read and write them. [How a model works](models.md) and the object and definition pages explain what each key *does*; this page says what's *valid*. Where they differ, the implementation (`crates/model`) is the reference, and the difference is a bug in one of them.
 
 ## Files and versions
 
@@ -112,7 +112,7 @@ A variable is always a plain number. A held queue's `until` reads only variables
 | `expect` | no | expected results: `object`, `measure`, `at_least` and/or `at_most`, optional `check` |
 | `observed` | no | what the real system did: `object`, `measure`, `value` or `values`, optional `source`, `close_within` |
 
-Each object's keys are in [Model files](models.md). Beyond the keys, a model is valid only if:
+Each object's keys are on its page: [sources](objects/sources.md), [servers](objects/servers.md), [conveyors](objects/conveyors.md), [queues](objects/queues.md), [sinks](objects/sinks.md), and the [definitions](models.md#definitions). Beyond the keys, a model is valid only if:
 
 - **Names** are unique across sources, servers, conveyors, queues, transports, vehicles, sinks, resources and measures; part types, schedules and lines each have their own, and attributes and variables share one.
 - **Signals** (`signals:` on sources, servers and sinks) are each awaited by at least one queue's `hold: { signal }`, and every such hold names a signal some object sends. A hold has `signal` (with optional `releases`: a whole number ≥ 1, or `all`) or `until`, not both.
@@ -137,7 +137,7 @@ The loader reports every problem it finds, not only the first, each with its lin
 
 ## Semantics
 
-How objects behave (when a server takes a part, how a conveyor accumulates, how a failure clock runs, how a shift ends) is described in [Model files](models.md) and, rule by rule, at the top of `crates/engine/src/sim.rs`. Costs aren't simulated: they're worked out from each replication's results, as [Model files](models.md#costs) says. Two rules any implementation must follow to give the same numbers:
+How objects behave (when a server takes a part, how a conveyor accumulates, how a failure clock runs, how a shift ends) is described on each object's page and, rule by rule, at the top of `crates/engine/src/sim.rs`. Costs aren't simulated: they're worked out from each replication's results, as [Costs](models.md#costs) says. Two rules any implementation must follow to give the same numbers:
 
 - **Time is integer microseconds**, and events at the same time run in the order they were scheduled.
 - **Random streams are named:** each object draws from a stream derived from the seed, the replication number and the object's name, using SimuLancer's generator and sampling methods (`crates/engine/src/rng.rs`). Results are only identical with the same streams.
