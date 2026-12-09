@@ -33,6 +33,7 @@ theme:
     - navigation.top
     - navigation.footer
     - content.code.copy
+    - content.tabs.link
     - content.action.edit
     - search.suggest
 
@@ -71,7 +72,6 @@ nav:
       - Shared operators and tools: guides/shared-resources.md
       - Rework and scrap: guides/rework.md
       - Stock and restocking: guides/restocking.md
-      - Vehicles: guides/vehicles.md
       - Priorities, due dates and impatience: guides/priorities.md
       - Costs: guides/costs.md
       - Choosing distributions: guides/distributions.md
@@ -97,6 +97,13 @@ nav:
 # Strict builds also fail on a link to a heading that isn't there.
 validation:
   anchors: warn
+
+plugins:
+  - search
+  # Pages that moved keep their old addresses.
+  - redirects:
+      redirect_maps:
+        guides/vehicles.md: definitions/vehicles.md
 
 markdown_extensions:
   - admonition

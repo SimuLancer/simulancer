@@ -1,12 +1,13 @@
 """Takes the documentation's screenshots: the tutorial's Packing line, built
-from a blank project the way docs/tutorial.md tells it, and the conveyor
-line's warm-up check.
+from a blank project the way docs/tutorial.md tells it, the conveyor line's
+warm-up check, the bottling line's V-graph, and the warehouse template's
+vehicles for docs/definitions/vehicles.md.
 
 Usage: docs_screenshots.py <server url> <marionette port> <screenshot dir> <conveyor-line report.html>
 Run by tests/ui/docs-screenshots.sh, which starts the server (on a new, empty
 data folder) and Firefox, then converts the screenshots for docs/images/.
 """
-import base64, sys, time
+import base64, json, sys, time, urllib.request
 from marionette import Browser
 
 url, port, out, report, line_report = sys.argv[1].rstrip("/"), int(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5]
@@ -177,3 +178,14 @@ b.wait("return [...document.querySelectorAll('h2')].some(h => h.textContent === 
 card = b.call("WebDriver:FindElement", {"using": "xpath", "value": "//h2[text()=\"The line's V-graph\"]/../div[contains(@class, 'card')]"})["value"]
 data = b.call("WebDriver:TakeScreenshot", {"id": list(card.values())[0], "full": False})["value"]
 open(f"{out}/v-graph.png", "wb").write(base64.b64decode(data))
+
+# 8. The Vehicles definition of the warehouse template (docs/definitions/vehicles.md).
+b.call("WebDriver:SetWindowRect", {"width": 1400, "height": 900})
+request = urllib.request.Request(url + "/api/v1/projects", method="POST",
+    data=json.dumps({"id": "warehouse", "template": "warehouse"}).encode(), headers={"content-type": "application/json"})
+urllib.request.urlopen(request).close()
+b.go(url + "/modeling?project=warehouse")
+b.wait("return document.querySelector('[data-vehicles=forklifts]') !== null", 10)
+b.js("document.querySelector('[data-vehicles=forklifts]').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
+b.wait("return document.getElementById('f-vehicles-forklifts-count') !== null", 10)
+shot("definitions-vehicles")
