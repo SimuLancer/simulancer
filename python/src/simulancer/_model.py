@@ -13,10 +13,11 @@ from typing import Any
 
 from ruamel.yaml import YAML
 
-from ._engine import Engine, find_engine
-from ._results import Comparison, Results
+from ._engine import Engine, EngineError, ModelError, SimulancerError, find_engine, supports
+from ._results import Calibration, Comparison, Results
 
 SCENARIO_FORMAT = "simulancer-scenario/0.1"
+MODEL_FORMAT = "simulancer/0.1"
 
 
 def _yaml() -> YAML:
@@ -84,12 +85,89 @@ def _plain(node: Any) -> Any:
     return node
 
 
-class Model:
-    """A SimuLancer model file, with changes made from Python.
+_SET, _REMOVE = "set", "remove"
 
-    The file itself is never modified: changes are kept here and, to run, written to a
-    scenario file whose base is the model (so data files and the layout next to it
-    still work). :meth:`save` writes a whole model with the changes applied.
+
+def _remove(tree: Any, path: str) -> None:
+    """Removes the key or list item at a dotted path."""
+    keys = path.split(".")
+    parent = _get(tree, ".".join(keys[:-1])) if len(keys) > 1 else tree
+    k = _step(parent, keys[-1], path, keys[:-1])
+    if isinstance(parent, Mapping) and k not in parent:
+        has = ", ".join(map(str, parent)) or "nothing"
+        where = ".".join(keys[:-1]) or "the model"
+        raise KeyError(f"`{where}` has no `{keys[-1]}` (it has: {has})")
+    del parent[k]
+
+
+def _missing(tree: Any, path: str) -> tuple[str, Any] | None:
+    """For a path whose parents don't all exist: the first missing one, and the value that
+    creates the rest (``servers.mill`` on a model without servers: ``servers``, a map with
+    ``mill``). None when the parents exist."""
+    keys = path.split(".")
+    node = tree
+    for i, key in enumerate(keys[:-1]):
+        if isinstance(node, Mapping) and key not in node:
+            return ".".join(keys[: i + 1]), keys[i + 1 :]
+        node = node[_step(node, key, path, keys[:i])]
+    return None
+
+
+def _paths_by_line(text: str) -> dict[int, str]:
+    """For a model file's text, the dotted path each line (1-based) starts."""
+    found: dict[int, str] = {}
+
+    def walk(node: Any, path: list[str]) -> None:
+        if isinstance(node, Mapping):
+            for key, value in node.items():
+                line = node.lc.key(key)[0] + 1
+                found.setdefault(line, ".".join([*path, str(key)]))
+                walk(value, [*path, str(key)])
+        elif isinstance(node, list):
+            for i, value in enumerate(node):
+                line = node.lc.item(i)[0] + 1
+                found.setdefault(line, ".".join([*path, str(i)]))
+                walk(value, [*path, str(i)])
+
+    walk(_yaml().load(text), [])
+    return found
+
+
+def _explained(error: ModelError, written: Path) -> ModelError:
+    """SimuLancer's message about a model the package wrote, with each line it points at
+    named by its path in the model (the file itself was temporary)."""
+    try:
+        paths = _paths_by_line(written.read_text(encoding="utf-8"))
+    except Exception:
+        return error
+    lines = []
+    for line in str(error).splitlines():
+        m = re.match(r"(\s*-->\s*)(.+):(\d+):(\d+)$", line)
+        if m and Path(m.group(2)) == written:
+            n = int(m.group(3))
+            at = paths.get(n) or next(
+                (paths[k] for k in sorted(paths, reverse=True) if k < n), None
+            )
+            line = (
+                f"{m.group(1)}the model{f', at {at}' if at else ''} (line {n} of the whole model)"
+            )
+        lines.append(line)
+    return ModelError("\n".join(lines))
+
+
+def _layout_of(path: Path | None) -> Path | None:
+    if path is None:
+        return None
+    layout = path.with_name(f"{path.stem}.layout.yaml")
+    return layout if layout.is_file() else None
+
+
+class Model:
+    """A SimuLancer model, read from a file or built from nothing, and changed from Python.
+
+    The file itself is never modified: changes are kept here. To run, the whole model with
+    its changes is written to a temporary file, and SimuLancer reads its data files from
+    the model's folder. :meth:`save` writes the whole model with the changes applied.
 
     Parameters
     ----------
@@ -97,6 +175,14 @@ class Model:
         A model file, or a scenario file (its base model and changes are read).
     changes : mapping, optional
         Changes by dotted path, as in a scenario: ``{"servers.lathe.capacity": 2}``.
+
+    Attributes
+    ----------
+    path : Path or None
+        The model file; ``None`` for a model built with :meth:`new`.
+    folder : Path
+        Where the model's data files (``file:``) are read from: the model file's folder,
+        or the one given to :meth:`new`.
 
     Examples
     --------
@@ -107,29 +193,87 @@ class Model:
     def __init__(self, path: str | os.PathLike, changes: Mapping[str, Any] | None = None):
         path = Path(path).resolve()
         data = _yaml().load(path.read_text(encoding="utf-8"))
-        self._changes: dict[str, Any] = {}
+        self._start: Any = None
+        self._ops: list[tuple[str, str, Any]] = []
         if isinstance(data, Mapping) and str(data.get("format", "")).startswith(
             "simulancer-scenario/"
         ):
-            self.path = (path.parent / str(data["base"])).resolve()
-            self._changes.update(_plain(data.get("changes") or {}))
+            self.path: Path | None = (path.parent / str(data["base"])).resolve()
+            self._ops += [(_SET, p, v) for p, v in _plain(data.get("changes") or {}).items()]
         else:
             self.path = path
-        self._changes.update(changes or {})
+        self.folder = self.path.parent
+        for p, v in (changes or {}).items():
+            self.set(p, v)
+
+    @classmethod
+    def new(cls, name: str, folder: str | os.PathLike | None = None) -> Model:
+        """A model with nothing in it but its name, to build from Python.
+
+        Parameters
+        ----------
+        name : str
+            The model's ``name``.
+        folder : str or PathLike, optional
+            Where its data files (``file:``) are read from; the current folder by default.
+
+        Examples
+        --------
+        >>> line = Model.new("line")
+        >>> line.add("entities.part", {})  # doctest: +SKIP
+        """
+        return cls.from_dict({"format": MODEL_FORMAT, "name": name}, folder)
+
+    @classmethod
+    def from_dict(cls, tree: Mapping[str, Any], folder: str | os.PathLike | None = None) -> Model:
+        """A model from a dict shaped like the model file, such as one a program builds.
+
+        Parameters
+        ----------
+        tree : mapping
+            The model, as the YAML file would read: ``{"format": "simulancer/0.1", ...}``.
+        folder : str or PathLike, optional
+            Where its data files (``file:``) are read from; the current folder by default.
+        """
+        model = cls.__new__(cls)
+        model.path = None
+        model.folder = Path(folder or ".").resolve()
+        model._start = copy.deepcopy(_plain(dict(tree)))
+        model._ops = []
+        return model
 
     # --- reading -------------------------------------------------------------------
 
     @property
     def changes(self) -> dict[str, Any]:
-        """The changes made to the model file, by dotted path."""
-        return dict(self._changes)
+        """The changes made, by dotted path (see :attr:`removed` for what was removed)."""
+        out: dict[str, Any] = {}
+        for op, path, value in self._ops:
+            if op == _SET:
+                out[path] = value
+        return out
+
+    @property
+    def removed(self) -> list[str]:
+        """The paths removed with :meth:`remove`, in order."""
+        return [path for op, path, _ in self._ops if op == _REMOVE]
+
+    def _round_trip(self) -> Any:
+        """The model as ruamel's round-trip tree (comments and order kept), changes applied."""
+        if self.path is None:
+            tree = copy.deepcopy(self._start)
+        else:
+            tree = _yaml().load(self.path.read_text(encoding="utf-8"))
+        for op, path, value in self._ops:
+            if op == _SET:
+                _set(tree, path, copy.deepcopy(value))
+            else:
+                _remove(tree, path)
+        return tree
 
     def tree(self) -> dict[str, Any]:
         """The model as plain dicts and lists, with the changes applied."""
-        tree = _plain(_yaml().load(self.path.read_text(encoding="utf-8")))
-        for path, value in self._changes.items():
-            _set(tree, path, copy.deepcopy(value))
-        return tree
+        return _plain(self._round_trip())
 
     def get(self, path: str) -> Any:
         """The value at a dotted path (``"servers.lathe.process_time"``), changes included."""
@@ -138,7 +282,7 @@ class Model:
     @property
     def name(self) -> str:
         """The model's ``name``."""
-        return str(self.tree().get("name", self.path.stem))
+        return str(self.tree().get("name", self.path.stem if self.path else "model"))
 
     # --- changing ------------------------------------------------------------------
 
@@ -146,23 +290,49 @@ class Model:
         """Changes the value at a dotted path, as a scenario does, and returns the model.
 
         The last part of the path can be a key the model doesn't set yet
-        (``"servers.lathe.capacity"``); the rest must exist.
+        (``"servers.lathe.capacity"``); the rest must exist, so a misspelled path fails
+        here. :meth:`add` creates what's missing.
         """
         _set(self.tree(), path, copy.deepcopy(value))  # fails here, on a wrong path
-        self._changes[path] = value
+        self._ops.append((_SET, path, value))
+        return self
+
+    def add(self, path: str, value: Any) -> Model:
+        """Sets the value at a dotted path, creating the maps on the way that the model
+        doesn't have yet, and returns the model.
+
+        ``model.add("servers.mill", {"process_time": "2 min"})`` adds a server, even to a
+        model without ``servers``.
+        """
+        missing = _missing(self.tree(), path)
+        if missing is None:
+            return self.set(path, value)
+        first, rest = missing
+        nested = copy.deepcopy(value)
+        for key in reversed(rest):
+            nested = {key: nested}
+        return self.set(first, nested)
+
+    def remove(self, path: str) -> Model:
+        """Removes the key or list item at a dotted path (an object, a property, a
+        failure), and returns the model."""
+        _remove(self.tree(), path)  # fails here, on a wrong path
+        self._ops.append((_REMOVE, path, None))
         return self
 
     def with_changes(self, changes: Mapping[str, Any]) -> Model:
         """A copy of the model with more changes; this one stays as it is."""
         other = copy.copy(self)
-        other._changes = dict(self._changes)
+        other._ops = list(self._ops)
         for path, value in changes.items():
             other.set(path, value)
         return other
 
     def __repr__(self) -> str:
-        more = f", {len(self._changes)} changes" if self._changes else ""
-        return f"Model({str(self.path)!r}{more})"
+        n = len(self._ops)
+        more = f", {n} changes" if n else ""
+        where = repr(str(self.path)) if self.path else f"new {self.name!r}"
+        return f"Model({where}{more})"
 
     # --- files ---------------------------------------------------------------------
 
@@ -171,8 +341,20 @@ class Model:
 
         ``name`` is made a valid SimuLancer name (``"bigger buffer"`` becomes
         ``"bigger-buffer"``).
+
+        Raises
+        ------
+        ValueError
+            For a model built with :meth:`new`, which has no file to be the base, or one
+            with removals, which a scenario can't write.
         """
-        changes = dict(self._changes)
+        if self.path is None:
+            raise ValueError("a model built with Model.new has no file to be a scenario's base")
+        if self.removed:
+            raise ValueError(
+                "a scenario only changes values; it can't remove " + ", ".join(self.removed)
+            )
+        changes = self.changes
         if seed is not None:
             changes["experiment.seed"] = seed
         doc = {
@@ -191,26 +373,52 @@ class Model:
         Data files and the layout are read next to the model: copy them too if ``path``
         is in another folder.
         """
-        yaml = _yaml()
-        tree = yaml.load(self.path.read_text(encoding="utf-8"))
-        for p, value in self._changes.items():
-            _set(tree, p, copy.deepcopy(value))
         path = Path(path)
         with path.open("w", encoding="utf-8") as f:
-            yaml.dump(tree, f)
+            _yaml().dump(self._round_trip(), f)
         return path
 
-    def _file(self, folder: str, name: str | None, seed: int | None) -> Path:
-        """The file to give the binary: the model itself, or a scenario of it."""
-        if not self._changes and seed is None:
-            return self.path
-        slug = _slug(name or self.name)
-        path = Path(folder) / f"{slug}.yaml"
-        n = 2
-        while path.exists():
-            path, n = Path(folder) / f"{slug}-{n}.yaml", n + 1
-        path.write_text(self.scenario(name, seed), encoding="utf-8")
-        return path
+    def _file(
+        self, folder: str, name: str | None, seed: int | None, engine: Engine, command: str
+    ) -> tuple[Path, list[object]]:
+        """The file to give the binary, and the options it needs: the model itself; the
+        whole model written to ``folder``, with ``--data-dir``; or, with a binary too old
+        for that, a scenario of the model."""
+        if self.path is not None and not self._ops and seed is None and name is None:
+            return self.path, []
+        if not supports(engine, command, "--data-dir"):
+            if self.path is None or self.removed:
+                raise EngineError(
+                    f"SimuLancer {engine.version} can't run a model built or reduced from "
+                    "Python: it needs the --data-dir option of a later release "
+                    "(simulancer.install() downloads one)."
+                )
+            slug = _slug(name or self.name)
+            path = _free(Path(folder), slug)
+            path.write_text(self.scenario(name, seed), encoding="utf-8")
+            return path, []
+        tree = self._round_trip()
+        if name is not None:
+            tree["name"] = _slug(name)
+        if seed is not None:
+            if "experiment" not in tree:
+                tree["experiment"] = {}
+            tree["experiment"]["seed"] = seed
+        path = _free(Path(folder), _slug(name or self.name))
+        with path.open("w", encoding="utf-8") as f:
+            _yaml().dump(tree, f)
+        options: list[object] = ["--data-dir", self.folder]
+        layout = _layout_of(self.path)
+        if layout is not None and command in ("run", "validate"):
+            options += ["--layout", layout]
+        return path, options
+
+    def _written(self, path: Path) -> list[Path]:
+        """``[path]`` when it's a whole model the package wrote, not the model's own file
+        or a scenario of it."""
+        if path == self.path or "simulancer-scenario/" in path.read_text(encoding="utf-8"):
+            return []
+        return [path]
 
     # --- running -------------------------------------------------------------------
 
@@ -224,7 +432,8 @@ class Model:
         """
         engine = find_engine(engine)
         with tempfile.TemporaryDirectory() as folder:
-            return engine.run("validate", self._file(folder, None, None))
+            path, options = self._file(folder, None, None, engine, "validate")
+            return _run(engine, self._written(path), "validate", path, *options)
 
     def run(
         self,
@@ -262,12 +471,84 @@ class Model:
         if threads is not None:
             args += ["--threads", threads]
         with tempfile.TemporaryDirectory() as folder:
-            printed = engine.run("run", self._file(folder, None, seed), "--output-dir", out, *args)
+            path, options = self._file(folder, None, seed, engine, "run")
+            printed = _run(
+                engine, self._written(path), "run", path, "--output-dir", out, *options, *args
+            )
         return Results(out, printed)
 
     def compare(self, scenario: Model | Mapping[str, Any], **options: Any) -> Comparison:
         """Compares this model with a scenario; see :func:`simulancer.compare`."""
         return compare(self, scenario, **options)
+
+    def calibrate(
+        self,
+        vary: Mapping[str, tuple[Any, Any]],
+        replications: int | None = None,
+        threads: int | None = None,
+        engine: str | os.PathLike | Engine | None = None,
+    ) -> Calibration:
+        """Finds the values of some numbers, within limits, that bring the model's results
+        closest to what the real system did (the model's ``observed:`` values).
+
+        Parameters
+        ----------
+        vary : mapping
+            Each number's dotted path and its limits, written as in the model:
+            ``{"servers.mill.failures.0.downtime": ("4 min", "20 min")}``.
+        replications : int, optional
+            Replications for each candidate, instead of the model's.
+        threads : int, optional
+            Threads to run replications on; all cores by default.
+        engine : str, PathLike or Engine, optional
+            The binary to use; see :func:`find_engine`.
+
+        Returns
+        -------
+        Calibration
+            The values found, the observed results before and after, and the model with
+            the values (:attr:`Calibration.model`).
+        """
+        engine = find_engine(engine)
+        if not supports(engine, "calibrate", "--output-dir"):
+            raise EngineError(
+                f"SimuLancer {engine.version} can't calibrate from Python: it needs "
+                "calibrate --output-dir, from a later release (simulancer.install() downloads one)."
+            )
+        if not vary:
+            raise ValueError("name at least one number to vary: {path: (low, high)}")
+        args: list[object] = []
+        for path, (low, high) in vary.items():
+            args += ["--vary", f"{path}={low}..{high}"]
+        if replications is not None:
+            args += ["--replications", replications]
+        if threads is not None:
+            args += ["--threads", threads]
+        out = Path(tempfile.mkdtemp(prefix="simulancer-"))
+        with tempfile.TemporaryDirectory() as folder:
+            path, options = self._file(folder, None, None, engine, "calibrate")
+            printed = _run(
+                engine, self._written(path), "calibrate", path, "--output-dir", out, *options, *args
+            )
+        return Calibration(out, self, printed)
+
+
+def _run(engine: Engine, written: list[Path], *args: object) -> str:
+    """Runs the binary; a model error about a file the package wrote (``written``) names
+    paths in the model instead of that file's lines."""
+    try:
+        return engine.run(*args)
+    except ModelError as e:
+        for f in written:
+            e = _explained(e, f)
+        raise e from None
+
+
+def _free(folder: Path, slug: str) -> Path:
+    path, n = folder / f"{slug}.yaml", 2
+    while path.exists():
+        path, n = folder / f"{slug}-{n}.yaml", n + 1
+    return path
 
 
 def compare(
@@ -316,12 +597,24 @@ def compare(
     if name is None and scenario.path == base.path:
         name = f"{base.name}-changed"
     with tempfile.TemporaryDirectory() as folder:
-        printed = engine.run(
+        base_file, base_options = base._file(folder, None, seed, engine, "compare")
+        scenario_file, scenario_options = scenario._file(folder, name, seed, engine, "compare")
+        options = base_options or scenario_options
+        if options and base.folder != scenario.folder:
+            raise SimulancerError(
+                "SimuLancer reads both models' data files from one folder, and these two "
+                f"have different ones ({base.folder} and {scenario.folder}): save them "
+                "in one folder first"
+            )
+        printed = _run(
+            engine,
+            base._written(base_file) + scenario._written(scenario_file),
             "compare",
-            base._file(folder, None, seed),
-            scenario._file(folder, name, seed),
+            base_file,
+            scenario_file,
             "--output-dir",
             out,
+            *options,
             *args,
         )
     return Comparison(out, printed)

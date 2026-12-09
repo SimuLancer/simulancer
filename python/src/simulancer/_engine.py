@@ -13,7 +13,7 @@ from pathlib import Path
 #: The oldest SimuLancer release the package works with.
 MIN_VERSION = "0.3.0"
 #: The release the package is tested against; :func:`simulancer.install` downloads it.
-TESTED_VERSION = "0.4.0"
+TESTED_VERSION = "0.6.0"
 
 
 class SimulancerError(Exception):
@@ -76,6 +76,18 @@ class Engine:
 
 
 _found: dict[Path, Engine] = {}
+_helps: dict[tuple[Path, str], str] = {}
+
+
+def supports(engine: Engine, command: str, option: str) -> bool:
+    """Whether the binary's ``command`` takes ``option`` (``"--data-dir"``), from its help."""
+    key = (engine.path, command)
+    if key not in _helps:
+        done = subprocess.run(
+            [str(engine.path), command, "--help"], capture_output=True, text=True, encoding="utf-8"
+        )
+        _helps[key] = done.stdout
+    return option in _helps[key]
 
 
 def _check(path: Path) -> Engine:

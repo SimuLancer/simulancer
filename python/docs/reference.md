@@ -12,6 +12,8 @@
 
 ::: simulancer.Comparison
 
+::: simulancer.Calibration
+
 ::: simulancer.Line
 
 ## The engine

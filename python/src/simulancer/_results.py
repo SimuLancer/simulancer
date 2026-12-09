@@ -51,6 +51,52 @@ class Results:
         data = self.summary.get("line")
         return Line(data) if data else None
 
+    @cached_property
+    def expectations(self) -> pd.DataFrame:
+        """The model's expected results (``expect:``), one row each, with ``met`` and the
+        sentence SimuLancer prints. Empty when the model has none."""
+        return pd.DataFrame(self.summary.get("expectations", []))
+
+    @cached_property
+    def observations(self) -> pd.DataFrame:
+        """The real system's observed values (``observed:``) against the model's results,
+        one row each: the observed and model means, the difference with its interval, and
+        the verdict (``consistent``, ``close`` or ``off``). Empty when the model has none."""
+        return pd.DataFrame(self.summary.get("observations", []))
+
+    @cached_property
+    def input_uncertainty(self) -> pd.DataFrame | None:
+        """How much the observed data's sample size adds to each result's uncertainty,
+        when the experiment asks for it (``experiment.input_uncertainty``): the run's own
+        half width, the half width with the data's uncertainty, and the data's share of
+        the variance. ``None`` otherwise."""
+        data = self.summary.get("input_uncertainty")
+        return pd.DataFrame(data["rows"]) if data else None
+
+    @property
+    def warmup_check(self) -> dict[str, Any] | None:
+        """The warm-up check (Welch's method and the MSER rule), as in the report."""
+        return self.summary.get("warmup_check")
+
+    @property
+    def precision_check(self) -> dict[str, Any] | None:
+        """Whether the replications were enough for the key results' precision."""
+        return self.summary.get("precision_check")
+
+    @cached_property
+    def events(self) -> pd.DataFrame | None:
+        """The event log of one replication, one row per event, when the model asks for
+        one (``event_log``); ``None`` otherwise."""
+        parquet = self.output_dir / "events.parquet"
+        if parquet.is_file():
+            return pd.read_parquet(parquet)
+        jsonl = self.output_dir / "events.jsonl"
+        if jsonl.is_file():
+            lines = jsonl.read_text(encoding="utf-8").splitlines()
+            # The first line describes the run; the events follow.
+            return pd.DataFrame([json.loads(x) for x in lines[1:] if x.strip()])
+        return None
+
     @property
     def report(self) -> Path:
         """The HTML report, to open in a browser."""
@@ -115,3 +161,77 @@ class Comparison:
     def __repr__(self) -> str:
         d = self.data
         return f"Comparison({d['base']!r} vs {d['scenario']!r}, {d['replications']} replications)"
+
+
+class Calibration:
+    """What :meth:`Model.calibrate` found, read from ``calibration.json``.
+
+    Attributes
+    ----------
+    output_dir : Path
+        The folder with ``calibration.json``.
+    text : str
+        What ``simulancer calibrate`` printed.
+    """
+
+    def __init__(self, output_dir: Path, model: Any, text: str = ""):
+        self.output_dir = Path(output_dir)
+        self.text = text
+        self._model = model
+
+    @cached_property
+    def data(self) -> dict[str, Any]:
+        """``calibration.json`` as it is."""
+        return json.loads((self.output_dir / "calibration.json").read_text(encoding="utf-8"))
+
+    @property
+    def changes(self) -> dict[str, Any]:
+        """The calibrated values by dotted path, written as in the model (``"7.5 min"``)."""
+        return dict(self.data["changes"])
+
+    @property
+    def model(self) -> Any:
+        """The model with the calibrated values, to run or compare."""
+        return self._model.with_changes(self.changes)
+
+    @property
+    def parameters(self) -> pd.DataFrame:
+        """One row per number varied: its path, limits, unit, and the value it started
+        from and the one found."""
+        return pd.DataFrame(self.data["parameters"])
+
+    @property
+    def distance(self) -> tuple[float, float]:
+        """The distance to the observed values before and after: the sum of the observed
+        results' squared relative errors."""
+        return (self.data["distance_before"], self.data["distance"])
+
+    @property
+    def runs(self) -> int:
+        """How many candidates were run."""
+        return int(self.data["runs"])
+
+    @cached_property
+    def observed(self) -> pd.DataFrame:
+        """One row per observed result: the observed mean, the model's before and after,
+        and the verdict before and after."""
+        rows = []
+        for o in self.data["observed"]:
+            before, after = o["before"], o["after"]
+            rows.append(
+                {
+                    "object": before["object"],
+                    "measure": before["measure"],
+                    "unit": before["unit"],
+                    "observed": before["observed_mean"],
+                    "before": before["model_mean"],
+                    "after": after["model_mean"],
+                    "verdict_before": before["verdict"],
+                    "verdict_after": after["verdict"],
+                }
+            )
+        return pd.DataFrame(rows)
+
+    def __repr__(self) -> str:
+        before, after = self.distance
+        return f"Calibration({self.runs} runs, distance {before:.4g} -> {after:.4g})"
