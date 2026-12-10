@@ -397,6 +397,7 @@ fn test_models(args: &TestArgs) -> Result<bool, String> {
                 log_replication: 1,
                 layout: layout.as_ref().map(|l| &l.layout),
                 progress: None,
+                cancel: None,
                 key_results: &[],
                 // Tests check expected results; they don't resample the data.
                 resampled: None,
@@ -632,6 +633,7 @@ fn run(args: &RunArgs) -> Result<(), String> {
             log_replication: args.log_replication,
             layout: layout.as_ref().map(|l| &l.layout),
             progress: None,
+            cancel: None,
             key_results: &[],
             resampled: Some(&resample),
         },

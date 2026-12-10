@@ -77,7 +77,7 @@ proxy_set_header X-Forwarded-Groups $simulancer_groups;
 
 | Resource | What drives it |
 |---|---|
-| CPU | Each run uses **all cores**, one run at a time; other runs wait in a queue. More cores means faster runs. `--threads N` limits a run to N cores, e.g. on a shared host. |
+| CPU | Each run uses **all cores**, one run at a time; other runs wait in a queue. More cores means faster runs. `--threads N` limits a run to N cores, e.g. on a shared host. A run can be cancelled from the Modeling page (or `DELETE /api/v1/runs/{id}`), and the server refuses one bigger than `--max-replications` (10,000 by default) or `--max-simulated-days` per replication (3,650), so a typo can't hold everyone's runs for days. |
 | Memory | Small: tens of MB, plus the event log of the run being written. |
 | Disk | Each run keeps its results. The event log is the big file, about 7 MB per 128 simulated hours of the conveyor-line example; it's only written for models that ask for one (`outputs.event_log: jsonl`). In Parquet (`event_log: parquet`) it's about a tenth of that. |
 

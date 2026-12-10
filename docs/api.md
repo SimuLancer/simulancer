@@ -340,6 +340,7 @@ Oldest first. `summary` is what the scenario changes, in words. `?version=` keep
 - `changes`: optional, applied on top of that version. That's how unsaved edits, and scenarios, run.
 - `layout`: optional, a whole new layout for unsaved edits that add or move objects.
 - The model is checked before it's queued: `202` with the run (below), or `422` with errors.
+- A run bigger than the server takes is refused with `422`: more replications than `--max-replications` (10,000 by default, resampling included), or a replication that would simulate more days than `--max-simulated-days` (3,650 by default, warm-up included). The same holds for each run of a comparison.
 
 ### `GET /api/v1/runs` and `GET /api/v1/runs/{id}`
 
@@ -355,7 +356,7 @@ Oldest first. `summary` is what the scenario changes, in words. `?version=` keep
 
 ### `DELETE /api/v1/runs/{id}`
 
-Removes a finished run and its result folder: `204`. A queued or running run gives `409`; an unknown one `404`. A comparison that used the run then fails with "the run is gone".
+Removes a run and its result folder: `204`; an unknown one gives `404`. A queued run is cancelled and never starts. A running one leaves the list at once and stops once the replications it's on finish; its folder goes then, and the queue moves on. A comparison that used the run then fails with "the run is gone".
 
 ### `POST /api/v1/fit`
 
