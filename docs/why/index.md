@@ -30,7 +30,7 @@ Be clear about what you give up:
 
 - **3D.** Most commercial tools animate in 3D. SimuLancer animates in 2D, on purpose (see [section 8](#8-animation-used-as-a-substitute-for-rigor)), but if a client needs a 3D walkthrough, it won't make one.
 - **Optimization.** Most commercial tools include an optimizer, often OptQuest. SimuLancer tries every value of one decision or every combination of two, and searches up to six from a wider look over their ranges, keeping another result within a target if asked, and picks the best with honest statistics. It has no metaheuristic for large spaces.
-- **Breadth.** Decades of libraries: material handling, pedestrians, fluids, agent-based and system dynamics models. SimuLancer covers the lines, cells, stores and service systems described in [Model files](../models.md), and not yet the rest.
+- **Breadth.** Decades of libraries: material handling, pedestrians, fluids, agent-based and system dynamics models. SimuLancer covers the lines, cells, stores and service systems described in [How a model works](../models.md), and not yet the rest.
 - **Maturity and support.** Thousands of users, consultants, courses and support contracts. SimuLancer is in early development, and its model format can still change.
 
 ---
@@ -139,7 +139,7 @@ Be clear about what you give up:
 | Implicit default behavior | Tie-breaking, blocking and failure rules are documented; routing and merging rules are required whenever there's a choice. | done |
 | Too many overlapping features | One way to express each thing. | done |
 | Abstraction leaks, weak programming | A deliberately small model language that grows as real models need it: attributes, variables, formulas, signals and held queues, plus the API for anything beyond it. No scripting language, on purpose ([#103](https://github.com/SimuLancer/simulancer/issues/103)). | partial |
-| Hard to model non-standard systems | Lines, cells, stores and service systems: failures, part types, shared resources, shifts, batches, assembly and splitting, restocking, vehicles, paced lines, attributes, priorities and preemption, conditional routing, customers who give up, workers who walk between machines, tables looked up during a run, and costs and energy. Several of them are checked against exact results. Conveyors accumulate or not (the whole belt stops). Variables, signals and queues that hold parts until a signal or a condition cover Arena's Assign, Hold and Signal. No scripting language. See [Model files](../models.md). | partial |
+| Hard to model non-standard systems | Lines, cells, stores and service systems: failures, part types, shared resources, shifts, batches, assembly and splitting, restocking, vehicles, paced lines, attributes, priorities and preemption, conditional routing, customers who give up, workers who walk between machines, tables looked up during a run, and costs and energy. Several of them are checked against exact results. Conveyors accumulate or not (the whole belt stops). Variables, signals and queues that hold parts until a signal or a condition cover Arena's Assign, Hold and Signal. No scripting language. See [How a model works](../models.md). | partial |
 
 ## 6. Data integration
 

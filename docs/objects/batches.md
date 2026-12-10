@@ -1,0 +1,106 @@
+# Batches and assembly
+
+Two kinds of [server](servers.md) that don't take parts one by one. A **batch** server works on several parts together, like an oven, a washer or a curing rack. An **assembly** server collects a kit of parts and turns it into one new part, like a frame and two wheels into a bike, or an order and its cartons into a shipment.
+
+## Declaring them
+
+=== "Modeling page"
+
+    1. Add a server (drag **Server** from *Components*).
+    2. In its *Process* section, *Works on* is **In batches** or **Assembles kits into a new part**.
+    3. A batch asks for its *Batch size*. An assembly asks for its *Kit* (how many of each part type), what it *Makes*, and which component's clock the new part keeps (*Time the new part from*).
+
+    [![The bike template's assembly: a frame and two wheels make a bike](../images/objects/batches.webp)](../images/objects/batches.webp)
+
+=== "YAML"
+
+    ```yaml
+    servers:
+      oven:
+        batch: 8                            # processes 8 parts together
+        process_time: "20 min"
+      assembly:
+        assembles: { frame: 1, wheel: 2 }   # a kit
+        makes: bike                         # the part type a kit becomes
+        process_time: "5 min"
+    ```
+
+=== "Python"
+
+    With the [Python package](https://simulancer.github.io/simulancer-python/):
+
+    ```python
+    from simulancer import Model
+
+    line = Model("bike-assembly.yaml")
+    line.set("servers.oven.batch", 12)
+    line.set("servers.assembly.capacity", 6)
+    ```
+
+## Properties
+
+| Property | Value | Default | |
+|---|---|---|---|
+| `batch` | a whole number | | Parts processed together. |
+| `assembles` | part type → count | | The kit an assembly collects. |
+| `makes` | a [part type](../definitions/part-types.md) | required with `assembles` | What a complete kit becomes. |
+| `keeps_clock_of` | a part type in the kit | the earliest component | Whose arrival the new part's time in system counts from. |
+| `capacity` | a whole number | one batch, or one kit | Parts in process at once: 16 with `batch: 8` processes two batches. |
+| `process_time` | one time or distribution | required | One time for the whole batch or kit, not one per part type. |
+
+Everything else a server takes (failures, schedules, resources, costs) works the same.
+
+## How it works
+
+- **Batches:**
+    - A batch server collects parts from its inputs until the batch is full, then processes them all at once, with one process time and one set of resource units.
+    - The parts then leave one by one.
+    - A partial batch waits until it's full.
+- **Kits:**
+    - An assembly server collects one kit at a time. It takes a waiting part only if the kit still needs its type; other parts wait on their way in.
+    - A complete kit becomes one new part of the `makes` type and is processed like any part.
+    - Its time in system counts from its earliest component, or with `keeps_clock_of: order`, from its earliest component of that type: an order picked from stock is timed from when the order came in, not from when the stock arrived.
+- **Collecting** happens while the server is up, even if all its slots are busy. A batch or kit starts when there are enough free slots and resource units.
+- **Checks for assemblies:** every part type that can reach the server must be in the kit, and every type in the kit must be able to reach it. Routing after the server sees only the `makes` type.
+- **Costs:** a batch's slot and units are shared by its parts; an assembled part costs what its components did.
+
+## Results
+
+The same as any [server](servers.md#results). A batch server's *busy* is the share of time its batches are in process, and a failure counting parts counts a batch or a kit once.
+
+## Examples
+
+A washer that takes up to 6 baskets at once, one batch at a time:
+
+```yaml
+servers:
+  washer: { batch: 6, process_time: "uniform(25 min, 35 min)" }
+```
+
+An order picked from stock: the order and two cartons become a shipment, timed from when the order came in:
+
+```yaml
+servers:
+  pick:
+    assembles: { order: 1, carton: 2 }
+    makes: shipment
+    keeps_clock_of: order
+    capacity: 5
+    process_time: "exponential(4 min)"
+    input: { rule: first_come }        # orders and cartons come in on two ways
+```
+
+## Notes and limits
+
+- **A partial batch never leaves on a timer:** there's no "leave after 30 minutes with what's there".
+- **One kit per assembly:** a server makes one part type. Different products need a server each, or [routing by type](routing.md) to them.
+
+**In other tools:**
+
+| Tool | Batches | Kits |
+|---|---|---|
+| [Arena](../why/arena.md) | Batch (temporary) and Separate | Batch (permanent) |
+| [Simio](../why/simio.md) | Combiner and Separator | Combiner |
+| [FlexSim](../why/flexsim.md) | Combiner (batch) | Combiner (join, pack) |
+| [AnyLogic](../why/anylogic.md) | Batch, Unbatch | Combine, Assembler |
+| [Plant Simulation](../why/plant-simulation.md) | A station taking several MUs | AssemblyStation |

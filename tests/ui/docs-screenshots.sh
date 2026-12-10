@@ -3,7 +3,7 @@
 # `simulancer serve` on a fresh data folder and a headless Firefox, runs the
 # conveyor-line example for its warm-up check and the bottling-line example for
 # its V-graph, then builds the tutorial's model through the web pages and opens
-# the warehouse template's vehicles (tests/ui/docs_screenshots.py). Run it after
+# the templates' objects and vehicles (tests/ui/docs_screenshots.py). Run it after
 # a change to the pages, and check the images before committing them.
 #
 # Needs Firefox and Python 3 with Pillow (for WebP). Usage: tests/ui/docs-screenshots.sh
@@ -49,8 +49,9 @@ shots, images = map(pathlib.Path, sys.argv[1:])
 for png in sorted(shots.glob("*.png")):
     if png.stem in ("warmup-check", "v-graph"):
         to = images / (png.stem + ".webp")
-    elif png.stem.startswith("definitions-"):
-        to = images / "definitions" / (png.stem.removeprefix("definitions-") + ".webp")
+    elif png.stem.split("-")[0] in ("definitions", "objects"):
+        folder, name = png.stem.split("-", 1)
+        to = images / folder / (name + ".webp")
     else:
         to = images / "tutorial" / (png.stem + ".webp")
     to.parent.mkdir(exist_ok=True)

@@ -2,7 +2,7 @@
 
 Forklifts, carts, AGVs, tugger trains or trucks that carry parts from one object to another. **Vehicles** are the fleet; a **transport** is the connection they carry parts along.
 
-Use them when parts are carried, not conveyed, and the carriers can be the bottleneck: a forklift fleet that spends half its time driving empty, or AGVs queuing at a busy station. When the move takes a fixed time and nothing carries the parts, a [conveyor](../models.md#conveyors) is simpler. When the move takes no time, use a [queue](../models.md#queues).
+Use them when parts are carried, not conveyed, and the carriers can be the bottleneck: a forklift fleet that spends half its time driving empty, or AGVs queuing at a busy station. When the move takes a fixed time and nothing carries the parts, a [conveyor](../objects/conveyors.md) is simpler. When the move takes no time, use a [queue](../objects/queues.md).
 
 ## Declaring them
 
@@ -29,7 +29,7 @@ Use them when parts are carried, not conveyed, and the carriers can be the bottl
 
 === "Python"
 
-    The [Python package](https://simulancer.github.io/simulancer-python/) changes a fleet the model already has, with the paths a [scenario](../scenarios.md) uses, and runs it:
+    The [Python package](https://simulancer.github.io/simulancer-python/) changes a fleet the model has, with the paths a [scenario](../scenarios.md) uses, and runs it:
 
     ```python
     from simulancer import Model
@@ -56,7 +56,17 @@ Use them when parts are carried, not conveyed, and the carriers can be the bottl
     })
     ```
 
-    New vehicles and transports go in the model file or on the Modeling page: a change applies to a model that has to load on its own, and a server with no way out doesn't.
+    Adding a fleet, from the package's 0.2.0: here the buffer between two machines becomes a forklift's trip.
+
+    ```python
+    line = Model("line.yaml")
+    line.remove("queues.buffer")
+    line.add("vehicles.forklifts", {"count": 1, "speed": "2 m/s", "home": "cutter"})
+    line.add("transports.to_press", {
+        "from": "cutter", "to": "press",
+        "by": "forklifts", "distance": "30 m",
+    })
+    ```
 
 ## Properties
 
@@ -71,7 +81,7 @@ Use them when parts are carried, not conveyed, and the carriers can be the bottl
 | `carries` | 1 to 1000 | 1 | Parts one vehicle takes a trip. |
 | `waits` | a time ≥ 0 | `0 s` | The longest a vehicle that isn't full waits for more parts. Only with `carries` above 1. |
 | `schedule` | a [schedule](schedules.md) | always on | When the fleet works. |
-| `failures` | a list | none | Breakdowns and charging, as on [servers](../models.md#servers): `name`, `uptime`, `downtime`, and `counts: busy_time` (the default) or `clock_time`. Never `parts`. |
+| `failures` | a list | none | Breakdowns and charging, as on [servers](../objects/servers.md#failures): `name`, `uptime`, `downtime`, and `counts: busy_time` (the default) or `clock_time`. Never `parts`. |
 | `cost` | `per_hour`, `busy_per_hour` | none | Each vehicle's rate per hour on shift, and on top per hour busy. See [Costs](../models.md#costs). |
 | `energy` | `working`, `idle`, `failed`, `off` | none | Each vehicle's power in each state, in kW. See [Energy](../models.md#energy). |
 

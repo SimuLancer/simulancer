@@ -365,6 +365,7 @@ The docs grew a section at a time, and a reader had to know them to find things:
 - **Examples stay tested:** `crates/cli/tests/docs.rs` loads the complete models in `docs/guides/` and `docs/definitions/`.
 - **Screenshots** for the Modeling tab come from `tests/ui/docs-screenshots.sh`, which builds them from the templates.
 - **Stage 2, the pilot:** *Vehicles and transports* in this form, with the vehicles guide merged into it (redirected).
+- **Stage 3, the objects:** `docs/objects/` has a page each for sources (restocking is a section there, since a restocking source is a source), servers, batches and assembly, conveyors, queues (with holding and preemption), sinks, and routing and merging. `models.md` becomes *How a model works* and keeps a short `###` entry per object under the old headings, so links to `models/#servers` and the like still land on the right words. Costs and energy, expected and observed results, outputs and layout files stay there until a later stage. Each object page's screenshot comes from a template, taken by `tests/ui/docs-screenshots.sh`.
 
 ## Lowering the bus factor (2026-11-27, issue #101)
 
