@@ -2,3 +2,5 @@
 /results
 __pycache__/
 /site
+# The privacy plugin's downloads (SIMULANCER_OFFLINE_DOCS=true mkdocs build)
+/.cache

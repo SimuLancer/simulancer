@@ -71,7 +71,7 @@ check(listed == ["Bike assembly", "Two cells"], f"projects listed: {listed}")
 check(b.js("return document.querySelector('[data-project=two-cells] a[href=\"simulation?project=two-cells\"]')") is not None, "two cells can be run")
 check(b.js("return document.querySelector('[data-project=two-cells] a[href=\"documentation?project=two-cells\"]')") is not None, "a third door: the documentation")
 docs = "document.querySelector('a[aria-label=Help]')"
-check(b.js(f"return {docs}?.href") == "https://simulancer.github.io/simulancer/" and b.js(f"return {docs}.target") == "_blank", "the documentation is a link away")
+check(b.js(f"return {docs}?.href") == url + "/docs/" and b.js(f"return {docs}.target") == "_blank", "the documentation is a link away, on this server")
 b.screenshot(f"{out}/1-landing.png")
 
 # --- Build: a new project, drawn in the browser. ---------------------------------
@@ -1464,6 +1464,6 @@ check(b.js("return document.querySelector('.select-list') === null"), "Escape cl
 # --- Each definition's editor has a ? to its page of the documentation; the list doesn't.
 define("resources")
 check(b.js("return document.querySelector('#side-definitions .help-link') === null"), "no ? in the list of definitions")
-check(b.js("return document.querySelector('.definition h3 .help-link')?.href") == "https://simulancer.github.io/simulancer/definitions/resources/", "the definition's title links to its page")
+check(b.js("return document.querySelector('.definition h3 .help-link')?.href") == url + "/docs/definitions/resources/", "the definition's title links to its page")
 b.screenshot(f"{out}/44-definitions-help.png")
 print("web UI sessions (Modeling and Simulation): all checks passed")

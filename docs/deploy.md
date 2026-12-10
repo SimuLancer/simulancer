@@ -4,6 +4,7 @@ SimuLancer is one program. `simulancer serve` runs the web pages (`/` lists the 
 
 - **There's no database.** One data folder holds `projects/` (one git repository per project) and `runs/` (each run's results, kept across restarts until they're deleted from the Modeling page or their project is deleted). A new data folder starts with no projects; people start them blank or from the built-in templates.
 - **The only runtime dependency is git**, used to version projects. The Linux binary itself is statically linked. The Docker image includes git.
+- **The documentation comes with it.** The help in the web app opens `/docs/` on the same server, served from the `docs` folder next to the binary, so it works on a network without internet and matches the version that runs. Without that folder, `/docs/` redirects to the public site.
 
 ## Option 1: binary + systemd
 
@@ -13,7 +14,8 @@ Download `simulancer-<version>-x86_64-linux.tar.gz` from the [releases page](htt
 tar xzf simulancer-*-x86_64-linux.tar.gz && cd simulancer-*-x86_64-linux
 sudo apt install git                     # or your distribution's package
 sudo useradd --system --home /var/lib/simulancer --shell /usr/sbin/nologin simulancer
-sudo cp simulancer /usr/local/bin/
+sudo mkdir -p /opt/simulancer && sudo cp -r simulancer docs /opt/simulancer/   # the docs folder next to the binary
+sudo ln -sf /opt/simulancer/simulancer /usr/local/bin/simulancer
 sudo cp deploy/simulancer.service /etc/systemd/system/
 sudo systemctl enable --now simulancer
 curl http://127.0.0.1:8080/api/v1/health

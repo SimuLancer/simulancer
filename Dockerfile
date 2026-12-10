@@ -1,5 +1,6 @@
 # SimuLancer server image: the static binary plus git (projects are git
-# repositories) on a minimal Alpine base.
+# repositories) on a minimal Alpine base, with the documentation next to the
+# binary, served at /docs/ (see "The documentation in the app" in DECISIONS.md).
 #
 #   docker build -t simulancer .
 #   docker run -d -p 8080:8080 -v simulancer-data:/data simulancer
@@ -15,11 +16,24 @@ COPY . .
 RUN cargo build --release --locked -p simulancer \
  && cp target/release/simulancer /simulancer
 
+# The documentation, with its fonts downloaded, so the help works without
+# internet.
+FROM python:3.12-alpine AS docs
+WORKDIR /src
+COPY requirements-docs.txt mkdocs.yml ./
+COPY docs docs
+COPY mkdocs_hooks mkdocs_hooks
+RUN pip install --no-cache-dir -r requirements-docs.txt \
+ && SIMULANCER_OFFLINE_DOCS=true DISABLE_MKDOCS_2_WARNING=true mkdocs build --strict -d /site
+
 FROM alpine:3
 RUN apk add --no-cache git \
  && mkdir -p /data \
- && chown 65532:65532 /data
-COPY --from=build /simulancer /usr/local/bin/simulancer
+ && chown 65532:65532 /data \
+ && ln -s /opt/simulancer/simulancer /usr/local/bin/simulancer
+# The server looks for the documentation in a docs folder next to the binary.
+COPY --from=build /simulancer /opt/simulancer/simulancer
+COPY --from=docs /site /opt/simulancer/docs
 USER 65532:65532
 ENV HOME=/data
 EXPOSE 8080
