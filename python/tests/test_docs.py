@@ -8,6 +8,7 @@ import pytest
 from ruamel.yaml import YAML
 
 import simulancer
+from simulancer._engine import supports
 
 ROOT = Path(__file__).parent.parent
 MODELS = Path(__file__).parent / "models"
@@ -24,8 +25,10 @@ def test_the_quick_starts_model_is_the_test_model():
     assert YAML(typ="safe").load(shown) == tested
 
 
-@pytest.mark.parametrize("page", ["index.md", "quickstart.md"])
+@pytest.mark.parametrize("page", ["index.md", "quickstart.md", "building.md", "validation.md"])
 def test_the_examples_run(page, engine, tmp_path, monkeypatch):
+    if page in ("building.md", "validation.md") and not supports(engine, "run", "--data-dir"):
+        pytest.skip(f"SimuLancer {engine.version} has no --data-dir")
     shutil.copy(MODELS / "line.yaml", tmp_path)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("SIMULANCER_BIN", str(engine.path))

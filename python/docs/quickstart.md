@@ -42,7 +42,7 @@ results.report  # the HTML report, to open in a browser
 
 ## Change it
 
-Changes use the same dotted paths as a [scenario file](https://simulancer.github.io/simulancer/scenarios/). The model file isn't touched: to run, the changes go to a scenario whose base is the model, so its data files and layout still work.
+Changes use the same dotted paths as a [scenario file](https://simulancer.github.io/simulancer/scenarios/). The model file isn't touched: the changes are kept apart, and the run reads the data files and the layout next to the model. To add or remove objects, or to build a model from nothing, see [Building models](building.md).
 
 ```python
 line.get("queues.buffer.capacity")  # 5
@@ -84,3 +84,5 @@ The package computes nothing here: the numbers are SimuLancer's, the same as in 
 ## Errors
 
 When SimuLancer refuses a model, `run`, `compare` and `validate` raise `simulancer.ModelError` with SimuLancer's own message, which names the field and the line.
+
+For expected and observed results, the event log and calibration, see [Checking a model](validation.md).

@@ -40,6 +40,8 @@ nav:
   - Home: index.md
   - Installation: installation.md
   - Quick start: quickstart.md
+  - Building models: building.md
+  - Checking a model: validation.md
   - Reference: reference.md
   - About: about.md
 

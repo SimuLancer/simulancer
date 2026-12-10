@@ -1,7 +1,7 @@
 """SimuLancer from Python.
 
-Run and compare SimuLancer models with the ``simulancer`` binary as the engine, and get
-the results as pandas DataFrames.
+Build, change, run, compare and calibrate SimuLancer models with the ``simulancer``
+binary as the engine, and get the results as pandas DataFrames.
 """
 
 from importlib.metadata import version
@@ -19,13 +19,14 @@ from ._engine import (
 from ._install import cache_dir, install
 from ._line import Line
 from ._model import Model, compare
-from ._results import Comparison, Results
+from ._results import Calibration, Comparison, Results
 
 __version__ = version("simulancer")
 
 __all__ = [
     "MIN_VERSION",
     "TESTED_VERSION",
+    "Calibration",
     "Comparison",
     "Engine",
     "Line",
