@@ -262,7 +262,12 @@ function layoutTree() {
   const conveyors = {};
   // Queues aren't in the layout file: they're drawn between their objects.
   for (const c of graph.conveyors.filter(c => !c.queue)) conveyors[c.name] = { path: state.layout.paths[c.name].map(([x, z]) => [r(x), 0, r(z)]) };
-  const vehicles = {}, entities = {};
+  const vehicles = {}, entities = {}, connections = {};
+  // Connections drawn other than their default (#220).
+  for (const c of graph.conveyors) {
+    const model = state.layout.lines?.[c.name];
+    if (model && model !== connectionLook(c.section, null)[0]) connections[c.name] = { model };
+  }
   for (const f of Object.keys(tree.vehicles || {})) if (state.layout.fleets?.[f]) vehicles[f] = { model: state.layout.fleets[f] };
   for (const t of typesOf(tree)) if (state.layout.types?.[t]) entities[t] = { model: state.layout.types[t] };
   const resources = {};
@@ -274,6 +279,7 @@ function layoutTree() {
     units: "m", objects, conveyors,
     ...(Object.keys(vehicles).length ? { vehicles } : {}),
     ...(Object.keys(entities).length ? { entities } : {}),
+    ...(Object.keys(connections).length ? { connections } : {}),
     ...(Object.keys(resources).length ? { resources } : {}),
   };
 }
@@ -713,6 +719,10 @@ function rename(section, oldName, newName) {
       }
       state.layout.paths[newName] = state.layout.paths[oldName];
       delete state.layout.paths[oldName];
+      if (state.layout.lines?.[oldName]) {
+        state.layout.lines[newName] = state.layout.lines[oldName];
+        delete state.layout.lines[oldName];
+      }
       renameInMeasures(tree, oldName, newName);
       renameInDraft(`${section}.${oldName}`, `${section}.${newName}`, oldName, newName);
     } else {
@@ -1034,10 +1044,12 @@ function diagram(tree) {
     const lift = c.queue ? 0 : BELT_TOP;
     const points = path.map(([x, z]) => `${+x.toFixed(3)},${+(z - lift).toFixed(3)}`).join(" ");
     const cls = invalid(c.section, c.name) ? "invalid" : isSelected(c.section, c.name) ? "selected" : "";
-    // Conveyors are belts, queues are lanes painted on the floor, transports a dashed route.
-    root.append(c.transport
-      ? svg("polyline", { points, fill: "none", stroke: "var(--accent)", "stroke-width": 0.14, "stroke-dasharray": "0.08 0.3", "stroke-linecap": "round" })
-      : artLineSvg(path, c.queue ? ART_LANE : ART_BELT));
+    // Conveyors are belts, queues lanes painted on the floor, transports a dashed
+    // route, unless the layout draws them otherwise (#220).
+    const strokes = connectionLook(c.section, layout.lines?.[c.name])[2];
+    root.append(strokes
+      ? artLineSvg(path, strokes)
+      : svg("polyline", { points, fill: "none", stroke: "var(--accent)", "stroke-width": 0.14, "stroke-dasharray": "0.08 0.3", "stroke-linecap": "round" }));
     if (cls) root.append(svg("polyline", { points, fill: "none", class: cls, "vector-effect": "non-scaling-stroke", "stroke-linejoin": "round" }));
     // The way parts go: an arrow a little before the end.
     const last = path.slice(-2);
@@ -1757,6 +1769,16 @@ function panel(tree) {
         id: "f-drawn",
         onchange: e => batch(() => { state.layout.drawn[sel.name] = e.target.value; state.layoutChanged = true; }),
       }, ...artChoices(sel.section).map(([k, label]) => el("option", { value: k, selected: k === look.kind || null }, label)))));
+  }
+  if (CONNECTION_LOOKS[sel.section]) {
+    // A connection's look is only a picture: the model doesn't change (#220).
+    const look = connectionLook(sel.section, state.layout.lines?.[sel.name])[0];
+    header.push(el("div", { class: "field" },
+      el("label", { for: "f-drawn-connection" }, "Drawn as"),
+      el("select", {
+        id: "f-drawn-connection",
+        onchange: e => batch(() => { state.layout.lines = { ...state.layout.lines, [sel.name]: e.target.value }; state.layoutChanged = true; }),
+      }, ...CONNECTION_LOOKS[sel.section].map(([k, label]) => el("option", { value: k, selected: k === look || null }, label)))));
   }
   const outputs = graph.conveyors.filter(c => c.from === sel.name).map(c => c.name);
   const inputs = graph.conveyors.filter(c => c.to === sel.name).map(c => c.name);
