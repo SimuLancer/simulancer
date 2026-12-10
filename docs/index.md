@@ -36,15 +36,16 @@ it runs on a laptop, a CI job or a shared server for the whole team.
 
 ## Where to go next
 
-- [Why open source](why/index.md): what's wrong with commercial simulation tools, how SimuLancer answers each problem, and a comparison table; and, tool by tool, what [Arena](why/arena.md), [Simio](why/simio.md), [FlexSim](why/flexsim.md), [Plant Simulation](why/plant-simulation.md) and [AnyLogic](why/anylogic.md) cost and what changes when you switch, and [what changes for SimPy users](why/simpy.md).
-- [Getting started](getting-started.md): download it, run an example, open the web app.
-- [Tutorial](tutorial.md): build a model from scratch on the Modeling page and compare a scenario.
-- [How a model works](models.md): the YAML format, then a page for each object and definition.
-- [Modeling guides](guides/index.md): failures, shifts, shared operators, rework, restocking, vehicles and priorities, each with a complete model, plus choosing distributions and a checklist.
-- [Methods](methods/replications.md): replications, warm-up, comparisons and how the engine is validated.
-- [HTTP API](api.md): everything the web app does, for scripts and integrations.
-- [Deploying](deploy.md): run it for a team, behind your own proxy.
-- [About](about.md): license, credits and contributing.
+The tabs at the top follow what you're doing:
+
+- **Start:** [Getting started](getting-started.md) to install it (or the Python package) and run an example, the [Tutorial](tutorial.md) to build a model from scratch, and [Deploying](deploy.md) to run it for a team.
+- **Build models:** [How a model works](models.md), then a page for each object and each definition, with the Modeling page, YAML and Python side by side.
+- **Recipes:** [modeling guides](guides/index.md) that start from what a real system does (failures, shifts, shared operators, rework, restocking, priorities, costs), each with a complete model.
+- **Run and decide:** [running a model](run/running.md), [scenarios](scenarios.md), [comparing them](run/comparing.md), [finding the best values](run/best-values.md), [checking a model](run/checking.md) against what the real system did, and [the results](results.md), from the web app, the command line, Python or the HTTP API.
+- **Methods:** [the statistics](methods/replications.md) behind replications, warm-up and comparisons, and how the engine is validated.
+- **Reference:** the [command line](cli.md), the [HTTP API](api.md), the [Python package](https://simulancer.github.io/simulancer-python/) and the [format specification](format.md).
+- **Why SimuLancer:** [what's wrong with commercial simulation tools](why/index.md) and how SimuLancer answers each problem; and, tool by tool, what [Arena](why/arena.md), [Simio](why/simio.md), [FlexSim](why/flexsim.md), [Plant Simulation](why/plant-simulation.md) and [AnyLogic](why/anylogic.md) cost and what changes when you switch, and [what changes for SimPy users](why/simpy.md).
+- **About:** [license, credits and contributing](about.md).
 
 ## Crates
 

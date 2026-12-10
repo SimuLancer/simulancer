@@ -65,6 +65,25 @@ SimuLancer is one program, `simulancer`, for Linux, Windows and macOS. Its comma
 
     The binary is `target/release/simulancer`. Copy it anywhere on your `PATH`.
 
+=== "Python"
+
+    The [Python package](https://simulancer.github.io/simulancer-python/) runs models, scenarios and comparisons from a script or a notebook, and reads the results as DataFrames:
+
+    ```sh
+    pip install simulancer            # or: uv add simulancer
+    ```
+
+    It runs the `simulancer` binary, so it needs one too: one from another tab on your `PATH`, or the one `simulancer.install()` downloads and checks for you:
+
+    ```python
+    import simulancer
+
+    simulancer.install()
+    print(simulancer.Model("conveyor-line.yaml").run().measures)
+    ```
+
+    See [Installation](https://simulancer.github.io/simulancer-python/installation/) in the package's documentation.
+
 Running it as a service (systemd, HTTPS, logins) is in [Deploying](deploy.md).
 
 ### On your own computer
