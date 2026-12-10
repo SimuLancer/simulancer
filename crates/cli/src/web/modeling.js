@@ -1355,6 +1355,7 @@ const DISTRIBUTIONS = {
   exponential: { label: "Exponential", params: [["mean", "Mean", "1 min"]] },
   uniform: { label: "Uniform", params: [["min", "Min", "1 min"], ["max", "Max", "2 min"]] },
   triangular: { label: "Triangular", params: [["min", "Min", "1 min"], ["mode", "Most likely", "1.5 min"], ["max", "Max", "2 min"]] },
+  normal: { label: "Normal (never below zero)", params: [["mean", "Mean", "1 min"], ["sd", "Std. deviation", "10 s"]], named: true },
   lognormal: { label: "Lognormal", params: [["mean", "Mean", "1 min"], ["sd", "Std. deviation", "20 s"]], named: true },
   weibull: { label: "Weibull", params: [["shape", "Shape (a number)", "1.5"], ["scale", "Scale", "1 h"]], named: true },
   gamma: { label: "Gamma", params: [["shape", "Shape (a number)", "2"], ["scale", "Scale", "30 s"]], named: true },

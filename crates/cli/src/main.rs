@@ -1391,6 +1391,12 @@ fn dist_body(d: &Distribution, value: impl Fn(f64) -> String) -> String {
             duration(mode),
             duration(max)
         ),
+        Distribution::Normal { mean, sd } => {
+            // Where the cut at zero moves the mean, say so: the mean printed
+            // after it is the actual one.
+            let cut = if mean < 3.0 * sd { ", cut at 0" } else { "" };
+            format!("normal(mean {}, sd {}{cut})", duration(mean), duration(sd))
+        }
         Distribution::Lognormal { mean, sd } => {
             format!("lognormal(mean {}, sd {})", duration(mean), duration(sd))
         }
