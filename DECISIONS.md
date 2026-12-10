@@ -1284,6 +1284,14 @@ The user's concern: the pages could fill up as features are added one by one, th
 - **Results change:** only the bank-branch template, which has no warm-up and opens at 09:45. Waits and throughputs don't move; the shares of working time do: tellers' busy 60.2% → 64.8%, advisors' 66.2% → 71.2%, and *off shift* about 1.5 points higher. The pinned copy is updated. Models with a warm-up, or with an event at time 0, give the same results.
 
 
+## Excel workbooks as data files (2026-12-10, issue #217)
+
+Data files were CSV only, and most of the data a model reads lives in Excel workbooks: each sheet had to be exported, again whenever it changed.
+
+- **In a model:** `file: data/plant.xlsx` reads the first sheet and `data/plant.xlsx#Times` the sheet named Times, wherever a CSV file goes (observed data, `empirical`/`discrete`, arrival times, tables). `#` because it works the same in every place that takes a path, with no new key in each. The sheet is turned into the CSV text the rest already reads (`crates/cli/src/workbook.rs`), so nothing downstream changed; a run keeps that text as its input, at the sheet's path.
+- **Read with `calamine`** (pure Rust, no default features): the binary stays static. Formulas give the values Excel saved; a date or time cell gives Excel's number of days, said in the docs rather than guessed at (a time-formatted cell could be a clock time or a duration). An error cell stops with its address.
+- **On the Modeling page, a workbook added to the Data tab becomes a CSV file per sheet with data**, not a binary in the project: the history then shows what changed, a file can be removed on its own, and the rest of the page (columns, previews, tables) is unchanged. A workbook already in a project's `data/` (put there with git) is listed a sheet at a time. *Fit from data…* takes a workbook too and asks which sheet when there are several.
+
 ## Capacity by time of day (2026-11-29, issue #134)
 
 - **`capacity: { "09:00-11:00": 3, "11:00-14:00": 5 }`** on a server or a resource, in place of a number: the periods are written and checked like `arrivals_per_hour` (the same code now reads both), the same every day, zero outside them. Values are whole numbers, zero or more, and at least one is above zero. The number stays the plain form; the most a profile ever reaches is what the rest of the program sees as the capacity (slots allocated, units drawn, `validate`, `layout.json`).

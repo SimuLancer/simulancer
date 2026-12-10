@@ -23,6 +23,7 @@ mod scenarios;
 mod server;
 mod uncertainty;
 mod warmup;
+mod workbook;
 
 use std::fs;
 use std::path::{Path, PathBuf};

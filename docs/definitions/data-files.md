@@ -1,13 +1,13 @@
 # Data files and tables (`tables`)
 
-CSV files the model reads: observed times, group sizes, arrival times, and tables of values by part type or by an attribute. A file is saved with the project as soon as it's added, and every run keeps a copy of the files it read.
+CSV files (or Excel workbooks) the model reads: observed times, group sizes, arrival times, and tables of values by part type or by an attribute. A file is saved with the project as soon as it's added, and every run keeps a copy of the files it read.
 
 ## Using observed data
 
 - **`empirical(...)`** takes observed times and draws between them: sorted, the values split the range into gaps that are equally likely, and a draw falls uniformly inside its gap (Law's continuous empirical distribution). It never goes below the smallest value or above the largest. It needs at least two different values, and takes up to 10,000.
 - **`discrete(...)`** draws only the values it lists. Give each a percentage (they must add up to 100%) or a plain weight (`2 min: 3, 5 min: 7`); values without probabilities are equally likely, so `discrete(...)` of observed values replays them as they are, repeats included.
 - **`simulancer fit data.csv --column minutes`** suggests a distribution for a column of observed durations: it fits exponential, uniform, triangular, lognormal, gamma and Weibull, ranks them by how far each is from the data (the Kolmogorov-Smirnov distance), and prints each as the expression to paste. `--empirical` prints the values as `empirical(...)` instead. See [Command line](../cli.md#fit).
-- **On the Modeling page**, every time distribution has **Fit from data…**: pick a CSV file, choose the column and the unit its values are in, and the same ranking appears; **Use** puts a distribution (or the values as they are, up to 1,000 of them) in the model. The file isn't kept: only the expression goes into the model.
+- **On the Modeling page**, every time distribution has **Fit from data…**: pick a CSV file or an Excel workbook, choose the sheet (when it has several), the column and the unit its values are in, and the same ranking appears; **Use** puts a distribution (or the values as they are, up to 1,000 of them) in the model. The file isn't kept: only the expression goes into the model.
 - **A column of a data file:** `empirical` and `discrete` can read their values from a CSV file instead of listing them, so long series stay out of the model:
 
   ```yaml
@@ -15,6 +15,9 @@ CSV files the model reads: observed times, group sizes, arrival times, and table
   ```
 
   - `file` is a path relative to the model file (in a project, to the project folder), inside it: `data/service.csv`, not `../service.csv`. CSV, TSV or plain text, separated by commas, semicolons or tabs, with a decimal comma when the separator isn't a comma. A first row that isn't numbers is the header.
+  - **An Excel workbook** (`.xlsx`) works too, without exporting it: `data/plant.xlsx` reads its first sheet, and `data/plant.xlsx#Times` the sheet named Times, with the same rules for the header and columns. Formulas are read as the values Excel saved with them; a cell formatted as a date or a time is read as Excel stores it, a number of days (`unit: d`), so format durations as plain numbers. A cell holding an error (`#DIV/0!`) stops the model with the cell's address. On the Modeling page, adding a workbook in the **Data** tab saves each sheet with data as a CSV file of its own (`plant-times.csv`, `plant-loads.csv`), so the project's history shows what changed in it.
+
+    ![Fit from data with a workbook: its sheet, its column and the ranked distributions](../images/fit-workbook.webp)
   - `column` is a header name or a position (`2`); a file with one column doesn't need it. Blank cells are skipped. Up to a million values.
   - `unit` is the unit of the file's numbers (`s`, `min`, `h`, `d`); without it, the model's `units.time`.
   - `discrete(file: ...)` draws only the values in the file, each as often as it appears there. For a count (`group`), the values must be whole numbers: `group: "discrete(file: data/truck_loads.csv)"`.

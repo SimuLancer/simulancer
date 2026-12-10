@@ -1458,22 +1458,36 @@ function distField(label, path) {
 
 const FIT_UNITS = [["s", "seconds"], ["min", "minutes"], ["h", "hours"], ["d", "days"]];
 
+/** The files a data picker takes: text tables, and Excel workbooks. */
+const DATA_FILE_TYPES = ".csv,.tsv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const isWorkbook = file => /\.xlsx$/i.test(file.name);
+
+/** A file's contents for the API: `{ text }`, or `{ base64 }` for a workbook. */
+async function fileContents(file) {
+  if (!isWorkbook(file)) return { text: await file.text() };
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return { base64: btoa(binary) };
+}
+
 /** Opens the system's file dialog; the chosen file goes to fitDialog. */
 function pickDataFile(label, path) {
-  const input = el("input", { type: "file", accept: ".csv,.tsv,.txt,text/csv,text/plain", style: "display: none" });
+  const input = el("input", { type: "file", accept: DATA_FILE_TYPES, style: "display: none" });
   input.addEventListener("change", async () => {
     const file = input.files[0];
     input.remove();
-    if (file) fitDialog(label, path, file.name, await file.text());
+    if (file) fitDialog(label, path, file.name, await fileContents(file));
   });
   document.body.append(input);
   input.click();
 }
 
-/** The ranked distributions for a column of `text`; one click puts one in the model. */
-function fitDialog(label, path, name, text) {
+/** The ranked distributions for a column of a file (`{ text }` or a workbook's
+ *  `{ base64 }`); one click puts one in the model. */
+function fitDialog(label, path, name, contents) {
   const tree = currentTree();
-  const fit = { column: null, unit: FIT_UNITS.some(([u]) => u === tree.units?.time) ? tree.units.time : "min" };
+  const fit = { sheet: null, column: null, unit: FIT_UNITS.some(([u]) => u === tree.units?.time) ? tree.units.time : "min" };
   const body = el("div", { class: "fit-body" }, el("p", { class: "hint" }, "Fitting…"));
   const dialog = el("dialog", { class: "fit-dialog", "aria-label": `Fit ${label} from ${name}` },
     el("h3", {}, `${label}: fit from ${name}`),
@@ -1485,13 +1499,23 @@ function fitDialog(label, path, name, text) {
 
   const use = expression => { dialog.close(); setChange(path, expression); };
   async function refresh() {
-    const { ok, data } = await api("POST", "fit", { name, text, column: fit.column, unit: fit.unit });
+    const { ok, data } = await api("POST", "fit", { name, ...contents, sheet: fit.sheet, column: fit.column, unit: fit.unit });
     body.replaceChildren();
     if (!ok) {
       body.append(el("p", { class: "message" }, data?.error || "Couldn't read the file."));
       return;
     }
     const controls = el("div", { class: "row fit-controls" });
+    if (data.sheets?.length > 1) {
+      controls.append(el("label", {}, "Sheet",
+        el("select", { id: "fit-sheet", onchange: e => { fit.sheet = e.target.value || null; fit.column = null; refresh(); } },
+          el("option", { value: "", selected: !data.sheet || null, disabled: true }, "Pick a sheet"),
+          ...data.sheets.map(s => el("option", { value: s, selected: s === data.sheet || null }, s)))));
+    }
+    if (!data.sheet && data.sheets?.length > 1) {
+      body.append(controls, el("p", { class: "hint" }, `${name} has ${data.sheets.length} sheets with data: pick the one with the durations.`));
+      return;
+    }
     if (data.columns.length > 1) {
       controls.append(el("label", {}, "Column",
         el("select", { id: "fit-column", onchange: e => { fit.column = e.target.value || null; refresh(); } },
@@ -1691,12 +1715,13 @@ function tableColumns(tree, by) {
 
 /** Uploads a file through the system's file dialog, as `name` if given (to replace one). */
 function addDataFile(name = null) {
-  const input = el("input", { type: "file", accept: ".csv,.tsv,.txt,text/csv,text/plain", style: "display: none" });
+  const input = el("input", { type: "file", accept: DATA_FILE_TYPES, style: "display: none" });
   input.addEventListener("change", async () => {
     const file = input.files[0];
     input.remove();
     if (!file) return;
-    const { ok, data } = await api("POST", `projects/${encodeURIComponent(state.project)}/data`, { name: name || file.name, text: await file.text() });
+    // A workbook is saved as a CSV file per sheet with data.
+    const { ok, data } = await api("POST", `projects/${encodeURIComponent(state.project)}/data`, { name: name || file.name, ...await fileContents(file) });
     await dataSaved(ok, data, ok ? `${data.saved.message}: saved as a new version.` : null);
   });
   document.body.append(input);

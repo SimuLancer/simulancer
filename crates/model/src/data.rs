@@ -96,12 +96,28 @@ pub fn check_path(path: &str) -> Result<(), String> {
     {
         return bad("must stay in the model's folder (no `..` or empty parts)");
     }
-    let lower = path.to_ascii_lowercase();
+    // An Excel workbook's sheet: `data/plant.xlsx#Times`.
+    let (file, sheet) = match path.split_once('#') {
+        Some((file, sheet)) => (file, Some(sheet)),
+        None => (path, None),
+    };
+    let lower = file.to_ascii_lowercase();
+    if lower.ends_with(".xlsx") {
+        if sheet.is_some_and(|s| s.trim().is_empty()) {
+            return bad(
+                "names no sheet after `#`: write `data/plant.xlsx#Times`, or leave `#` out for the first sheet",
+            );
+        }
+        return Ok(());
+    }
+    if sheet.is_some() {
+        return bad("has a `#`, which only a workbook (`.xlsx`) takes, before its sheet's name");
+    }
     if ![".csv", ".tsv", ".txt"]
         .iter()
         .any(|ext| lower.ends_with(ext))
     {
-        return bad("must be a `.csv`, `.tsv` or `.txt` file");
+        return bad("must be a `.csv`, `.tsv`, `.txt` or `.xlsx` file");
     }
     Ok(())
 }

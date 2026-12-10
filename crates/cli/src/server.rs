@@ -179,7 +179,7 @@ fn read_run(dir: &Path) -> Option<Job> {
     let stored: StoredRun =
         serde_json::from_str(&fs::read_to_string(dir.join(RUN_RECORD)).ok()?).ok()?;
     let model_text = fs::read_to_string(dir.join("model.yaml")).ok()?;
-    let inputs = crate::files::DirData::in_dir(dir.join(RUN_INPUTS));
+    let inputs = crate::files::KeptData(dir.join(RUN_INPUTS));
     let model = simulancer_model::load_with_data(&model_text, &inputs).ok()?;
     let (measures, done) = match stored.status {
         Status::Done => (
@@ -920,10 +920,12 @@ impl DataFiles for ProjectData<'_> {
         if let Some(text) = self.read.borrow().get(path) {
             return Ok(text.clone());
         }
-        let text = self
+        let (file, _) = crate::workbook::split(path);
+        let bytes = self
             .projects
-            .read_optional(self.id, self.version, path)?
-            .ok_or_else(|| format!("the project has no data file `{path}`"))?;
+            .read_optional_bytes(self.id, self.version, file)?
+            .ok_or_else(|| format!("the project has no data file `{file}`"))?;
+        let text = crate::workbook::read_data(path, bytes)?;
         self.read.borrow_mut().insert(path.into(), text.clone());
         Ok(text)
     }
@@ -1236,7 +1238,14 @@ struct FitRequest {
     #[serde(default)]
     name: Option<String>,
     /// The file's contents: CSV, or one value per line.
+    #[serde(default)]
     text: String,
+    /// An Excel workbook's bytes in base64, in place of `text`.
+    #[serde(default)]
+    base64: Option<String>,
+    /// The workbook's sheet; needed with several sheets of data.
+    #[serde(default)]
+    sheet: Option<String>,
     /// A header name or a 1-based position; needed with several columns.
     #[serde(default)]
     column: Option<String>,
@@ -1251,7 +1260,7 @@ fn default_fit_unit() -> String {
 
 /// `simulancer fit` for the Modeling page: the file's columns, and once one
 /// is chosen (or there's only one), the ranked candidates.
-async fn fit_data(Json(request): Json<FitRequest>) -> Response {
+async fn fit_data(Json(mut request): Json<FitRequest>) -> Response {
     if !["s", "min", "h", "d"].contains(&request.unit.as_str()) {
         return error(
             StatusCode::BAD_REQUEST,
@@ -1259,6 +1268,48 @@ async fn fit_data(Json(request): Json<FitRequest>) -> Response {
         );
     }
     let name = request.name.as_deref().unwrap_or("the file");
+    // A workbook: the sheet asked for, or the only one with data; with
+    // several, the page asks which.
+    let mut sheets: Option<(Vec<String>, String)> = None;
+    if let Some(b64) = &request.base64 {
+        let all =
+            match crate::workbook::decode_base64(b64).and_then(|b| crate::workbook::sheets(&b)) {
+                Ok(all) => all,
+                Err(e) => return error(StatusCode::UNPROCESSABLE_ENTITY, format!("{name}: {e}")),
+            };
+        let with_data: Vec<(String, String)> = all
+            .into_iter()
+            .filter(|(_, t)| !t.trim().is_empty())
+            .collect();
+        let names: Vec<String> = with_data.iter().map(|(n, _)| n.clone()).collect();
+        let picked = match &request.sheet {
+            Some(s) => with_data.into_iter().find(|(n, _)| n == s),
+            None if with_data.len() == 1 => with_data.into_iter().next(),
+            None if with_data.is_empty() => {
+                return error(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    format!("{name} has no sheet with data"),
+                );
+            }
+            None => {
+                return Json(
+                    json!({ "sheets": names, "sheet": null, "columns": [], "column": null }),
+                )
+                .into_response();
+            }
+        };
+        let Some((sheet, text)) = picked else {
+            return error(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                format!(
+                    "{name} has no sheet `{}` with data",
+                    request.sheet.unwrap_or_default()
+                ),
+            );
+        };
+        request.text = text;
+        sheets = Some((names, sheet));
+    }
     let columns = fit::columns(&request.text);
     if columns.is_empty() {
         return error(StatusCode::UNPROCESSABLE_ENTITY, format!("{name} is empty"));
@@ -1267,7 +1318,14 @@ async fn fit_data(Json(request): Json<FitRequest>) -> Response {
         Some(c) => c,
         None if columns.len() == 1 => columns[0].clone(),
         // Let the page ask which column.
-        None => return Json(json!({ "columns": columns, "column": null })).into_response(),
+        None => {
+            let mut answer = json!({ "columns": columns, "column": null });
+            if let Some((names, sheet)) = &sheets {
+                answer["sheets"] = json!(names);
+                answer["sheet"] = json!(sheet);
+            }
+            return Json(answer).into_response();
+        }
     };
     let values = match fit::parse_column(&request.text, name, Some(&column)) {
         Ok(values) => values,
@@ -1288,7 +1346,7 @@ async fn fit_data(Json(request): Json<FitRequest>) -> Response {
         })
         .collect();
     let t = |v: f64| format!("{} {unit}", fit::short(v));
-    Json(json!({
+    let mut answer = json!({
         "columns": columns,
         "column": column,
         "count": values.len(),
@@ -1299,8 +1357,12 @@ async fn fit_data(Json(request): Json<FitRequest>) -> Response {
         "candidates": candidates,
         "empirical": (values.len() <= EMPIRICAL_MAX).then(|| fit::empirical(&values, unit)),
         "empirical_max": EMPIRICAL_MAX,
-    }))
-    .into_response()
+    });
+    if let Some((names, sheet)) = sheets {
+        answer["sheets"] = json!(names);
+        answer["sheet"] = json!(sheet);
+    }
+    Json(answer).into_response()
 }
 
 // --- health ----------------------------------------------------------------------
@@ -2171,7 +2233,12 @@ async fn list_data(State(state): State<Arc<AppState>>, UrlPath(id): UrlPath<Stri
 struct AddData {
     /// The file's name, without a folder: it goes in `data/`.
     name: String,
-    text: String,
+    /// The file's contents, for a text file.
+    #[serde(default)]
+    text: Option<String>,
+    /// The file's bytes in base64, for an Excel workbook (`.xlsx`).
+    #[serde(default)]
+    base64: Option<String>,
 }
 
 /// Adds (or replaces) a data file in the project's `data/` folder and saves
@@ -2182,25 +2249,75 @@ async fn add_data(
     Json(body): Json<AddData>,
 ) -> Response {
     let name = body.name.trim();
-    let path = format!("{DATA_DIR}/{name}");
     if name.contains(['/', '\\']) {
         return error(
             StatusCode::BAD_REQUEST,
             "a data file's name has no folder in it",
         );
     }
-    if let Err(e) = simulancer_model::check_data_path(&path) {
-        return error(StatusCode::BAD_REQUEST, e);
+    // The files to save: (name, text). A workbook becomes a CSV file per
+    // sheet with data; one sent to replace a CSV file gives its first sheet.
+    let files: Vec<(String, String)> = match (&body.base64, &body.text) {
+        (Some(b64), _) => {
+            let bytes = match crate::workbook::decode_base64(b64) {
+                Ok(b) => b,
+                Err(e) => return error(StatusCode::BAD_REQUEST, e),
+            };
+            let made = if name.to_ascii_lowercase().ends_with(".xlsx") {
+                crate::workbook::as_data_files(name, &bytes)
+            } else {
+                crate::workbook::sheet_csv(&bytes, None).map(|text| vec![(name.to_string(), text)])
+            };
+            match made {
+                Ok(files) => files,
+                Err(e) => return error(StatusCode::UNPROCESSABLE_ENTITY, e),
+            }
+        }
+        (None, Some(text)) => vec![(name.to_string(), text.clone())],
+        (None, None) => {
+            return error(
+                StatusCode::BAD_REQUEST,
+                "a data file needs `text` or `base64`",
+            );
+        }
+    };
+    let mut paths = Vec::new();
+    for (file, text) in &files {
+        let path = format!("{DATA_DIR}/{file}");
+        if let Err(e) = simulancer_model::check_data_path(&path) {
+            return error(StatusCode::BAD_REQUEST, e);
+        }
+        if crate::workbook::is_workbook(&path) {
+            return error(
+                StatusCode::BAD_REQUEST,
+                format!("send {file} as `base64`: a workbook is saved as CSV files, a sheet each"),
+            );
+        }
+        if simulancer_model::data_columns(text).is_empty() {
+            return error(StatusCode::UNPROCESSABLE_ENTITY, format!("{file} is empty"));
+        }
+        paths.push(path);
     }
-    if simulancer_model::data_columns(&body.text).is_empty() {
-        return error(StatusCode::UNPROCESSABLE_ENTITY, format!("{name} is empty"));
-    }
-    let replaced = matches!(state.projects.read_optional(&id, None, &path), Ok(Some(_)));
-    let message = format!("{} {path}", if replaced { "Replaced" } else { "Added" });
-    match state
-        .projects
-        .save(&id, &[(path.as_str(), Some(body.text.as_str()))], &message)
-    {
+    let replaced = matches!(
+        state.projects.read_optional(&id, None, &paths[0]),
+        Ok(Some(_))
+    );
+    let from = if files.len() > 1 || files[0].0 != name {
+        format!(" (from {name})")
+    } else {
+        String::new()
+    };
+    let message = format!(
+        "{} {}{from}",
+        if replaced { "Replaced" } else { "Added" },
+        paths.join(", ")
+    );
+    let changes: Vec<(&str, Option<&str>)> = paths
+        .iter()
+        .zip(&files)
+        .map(|(p, (_, t))| (p.as_str(), Some(t.as_str())))
+        .collect();
+    match state.projects.save(&id, &changes, &message) {
         Ok(commit) => match data_json(&state, &id) {
             Ok(files) => {
                 Json(json!({ "ok": true, "saved": commit, "files": files })).into_response()
@@ -2222,6 +2339,12 @@ async fn delete_data(
     let path = format!("{DATA_DIR}/{name}");
     if let Err(e) = simulancer_model::check_data_path(&path) {
         return error(StatusCode::BAD_REQUEST, e);
+    }
+    if let (workbook, Some(_)) = crate::workbook::split(&path) {
+        return error(
+            StatusCode::BAD_REQUEST,
+            format!("a sheet can't be removed on its own: it's part of the workbook {workbook}"),
+        );
     }
     let project = match state.projects.project_file(&id, None) {
         Ok(p) => p,
@@ -4694,6 +4817,83 @@ mod tests {
         assert_eq!(project["tree"]["name"], "line-3");
         assert!(project["layout"]["objects"]["machine"].is_object());
         fs::remove_dir_all(root).unwrap();
+    }
+
+    /// An Excel workbook sent to a project becomes a CSV file per sheet, and
+    /// Fit from data reads a sheet of one (#217).
+    #[tokio::test]
+    async fn workbooks_as_data_files() {
+        let (app, root) = app("workbooks");
+        let book = include_bytes!("../tests/data/plant.xlsx");
+        let b64 = base64_for_tests(book);
+        let base = "/api/v1/projects/two-cells";
+        let (status, body) = call(
+            &app,
+            "POST",
+            &format!("{base}/data"),
+            Some(json!({ "name": "plant.xlsx", "base64": b64 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let paths: Vec<&str> = body["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["path"].as_str().unwrap())
+            .collect();
+        assert_eq!(paths, ["data/plant-loads.csv", "data/plant-times.csv"]);
+        assert_eq!(
+            body["saved"]["message"],
+            "Added data/plant-times.csv, data/plant-loads.csv (from plant.xlsx)"
+        );
+        // Fit: two sheets with data, so it asks which; then which column.
+        let (_, asked) = call(
+            &app,
+            "POST",
+            "/api/v1/fit",
+            Some(json!({ "name": "plant.xlsx", "base64": b64 })),
+        )
+        .await;
+        assert_eq!(asked["sheets"], json!(["Times", "Loads"]));
+        assert_eq!(asked["sheet"], Value::Null);
+        let (status, fitted) = call(&app, "POST", "/api/v1/fit", Some(json!({ "name": "plant.xlsx", "base64": b64, "sheet": "Times", "column": "minutes" }))).await;
+        assert_eq!(status, StatusCode::OK, "{fitted}");
+        assert_eq!(fitted["count"], 40);
+        assert_eq!(fitted["sheet"], "Times");
+        // Not a workbook.
+        let (status, body) = call(
+            &app,
+            "POST",
+            &format!("{base}/data"),
+            Some(json!({ "name": "x.xlsx", "base64": base64_for_tests(b"plain text") })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(
+            body["error"]
+                .as_str()
+                .unwrap()
+                .contains("can't read it as an Excel workbook"),
+            "{body}"
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    fn base64_for_tests(bytes: &[u8]) -> String {
+        const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::new();
+        for chunk in bytes.chunks(3) {
+            let n =
+                chunk.iter().fold(0u32, |n, b| n << 8 | u32::from(*b)) << (8 * (3 - chunk.len()));
+            for i in 0..4 {
+                out.push(if i <= chunk.len() {
+                    A[(n >> (18 - 6 * i) & 63) as usize] as char
+                } else {
+                    '='
+                });
+            }
+        }
+        out
     }
 
     #[tokio::test]
