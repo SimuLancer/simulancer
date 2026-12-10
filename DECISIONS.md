@@ -342,9 +342,29 @@ The target deployment: IT hosts the simulator on a server, and users open it in 
 
 ## Modeling guides (2026-11-27, issue #104)
 
-- `docs/guides/`: one page per pattern (failures, shifts, shared resources, rework, restocking, vehicles, priorities), plus choosing distributions, the templates and a checklist. Each pattern page has one complete model; `crates/cli/tests/docs.rs` loads every YAML block in `docs/guides/` that starts a model file, so the guides can't drift from the format (it caught two invalid examples while they were written).
+- `docs/guides/`: one page per pattern (failures, shifts, shared resources, rework, restocking, vehicles (moved to `docs/definitions/vehicles.md` on 2026-12-09), priorities), plus choosing distributions, the templates and a checklist. Each pattern page has one complete model; `crates/cli/tests/docs.rs` loads every YAML block in `docs/guides/` that starts a model file, so the guides can't drift from the format (it caught two invalid examples while they were written).
 - The templates get one page with a table, not a page each: their own READMEs already explain each model; the page points to them by pattern.
 - Not yet in the guides (on other branches when written): expected results, observed values, empirical distributions and `fit`. Add them to the checklist and the distributions page when those merge.
+
+## The documentation's structure (2026-12-09)
+
+The docs grew a section at a time, and a reader had to know them to find things: vehicles were in 20 pages, the Python package in none. The user asked to step back and design the structure from scratch, with tabs for the ways of doing the same thing, as uv and Dagster do. The plan, in stages, each reviewed before the next:
+
+- **The site follows the app and the reader's task,** in top-level tabs:
+  - *Start*: installing (tabs per platform and for Python), the tutorial, a tour of the three pages;
+  - *Build models*: how a model works, then one page per **object** (sources, servers, conveyors, queues, sinks, routing, batches and assembly, restocking) and per **definition**, plus costs and energy, and expected and observed results;
+  - *Recipes*: the modeling guides, each "how to model X" pointing to the object and definition pages instead of explaining them again;
+  - *Run and decide*: running, scenarios, comparing, finding the best values, calibrating, input uncertainty, reading results;
+  - *Methods*, *Reference* (format, CLI, HTTP API, the Python package), *Why SimuLancer* (the comparison pages, out of the learner's way), *Deploying*, *About*.
+- **One page per object or definition,** in this order: what it is and when to use it; declaring it (tabs); its properties in a table; how it works; its results; examples; notes, limits and the other tools' terms.
+- **Tabs only where the ways differ.**
+  - Building: *Modeling page* (the steps and a screenshot), *YAML*, and *Python* (the package changes an object the model already has, by its paths: a change applies to a model that must load on its own, so new objects go in the file or on the Modeling page). An HTTP API tab would repeat the YAML as JSON.
+  - Running and deciding: *Web app*, *Command line*, *Python* and *HTTP API*, which really differ there.
+  - `content.tabs.link` keeps the choice from page to page.
+- **Pages that move keep their addresses** through `mkdocs-redirects`, so the ? links of the app and links in release notes still work.
+- **Examples stay tested:** `crates/cli/tests/docs.rs` loads the complete models in `docs/guides/` and `docs/definitions/`.
+- **Screenshots** for the Modeling tab come from `tests/ui/docs-screenshots.sh`, which builds them from the templates.
+- **Stage 2, the pilot:** *Vehicles and transports* in this form, with the vehicles guide merged into it (redirected).
 
 ## Lowering the bus factor (2026-11-27, issue #101)
 

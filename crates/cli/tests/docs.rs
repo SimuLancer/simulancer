@@ -1,18 +1,18 @@
 //! The documentation's complete models (YAML blocks that start a model
-//! file, in `docs/guides/`) must load: a guide whose example doesn't work is
-//! worse than none.
+//! file, in `docs/guides/` and `docs/definitions/`) must load: an example
+//! that doesn't work is worse than none.
 
 use std::fs;
 use std::path::Path;
 
 #[test]
 fn guide_models_load() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/guides");
+    let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
     let mut checked = 0;
     let mut failures = Vec::new();
-    let mut pages: Vec<_> = fs::read_dir(&dir)
-        .unwrap()
-        .flatten()
+    let mut pages: Vec<_> = ["guides", "definitions"]
+        .iter()
+        .flat_map(|d| fs::read_dir(docs.join(d)).unwrap().flatten())
         .map(|e| e.path())
         .collect();
     pages.sort();
@@ -34,7 +34,10 @@ fn guide_models_load() {
             }
         }
     }
-    assert!(checked >= 7, "found only {checked} models in docs/guides");
+    assert!(
+        checked >= 8,
+        "found only {checked} models in docs/guides and docs/definitions"
+    );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
