@@ -3,6 +3,7 @@ mod columnar;
 mod compare;
 mod decisions;
 mod docs_site;
+mod excel;
 mod expect;
 mod files;
 mod fit;
@@ -166,6 +167,10 @@ struct CompareArgs {
     /// Where to write comparison.json [default: results/<base>-vs-<scenario>].
     #[arg(short, long)]
     output_dir: Option<PathBuf>,
+    /// Also write comparison.xlsx: every measure of both, their difference
+    /// and its interval, as an Excel workbook.
+    #[arg(long)]
+    excel: bool,
     /// Folder both models' data files (`file:`) are read from [default: each
     /// model's folder, or a scenario's base's].
     #[arg(long)]
@@ -188,6 +193,10 @@ struct RunArgs {
     /// Which replication to write the event log for (when the model asks for one).
     #[arg(long, default_value_t = 1)]
     log_replication: u32,
+    /// Also write results.xlsx: every measure and every replication, as an
+    /// Excel workbook.
+    #[arg(long)]
+    excel: bool,
     /// Layout file for the animation [default: <model>.layout.yaml next to the model, if present].
     #[arg(long)]
     layout: Option<PathBuf>,
@@ -365,6 +374,16 @@ fn compare_scenarios(args: &CompareArgs) -> Result<(), String> {
     output::write_comparison(&path, &base.name, &scenario.name, &base_spec, &comparisons)
         .map_err(|e| format!("can't write {}: {e}", path.display()))?;
     println!("\nwrote {}", path.display());
+    if args.excel {
+        let path = out_dir.join("comparison.xlsx");
+        let bytes = excel::write(&excel::pair_sheets(
+            &comparisons,
+            &base.name,
+            &scenario.name,
+        ))?;
+        fs::write(&path, bytes).map_err(|e| format!("can't write {}: {e}", path.display()))?;
+        println!("wrote {}", path.display());
+    }
     Ok(())
 }
 
@@ -716,6 +735,12 @@ fn run(args: &RunArgs) -> Result<(), String> {
             }
             _ => println!("wrote {}", file.display()),
         }
+    }
+    if args.excel {
+        let path = out_dir.join("results.xlsx");
+        let bytes = excel::write(&excel::run_sheets(&outcome.measures, &[]))?;
+        fs::write(&path, bytes).map_err(|e| format!("can't write {}: {e}", path.display()))?;
+        println!("wrote {}", path.display());
     }
     Ok(())
 }

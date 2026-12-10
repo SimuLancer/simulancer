@@ -605,6 +605,8 @@ function runResults(container, run, view, onView) {
   const downloads = ["summary.json", "replications.csv", "replications.parquet", "events.jsonl", "events.parquet", "layout.json", "model.yaml"]
     .filter(f => run.files.includes(f))
     .map(f => el("a", { href: file(f), download: f }, f));
+  // Made on request from the results: key results, every measure and replication.
+  if (run.status === "done") downloads.unshift(el("a", { href: file("results.xlsx"), download: "", class: "excel", title: "The key results, every measure and every replication, as an Excel workbook" }, "Excel"));
   const body = el("div");
   container.replaceChildren(
     el("div", { class: "results-bar" },

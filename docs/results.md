@@ -11,6 +11,7 @@
 | `events.jsonl` | The event log behind the animation, for one replication, when the model asks for it (`outputs.event_log: jsonl`). |
 | `events.parquet` | The same events in Parquet, for analysis, when the model asks for it (`outputs.event_log: parquet`). |
 | `layout.json` | The drawing the animation uses, when the model has a layout file. |
+| `results.xlsx` | With `run --excel`, and from the web app's **Excel** link: every measure (with its interval, sd, min and max) and every replication as an Excel workbook, in the units the report shows, as numbers ready to chart. On the web app it starts with the project's key results. `compare --excel` writes `comparison.xlsx`, every measure of both models with the difference and its interval. |
 
 The same model with the same seed gives byte-identical files, whatever the number of threads.
 

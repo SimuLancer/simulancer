@@ -328,6 +328,7 @@ Oldest first. `summary` is what the scenario changes, in words. `?version=` keep
 - **`small`:** true for a clear change under 1% (or 1 point), or no clear change whose whole range is that small. It is reported as "too small to matter" and not judged.
 - **`replications_needed`:** for no clear change that isn't small, about how many replications would narrow the range to ± 1% (or 1 point); `text.more` says it in words. Otherwise `null`.
 - **`text` and `sentence`:** the same, worded for people.
+- **As a workbook:** `GET /api/v1/comparisons/{id}/results.xlsx`, once `done`, gives an Excel file: a *Comparison* sheet with each scenario's key results against the current setup (now, the scenario, the change and its range, the verdict and the sentence), then every measure of each alternative, a sheet each. Numbers are in the units the report shows, as numbers.
 - **`ranking`** (at the top level, with two scenarios or more): for each result with a direction, `best` (a scenario's name or `the current setup`), `clear` (the best is clearly better than every other alternative), `confidence` (each comparison's level, 1 − 0.05 / (*k* − 1)), `others` (each with `clear`, `small` and the interval `low`/`high` of how much better the best is) and a `sentence`. See [Choosing the best of several](methods/comparisons.md#choosing-the-best-of-several).
 
 ### `POST /api/v1/runs`
@@ -413,6 +414,7 @@ The answer is `{ "survivors": [{ "name", "mean", "meets" }], "dropped": [], "nex
 | `events.parquet` | The same events in Parquet, if the model asks for them (`outputs.event_log: parquet`). |
 | `layout.json` | The layout, if the model has one. |
 | `model.yaml` | The exact model that ran (the version plus any changes). |
+| `results.xlsx` | Made on request, once the run is done: the project's key results, every measure (mean, 95% CI, sd, min, max) and every replication, as an Excel workbook, in the units the report shows. |
 
 ## Example: compare two scenarios from a script
 

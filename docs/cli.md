@@ -41,6 +41,8 @@ Options:
           Where to write result files [default: results/<model name>]
       --log-replication <LOG_REPLICATION>
           Which replication to write the event log for (when the model asks for one) [default: 1]
+      --excel
+          Also write results.xlsx: every measure and every replication, as an Excel workbook
       --layout <LAYOUT>
           Layout file for the animation [default: <model>.layout.yaml next to the model, if present]
       --data-dir <DATA_DIR>
@@ -64,6 +66,7 @@ Options:
   -r, --replications <REPLICATIONS>  Number of replications for both, overriding the models' setting
   -t, --threads <THREADS>            Threads to run replications on [default: all CPU cores]
   -o, --output-dir <OUTPUT_DIR>      Where to write comparison.json [default: results/<base>-vs-<scenario>]
+      --excel                        Also write comparison.xlsx: every measure of both, their difference and its interval, as an Excel workbook
       --data-dir <DATA_DIR>          Folder both models' data files (`file:`) are read from [default: each model's folder, or a scenario's base's]
   -h, --help                         Print help
 ```

@@ -740,7 +740,10 @@ function comparisonView() {
         el("p", { class: "hint" }, "Each result's best is compared with every other alternative at once, with intervals wide enough to be 95% sure of all those comparisons together."))
     : null;
   return el("section", { class: "comparison", id: "comparison" },
-    el("h3", { class: "section-title" }, "Compared with the current setup"),
+    el("div", { class: "section-head" },
+      el("h3", { class: "section-title" }, "Compared with the current setup"),
+      el("a", { class: "button", id: "comparison-excel", href: `${API}/comparisons/${encodeURIComponent(c.id)}/results.xlsx`, download: "",
+        title: "Each scenario's key results against the current setup, and every measure of each, as an Excel workbook" }, "Download as Excel")),
     headline,
     ranking,
     el("div", { class: "table-wrap" }, el("table", { class: "compare-table" }, el("thead", {}, header), el("tbody", {}, ...rows))),
