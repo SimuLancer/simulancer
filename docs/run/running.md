@@ -6,11 +6,15 @@ A run plays the model's experiment: its replications, each for the run length af
 
 === "Web app"
 
-    On the **Modeling** page, click **▶ Run**. It runs what's on the page, saved or not. While it runs, **Cancel** under the progress bar (or the × next to it in *History*) stops it, and nothing of it is kept. The report opens in place of the diagram, and *History*, in the bar on the left, lists the run with the others. **Back to the model** (or Esc) closes it.
+    On the **Modeling** page, click **▶ Run**. It runs what's on the page, saved or not. The report opens in place of the diagram, and *History*, in the bar on the left, lists the run with the others. **Back to the model** (or Esc) closes it.
 
     [![The report: headline results with confidence intervals](../images/tutorial/report.webp)](../images/tutorial/report.webp)
 
     The replications, run length, warm-up and seed are under *Definitions › Experiment*.
+
+    While a run goes, **Cancel** under its progress bar (or the × next to it in *History*) stops it, and nothing of it is kept. A shared server also refuses a run far bigger than usual: see [Sizing](../deploy.md#sizing).
+
+    ![A run in progress, with Cancel under its progress bar](../images/run-cancel.webp)
 
 === "Command line"
 
