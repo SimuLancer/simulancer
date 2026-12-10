@@ -1,6 +1,8 @@
 # Command line
 
-`simulancer` has five commands. Each takes `--help`. Models and [scenario files](scenarios.md) work anywhere a model is expected.
+`simulancer` has seven commands. Each takes `--help`. Models and [scenario files](scenarios.md) work anywhere a model is expected.
+
+A model reads its data files (`file:`) relative to its own folder, and a scenario relative to its base's. `--data-dir` reads them from another folder, for a model written somewhere else, such as one a program generates in a temporary folder.
 
 The text below is the output of `simulancer <command> --help`.
 
@@ -15,8 +17,9 @@ Arguments:
   <MODEL>  Path to the model or scenario YAML file
 
 Options:
-      --layout <LAYOUT>  Layout file to check [default: <model>.layout.yaml next to the model, if present]
-  -h, --help             Print help
+      --layout <LAYOUT>      Layout file to check [default: <model>.layout.yaml next to the model, if present]
+      --data-dir <DATA_DIR>  Folder the model's data files (`file:`) are read from [default: the model's folder, or a scenario's base's]
+  -h, --help                 Print help
 ```
 
 ## `run`
@@ -40,6 +43,8 @@ Options:
           Which replication to write the event log for (when the model asks for one) [default: 1]
       --layout <LAYOUT>
           Layout file for the animation [default: <model>.layout.yaml next to the model, if present]
+      --data-dir <DATA_DIR>
+          Folder the model's data files (`file:`) are read from [default: the model's folder, or a scenario's base's]
   -h, --help
           Print help
 ```
@@ -59,6 +64,7 @@ Options:
   -r, --replications <REPLICATIONS>  Number of replications for both, overriding the models' setting
   -t, --threads <THREADS>            Threads to run replications on [default: all CPU cores]
   -o, --output-dir <OUTPUT_DIR>      Where to write comparison.json [default: results/<base>-vs-<scenario>]
+      --data-dir <DATA_DIR>          Folder both models' data files (`file:`) are read from [default: each model's folder, or a scenario's base's]
   -h, --help                         Print help
 ```
 
@@ -76,6 +82,7 @@ Options:
   -r, --replications <REPLICATIONS>  Number of replications, overriding each model's setting
   -t, --threads <THREADS>            Threads to run replications on [default: all CPU cores]
   -o, --output-dir <OUTPUT_DIR>      Where to write each model's result files [default: results/<model name>]
+      --data-dir <DATA_DIR>          Folder the model's data files (`file:`) are read from [default: the model's folder, or a scenario's base's]
   -h, --help                         Print help
 ```
 
@@ -161,6 +168,8 @@ Options:
   -r, --replications <REPLICATIONS>  Number of replications for each candidate, overriding the model's
   -t, --threads <THREADS>            Threads to run replications on [default: all CPU cores]
       --write <WRITE>                Write a scenario file with the calibrated values
+  -o, --output-dir <OUTPUT_DIR>      Write calibration.json (the values, the distances and the observed results before and after) in this folder
+      --data-dir <DATA_DIR>          Folder the model's data files (`file:`) are read from [default: the model's folder, or a scenario's base's]
   -h, --help                         Print help
 ```
 
@@ -170,4 +179,4 @@ Finds the values of some numbers in the model, within the limits given, that bri
 $ simulancer calibrate two-cells.yaml --vary "servers.mill_b.failures.0.downtime=4 min..20 min" --write two-cells-calibrated.yaml
 ```
 
-It prints the values before and after, each observed result before and after, and with `--write`, a scenario file with the calibrated values, to run or compare. See [Calibrating](methods/model-validation.md#calibrating).
+It prints the values before and after, each observed result before and after, and with `--write`, a scenario file with the calibrated values, to run or compare. With `--output-dir`, it also writes the same in `calibration.json`, for scripts: each number's limits, start and calibrated value, the changes as a scenario would list them, both distances and the observed results before and after. See [Calibrating](methods/model-validation.md#calibrating).

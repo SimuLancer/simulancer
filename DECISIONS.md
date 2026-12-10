@@ -429,6 +429,12 @@ On 2026-12-01 the user asked for both remaining steps of #88 that don't need an 
 - **The answer** says before and after for the values and for each observed result (the same comparison as a run's), warns about over-fitting with the method page's advice (keep periods out, check against them), and `--write` gives a scenario of the changes.
 - **Sensitivity** across all inputs (a tornado chart, the issue's other question) is left for its own issue.
 
+## Data files from another folder, and calibration.json (2026-12-09)
+
+- **`--data-dir`** on `validate`, `run`, `compare`, `test` and `calibrate`: where the model's data files are read from. The Python package needed it to run a whole model it writes to a temporary folder: until then it ran a scenario of the model file, and a scenario's base must load on its own, so a program couldn't add objects that the base needs (a transport for a server with no way out) or build a model from nothing.
+- **A scenario's data are resampled as the model it describes:** `run` resampled the scenario's own text for `input_uncertainty`, which failed on any scenario.
+- **`calibrate --output-dir`** writes `calibration.json`, for scripts and the Python package; the printed text stays for people.
+
 ## How much the observed data adds (2026-12-07, issue #192)
 
 - **What's resampled:** the data files, through a `DataFiles` wrapper (`data::Resampled`) when the model is loaded again for each resample (`load_resampled`), so every place that reads observed values gets resampled rows without the engine knowing. Tables and arrival-time files are kept: lookups and traces aren't samples (resampling arrival times would make bursts of equal times). Distributions written in the model aren't covered (a fitted one keeps no data), as the issue foresaw. A resample whose rows all came out equal is drawn again (up to 100 times), since `empirical` needs two values.
