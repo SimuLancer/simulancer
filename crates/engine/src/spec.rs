@@ -112,6 +112,18 @@ pub enum MeasureKind {
         formula: String,
         filter: PartFilter,
     },
+    /// A formula followed over time: its time-weighted mean, minimum and
+    /// maximum. The formula reads the model's variables, then (as the
+    /// variables after them, `Expr::Variable(variables + i)`) the parts in
+    /// each of `places`. `time`: seconds; `share`: a condition, so its mean
+    /// is the share of the time it holds.
+    Track {
+        value: Expr,
+        places: Vec<Place>,
+        time: bool,
+        share: bool,
+        formula: String,
+    },
 }
 
 /// An object a measure starts or ends at.

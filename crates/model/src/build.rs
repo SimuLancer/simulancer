@@ -173,6 +173,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         entities: &entity_names,
         variables: &variable_names,
         tables: &tables,
+        counts: &[],
     };
     // Signals: named by the objects that send them, in the order first sent.
     let mut signal_names: Vec<String> = Vec::new();
@@ -1266,6 +1267,42 @@ fn draws(e: &Expr) -> bool {
     }
 }
 
+/// Whether a formula reads a part: its attributes, its type or a table value.
+fn reads_a_part(e: &Expr) -> bool {
+    match e {
+        Expr::Attribute(_) | Expr::IsType(_) | Expr::Lookup { .. } => true,
+        Expr::Neg(x) | Expr::Not(x) => reads_a_part(x),
+        Expr::Binary(_, a, b) => reads_a_part(a) || reads_a_part(b),
+        Expr::Value(_) | Expr::Seconds(_) | Expr::Variable(_) | Expr::Now | Expr::Draw { .. } => {
+            false
+        }
+    }
+}
+
+fn reads_now(e: &Expr) -> bool {
+    match e {
+        Expr::Now => true,
+        Expr::Neg(x) | Expr::Not(x) => reads_now(x),
+        Expr::Binary(_, a, b) => reads_now(a) || reads_now(b),
+        _ => false,
+    }
+}
+
+/// The formula with each read of an object's parts (a variable at
+/// `variables + i`) renumbered by `to(i)`.
+fn remap_counts(e: &Expr, variables: usize, to: &mut dyn FnMut(usize) -> usize) -> Expr {
+    match e {
+        Expr::Variable(v) if *v >= variables => Expr::Variable(to(v - variables)),
+        Expr::Neg(x) => Expr::Neg(Box::new(remap_counts(x, variables, to))),
+        Expr::Not(x) => Expr::Not(Box::new(remap_counts(x, variables, to))),
+        Expr::Binary(op, a, b) => {
+            let a = remap_counts(a, variables, to);
+            Expr::Binary(*op, Box::new(a), Box::new(remap_counts(b, variables, to)))
+        }
+        other => other.clone(),
+    }
+}
+
 /// The `cost:` of each object: only the rates that apply to it, each a
 /// number of zero or more.
 fn costs(b: &mut Builder, raw: &RawModel) -> Costs {
@@ -1916,6 +1953,15 @@ impl Builder<'_> {
                     ),
                 );
             }
+            if let Some(track) = &m.track {
+                if let Some(kind) = self.track_measure(raw, objects, names, name, m, track) {
+                    out.push(Measure {
+                        name: name.value.clone(),
+                        kind,
+                    });
+                }
+                continue;
+            }
             if let Some(record) = &m.record {
                 let kind = if m.from.is_some()
                     || m.to.is_some()
@@ -2076,6 +2122,112 @@ impl Builder<'_> {
             }
         }
         out
+    }
+
+    /// A measure that follows a formula over time (`track`): the variables
+    /// and the parts in servers and connections (`press_in.parts`).
+    fn track_measure(
+        &mut self,
+        raw: &RawModel,
+        objects: &HashMap<&str, Object>,
+        names: &Names,
+        name: &Spanned<String>,
+        m: &raw::RawMeasure,
+        track: &Spanned<Scalar>,
+    ) -> Option<MeasureKind> {
+        let others = [
+            ("from", m.from.is_some()),
+            ("to", m.to.is_some()),
+            ("count", m.count.is_some()),
+            ("level", m.level.is_some()),
+            ("record", m.record.is_some()),
+            ("at", m.at.is_some()),
+            ("of", m.of.is_some()),
+            ("when", m.when.is_some()),
+        ];
+        if let Some((key, _)) = others.iter().find(|(_, there)| *there) {
+            self.error(
+                track,
+                format!(
+                    "measure `{}` follows a formula over time (`track`), so it takes no `{key}`: it doesn't follow parts, and its formula says what it counts",
+                    name.value
+                ),
+            );
+            return None;
+        }
+        // The objects whose parts it can read, by name.
+        let mut counted: Vec<(&str, Place)> = objects
+            .iter()
+            .filter_map(|(n, o)| {
+                let place = match o.kind {
+                    Kind::Server => Place::Server(o.index),
+                    Kind::Conveyor => Place::Conveyor(o.index),
+                    Kind::Queue => Place::Conveyor(raw.conveyors.0.len() + o.index),
+                    Kind::Transport => {
+                        Place::Conveyor(raw.conveyors.0.len() + raw.queues.0.len() + o.index)
+                    }
+                    _ => return None,
+                };
+                Some((*n, place))
+            })
+            .collect();
+        counted.sort_by(|a, b| a.0.cmp(b.0));
+        let count_names: Vec<&str> = counted.iter().map(|(n, _)| *n).collect();
+        let with_counts = Names {
+            attributes: names.attributes,
+            entities: names.entities,
+            variables: names.variables,
+            tables: names.tables,
+            counts: &count_names,
+        };
+        let text = match &track.value {
+            Scalar::Number(n) => n.to_string(),
+            Scalar::Text(t) => t.clone(),
+        };
+        let (expr, kind) = match formula::parse(&text, &with_counts) {
+            Ok(parsed) => parsed,
+            Err(message) => {
+                self.error(track, message);
+                return None;
+            }
+        };
+        let problem = if draws(&expr) {
+            Some("can't draw at random, since measuring never changes what happens")
+        } else if reads_a_part(&expr) {
+            Some(
+                "follows the model over time, so it reads variables and the parts in objects (`press_in.parts`), not a part's attributes, type or table values",
+            )
+        } else if reads_now(&expr) {
+            Some("can't read `now`: it's followed between events, when what it reads changes")
+        } else {
+            None
+        };
+        if let Some(problem) = problem {
+            self.error(
+                track,
+                format!("measure `{}`: `track` {problem}", name.value),
+            );
+            return None;
+        }
+        // Only the objects it reads, numbered after the variables in the order first read.
+        let variables = names.variables.len();
+        let mut places = Vec::new();
+        let mut used: Vec<usize> = Vec::new();
+        let value = remap_counts(&expr, variables, &mut |i| {
+            let at = used.iter().position(|u| *u == i).unwrap_or_else(|| {
+                used.push(i);
+                places.push(counted[i].1);
+                used.len() - 1
+            });
+            variables + at
+        });
+        Some(MeasureKind::Track {
+            value,
+            places,
+            time: kind == FormulaKind::Time,
+            share: kind == FormulaKind::Truth,
+            formula: text.trim().to_string(),
+        })
     }
 
     /// A measure that records a formula (`record`) as parts leave `at`.
@@ -2781,6 +2933,7 @@ impl Builder<'_> {
                     entities: &[],
                     variables,
                     tables: &[],
+                    counts: &[],
                 };
                 match formula::parse(&until.value, &names) {
                     Ok((expr, _)) if only_variables(&expr) => Some(Hold::Condition(expr)),
