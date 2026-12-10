@@ -56,6 +56,12 @@ The same model with the same seed gives byte-identical files, whatever the numbe
 
 Every chart has tooltips with the confidence intervals, and every value is also in the table, so nothing depends on hovering.
 
+## Recording the animation
+
+**Record**, under the animation on the Modeling page, records it as a video file while it plays, at the speed being watched, until **Stop recording** is clicked or the run ends; the clock and the counts are drawn into the video. It's MP4 where the browser records one (recent Chrome and Safari) and WebM otherwise (Firefox); a WebM file plays in browsers and most players, and a converter turns it into MP4 for a tool that needs one. The file is named for the run. The video has the animation's size on the page: make the window that size first, or zoom with **Fit**.
+
+![A frame of a recorded animation, with its clock](images/animation-recording.webp)
+
 ## `summary.json`
 
 Values are in standard units (seconds, fractions, parts, parts per hour), with the unit spelled out. Costs are in the model's currency: `cost` for an amount, and `cost/h`, `cost/day`, `cost/week` or `cost/working h` per period; the model's total cost and cost per part have `object_type` and `object` `model`.

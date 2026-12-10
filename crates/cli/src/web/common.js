@@ -830,7 +830,13 @@ class Replay {
 let animation = null;
 
 function stopAnimation() {
-  if (animation) { cancelAnimationFrame(animation.frame); animation = null; }
+  if (animation) { animation.recorder?.stop(); cancelAnimationFrame(animation.frame); animation = null; }
+}
+
+/** The video format this browser records the canvas in: MP4 where it can, else WebM. */
+function videoType() {
+  if (typeof MediaRecorder === "undefined") return null;
+  return ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"].find(t => MediaRecorder.isTypeSupported(t)) || null;
 }
 
 async function startAnimation(container, run) {
@@ -869,6 +875,8 @@ async function startAnimation(container, run) {
   const speed = el("select", { "aria-label": "Speed" }, SPEEDS.map((s, i) => el("option", { value: i, selected: s === 60 }, `${s}×`)));
   const slider = el("input", { type: "range", min: 0, max: header.end, step: "any", value: 0, "aria-label": "Time" });
   const fit = el("button", {}, "Fit");
+  // Recording (#222): the canvas, with the clock drawn into it, as a video file.
+  const record = el("button", { id: "record", title: "Record the animation as a video, until you stop it or the run ends", disabled: videoType() ? null : true }, "Record");
   stopAnimation();
   container.replaceChildren(
     el("div", { class: "animation" }, canvas,
@@ -879,7 +887,7 @@ async function startAnimation(container, run) {
         (header.entities || []).length > 1
           ? header.entities.map((t, i) => el("span", {}, el("i", { style: `background: var(--type-${i % TYPE_COLORS})` }), t))
           : null)),
-    el("div", { class: "player" }, play, speed, slider, fit));
+    el("div", { class: "player" }, play, speed, slider, fit, record));
 
   const typeLooks = (header.entities || ["part"]).map(t => artFor("entities", layout.types?.[t]));
   // Which way each vehicle faces (true: left), kept while it stands still.
@@ -902,6 +910,33 @@ async function startAnimation(container, run) {
   speed.onchange = () => (a.speedIndex = Number(speed.value));
   slider.oninput = () => replay.seek(Number(slider.value));
   fit.onclick = fitView;
+  record.onclick = () => {
+    if (a.recorder) return a.recorder.stop();
+    const type = videoType();
+    const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: type });
+    const chunks = [];
+    recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    recorder.onstop = () => {
+      a.recorder = null;
+      record.textContent = "Record";
+      record.classList.remove("recording");
+      const blob = new Blob(chunks, { type: type.split(";")[0] });
+      const name = (run.label || "animation").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+      const link = el("a", { href: URL.createObjectURL(blob), download: `${name}.${type.includes("mp4") ? "mp4" : "webm"}` });
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    };
+    recorder.start(1000);
+    a.recorder = recorder;
+    record.textContent = "Stop recording";
+    record.classList.add("recording");
+    if (!a.playing) {
+      if (replay.time >= replay.end) replay.seek(0);
+      a.playing = true;
+    }
+  };
 
   // Zoom with the wheel or a pinch, pan by dragging.
   const pointers = new Map();
@@ -968,6 +1003,11 @@ async function startAnimation(container, run) {
     const { scale, x: ox, y: oy } = a.view;
     const X = x => ox + x * scale, Y = z => oy + z * scale;
     const colors = Object.fromEntries(["object", "muted", "ink-2", "busy", "blocked", "failed", "idle", "off", "surface"].map(n => [n, cssVar(`--${n}`)]));
+    // The page's background is CSS, behind a transparent canvas: a recording paints it in.
+    if (a.recorder) {
+      ctx.fillStyle = getComputedStyle(canvas).backgroundColor !== "rgba(0, 0, 0, 0)" ? getComputedStyle(canvas).backgroundColor : colors.surface;
+      ctx.fillRect(0, 0, w, h);
+    }
     const typed = (header.entities || []).length > 1;
     const typeColors = [...Array(TYPE_COLORS).keys()].map(i => cssVar(`--type-${i}`));
     // The sticker that tells part types apart, where there is more than one.
@@ -1165,6 +1205,24 @@ async function startAnimation(container, run) {
       ctx.fillText(label, X(box.x + box.w / 2), Y(box.y) - 6);
     }
 
+    if (a.recorder) {
+      // The overlay is HTML over the canvas: a recording draws the clock into it.
+      const lines = [clock(replay.time), counts.textContent];
+      ctx.save();
+      ctx.font = "600 16px system-ui, sans-serif";
+      const width = Math.max(...lines.map(l => ctx.measureText(l).width)) + 20;
+      ctx.fillStyle = colors.surface;
+      ctx.globalAlpha = 0.85;
+      ctx.fillRect(8, 8, width, 50);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = colors["ink-2"];
+      ctx.textAlign = "left";
+      ctx.fillText(lines[0], 18, 30);
+      ctx.font = "12px system-ui, sans-serif";
+      ctx.fillText(lines[1], 18, 48);
+      ctx.restore();
+      if (!a.playing) a.recorder.stop();
+    }
     clockText.textContent = clock(replay.time);
     phase.textContent = replay.time < replay.warmup ? `warm-up (statistics start at ${clock(replay.warmup)})` : `measuring · replication ${header.replication}`;
     const inSystem = replay.created + replay.assembled + replay.split - replay.consumed - replay.lost - replay.exited;

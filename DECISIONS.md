@@ -1277,6 +1277,14 @@ The user's concern: the pages could fill up as features are added one by one, th
 - **Every feature issue says where it goes** in the UI before it's implemented, and the pull request shows a screenshot of it.
 
 
+## Recording the animation (2026-12-10, issue #222)
+
+To show a model to someone without it, people recorded their screen. **Record** under the animation does it from the page.
+
+- **The browser's own recorder** (`MediaRecorder` on the canvas's stream, 30 frames a second): nothing on the server, no encoder in the binary. MP4 where the browser records one, WebM otherwise.
+- **What's in it:** the canvas as it plays, at the speed being watched. The clock and the counts are HTML over the canvas, so while recording they're drawn into it, and the page's background (CSS behind a transparent canvas) is painted in too. It stops with **Stop recording** or at the run's end, and downloads named for the run.
+- **Left for later:** a size of its own (1080p, square for posts) and frames rendered one at a time at a fixed rate, independent of how fast the computer draws. Today the video has the animation's size on the page.
+
 ## Time before the first event (fixed 2026-11-30)
 
 - **The bug:** time averages were first sampled at the first event. In a run without a warm-up whose first event comes after time 0 (everything follows a schedule that starts at 08:00), the hours before it counted with the averages' starting values: on shift, nothing busy. A machine on 08:00-16:00 weekdays read 75.0% off shift instead of 76.2%, and its *busy* and *idle* were shares of a working time 8 hours too long. Found while building costs (#133) and capacity by time of day (#134).
