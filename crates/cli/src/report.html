@@ -88,6 +88,7 @@
   .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
   .tile .label { color: var(--ink-2); font-size: 13px; }
   .tile .value { font-size: 28px; font-weight: 600; line-height: 1.2; margin: 4px 0 2px; }
+  .tile .value .unit { font-size: 16px; font-weight: 500; margin-left: 6px; white-space: nowrap; }
   .tile .ci { color: var(--ink-2); font-size: 14px; }
   .tile .range { color: var(--muted); font-size: 12px; margin-top: 6px; }
 
@@ -285,11 +286,19 @@ function headlineTiles() {
   picks.push([measure("model", "model", "cost per part"), words("Cost per part shipped")]);
   const tiles = picks.filter(([m]) => m).map(([m, label]) => el("div", { class: "card tile" },
     el("div", { class: "label" }, label),
-    el("div", { class: "value" }, fmt(m, m.mean)),
+    tileValue(fmt(m, m.mean)),
     el("div", { class: "ci" }, `${ci(m)} (95% CI)`),
     el("div", { class: "range" }, `replications ranged ${fmt(m, m.min)} – ${fmt(m, m.max)}`),
   ));
   if (tiles.length) app.append(el("section", {}, el("div", { class: "tiles" }, ...tiles)));
+}
+
+/** A key result's number, with its unit smaller beside it and kept on one
+ *  line: "40.0" and "/working h", not "40.0 /" over "working h". */
+function tileValue(text) {
+  const at = text.indexOf(" ");
+  return at < 0 ? el("div", { class: "value" }, text)
+    : el("div", { class: "value" }, text.slice(0, at), el("span", { class: "unit" }, text.slice(at + 1)));
 }
 
 function expectations() {

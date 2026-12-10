@@ -314,6 +314,12 @@
     #side { position: absolute; left: 44px; top: 0; bottom: 0; z-index: 3; max-height: none; width: min(260px, calc(100vw - 60px)); box-shadow: 1px 0 0 var(--ring), 8px 0 24px rgba(0, 0, 0, 0.18); }
     /* And the properties panel over its right side. */
     #properties { position: absolute; right: 0; top: 0; bottom: 0; z-index: 3; max-height: none; width: min(320px, calc(100vw - 60px)); box-shadow: -1px 0 0 var(--ring), -8px 0 24px rgba(0, 0, 0, 0.18); }
+    /* The top bar on one line: icons for the way back and the other pages. */
+    .topbar { flex-wrap: nowrap; gap: 6px; padding: 8px 10px; }
+    .topbar .back { padding: 6px; }
+    .topbar .back-label, .topbar .pages a:not(.current) .page-name { display: none; }
+    .topbar .pages a { padding: 6px 8px; }
+    .topbar #project-name { padding-left: 8px; }
   }
 
   /* Landing page (the project list) and shared bits for /modeling and /simulation. */
@@ -388,7 +394,7 @@
   .versions { font-size: 13px; }
   .versions .item { padding: 6px 8px; border-radius: 6px; }
   .versions .item .sub { display: block; color: var(--muted); font-size: 12px; }
-  .pill { font-size: 11px; padding: 1px 7px; border-radius: 99px; background: var(--accent-wash); color: var(--accent); font-weight: 600; }
+  .pill { font-size: 11px; padding: 1px 7px; border-radius: 99px; background: var(--accent-wash); color: var(--accent); font-weight: 600; white-space: nowrap; }
   .stack { display: grid; gap: 14px; }
 
 
@@ -455,6 +461,7 @@
   .scenario-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
   @media (max-width: 1100px) { .scenario-grid { grid-template-columns: 1fr; } }
   .card-title { margin: 0 0 4px; font-size: 16px; }
+  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .sub { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
   dl.decisions { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 16px; }
   dl.decisions dt { font-weight: 600; }

@@ -374,7 +374,7 @@ function actionsBar() {
   };
   return el("div", { class: "actions" },
     el("input", {
-      id: "save-message", placeholder: "What changed? (e.g. Faster mill B)", value: state.saveMessage,
+      id: "save-message", placeholder: "What changed?", title: "What changed, for the version's history (e.g. Faster mill B)", value: state.saveMessage,
       oninput: e => { state.saveMessage = e.target.value; }, "aria-label": "Version message",
     }),
     el("button", { id: "save", class: changed ? "unsaved" : null, onclick: saveVersion, disabled: changed === 0 }, "Save version"),

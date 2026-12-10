@@ -538,7 +538,9 @@ function pageProject() {
   for (const page of ["modeling", "simulation", "documentation"]) {
     const link = document.getElementById(`to-${page}`);
     link.href = `${page}?project=${encodeURIComponent(id)}`;
-    link.replaceChildren(icon(page), PAGES[page]);
+    // On a phone only the open page keeps its name; the others show their icon.
+    link.replaceChildren(icon(page), el("span", { class: "page-name" }, PAGES[page]));
+    link.title = PAGES[page];
   }
   document.getElementById("project-name").textContent = id;
   ME.then(me => { if (me.role === "decider") document.getElementById("to-modeling").hidden = true; });
