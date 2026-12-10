@@ -12,6 +12,7 @@ mod markdown;
 mod measures;
 mod observed;
 mod output;
+mod overload;
 mod plain;
 mod precision;
 mod projects;
@@ -208,6 +209,9 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             };
             print!("{}", describe(model, &loaded));
+            for o in overload::check(&loaded.spec) {
+                println!("\nwarning: {}", o.text(duration));
+            }
             match expect::resolve(&loaded) {
                 Ok(expected) if !expected.is_empty() => {
                     println!("\nexpected results: {}", expected.len());
@@ -666,6 +670,9 @@ fn run(args: &RunArgs) -> Result<(), String> {
             ),
             _ => {}
         }
+    }
+    for o in overload::check(&model.spec) {
+        println!("\nwarning: {}", o.text(duration));
     }
     if !outcome.expectations.is_empty() {
         print!("\n{}", expectations_text(&outcome.expectations));

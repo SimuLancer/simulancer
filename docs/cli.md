@@ -22,6 +22,16 @@ Options:
   -h, --help                 Print help
 ```
 
+Besides errors, `validate` (and `run`, after its table) warns about a server that more parts reach than it can take, where the model alone says so: a source with a mean time between arrivals and no schedule, routing by fixed shares (one output, probabilities, in turn), and a server fed by queues without a limit. Behind a limited queue or conveyor the excess blocks or loses parts upstream instead, which the run shows.
+
+```text
+warning: `machine` can take about 50 parts/h (1 at a time, 1.2 min each), but about 60 parts/h reach it: the parts waiting for it will pile up without end
+```
+
+The Modeling page shows the same warning above the diagram:
+
+![The overload warning on the Modeling page](images/overload-warning.webp)
+
 ## `run`
 
 ```text

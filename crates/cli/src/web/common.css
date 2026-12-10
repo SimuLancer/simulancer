@@ -282,6 +282,7 @@
   .status { margin: 12px 0; padding: 10px 12px; border-radius: 8px; background: var(--danger-wash); color: var(--danger); }
   .status ul { margin: 4px 0 0; padding-left: 18px; }
   .status.ok { background: var(--accent-wash); color: var(--ink-2); }
+  .status.warn { background: color-mix(in srgb, var(--blocked) 12%, transparent); color: var(--ink); }
   .progress { height: 6px; border-radius: 3px; background: var(--grid); overflow: hidden; margin-top: 8px; }
   .progress div { height: 100%; background: var(--accent); width: 0; transition: width 200ms; }
 
