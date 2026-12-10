@@ -71,7 +71,12 @@ nav:
           - Distributions: definitions/distributions.md
           - Data files and tables: definitions/data-files.md
           - Experiment: definitions/experiment.md
+  - Run and decide:
+      - Running a model: run/running.md
       - Scenarios: scenarios.md
+      - Comparing scenarios: run/comparing.md
+      - Finding the best values: run/best-values.md
+      - Checking a model: run/checking.md
       - Results: results.md
   - Modeling guides:
       - guides/index.md

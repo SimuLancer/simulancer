@@ -36,7 +36,7 @@ A typical team: three engineers who build models, and fifteen managers and analy
 |---|---|---|
 | Licenses for 3 modelers | 37,170 to 56,970 (3 perpetual seats) | 0 |
 | Maintenance, years 2 and 3 | 11,151 to 22,788 (15 to 20% a year) | 0 |
-| People who only use the results | Exported applications, AnyLogic Cloud, or reports from the modelers | 0: a browser, on the [Simulation page](../scenarios.md#decisions-on-the-simulation-page) |
+| People who only use the results | Exported applications, AnyLogic Cloud, or reports from the modelers | 0: a browser, on the [Simulation page](../scenarios.md#making-one) |
 | Computers | 3 workstations, about 4,500 to 9,000 | One small server or VM for everyone, about 0 to 2,000 (or an existing one) |
 | Training | AnyLogic's public courses, about 1,500 per person | The docs, the [tutorial](../tutorial.md) and the templates |
 | Running more replications at once | Limited by the workstation, or AnyLogic Cloud | Every core of the server, at no cost |

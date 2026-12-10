@@ -36,7 +36,7 @@ A typical team: three engineers who build models, and fifteen managers and analy
 | Item | Simio | SimuLancer |
 |---|---|---|
 | Licenses for 3 modelers | 54,000 to 180,000 (3 seats × 6,000 to 20,000 × 3 years) | 0 |
-| People who only use the results | Reports and slides from the modelers, or more seats | 0: a browser, on the [Simulation page](../scenarios.md#decisions-on-the-simulation-page) |
+| People who only use the results | Reports and slides from the modelers, or more seats | 0: a browser, on the [Simulation page](../scenarios.md#making-one) |
 | Computers | 3 Windows workstations, about 4,500 to 9,000 (more on Macs: a virtual machine and a Windows license each) | One small server or VM for everyone, about 0 to 2,000 (or an existing one) |
 | Training | Courses from Simio or partners, about 1,500 per person | The docs, the [tutorial](../tutorial.md) and the templates |
 | Running more replications at once | Limited by the workstation and the edition | Every core of the server, at no cost |
@@ -179,7 +179,7 @@ The biggest difference is where parts wait:
 | Replications required, confidence level | `replications`, at 95%. The **Replications check** says how many would make the key results as precise as `precision` asks |
 | Warm-up period | `warmup`; the **Warm-up check** says whether it's long enough and suggests one |
 | **SMORE** plots | Each result's 95% interval in the report, and comparisons that say in words what changed. No box-and-percentile plot per scenario |
-| **Subset selection**, the KN add-in, **OptQuest** | **Try every value** on the Simulation page runs every value of one decision (up to 12) on common random numbers and says which does best, with intervals adjusted for the multiple comparisons ([Decisions on the Simulation page](../scenarios.md#decisions-on-the-simulation-page)). **Find the best values…** runs every combination of two decisions and selects the best with KN, as Simio's add-in does, adding replications in stages only to the combinations still in the running ([Finding the best values](../methods/comparisons.md#finding-the-best-values)), and searches three to six decisions locally, one step of one decision at a time. Optionally from the best of combinations spread over the ranges, and keeping another key result within a target |
+| **Subset selection**, the KN add-in, **OptQuest** | **Try every value** on the Simulation page runs every value of one decision (up to 12) on common random numbers and says which does best, with intervals adjusted for the multiple comparisons ([Decisions on the Simulation page](../scenarios.md#making-one)). **Find the best values…** runs every combination of two decisions and selects the best with KN, as Simio's add-in does, adding replications in stages only to the combinations still in the running ([Finding the best values](../methods/comparisons.md#finding-the-best-values)), and searches three to six decisions locally, one step of one decision at a time. Optionally from the best of combinations spread over the ranges, and keeping another key result within a target |
 | **Pivot grid** | `summary.json` (every measure with its interval) and `replications.csv` or `replications.parquet` (one row per replication and measure), for a spreadsheet, pandas, R or DuckDB |
 | Logs and the trace | The event log (`outputs.event_log: jsonl` or `parquet`, replication 1); the animation replays the JSON Lines one |
 | Reports and dashboards | The run's report and the Simulation page |

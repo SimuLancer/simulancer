@@ -108,7 +108,7 @@ The SimPy version is the right size for this question. Each next question costs 
 | Picking the best of several | **Try every value**, and **Find the best values** with Kim and Nelson's procedure |
 | Failures, shifts, setups, batches, assembly, conveyors, vehicles | Built-in objects and keys, tested against [queueing theory](../methods/validation.md) |
 | Plots and a report | An HTML report, and an animation from the event log |
-| A way for non-programmers to try scenarios | The [Simulation page](../scenarios.md#decisions-on-the-simulation-page): decisions, scenarios and comparisons in plain language |
+| A way for non-programmers to try scenarios | The [Simulation page](../scenarios.md#making-one): decisions, scenarios and comparisons in plain language |
 | Checking a model still gives what it should | `expect:` in the model and `simulancer test` in CI |
 
 ## What you give up
