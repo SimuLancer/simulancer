@@ -14,6 +14,30 @@
 
 The same model with the same seed gives byte-identical files, whatever the number of threads.
 
+## Where they are
+
+=== "Web app"
+
+    Every run is under *History*, in the bar on the left of the Modeling page; its report opens in place of the diagram, and its files download from there.
+
+=== "Command line"
+
+    In `results/<model name>/`, or the `--output-dir` given to `run`.
+
+=== "Python"
+
+    ```python
+    results = simulancer.Model("line.yaml").run()
+    results.measures        # summary.json's measures, one row each
+    results.replications    # replications.parquet
+    results.events          # the event log, when the model asks for one
+    results.report          # the path of report.html
+    ```
+
+=== "HTTP API"
+
+    `GET /api/v1/runs/{id}/files/{name}`, with `name` one of the files above. See [HTTP API](api.md#get-apiv1runsidfilesname).
+
 ## The report
 
 - **Headline tiles:** throughput and time in system at the sinks, how often sources were stopped or lost parts, and the total cost and cost per part when the model has [costs](models.md#costs). Each comes with its 95% confidence interval and the range across replications.

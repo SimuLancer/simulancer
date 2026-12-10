@@ -31,7 +31,7 @@ A typical team: three engineers who build models, and fifteen managers and analy
 | Item | Plant Simulation X | SimuLancer |
 |---|---|---|
 | Licenses for 3 modelers | 118,951 to 236,950 (3 seats of Standard or Advanced, 3-year terms) | 0 |
-| People who only use the results | Reports and slides from the modelers, or Runtime seats: 118,476 for 15 people over 3 years | 0: a browser, on the [Simulation page](../scenarios.md#decisions-on-the-simulation-page) |
+| People who only use the results | Reports and slides from the modelers, or Runtime seats: 118,476 for 15 people over 3 years | 0: a browser, on the [Simulation page](../scenarios.md#making-one) |
 | Computers | 3 Windows workstations, about 4,500 to 9,000 (more on Macs: a virtual machine and a Windows license each) | One small server or VM for everyone, about 0 to 2,000 (or an existing one) |
 | Training | Courses from Siemens or partners, about 1,500 per person | The docs, the [tutorial](../tutorial.md) and the templates |
 | Running more replications at once | Limited by the workstation | Every core of the server, at no cost |

@@ -29,6 +29,9 @@ theme:
         name: Switch to light mode
   features:
     - navigation.instant
+    - navigation.tabs
+    - navigation.sections
+    - navigation.indexes
     - navigation.tracking
     - navigation.top
     - navigation.footer
@@ -38,18 +41,12 @@ theme:
     - search.suggest
 
 nav:
-  - Home: index.md
-  - Why open source:
-      - why/index.md
-      - Switching from Arena: why/arena.md
-      - Switching from Simio: why/simio.md
-      - Switching from FlexSim: why/flexsim.md
-      - Switching from Plant Simulation: why/plant-simulation.md
-      - Switching from AnyLogic: why/anylogic.md
-      - Coming from SimPy: why/simpy.md
-  - Getting started: getting-started.md
-  - Tutorial: tutorial.md
-  - Guide:
+  - Start:
+      - Home: index.md
+      - Getting started: getting-started.md
+      - Tutorial: tutorial.md
+      - Deploying for a team: deploy.md
+  - Build models:
       - How a model works: models.md
       - Objects:
           - Sources: objects/sources.md
@@ -71,9 +68,7 @@ nav:
           - Distributions: definitions/distributions.md
           - Data files and tables: definitions/data-files.md
           - Experiment: definitions/experiment.md
-      - Scenarios: scenarios.md
-      - Results: results.md
-  - Modeling guides:
+  - Recipes:
       - guides/index.md
       - Breakdowns and repairs: guides/failures.md
       - Shifts and working hours: guides/shifts.md
@@ -85,6 +80,13 @@ nav:
       - Choosing distributions: guides/distributions.md
       - The templates: guides/templates.md
       - Modeling checklist: guides/checklist.md
+  - Run and decide:
+      - Running a model: run/running.md
+      - Scenarios: scenarios.md
+      - Comparing scenarios: run/comparing.md
+      - Finding the best values: run/best-values.md
+      - Checking a model: run/checking.md
+      - Results: results.md
   - Methods:
       - Replications and confidence intervals: methods/replications.md
       - Warm-up: methods/warmup.md
@@ -97,9 +99,17 @@ nav:
   - Reference:
       - Command line: cli.md
       - HTTP API: api.md
+      - Python package: https://simulancer.github.io/simulancer-python/
       - Format specification: format.md
       - Architecture: architecture.md
-  - Deploying: deploy.md
+  - Why SimuLancer:
+      - why/index.md
+      - Switching from Arena: why/arena.md
+      - Switching from Simio: why/simio.md
+      - Switching from FlexSim: why/flexsim.md
+      - Switching from Plant Simulation: why/plant-simulation.md
+      - Switching from AnyLogic: why/anylogic.md
+      - Coming from SimPy: why/simpy.md
   - About: about.md
 
 # Strict builds also fail on a link to a heading that isn't there.
