@@ -598,3 +598,56 @@ function artPartCanvas(ctx, look, x, z, lift, type, X, Y, scale, minPx = 7) {
   artShapesCanvas(ctx, art.shapes, type || art.plain, true, Boolean(type));
   ctx.restore();
 }
+
+// --- floors (the layout's `floor`, #219) -------------------------------------------------------
+
+/** Floor looks: a fill and grid lines `every` meters apart, as CSS colors that follow the theme. */
+const ART_FLOORS = {
+  concrete: { fill: "--floor-concrete", line: "--floor-concrete-grid", every: 1 },
+  tiles: { fill: "--floor-tiles", line: "--floor-tiles-grid", every: 0.6 },
+  epoxy: { fill: "--floor-epoxy", line: "--floor-epoxy-grid", every: 5 },
+};
+const FLOOR_CHOICES = [["plain", "Plain"], ["concrete", "Concrete, with a 1 m grid"], ["tiles", "Tiles"], ["epoxy", "Painted floor (epoxy)"]];
+
+/** The floor's rectangle: the drawing's bounds and a margin, in whole grid steps. */
+function artFloorArea(b, every = 1) {
+  const m = 1.5;
+  const x0 = Math.floor((b.minX - m) / every) * every, z0 = Math.floor((b.minZ - m) / every) * every;
+  const x1 = Math.ceil((b.maxX + m) / every) * every, z1 = Math.ceil((b.maxZ + m) / every) * every;
+  return { x: x0, y: z0, w: x1 - x0, h: z1 - z0 };
+}
+
+/** The floor under the Modeling diagram, or nothing for a plain one. */
+function artFloorSvg(look, b) {
+  const f = ART_FLOORS[look];
+  if (!f) return null;
+  const a = artFloorArea(b, f.every);
+  let d = "";
+  for (let x = a.x + f.every; x < a.x + a.w - 1e-6; x += f.every) d += `M${+x.toFixed(3)} ${a.y}V${a.y + a.h}`;
+  for (let z = a.y + f.every; z < a.y + a.h - 1e-6; z += f.every) d += `M${a.x} ${+z.toFixed(3)}H${a.x + a.w}`;
+  return svg("g", { class: "floor", "aria-hidden": "true", "data-floor": look },
+    svg("rect", { x: a.x, y: a.y, width: a.w, height: a.h, rx: 0.3, fill: `var(${f.fill})` }),
+    svg("path", { d, fill: "none", stroke: `var(${f.line})`, "stroke-width": 1, "vector-effect": "non-scaling-stroke" }));
+}
+
+/** The floor under the animation. Grid lines fade in as they get far enough
+ *  apart on screen, so a zoomed-out floor doesn't turn into noise. */
+function artFloorCanvas(ctx, look, b, X, Y, scale) {
+  const f = ART_FLOORS[look];
+  if (!f) return;
+  const a = artFloorArea(b, f.every);
+  ctx.save();
+  ctx.fillStyle = cssVar(f.fill);
+  ctx.fillRect(X(a.x), Y(a.y), a.w * scale, a.h * scale);
+  const apart = f.every * scale;
+  if (apart >= 8) {
+    ctx.globalAlpha = Math.min(1, (apart - 8) / 8);
+    ctx.strokeStyle = cssVar(f.line);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = a.x + f.every; x < a.x + a.w - 1e-6; x += f.every) { ctx.moveTo(Math.round(X(x)) + 0.5, Y(a.y)); ctx.lineTo(Math.round(X(x)) + 0.5, Y(a.y + a.h)); }
+    for (let z = a.y + f.every; z < a.y + a.h - 1e-6; z += f.every) { ctx.moveTo(X(a.x), Math.round(Y(z)) + 0.5); ctx.lineTo(X(a.x + a.w), Math.round(Y(z)) + 0.5); }
+    ctx.stroke();
+  }
+  ctx.restore();
+}

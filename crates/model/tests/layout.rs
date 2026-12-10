@@ -276,3 +276,28 @@ fn resources_drawn_as_people_wait_where_the_layout_says() {
     let layout = replace(&layout, "[12, 0, -10]", "[12, -10]");
     assert!(load_layout(&layout, &model).is_err());
 }
+
+#[test]
+fn the_floor_is_one_of_its_looks() {
+    let (layout, _) = load_layout(LAYOUT, &model()).unwrap();
+    assert_eq!(layout.floor, None, "plain without a floor");
+    for look in ["concrete", "tiles", "epoxy"] {
+        let source = replace(
+            LAYOUT,
+            "units: m",
+            &format!("units: m\nfloor: {{ model: {look} }}"),
+        );
+        let (layout, warnings) = load_layout(&source, &model()).unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(layout.floor.as_deref(), Some(look));
+    }
+    let plain = replace(LAYOUT, "units: m", "units: m\nfloor: { model: plain }");
+    assert_eq!(load_layout(&plain, &model()).unwrap().0.floor, None);
+    let marble = replace(LAYOUT, "units: m", "units: m\nfloor: { model: marble }");
+    let (layout, warnings) = load_layout(&marble, &model()).unwrap();
+    assert_eq!(layout.floor, None);
+    assert!(
+        warnings[0].message.contains("can't be drawn as `marble`"),
+        "{warnings:?}"
+    );
+}

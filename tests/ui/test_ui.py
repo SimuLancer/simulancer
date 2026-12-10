@@ -1417,6 +1417,23 @@ detail = json.load(urllib.request.urlopen(url + "/api/v1/projects/energy-line"))
 check(detail["tree"]["servers"]["mill"]["energy"] == {"working": "11 kW", "idle": 2} and detail["tree"]["energy_price"] == 0.2, f"saved: {detail['tree']['servers']['mill'].get('energy')}, {detail['tree'].get('energy_price')}")
 offered = [(m["object"], m["measure"]) for m in detail.get("measures", [])]
 check(("mill", "mean power (kW)") in offered and ("model", "energy per part (kWh)") in offered and ("energy", "cost") in offered, f"energy results: {[o for o in offered if 'energy' in o[0] or 'power' in o[1]]}")
+# --- A floor under the drawing (issue #219): chosen in the diagram's toolbar, saved in the layout.
+from_template("warehouse", "floor-warehouse")
+b.go(url + "/modeling?project=floor-warehouse")
+b.wait("return document.getElementById('f-floor') !== null", 10)
+check(b.js("return document.querySelector('.diagram .floor')") is None, "plain by default")
+set_value("f-floor", "concrete")
+b.wait("return document.querySelector('.diagram .floor[data-floor=concrete]') !== null", 10)
+b.screenshot(f"{out}/40b-floor.png")
+set_value("save-message", "Concrete floor", "input")
+b.js("document.getElementById('save').click()")
+b.wait("return document.getElementById('pending')?.textContent === 'all changes saved'", 10)
+saved = json.load(urllib.request.urlopen(url + "/api/v1/projects/floor-warehouse"))["layout"]
+check(saved.get("floor") == {"model": "concrete"}, f"the floor is saved with the layout: {saved.get('floor')}")
+b.go(url + "/modeling?project=floor-warehouse")
+b.wait("return document.querySelector('.diagram .floor[data-floor=concrete]') !== null", 10)
+set_value("f-floor", "plain")
+b.wait("return document.querySelector('.diagram .floor') === null", 10)
 # --- Input uncertainty (issue #192): the mill's times from 15 observations, resampled.
 from_template("conveyor-line", "iu-line")
 mill_times = "minutes\n" + "".join(f"{0.6 + (i * 7) % 15 * 0.04:.2f}\n" for i in range(15))
