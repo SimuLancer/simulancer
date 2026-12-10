@@ -1461,11 +1461,6 @@ b.wait(f"return document.getElementById('f-drawn')?.selectedOptions[0].textConte
 b.js("document.getElementById('f-drawn').dispatchEvent(new MouseEvent('mousedown', {bubbles: true, button: 0}))")
 b.js("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")
 check(b.js("return document.querySelector('.select-list') === null"), "Escape closes the option list")
-# --- Each definition's editor has a ? to its page of the documentation; the list doesn't.
-define("resources")
-check(b.js("return document.querySelector('#side-definitions .help-link') === null"), "no ? in the list of definitions")
-check(b.js("return document.querySelector('.definition h3 .help-link')?.href") == url + "/docs/definitions/resources/", "the definition's title links to its page")
-b.screenshot(f"{out}/44-definitions-help.png")
 # --- Labels in the Modeling diagram (#231): none over another, and no connection's
 # over a drawing, and in these templates every one finds a spot.
 for template in ["warehouse", "bank-branch", "assembly-line"]:
@@ -1483,4 +1478,9 @@ for template in ["warehouse", "bank-branch", "assembly-line"]:
     hidden = b.js("return [...document.querySelectorAll('[data-connection]')].map(e => e.dataset.connection).filter(n => !document.querySelector(`[data-label=\"${n}\"]`))")
     check(not hidden, f"{template}: every connection's label found a spot: {hidden}")
 b.screenshot(f"{out}/46-labels.png")
+# --- Each definition's editor has a ? to its page of the documentation; the list doesn't.
+define("resources")
+check(b.js("return document.querySelector('#side-definitions .help-link') === null"), "no ? in the list of definitions")
+check(b.js("return document.querySelector('.definition h3 .help-link')?.href") == url + "/docs/definitions/resources/", "the definition's title links to its page")
+b.screenshot(f"{out}/44-definitions-help.png")
 print("web UI sessions (Modeling and Simulation): all checks passed")
