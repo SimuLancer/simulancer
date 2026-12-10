@@ -13,7 +13,7 @@ from pathlib import Path
 #: The oldest SimuLancer release the package works with.
 MIN_VERSION = "0.3.0"
 #: The release the package is tested against; :func:`simulancer.install` downloads it.
-TESTED_VERSION = "0.6.0"
+TESTED_VERSION = "0.7.0"
 
 
 class SimulancerError(Exception):
