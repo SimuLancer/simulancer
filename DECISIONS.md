@@ -381,6 +381,15 @@ The help opened the public site, so on a company network that blocks it, or a pl
 - **Safe paths:** only plain names are served from the folder: `..`, `.`, backslashes and drive letters are refused, also when percent-encoded. A folder without its slash redirects to it, since the site's links are relative.
 - **The tarball's `docs/`** used to be the Markdown sources; it's the built site now. The sources stay in the repository.
 
+## Messages for a model's shape (2026-12-10, issue #227)
+
+Mistakes in a model's logic were explained in its terms, but mistakes in its shape came from the YAML reader as they were: `invalid u32`, `expected mapping start`, ``missing field `seed` ``. They read like the program's internals, at the moment a newcomer is deciding whether the tool is for them.
+
+- **Rewritten where the reader stops** (`crates/model/src/messages.rs`): the message is matched, and the key and value at its position are read from the line, so it can say "`replications` must be a whole number, like `30`, not `ten`", that a list was given where named entries go, that a key needs its settings under it (with the likely indentation slip), a tab, a key written twice, an unclosed quote, and how to write a missing required key. Messages it doesn't know pass through unchanged.
+- **Did you mean:** an unknown field, or a connection to an object that doesn't exist, names the closest one when it's within two edits (one for names of four letters or fewer).
+- **`seed` is optional,** 1 by default, so a model's results still repeat; `validate` prints the seed in use. It was the one required key a newcomer had no reason to know.
+- **Still one at a time:** the reader stops at the first shape mistake, so the next shows on the next check. Reporting them all would need a reader that keeps going; the logic checks after it already report every problem at once.
+
 ## Lowering the bus factor (2026-11-27, issue #101)
 
 - `CONTRIBUTING.md` (build, the tests that matter, pull requests, dependencies policy, the format policy, issues, license of contributions), `docs/architecture.md` (crates and modules, files on disk, reproducibility rules, where a change usually goes) and `docs/format.md` (versions, YAML rules, value/distribution/formula grammars, required keys, validity rules, the two semantics rules another implementation needs).
