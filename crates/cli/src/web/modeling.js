@@ -713,6 +713,11 @@ function rename(section, oldName, newName) {
       }
       state.layout.paths[newName] = state.layout.paths[oldName];
       delete state.layout.paths[oldName];
+      // Queues matched with it name it in their `hold: { match }`.
+      for (const [q, queue] of Object.entries(tree.queues || {})) {
+        const listed = [].concat(queue?.hold?.match ?? []);
+        if (listed.includes(oldName)) setChange(`queues.${q}.hold`, { ...queue.hold, match: listed.map(x => x === oldName ? newName : x) });
+      }
       renameInMeasures(tree, oldName, newName);
       renameInDraft(`${section}.${oldName}`, `${section}.${newName}`, oldName, newName);
     } else {
@@ -3067,18 +3072,27 @@ function signalSenders(tree) {
 function holdField(tree, p) {
   const path = `${p}.hold`;
   const hold = getAt(tree, path);
-  const current = !hold ? "none" : hold.until !== undefined ? "condition" : "signal";
   const error = errorFor(path);
   const queueName = p.split(".")[1];
+  // Listed in another queue's match: held by it, with no hold of its own.
+  const matchedBy = Object.entries(tree.queues || {}).find(([q, v]) => q !== queueName && [].concat(v?.hold?.match ?? []).includes(queueName));
+  if (matchedBy && !hold) {
+    return el("div", { class: "field" }, el("label", {}, say("Holds parts")),
+      el("p", { class: "hint", id: "f-hold-matched-by" }, say(`Until matched: queue ${matchedBy[0]} lets a part go from each of its matched queues together.`)));
+  }
+  const current = !hold ? "none" : hold.match !== undefined ? "match" : hold.until !== undefined ? "condition" : "signal";
+  const otherQueues = Object.keys(tree.queues || {}).filter(q => q !== queueName && !tree.queues[q]?.hold);
   const mode = el("select", {
     id: "f-hold-mode",
     onchange: e => {
       const v = e.target.value;
       if (v === "none") return setChange(path, null);
       if (v === "signal") return setChange(path, { signal: hold?.signal || `release_${queueName}` });
+      if (v === "match") return setChange(path, { match: otherQueues.slice(0, 1) });
       setChange(path, { until: hold?.until || (variablesOf(tree)[0] ? `${variablesOf(tree)[0]} > 0` : "") });
     },
-  }, [["none", say("No: parts go on as soon as they can")], ["signal", "Until a signal"], ["condition", "Until a condition on the variables"]]
+  }, [["none", say("No: parts go on as soon as they can")], ["signal", "Until a signal"], ["condition", "Until a condition on the variables"],
+    ["match", say("Until matched: a part from each of some queues goes on together")]]
     .map(([v, text]) => el("option", { value: v, selected: v === current || null }, text)));
   const parts = [el("label", { for: "f-hold-mode" }, say("Holds parts"),
     isChanged(path) ? el("button", { class: "reset", onclick: () => resetChange(path) }, "reset") : null), mode];
@@ -3123,6 +3137,20 @@ function holdField(tree, p) {
       el("p", { class: "hint" }, say(senders.length
         ? `Each part that ${senders.map(n => sectionOf(n) === "sinks" ? `reaches ${n}` : sectionOf(n) === "sources" ? `arrives at ${n}` : `finishes at ${n}`).join(" or ")} sends it; the parts waiting then go on, and later ones wait for the next.`
         : "Pick the source, server or sink whose parts send it.")));
+  } else if (current === "match") {
+    const listed = [].concat(hold.match ?? []);
+    const choices = [...new Set([...listed, ...otherQueues])];
+    parts.push(
+      el("div", { class: "checks", id: "f-hold-match" }, ...choices.map(q => el("label", { class: "check" },
+        el("input", { type: "checkbox", "data-match": q, checked: listed.includes(q) || null,
+          onchange: e => setChange(path, { ...hold, match: e.target.checked ? [...listed, q] : listed.filter(x => x !== q) }) }), q))),
+      el("label", { for: "f-hold-by" }, say("Only parts with the same")),
+      el("select", { id: "f-hold-by", onchange: e => { const next = { ...hold }; if (e.target.value) next.by = e.target.value; else delete next.by; setChange(path, next); } },
+        el("option", { value: "", selected: !hold.by || null }, say("any parts: the first of each")),
+        ...attributesOf(tree).map(a => el("option", { value: a, selected: a === hold.by || null }, a))),
+      el("p", { class: "hint" }, say(listed.length
+        ? `A part waits here until ${listed.join(" and ")} each have one waiting${hold.by ? ` with the same ${hold.by}` : ""}; then one from each goes on, together (Arena's Match).`
+        : "Tick the queues to match with: a part goes on from each when every one has a part waiting.")));
   } else if (current === "condition") {
     parts.push(
       el("input", { id: "f-hold-until", value: hold.until, spellcheck: "false", placeholder: "inside < 5",
@@ -3366,14 +3394,20 @@ function queueOrderField(tree, p) {
   const value = getAt(tree, path);
   const error = errorFor(path);
   const types = typesOf(tree);
+  // An attribute, or a formula of attributes and variables (Arena's Search).
+  const isAttribute = a => attributesOf(tree).includes(a);
+  const ranked = value && typeof value === "object" ? ("lowest" in value ? "lowest" : "highest" in value ? "highest" : null) : null;
+  const formula = ranked && !isAttribute(value[ranked]) ? value[ranked] : null;
   const current = !value ? "first_in" : typeof value === "string" ? value
-    : "lowest" in value ? `lowest:${value.lowest}` : "highest" in value ? `highest:${value.highest}` : "by_type";
+    : formula !== null ? `${ranked}:=` : ranked ? `${ranked}:${value[ranked]}` : "by_type";
   const options = [["first_in", "First in, first out"], ["last_in", "Last in, first out"],
     ...attributesOf(tree).flatMap(a => [[`lowest:${a}`, `Lowest ${a} first`], [`highest:${a}`, `Highest ${a} first`]]),
+    ["lowest:=", "Lowest value of a formula first"], ["highest:=", "Highest value of a formula first"],
     ...(types.length > 1 || current === "by_type" ? [["by_type", say("By part type, in this order")]] : [])];
   if (!options.some(([v]) => v === current)) options.push([current, current.replace(":", " ")]);
   const choose = v => {
     const [kind, a] = v.split(":");
+    if (a === "=") return setChange(path, { [kind]: formula ?? "" });
     setChange(path, kind === "first_in" ? null : kind === "last_in" ? kind : kind === "by_type" ? { by_type: types } : { [kind]: a });
   };
   const listed = current === "by_type" ? [...value.by_type, ...types.filter(t => !value.by_type.includes(t))] : [];
@@ -3383,6 +3417,9 @@ function queueOrderField(tree, p) {
     el("select", { id: "f-queue-order", onchange: e => choose(e.target.value) },
       options.map(([v, text]) => el("option", { value: v, selected: v === current ? true : null }, text))),
     ...orderList(listed, o => setChange(path, { by_type: o })),
+    formula !== null ? el("input", { id: "f-queue-order-formula", value: formula, spellcheck: "false", placeholder: "due - now",
+      onchange: e => setChange(path, { [ranked]: e.target.value.trim() }) }) : null,
+    formula !== null ? el("p", { class: "hint" }, say("Worked out for each part as it joins, from its attributes and the variables. A condition, like rush == 1, puts the parts it holds for first.")) : null,
     error ? el("div", { class: "message" }, error.message) : null);
 }
 

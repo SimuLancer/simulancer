@@ -1330,6 +1330,14 @@ The user's concern: the pages could fill up as features are added one by one, th
 - **Modeling page:** a *Measures* item in Definitions, editor on the right (the UI placement rule): kind, objects as pickers, part types as checkboxes, the condition as a formula field. Renaming an object, a part type or an attribute renames it in the measures; a measure can be renamed (key results follow). Scenario changes can now start a `measures` section.
 - **Left out:** a measure of any expression (Arena's Record of an expression, Simio's output statistics), the time between two points per visit when the stretch loops on itself in more complex ways, percentiles and maximums of custom times, counts per period, levels by part type, and a "share of parts" (a count over another count).
 
+## Match and Search (2026-12-10, issue #223)
+
+The Arena page listed four logic modules with no counterpart. Two are here; Pickup and Dropoff aren't yet.
+
+- **Search** is a queue's `order` by a formula: `{ lowest: "due - now" }`, `{ highest: "type == rush" }`. An attribute name still means the attribute (same results as before); anything else is a formula of the part's attributes and the variables, worked out as the part joins and kept as its place in line (it can't draw at random). Searching a queue at the moment a part is taken, as Arena does, would need the queue re-sorted whenever a variable changes; ordering on joining covers the cases we've met.
+- **Match** is a queue's `hold: { match: [other queues], by: attribute }`: the queues wait until each has a part (with the same value of `by`), then one from each goes on, together. It's declared once, on one queue; the others are listed and have no hold of their own, so a queue can't be in two matches. In the engine it's a gate like a signal's: it counts the parts at the front let go, checked each time a part joins one of the queues. With `by`, the part with the matching value moves up to just behind those already let go. Parts joining a held queue never go ahead of parts already let go (signals had the same gap, fixed with it).
+- **Pickup and Dropoff** need a part that carries other parts and puts them down again with their own attributes and clocks. Parts are copied by value all through the engine, so that's a change of its own; #223 stays open for it.
+
 ## Kanban line template (2026-12-01, issue #146)
 
 - **Why a template:** the question was whether pull production needs Hold/Signal (#103). It doesn't: kanban and CONWIP cards are resources parts carry (`takes`/`gives_back`). The docs only said so in passing, so the Arena map's "Hold, Signal: Not yet" read as a gap. A template shows it working, and its README names the tools. This is an exception to "each feature goes in an existing template" (2026-10-24). Pull is a way of running a whole line, and no existing template can show it: the assembly line's conveyors already cap work in process, and the bike assembly uses carried resources for its carts.

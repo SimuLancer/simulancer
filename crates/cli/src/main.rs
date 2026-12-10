@@ -1008,6 +1008,8 @@ fn describe(path: &Path, model: &Model) -> String {
                 QueueOrder::LastIn => ", last in first out".to_string(),
                 QueueOrder::Lowest(a) => format!(", lowest {} first", spec.attributes[*a].name),
                 QueueOrder::Highest(a) => format!(", highest {} first", spec.attributes[*a].name),
+                QueueOrder::LowestOf(_) => ", lowest value of its formula first".to_string(),
+                QueueOrder::HighestOf(_) => ", highest value of its formula first".to_string(),
                 QueueOrder::ByType(rank) => {
                     let mut types: Vec<usize> = (0..spec.entities.len()).collect();
                     types.sort_by_key(|&e| rank[e]);
@@ -1039,6 +1041,23 @@ fn describe(path: &Path, model: &Model) -> String {
                         "  {:<12}   holds parts until {}\n",
                         "",
                         formula(spec, condition)
+                    );
+                }
+                Some(Hold::Match(m)) => {
+                    let group = &spec.matches[*m];
+                    let others: Vec<&str> = group
+                        .queues
+                        .iter()
+                        .filter(|&&q| spec.conveyors[q].name != c.name)
+                        .map(|&q| spec.conveyors[q].name.as_str())
+                        .collect();
+                    let by = group.by.map_or(String::new(), |a| {
+                        format!(" with the same {}", spec.attributes[a].name)
+                    });
+                    out += &format!(
+                        "  {:<12}   holds parts until matched{by} with {}\n",
+                        "",
+                        others.join(" and ")
                     );
                 }
             }

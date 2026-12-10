@@ -817,6 +817,11 @@ pub struct RawHold {
     pub signal: Option<Spanned<String>>,
     pub releases: Option<Spanned<RawReleases>>,
     pub until: Option<Spanned<String>>,
+    /// Other queues whose parts go on together with this one's, one from each.
+    #[serde(rename = "match")]
+    pub matches: Option<Spanned<Vec<String>>>,
+    /// With `match`: only parts with the same value of this attribute.
+    pub by: Option<Spanned<String>>,
 }
 
 /// How many parts a signal lets go: a number, or `all`.

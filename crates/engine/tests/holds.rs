@@ -124,3 +124,134 @@ fn a_condition_on_a_variable_caps_the_parts_inside() {
     let open = simulate(&spec(&capped(1000)), 1, &mut Exits::default());
     assert!(open.variables[0].max > 3.0);
 }
+
+/// Frames every 2 minutes and orders every 6: each order goes with one
+/// frame (Arena's Match), each to its own sink, so both sinks get the same
+/// number, an order's worth (#223).
+fn matched(by: &str) -> String {
+    format!(
+        r#"
+format: simulancer/0.1
+name: match
+entities:
+  frame: {{}}
+  order: {{}}
+attributes:
+  size: {{ default: 0 }}
+sources:
+  frames: {{ creates: frame, interarrival: "2 min", sets: {{ size: "discrete(1: 50%, 2: 50%)" }} }}
+  orders: {{ creates: order, interarrival: "6 min", sets: {{ size: "discrete(1: 50%, 2: 50%)" }} }}
+queues:
+  frames_in: {{ from: frames, to: frames_out, hold: {{ match: [orders_in]{by} }} }}
+  orders_in: {{ from: orders, to: orders_out }}
+sinks:
+  frames_out: {{}}
+  orders_out: {{}}
+experiment: {{ replications: 1, run_length: "24 h", seed: 3 }}
+"#
+    )
+}
+
+/// What reached each sink: (sink, size) in order, from the trace.
+fn arrivals_by_sink(spec: &Spec) -> Vec<(usize, f64)> {
+    let mut trace: Vec<(SimTime, TraceEvent)> = Vec::new();
+    simulate(spec, 1, &mut trace);
+    let mut size = std::collections::HashMap::new();
+    let mut out = Vec::new();
+    for (_, e) in trace {
+        match e {
+            TraceEvent::Set { part, value, .. } => {
+                size.insert(part, value);
+            }
+            TraceEvent::Exited { part, sink, .. } => out.push((sink, size[&part])),
+            _ => {}
+        }
+    }
+    out
+}
+
+#[test]
+fn a_match_lets_one_part_from_each_queue_go_together() {
+    let s = spec(&matched(""));
+    let exits = Exits::default();
+    let mut exits = exits;
+    simulate(&s, 1, &mut exits);
+    let frames: Vec<f64> = exits
+        .0
+        .iter()
+        .filter(|(k, _)| *k == 0)
+        .map(|(_, t)| *t)
+        .collect();
+    let orders: Vec<f64> = exits
+        .0
+        .iter()
+        .filter(|(k, _)| *k == 1)
+        .map(|(_, t)| *t)
+        .collect();
+    assert_eq!(frames.len(), orders.len());
+    // One every 6 minutes for 24 hours.
+    assert!((235..=241).contains(&orders.len()), "{}", orders.len());
+    // Each pair leaves at the same time.
+    assert!(
+        frames
+            .iter()
+            .zip(&orders)
+            .all(|(a, b)| (a - b).abs() < 1e-9)
+    );
+}
+
+#[test]
+fn a_match_by_attribute_pairs_equal_values() {
+    let s = spec(&matched(", by: size"));
+    let exits = arrivals_by_sink(&s);
+    let frames: Vec<f64> = exits
+        .iter()
+        .filter(|(k, _)| *k == 0)
+        .map(|(_, v)| *v)
+        .collect();
+    let orders: Vec<f64> = exits
+        .iter()
+        .filter(|(k, _)| *k == 1)
+        .map(|(_, v)| *v)
+        .collect();
+    assert_eq!(frames.len(), orders.len());
+    assert!(frames.len() > 200, "{}", frames.len());
+    assert_eq!(frames, orders, "each pair has the same size");
+    assert!(frames.contains(&1.0) && frames.contains(&2.0));
+}
+
+#[test]
+fn match_errors() {
+    let err = |yaml: String| match simulancer_model::load_str(&yaml) {
+        Ok(_) => panic!("expected an error"),
+        Err(e) => e
+            .diagnostics()
+            .iter()
+            .map(|d| d.message.clone())
+            .collect::<Vec<_>>()
+            .join("\n"),
+    };
+    let m = matched("");
+    assert!(
+        err(m.replace("match: [orders_in]", "match: [nowhere]"))
+            .contains("`nowhere` isn't a queue")
+    );
+    assert!(
+        err(m.replace("match: [orders_in]", "match: [frames_in]"))
+            .contains("listed twice, or is the queue itself")
+    );
+    assert!(
+        err(m.replace(
+            "to: orders_out }",
+            "to: orders_out, hold: { until: \"1 > 0\" } }"
+        ))
+        .contains("has a hold of its own")
+    );
+    assert!(
+        err(m.replace("match: [orders_in]", "match: [orders_in], by: colour")).contains("colour")
+    );
+    assert!(
+        err(m.replace("match: [orders_in]", "match: [orders_in], signal: x"))
+            .contains("give one of them")
+    );
+}
