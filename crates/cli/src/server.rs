@@ -3622,48 +3622,6 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
-    /// The check warns about a server more parts reach than it can take.
-    #[tokio::test]
-    async fn the_check_warns_about_an_overloaded_server() {
-        let (app, root) = app("overload");
-        let (status, _) = call(
-            &app,
-            "POST",
-            "/api/v1/projects",
-            Some(json!({ "id": "line", "name": "Line" })),
-        )
-        .await;
-        assert_eq!(status, StatusCode::CREATED);
-        let (_, project) = call(&app, "GET", "/api/v1/projects/line", None).await;
-        let mut layout = project["layout"].clone();
-        layout["conveyors"].as_object_mut().unwrap().remove("c1");
-        let slow = json!({ "changes": {
-            "conveyors.c1": null,
-            "queues.q1": { "from": "arrivals", "to": "machine" },
-            "servers.machine.process_time": "exponential(72 s)",
-        }, "layout": layout });
-        let (_, checked) = call(&app, "POST", "/api/v1/projects/line/check", Some(slow)).await;
-        assert_eq!(checked["ok"], true, "{checked}");
-        let warnings = checked["warnings"].as_array().unwrap();
-        assert_eq!(warnings.len(), 1, "{checked}");
-        assert!(
-            warnings[0]
-                .as_str()
-                .unwrap()
-                .starts_with("`machine` can take about 50 parts/h"),
-            "{warnings:?}"
-        );
-        let (_, as_is) = call(
-            &app,
-            "POST",
-            "/api/v1/projects/line/check",
-            Some(json!({ "changes": {} })),
-        )
-        .await;
-        assert_eq!(as_is["warnings"], json!([]));
-        fs::remove_dir_all(root).unwrap();
-    }
-
     /// Finished runs and comparisons come back after a restart, identical, and
     /// new ids don't collide with them.
     #[tokio::test]
@@ -4743,6 +4701,48 @@ mod tests {
         assert_eq!(project["valid"], true, "{project}");
         assert_eq!(project["tree"]["name"], "line-3");
         assert!(project["layout"]["objects"]["machine"].is_object());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// The check warns about a server more parts reach than it can take.
+    #[tokio::test]
+    async fn the_check_warns_about_an_overloaded_server() {
+        let (app, root) = app("overload");
+        let (status, _) = call(
+            &app,
+            "POST",
+            "/api/v1/projects",
+            Some(json!({ "id": "line", "name": "Line" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        let (_, project) = call(&app, "GET", "/api/v1/projects/line", None).await;
+        let mut layout = project["layout"].clone();
+        layout["conveyors"].as_object_mut().unwrap().remove("c1");
+        let slow = json!({ "changes": {
+            "conveyors.c1": null,
+            "queues.q1": { "from": "arrivals", "to": "machine" },
+            "servers.machine.process_time": "exponential(72 s)",
+        }, "layout": layout });
+        let (_, checked) = call(&app, "POST", "/api/v1/projects/line/check", Some(slow)).await;
+        assert_eq!(checked["ok"], true, "{checked}");
+        let warnings = checked["warnings"].as_array().unwrap();
+        assert_eq!(warnings.len(), 1, "{checked}");
+        assert!(
+            warnings[0]
+                .as_str()
+                .unwrap()
+                .starts_with("`machine` can take about 50 parts/h"),
+            "{warnings:?}"
+        );
+        let (_, as_is) = call(
+            &app,
+            "POST",
+            "/api/v1/projects/line/check",
+            Some(json!({ "changes": {} })),
+        )
+        .await;
+        assert_eq!(as_is["warnings"], json!([]));
         fs::remove_dir_all(root).unwrap();
     }
 
