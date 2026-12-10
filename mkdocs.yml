@@ -118,6 +118,10 @@ validation:
 
 plugins:
   - search
+  # The copy that ships with the app downloads the fonts and outside images at build time, so the
+  # help works on a network without internet: SIMULANCER_OFFLINE_DOCS=true mkdocs build.
+  - privacy:
+      enabled: !ENV [SIMULANCER_OFFLINE_DOCS, false]
   # Pages that moved keep their old addresses.
   - redirects:
       redirect_maps:

@@ -75,6 +75,11 @@ jobs:
             sleep 1
           done
           [ "$status" = done ]
+          # The documentation ships in the image, with nothing fetched from outside.
+          curl -sf localhost:8080/docs/ | grep -q '<title>'
+          curl -sf localhost:8080/docs/objects/servers/ > servers.html
+          grep -q 'Servers' servers.html
+          if grep -q 'https://fonts.googleapis.com' servers.html; then echo 'the docs fetch fonts from outside'; exit 1; fi
           time docker stop sim
           docker logs sim
 

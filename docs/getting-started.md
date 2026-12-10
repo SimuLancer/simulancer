@@ -19,11 +19,11 @@ SimuLancer is one program, `simulancer`, for Linux, Windows and macOS. Its comma
     ./simulancer --version
     ```
 
-    Copy `simulancer` anywhere on your `PATH`. `serve` also needs git on the system (`sudo apt install git` or your distribution's package), since it versions projects with it.
+    Keep `simulancer` and its `docs` folder together, and link the binary into your `PATH` (`ln -s "$PWD/simulancer" ~/.local/bin/`): the web app serves the documentation from that folder, so its help works without internet. A binary copied alone sends the help to this site instead. `serve` also needs git on the system (`sudo apt install git` or your distribution's package), since it versions projects with it.
 
 === "Windows"
 
-    Download `simulancer-<version>-x86_64-windows.zip` from the [releases page](https://github.com/SimuLancer/simulancer/releases) and unzip it. It has `simulancer.exe`, the examples and the documentation. In PowerShell, in that folder:
+    Download `simulancer-<version>-x86_64-windows.zip` from the [releases page](https://github.com/SimuLancer/simulancer/releases) and unzip it. It has `simulancer.exe`, the examples and the documentation (keep its `docs` folder next to `simulancer.exe`: the web app's help is served from it). In PowerShell, in that folder:
 
     ```powershell
     .\simulancer.exe --version
@@ -63,7 +63,7 @@ SimuLancer is one program, `simulancer`, for Linux, Windows and macOS. Its comma
     ./target/release/simulancer --version
     ```
 
-    The binary is `target/release/simulancer`. Copy it anywhere on your `PATH`.
+    The binary is `target/release/simulancer`. Copy it anywhere on your `PATH`. Built this way it has no copy of the documentation, so the web app's help opens this site; `SIMULANCER_OFFLINE_DOCS=true mkdocs build -d target/release/docs` (with `pip install -r requirements-docs.txt`) puts one next to it.
 
 === "Python"
 

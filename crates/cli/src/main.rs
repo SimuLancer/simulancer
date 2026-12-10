@@ -2,6 +2,7 @@ mod calibrate;
 mod columnar;
 mod compare;
 mod decisions;
+mod docs_site;
 mod expect;
 mod files;
 mod fit;

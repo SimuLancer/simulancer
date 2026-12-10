@@ -33,6 +33,7 @@ use tower_http::compression::CompressionLayer;
 
 use crate::compare::compare_pair;
 use crate::decisions::{self, Better, Exposed, Target};
+use crate::docs_site;
 use crate::fit;
 use crate::markdown;
 use crate::measures::{self, Measure};
@@ -322,6 +323,9 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/favicon-32.png", get(asset("favicon-32.png")))
         .route("/favicon.ico", get(asset("favicon-32.png")))
         .route("/icon-180.png", get(asset("icon-180.png")))
+        .route("/docs", get(docs_folder))
+        .route("/docs/", get(docs_home))
+        .route("/docs/{*path}", get(docs_page))
         .route("/api/v1/health", get(health))
         .route("/api/v1/me", get(me))
         .route("/api/v1/projects", get(list_projects).post(create_project))
@@ -417,6 +421,27 @@ async fn enforce_roles(
 async fn me(State(state): State<Arc<AppState>>, headers: axum::http::HeaderMap) -> Response {
     let roles = state.roles.lock().expect("roles lock").is_some();
     Json(json!({ "role": state.role(&headers), "roles": roles })).into_response()
+}
+
+// --- the documentation, from the folder next to the binary --------------------
+
+/// `/docs` without its slash: the site's links are relative to `/docs/`.
+async fn docs_folder() -> Response {
+    (StatusCode::FOUND, [(header::LOCATION, "docs/")]).into_response()
+}
+
+async fn docs_home(State(state): State<Arc<AppState>>, uri: axum::http::Uri) -> Response {
+    let docs = state.docs.lock().expect("docs lock").clone();
+    docs_site::serve(docs.as_deref(), "", uri.query())
+}
+
+async fn docs_page(
+    State(state): State<Arc<AppState>>,
+    UrlPath(path): UrlPath<String>,
+    uri: axum::http::Uri,
+) -> Response {
+    let docs = state.docs.lock().expect("docs lock").clone();
+    docs_site::serve(docs.as_deref(), &path, uri.query())
 }
 
 // --- web pages: plain HTML/CSS/JS and the icon, compiled into the binary -----
@@ -527,6 +552,8 @@ pub struct AppState {
     next_id: AtomicU64,
     /// Who may change models, when the proxy says (`--role-header`).
     roles: Mutex<Option<Roles>>,
+    /// The built documentation next to the binary, served at `/docs/`.
+    docs: Mutex<Option<PathBuf>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -635,6 +662,7 @@ impl AppState {
             queue,
             next_id: AtomicU64::new(next_id),
             roles: Mutex::new(None),
+            docs: Mutex::new(docs_site::beside_executable()),
         });
         let worker = Arc::clone(&state);
         thread::spawn(move || {
@@ -706,6 +734,13 @@ impl AppState {
     /// Turns roles on (or off, with None).
     pub fn with_roles(self: Arc<Self>, roles: Option<Roles>) -> Arc<Self> {
         *self.roles.lock().expect("roles lock") = roles;
+        self
+    }
+
+    /// Serves the documentation from another folder (tests).
+    #[cfg(test)]
+    fn with_docs(self: Arc<Self>, docs: Option<PathBuf>) -> Arc<Self> {
+        *self.docs.lock().expect("docs lock") = docs;
         self
     }
 
@@ -4979,6 +5014,74 @@ mod tests {
             let body = response.into_body().collect().await.unwrap().to_bytes();
             assert!(String::from_utf8_lossy(&body).contains(marker), "{uri}");
         }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn documentation_from_the_folder_next_to_the_binary() {
+        let root = std::env::temp_dir().join(format!("simulancer-docs-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let site = root.join("docs");
+        fs::create_dir_all(site.join("objects/servers")).unwrap();
+        fs::create_dir_all(site.join("assets")).unwrap();
+        fs::write(site.join("index.html"), "<h1>Home</h1>").unwrap();
+        fs::write(site.join("objects/servers/index.html"), "<h1>Servers</h1>").unwrap();
+        fs::write(site.join("assets/extra.css"), "body {}").unwrap();
+        fs::write(root.join("secret.txt"), "not documentation").unwrap();
+        let state = AppState::start(
+            Projects::new(root.join("projects")),
+            Scenarios::new(root.join("scenarios")),
+            root.join("runs"),
+            1,
+        );
+
+        // With the folder: its files, from any page of the site.
+        let app = router(Arc::clone(&state).with_docs(Some(site.clone())));
+        let (status, headers, _) = call_bytes(&app, "GET", "/docs", vec![]).await;
+        assert_eq!(
+            (status, headers[header::LOCATION].to_str().unwrap()),
+            (StatusCode::FOUND, "docs/")
+        );
+        let (status, _, body) = call_bytes(&app, "GET", "/docs/", vec![]).await;
+        assert_eq!((status, &body[..]), (StatusCode::OK, &b"<h1>Home</h1>"[..]));
+        let (status, headers, body) =
+            call_bytes(&app, "GET", "/docs/objects/servers/", vec![]).await;
+        assert_eq!(
+            (status, &body[..]),
+            (StatusCode::OK, &b"<h1>Servers</h1>"[..])
+        );
+        assert_eq!(headers[header::CONTENT_TYPE], "text/html; charset=utf-8");
+        // A folder's address without its slash, as someone may type it.
+        let (status, headers, _) = call_bytes(&app, "GET", "/docs/objects/servers", vec![]).await;
+        assert_eq!(
+            (status, headers[header::LOCATION].to_str().unwrap()),
+            (StatusCode::FOUND, "servers/")
+        );
+        let (_, headers, _) = call_bytes(&app, "GET", "/docs/assets/extra.css", vec![]).await;
+        assert_eq!(headers[header::CONTENT_TYPE], "text/css; charset=utf-8");
+        for outside in [
+            "/docs/../secret.txt",
+            "/docs/%2e%2e/secret.txt",
+            "/docs/missing/",
+        ] {
+            let (status, _, body) = call_bytes(&app, "GET", outside, vec![]).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{outside}");
+            assert!(!String::from_utf8_lossy(&body).contains("not documentation"));
+        }
+        let (_, _, body) = call_bytes(&app, "GET", "/docs/missing/page/", vec![]).await;
+        assert!(String::from_utf8_lossy(&body).contains("href=\"../../\""));
+
+        // Without it (a binary copied alone): the same page of the public site.
+        let app = router(state.with_docs(None));
+        let (status, headers, _) =
+            call_bytes(&app, "GET", "/docs/objects/servers/?q=1", vec![]).await;
+        assert_eq!(status, StatusCode::FOUND);
+        assert_eq!(
+            headers[header::LOCATION],
+            "https://simulancer.github.io/simulancer/objects/servers/?q=1"
+        );
+        let (_, headers, _) = call_bytes(&app, "GET", "/docs/", vec![]).await;
+        assert_eq!(headers[header::LOCATION], docs_site::PUBLIC);
         fs::remove_dir_all(root).unwrap();
     }
 }

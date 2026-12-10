@@ -99,8 +99,8 @@ THEME.section?.((pop, refill) => {
 
 // --- helpers -----------------------------------------------------------------
 
-/** Where the ? links go: SimuLancer's documentation site. */
-const HELP = "https://simulancer.github.io/simulancer/";
+/** Where the ? links go: the documentation, served by this server (`docs/`), which sends them to the public site when it has no copy. */
+const HELP = "docs/";
 
 /** A small ? that opens a page of the documentation (`definitions/resources/`) in a new tab. */
 function helpLink(page, what) {
