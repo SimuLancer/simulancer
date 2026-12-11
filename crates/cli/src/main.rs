@@ -3,6 +3,7 @@ mod columnar;
 mod compare;
 mod decisions;
 mod docs_site;
+mod excel;
 mod expect;
 mod files;
 mod fit;
@@ -12,6 +13,7 @@ mod markdown;
 mod measures;
 mod observed;
 mod output;
+mod overload;
 mod plain;
 mod precision;
 mod projects;
@@ -23,6 +25,7 @@ mod scenarios;
 mod server;
 mod uncertainty;
 mod warmup;
+mod workbook;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -165,6 +168,10 @@ struct CompareArgs {
     /// Where to write comparison.json [default: results/<base>-vs-<scenario>].
     #[arg(short, long)]
     output_dir: Option<PathBuf>,
+    /// Also write comparison.xlsx: every measure of both, their difference
+    /// and its interval, as an Excel workbook.
+    #[arg(long)]
+    excel: bool,
     /// Folder both models' data files (`file:`) are read from [default: each
     /// model's folder, or a scenario's base's].
     #[arg(long)]
@@ -187,6 +194,10 @@ struct RunArgs {
     /// Which replication to write the event log for (when the model asks for one).
     #[arg(long, default_value_t = 1)]
     log_replication: u32,
+    /// Also write results.xlsx: every measure and every replication, as an
+    /// Excel workbook.
+    #[arg(long)]
+    excel: bool,
     /// Layout file for the animation [default: <model>.layout.yaml next to the model, if present].
     #[arg(long)]
     layout: Option<PathBuf>,
@@ -198,6 +209,17 @@ struct RunArgs {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    // Rust ignores SIGPIPE, so a write to a closed pipe (`simulancer validate
+    // m.yaml | head`) fails, and `print!` panics on it. Command-line tools stop
+    // quietly instead. `serve` keeps Rust's default: it writes to sockets and to
+    // git, where a closed pipe is an error to handle, not a reason to exit.
+    #[cfg(unix)]
+    if !matches!(cli.command, Command::Serve { .. }) {
+        // SAFETY: called once at startup, before any other thread exists.
+        unsafe {
+            libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+        }
+    }
     match &cli.command {
         Command::Validate {
             model,
@@ -208,6 +230,9 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             };
             print!("{}", describe(model, &loaded));
+            for o in overload::check(&loaded.spec) {
+                println!("\nwarning: {}", o.text(duration));
+            }
             match expect::resolve(&loaded) {
                 Ok(expected) if !expected.is_empty() => {
                     println!("\nexpected results: {}", expected.len());
@@ -364,6 +389,16 @@ fn compare_scenarios(args: &CompareArgs) -> Result<(), String> {
     output::write_comparison(&path, &base.name, &scenario.name, &base_spec, &comparisons)
         .map_err(|e| format!("can't write {}: {e}", path.display()))?;
     println!("\nwrote {}", path.display());
+    if args.excel {
+        let path = out_dir.join("comparison.xlsx");
+        let bytes = excel::write(&excel::pair_sheets(
+            &comparisons,
+            &base.name,
+            &scenario.name,
+        ))?;
+        fs::write(&path, bytes).map_err(|e| format!("can't write {}: {e}", path.display()))?;
+        println!("wrote {}", path.display());
+    }
     Ok(())
 }
 
@@ -397,6 +432,7 @@ fn test_models(args: &TestArgs) -> Result<bool, String> {
                 log_replication: 1,
                 layout: layout.as_ref().map(|l| &l.layout),
                 progress: None,
+                cancel: None,
                 key_results: &[],
                 // Tests check expected results; they don't resample the data.
                 resampled: None,
@@ -632,6 +668,7 @@ fn run(args: &RunArgs) -> Result<(), String> {
             log_replication: args.log_replication,
             layout: layout.as_ref().map(|l| &l.layout),
             progress: None,
+            cancel: None,
             key_results: &[],
             resampled: Some(&resample),
         },
@@ -666,6 +703,9 @@ fn run(args: &RunArgs) -> Result<(), String> {
             ),
             _ => {}
         }
+    }
+    for o in overload::check(&model.spec) {
+        println!("\nwarning: {}", o.text(duration));
     }
     if !outcome.expectations.is_empty() {
         print!("\n{}", expectations_text(&outcome.expectations));
@@ -715,6 +755,12 @@ fn run(args: &RunArgs) -> Result<(), String> {
             }
             _ => println!("wrote {}", file.display()),
         }
+    }
+    if args.excel {
+        let path = out_dir.join("results.xlsx");
+        let bytes = excel::write(&excel::run_sheets(&outcome.measures, &[]))?;
+        fs::write(&path, bytes).map_err(|e| format!("can't write {}: {e}", path.display()))?;
+        println!("wrote {}", path.display());
     }
     Ok(())
 }
@@ -1410,6 +1456,12 @@ fn dist_body(d: &Distribution, value: impl Fn(f64) -> String) -> String {
             duration(mode),
             duration(max)
         ),
+        Distribution::Normal { mean, sd } => {
+            // Where the cut at zero moves the mean, say so: the mean printed
+            // after it is the actual one.
+            let cut = if mean < 3.0 * sd { ", cut at 0" } else { "" };
+            format!("normal(mean {}, sd {}{cut})", duration(mean), duration(sd))
+        }
         Distribution::Lognormal { mean, sd } => {
             format!("lognormal(mean {}, sd {})", duration(mean), duration(sd))
         }

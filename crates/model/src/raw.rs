@@ -892,12 +892,22 @@ pub struct RawSchedule {
     pub finish_work: bool,
 }
 
+/// The seed of a model whose experiment doesn't give one.
+pub const DEFAULT_SEED: u64 = 1;
+
+fn default_seed() -> u64 {
+    DEFAULT_SEED
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RawExperiment {
     pub replications: Spanned<u32>,
     pub warmup: Option<Spanned<Scalar>>,
     pub run_length: Spanned<Scalar>,
+    /// Optional: a model without one uses [`DEFAULT_SEED`], so its results
+    /// still repeat.
+    #[serde(default = "default_seed")]
     pub seed: u64,
     /// A percentage: `5%`.
     pub precision: Option<Spanned<Scalar>>,

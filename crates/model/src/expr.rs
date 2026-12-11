@@ -34,6 +34,7 @@ const SIGNATURES: &[(&str, &[(&str, Kind)])] = &[
         "triangular",
         &[("min", Time), ("mode", Time), ("max", Time)],
     ),
+    ("normal", &[("mean", Time), ("sd", Time)]),
     ("lognormal", &[("mean", Time), ("sd", Time)]),
     ("weibull", &[("shape", Number), ("scale", Time)]),
     ("gamma", &[("shape", Number), ("scale", Time)]),
@@ -259,6 +260,64 @@ fn from_values(name: &str, mut values: Vec<f64>, file: &str) -> Result<Distribut
     })
 }
 
+/// What a distribution name from another tool (Arena's `EXPO`, Simio's
+/// `Random.Normal`, a capitalized `Normal`) is called here, or that there's no
+/// counterpart yet.
+fn other_name(name: &str) -> Option<String> {
+    let lower = name.to_ascii_lowercase();
+    let key = lower.strip_prefix("random.").unwrap_or(&lower);
+    let (ours, how) = match key {
+        "expo" | "exponential" | "exp" => {
+            ("exponential", "`exponential(5 min)`, its mean with a unit")
+        }
+        "norm" | "normal" => ("normal", "`normal(50 s, 5 s)`: mean and sd, with units"),
+        "tria" | "triangular" => (
+            "triangular",
+            "`triangular(40 s, 50 s, 70 s)`: min, mode and max, with units",
+        ),
+        "unif" | "uniform" => (
+            "uniform",
+            "`uniform(1 min, 3 min)`: min and max, with units",
+        ),
+        "logn" | "lognormal" => (
+            "lognormal",
+            "`lognormal(10 min, 4 min)`: the mean and sd of the times themselves, with units",
+        ),
+        "weib" | "weibull" => (
+            "weibull",
+            "`weibull(shape: 1.5, scale: 2 h)`; Arena's WEIB lists the scale (beta) first",
+        ),
+        "gamm" | "gamma" => (
+            "gamma",
+            "`gamma(shape: 2, scale: 30 s)`; Arena's GAMM lists the scale (beta) first",
+        ),
+        "erla" | "erlang" => (
+            "gamma",
+            "an Erlang is a gamma with a whole-number shape: Arena's ERLA(30, 2) is `gamma(shape: 2, scale: 30 s)`",
+        ),
+        "disc" | "discrete" => (
+            "discrete",
+            "`discrete(1 min: 20%, 2 min: 80%)`: each value with its probability",
+        ),
+        "cont" | "continuous" | "empirical" => (
+            "empirical",
+            "`empirical(1 min, 2 min, 4 min)`, or `empirical(file: data/times.csv)`: observed values",
+        ),
+        "cons" | "constant" | "fixed" => ("constant", "a plain time such as `5 min`"),
+        "beta" | "pois" | "poisson" | "johnson" | "john" => {
+            return Some(if key.starts_with("pois") {
+                "there's no Poisson here: Poisson arrivals are `exponential` times between them, and counts can be `discrete`".to_string()
+            } else {
+                format!(
+                    "there's no `{key}` distribution yet; `triangular` or `empirical` from observed data may stand in"
+                )
+            });
+        }
+        _ => return None,
+    };
+    Some(format!("here it's `{ours}`, as in {how}"))
+}
+
 fn parse_distribution(
     text: &str,
     defaults: &DefaultUnits,
@@ -278,6 +337,9 @@ fn parse_distribution(
         return parse_list(name, inner, defaults, plain, data);
     }
     let Some((_, params)) = SIGNATURES.iter().find(|(n, _)| *n == name) else {
+        if let Some(hint) = other_name(name) {
+            return Err(format!("unknown distribution `{name}`: {hint}"));
+        }
         let known: Vec<&str> = SIGNATURES
             .iter()
             .map(|(n, _)| *n)
@@ -388,6 +450,14 @@ fn build(name: &str, v: &[f64]) -> Result<Distribution, String> {
                 min: v[0],
                 mode: v[1],
                 max: v[2],
+            }
+        }
+        "normal" => {
+            check(v[0] > 0.0, "normal `mean` must be positive")?;
+            check(v[1] > 0.0, "normal `sd` must be positive")?;
+            Distribution::Normal {
+                mean: v[0],
+                sd: v[1],
             }
         }
         "lognormal" => {
@@ -529,7 +599,17 @@ mod tests {
     #[test]
     fn errors() {
         let cases = [
-            ("normal(1 min, 2 min)", "unknown distribution `normal`"),
+            ("normal(0 min, 2 min)", "normal `mean` must be positive"),
+            ("EXPO(5)", "here it's `exponential`"),
+            ("NORM(50, 5)", "here it's `normal`"),
+            ("Random.Triangular(1, 2, 3)", "here it's `triangular`"),
+            ("ERLA(30, 2)", "`gamma(shape: 2, scale: 30 s)`"),
+            ("POIS(3)", "there's no Poisson here"),
+            ("BETA(1, 2)", "no `beta` distribution yet"),
+            (
+                "bogus(1 min)",
+                "expected one of: constant, exponential, uniform, triangular, normal",
+            ),
             ("uniform(1 min)", "missing `max`"),
             ("uniform(1 min, 2 min, 3 min)", "takes 2 argument(s)"),
             ("uniform(2 min, 1 min)", "`min` < `max`"),

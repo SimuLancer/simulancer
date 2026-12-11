@@ -12,6 +12,8 @@ Is the change better than what there is now, and by how much? A comparison runs 
 
     With two scenarios or more, *Which does best* names the best alternative for each result, or the ones that could be as good.
 
+    **Download as Excel**, by the comparison's title, gives the same as a workbook: each scenario's key results against the current setup (now, the scenario, the change, its range, the verdict and the sentence), then every measure of each alternative, a sheet each, as numbers to chart or paste into a presentation.
+
 === "Command line"
 
     ```console

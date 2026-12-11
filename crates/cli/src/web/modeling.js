@@ -155,7 +155,7 @@ async function loadRuns() {
     el("span", { class: "sub" }, runDate(r))),
     r.status === "done" || r.status === "failed"
       ? el("button", { class: "trash", title: "Delete this run", "aria-label": `Delete the run ${r.label} of ${runDate(r)}`, onclick: () => deleteRun(r) }, trash())
-      : null)));
+      : el("button", { class: "trash", title: "Cancel this run", "aria-label": `Cancel the run ${r.label} of ${runDate(r)}`, onclick: () => cancelRun(r) }, cross()))));
 }
 
 /** When a run was asked for, in the browser's local time. */
@@ -174,6 +174,20 @@ async function deleteRun(r) {
   }
   render();
   loadRuns();
+}
+
+/** Stops a queued or running run; nothing of it is kept. */
+async function cancelRun(r) {
+  if (!confirm(`Cancel the run “${r.label}”? Nothing of it is kept.`)) return;
+  const { ok, data } = await api("DELETE", `runs/${encodeURIComponent(r.id)}`);
+  if (!ok) state.message = { kind: "error", text: data.error || "The run couldn't be cancelled." };
+  render();
+  loadRuns();
+}
+
+function cross() {
+  return svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" },
+    svg("path", { d: "M6 6l12 12M18 6L6 18" }));
 }
 
 function trash() {
@@ -216,7 +230,10 @@ async function openProject(id, keepMessage = false) {
   if (!data.tree) {
     state.message = { kind: "error", text: "This model can't be read.", list: state.errors.map(e => e.message) };
   }
+  state.warnings = [];
   render();
+  // Warnings about the model as it is (a server more parts reach than it takes) come from a check.
+  if (data.tree && !state.errors.length) scheduleCheck();
 }
 
 /** project.yaml's decisions and results as saved. */
@@ -282,6 +299,7 @@ const scheduleCheck = debounce(async () => {
   if (!state.project) return;
   const { data } = await api("POST", `projects/${encodeURIComponent(state.project)}/check`, pending());
   state.errors = data.errors || [];
+  state.warnings = data.warnings || [];
   state.exposed = { decisions: data.decisions || [], results: data.results || [], decision_problems: data.decision_problems || [] };
   renderEditor();
 }, 250);
@@ -331,6 +349,10 @@ function renderEditor() {
     actionsBar(),
     state.offer ? offerForm() : null,
     statusBox(general),
+    // What the model alone says will go wrong when it runs (a server more parts reach than it takes).
+    state.warnings?.length && !general.length
+      ? el("div", { class: "status warn", role: "note" }, ...state.warnings.map(w => el("div", {}, ...withCode(say(w)))))
+      : null,
     // Down to the bottom of the window. While connecting, a line says what to click next.
     el("div", { class: "card diagram" }, diagramToolbar(), diagram(tree),
       state.connect ? el("p", { class: "hint" }, state.connect.from
@@ -374,7 +396,7 @@ function actionsBar() {
   };
   return el("div", { class: "actions" },
     el("input", {
-      id: "save-message", placeholder: "What changed? (e.g. Faster mill B)", value: state.saveMessage,
+      id: "save-message", placeholder: "What changed?", title: "What changed, for the version's history (e.g. Faster mill B)", value: state.saveMessage,
       oninput: e => { state.saveMessage = e.target.value; }, "aria-label": "Version message",
     }),
     el("button", { id: "save", class: changed ? "unsaved" : null, onclick: saveVersion, disabled: changed === 0 }, "Save version"),
@@ -407,6 +429,7 @@ function statusBox(general = []) {
   return el("div", { class: m?.kind === "ok" ? "status ok" : "status" },
     m?.text || "Problems with these changes:",
     m?.progress !== undefined ? el("div", { class: "progress" }, el("div", { style: `width: ${m.progress * 100}%` })) : null,
+    m?.cancel ? el("button", { class: "cancel-run", onclick: () => cancelRun(m.cancel) }, "Cancel") : null,
     lines.length ? el("ul", {}, lines.map(l => el("li", {}, l))) : null);
 }
 
@@ -449,6 +472,8 @@ const meters = text => { const m = typeof text === "string" && text.trim().match
 const lengthText = len => `${Math.max(0.5, Math.round(len * 10) / 10)} m`;
 const sectionOf = (tree, name) => ["sources", "servers", "sinks"].find(s => tree[s] && name in tree[s]);
 const isName = name => /^[A-Za-z][A-Za-z0-9_-]*$/.test(name);
+/** A message's `names` as code, the rest as text. */
+const withCode = text => text.split("`").map((t, i) => (i % 2 ? el("code", {}, t) : t));
 /** What flows through the model, in its words (`parts: { one, many }`), with capitals kept. */
 function say(text) {
   // From the saved model and pending changes, without rebuilding the whole tree.
@@ -867,6 +892,12 @@ const DEFINITION_HELP = {
   data: "definitions/data-files/", experiment: "definitions/experiment/",
 };
 
+/** Each kind of object's and connection's page in the documentation (docs/objects/). */
+const OBJECT_HELP = {
+  sources: "objects/sources/", servers: "objects/servers/", sinks: "objects/sinks/",
+  conveyors: "objects/conveyors/", queues: "objects/queues/", transports: "definitions/vehicles/#transports",
+};
+
 /** What the panel on the right shows when the page opens or the selection is deleted. */
 const EXPERIMENT = { definition: "experiment" };
 
@@ -1031,8 +1062,10 @@ function diagram(tree) {
     role: "img", "aria-label": `Diagram of ${tree.name}`, class: state.connect ? "connecting" : "",
   });
   // Connection labels go on top of everything, so a parked vehicle or a
-  // nearer object doesn't hide them.
+  // nearer object doesn't hide them; each takes the first spot along its line
+  // that's clear of the drawings and of the labels placed before it.
   const labels = [];
+  const taken = diagramObstacles(tree, graph, layout);
   for (const c of graph.conveyors) {
     const path = drawnPath(graph, layout, c, layout.paths[c.name]);
     // A belt's top is raised; the outline, arrow and click area follow it.
@@ -1053,21 +1086,16 @@ function diagram(tree) {
     root.append(svg("polygon", { points: "-0.25,-0.28 0.2,0 -0.25,0.28", fill: c.transport ? "var(--accent)" : c.queue ? "#B98A12" : "#FFFFFF", "fill-opacity": c.queue ? 1 : 0.85, transform: `translate(${+tip[0].toFixed(3)},${+tip[1].toFixed(3)}) rotate(${+angle.toFixed(1)})` }));
     root.append(svg("polyline", { points, fill: "none", stroke: "transparent", "stroke-width": 1.4, class: "hit", onclick: select(c.section, c.name), "data-connection": c.name },
       svg("title", {}, `${c.transport ? "transport" : c.queue ? "queue" : "conveyor"} ${c.name}: ${c.from} → ${c.to}`)));
-    // The label goes on the longest segment, away from the objects at the ends.
-    let i = 0;
-    for (let k = 1; k < path.length - 1; k++) if (Math.hypot(path[k + 1][0] - path[k][0], path[k + 1][1] - path[k][1]) > Math.hypot(path[i + 1][0] - path[i][0], path[i + 1][1] - path[i][1])) i = k;
-    const [mid, next] = [path[i], path[i + 1]];
-    // Above a horizontal segment. Beside a vertical one, on the right of the
-    // way parts go and 40% of the way along, so two conveyors side by side in
-    // opposite directions (a loop) keep their labels apart.
-    const dz = next[1] - mid[1];
-    const label = Math.abs(dz) > Math.abs(next[0] - mid[0])
-      ? { x: mid[0] + (dz > 0 ? -0.65 : 0.65), y: mid[1] + dz * 0.4 - lift, "text-anchor": dz > 0 ? "end" : "start", "dominant-baseline": "middle" }
-      : { x: (mid[0] + next[0]) / 2, y: (mid[1] + next[1]) / 2 - 0.65 - lift, "text-anchor": "middle" };
     const node = tree[c.section][c.name];
-    const text = c.transport ? `${c.name} · ${node.by}, ${node.distance}`
-      : c.queue ? `${c.name} · ${node.capacity ?? "∞"}` : c.name;
-    labels.push(svg("text", { ...label, "font-size": 0.6 }, text + (changedObj(c.section, c.name) ? " •" : "")));
+    const text = (c.transport ? `${c.name} · ${node.by}, ${node.distance}`
+      : c.queue ? `${c.name} · ${node.capacity ?? "∞"}` : c.name) + (changedObj(c.section, c.name) ? " •" : "");
+    // Where no spot along it is clear (machines side by side on a short belt),
+    // the label shows only while the connection is selected; its name is in
+    // the line's tooltip.
+    const spot = labelSpot(path, lift, labelSize(text, CONNECTION_LABEL), taken, isSelected(c.section, c.name));
+    if (!spot) continue;
+    const [x, y] = spot;
+    labels.push(svg("text", { x: +x.toFixed(3), y: +y.toFixed(3), "text-anchor": "middle", "dominant-baseline": "middle", "font-size": CONNECTION_LABEL, class: "label", "data-label": c.name }, text));
   }
   // Objects back to front, so a nearer one's drawing goes over a farther one's.
   const names = [...graph.sources, ...graph.servers, ...graph.sinks].sort((m, n) => layout.positions[m][1] - layout.positions[n][1]);
@@ -1124,9 +1152,9 @@ function diagram(tree) {
       onpointerdown: e => startConnectDrag(e, name),
     }, svg("title", {}, `Drag to connect ${name} to the next object`)));
     root.append(node);
-    const capacity = section === "servers" ? maxCapacity(tree.servers[name]?.capacity) : 1;
-    root.append(svg("text", { x: box.x + box.w / 2, y: box.y - 0.35, "text-anchor": "middle", "font-size": 0.7 },
-      name + (capacity > 1 && !look.units ? ` ×${capacity}` : "") + (changedObj(section, name) ? " •" : "")));
+    // Its name above it, drawn with the labels on top, so a nearer object doesn't cover it.
+    labels.unshift(svg("text", { x: box.x + box.w / 2, y: box.y - 0.35, "text-anchor": "middle", "font-size": OBJECT_LABEL, class: "label", "data-label": name },
+      objectLabel(tree, graph, layout, name) + (changedObj(section, name) ? " •" : "")));
   }
   for (const [, g] of parked) root.append(g);
   // Resources drawn as people, where they wait while free: drag them to move
@@ -1155,6 +1183,93 @@ function diagram(tree) {
   }
   root.append(...labels);
   return root;
+}
+
+const OBJECT_LABEL = 0.7, CONNECTION_LABEL = 0.6;
+
+/** An object's name as the diagram shows it, with ×N for several units drawn as one. */
+function objectLabel(tree, graph, layout, name) {
+  const section = sectionIn(graph, name);
+  const capacity = section === "servers" ? maxCapacity(tree.servers[name]?.capacity) : 1;
+  return name + (capacity > 1 && !lookOf(graph, layout, name).units ? ` ×${capacity}` : "");
+}
+
+/** A label's width and height, in diagram units, estimated from its length. */
+const labelSize = (text, size) => [text.length * size * 0.56 + 0.2, size * 1.2];
+
+/** Boxes [x0, y0, x1, y1] a connection's label should stay clear of: the
+ *  objects with their names above them, parked vehicles and people. */
+function diagramObstacles(tree, graph, layout) {
+  const boxes = [];
+  const add = b => boxes.push([b.x, b.y, b.x + b.w, b.y + b.h]);
+  for (const name of [...graph.sources, ...graph.servers, ...graph.sinks]) {
+    const [x, z] = layout.positions[name];
+    const box = artBox(lookOf(graph, layout, name), x, z);
+    add(box);
+    const [w, h] = labelSize(objectLabel(tree, graph, layout, name) + " •", OBJECT_LABEL);
+    boxes.push([box.x + box.w / 2 - w / 2, box.y - 0.35 - h, box.x + box.w / 2 + w / 2, box.y - 0.1]);
+  }
+  for (const [fleet, v] of Object.entries(tree.vehicles || {})) {
+    if (!layout.positions[v?.home]) continue;
+    const look = artFor("vehicles", layout.fleets?.[fleet]);
+    const [sx, sz] = stopAt(graph, layout, v.home);
+    const n = Math.min(Math.max(1, Math.floor(Number(v.count)) || 1), 9);
+    for (let i = 0; i < n; i++) {
+      const [dx, dz] = parkOffset(look, i, n);
+      add(artBox(look, sx + dx, sz + dz));
+    }
+  }
+  for (const [r, crew] of Object.entries(layout.crews || {})) {
+    if (!tree.resources?.[r]) continue;
+    const look = artFor("resources", crew.model);
+    const n = Math.min(Math.max(1, Math.floor(maxCapacity(tree.resources[r].capacity))), MAX_CREW);
+    for (const [x, z] of crewSpots(crew.at, n)) add(artBox(look, x, z));
+    const [w, h] = labelSize(r, 0.6);
+    boxes.push([crew.at[0] - w / 2, crew.at[1] - 1.5 - h, crew.at[0] + w / 2, crew.at[1] - 1.3]);
+  }
+  return boxes;
+}
+
+/** Where a connection's label goes: the first spot along its line, longest
+ *  stretch first and from its middle out, that's clear of `taken`. None is
+ *  clear: null, or with `anyway` the one that overlaps it least. The spot is
+ *  the label's center; its box joins `taken`. */
+function labelSpot(path, lift, [w, h], taken, anyway = false) {
+  const segments = path.slice(1).map((p, i) => [path[i], p]).sort((a, b) =>
+    Math.hypot(b[1][0] - b[0][0], b[1][1] - b[0][1]) - Math.hypot(a[1][0] - a[0][0], a[1][1] - a[0][1]));
+  const rings = [[], [], []];
+  for (const [a, z] of segments) {
+    const [dx, dz] = [z[0] - a[0], z[1] - a[1]];
+    const len = Math.hypot(dx, dz) || 1;
+    // The normal on the upper side (on the left of an upright stretch going
+    // down, the right going up, so two lines running opposite ways, as in a
+    // loop, keep their labels apart), and how far the label's center must be
+    // from the line for its box to clear it.
+    let [nx, nz] = [dz / len, -dx / len];
+    if (nz > 0 || (nz === 0 && nx * dz > 0)) [nx, nz] = [-nx, -nz];
+    const away = 0.35 + Math.abs(nx) * w / 2 + Math.abs(nz) * h / 2;
+    // Right beside the line, all along it, before a line's height farther out, then two.
+    for (const [ring, list] of rings.entries()) {
+      const d = away + ring * h;
+      for (const t of [0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9]) {
+        const [px, pz] = [a[0] + dx * t, a[1] + dz * t - lift];
+        list.push([px + nx * d, pz + nz * d], [px - nx * d, pz - nz * d]);
+      }
+    }
+  }
+  const spots = rings.flat();
+  const boxOf = ([x, y]) => [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
+  const overlap = b => taken.reduce((sum, o) =>
+    sum + Math.max(0, Math.min(b[2], o[2]) - Math.max(b[0], o[0])) * Math.max(0, Math.min(b[3], o[3]) - Math.max(b[1], o[1])), 0);
+  let spot = spots[0], least = Infinity;
+  for (const s of spots) {
+    const o = overlap(boxOf(s));
+    if (o < least) [spot, least] = [s, o];
+    if (o === 0) break;
+  }
+  if (least > 0 && !anyway) return null;
+  taken.push(boxOf(spot));
+  return spot;
 }
 
 /** The ways to connect two objects: [section, name, what it is]. */
@@ -1360,6 +1475,7 @@ const DISTRIBUTIONS = {
   exponential: { label: "Exponential", params: [["mean", "Mean", "1 min"]] },
   uniform: { label: "Uniform", params: [["min", "Min", "1 min"], ["max", "Max", "2 min"]] },
   triangular: { label: "Triangular", params: [["min", "Min", "1 min"], ["mode", "Most likely", "1.5 min"], ["max", "Max", "2 min"]] },
+  normal: { label: "Normal (never below zero)", params: [["mean", "Mean", "1 min"], ["sd", "Std. deviation", "10 s"]], named: true },
   lognormal: { label: "Lognormal", params: [["mean", "Mean", "1 min"], ["sd", "Std. deviation", "20 s"]], named: true },
   weibull: { label: "Weibull", params: [["shape", "Shape (a number)", "1.5"], ["scale", "Scale", "1 h"]], named: true },
   gamma: { label: "Gamma", params: [["shape", "Shape (a number)", "2"], ["scale", "Scale", "30 s"]], named: true },
@@ -1463,22 +1579,36 @@ function distField(label, path) {
 
 const FIT_UNITS = [["s", "seconds"], ["min", "minutes"], ["h", "hours"], ["d", "days"]];
 
+/** The files a data picker takes: text tables, and Excel workbooks. */
+const DATA_FILE_TYPES = ".csv,.tsv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const isWorkbook = file => /\.xlsx$/i.test(file.name);
+
+/** A file's contents for the API: `{ text }`, or `{ base64 }` for a workbook. */
+async function fileContents(file) {
+  if (!isWorkbook(file)) return { text: await file.text() };
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return { base64: btoa(binary) };
+}
+
 /** Opens the system's file dialog; the chosen file goes to fitDialog. */
 function pickDataFile(label, path) {
-  const input = el("input", { type: "file", accept: ".csv,.tsv,.txt,text/csv,text/plain", style: "display: none" });
+  const input = el("input", { type: "file", accept: DATA_FILE_TYPES, style: "display: none" });
   input.addEventListener("change", async () => {
     const file = input.files[0];
     input.remove();
-    if (file) fitDialog(label, path, file.name, await file.text());
+    if (file) fitDialog(label, path, file.name, await fileContents(file));
   });
   document.body.append(input);
   input.click();
 }
 
-/** The ranked distributions for a column of `text`; one click puts one in the model. */
-function fitDialog(label, path, name, text) {
+/** The ranked distributions for a column of a file (`{ text }` or a workbook's
+ *  `{ base64 }`); one click puts one in the model. */
+function fitDialog(label, path, name, contents) {
   const tree = currentTree();
-  const fit = { column: null, unit: FIT_UNITS.some(([u]) => u === tree.units?.time) ? tree.units.time : "min" };
+  const fit = { sheet: null, column: null, unit: FIT_UNITS.some(([u]) => u === tree.units?.time) ? tree.units.time : "min" };
   const body = el("div", { class: "fit-body" }, el("p", { class: "hint" }, "Fitting…"));
   const dialog = el("dialog", { class: "fit-dialog", "aria-label": `Fit ${label} from ${name}` },
     el("h3", {}, `${label}: fit from ${name}`),
@@ -1490,13 +1620,23 @@ function fitDialog(label, path, name, text) {
 
   const use = expression => { dialog.close(); setChange(path, expression); };
   async function refresh() {
-    const { ok, data } = await api("POST", "fit", { name, text, column: fit.column, unit: fit.unit });
+    const { ok, data } = await api("POST", "fit", { name, ...contents, sheet: fit.sheet, column: fit.column, unit: fit.unit });
     body.replaceChildren();
     if (!ok) {
       body.append(el("p", { class: "message" }, data?.error || "Couldn't read the file."));
       return;
     }
     const controls = el("div", { class: "row fit-controls" });
+    if (data.sheets?.length > 1) {
+      controls.append(el("label", {}, "Sheet",
+        el("select", { id: "fit-sheet", onchange: e => { fit.sheet = e.target.value || null; fit.column = null; refresh(); } },
+          el("option", { value: "", selected: !data.sheet || null, disabled: true }, "Pick a sheet"),
+          ...data.sheets.map(s => el("option", { value: s, selected: s === data.sheet || null }, s)))));
+    }
+    if (!data.sheet && data.sheets?.length > 1) {
+      body.append(controls, el("p", { class: "hint" }, `${name} has ${data.sheets.length} sheets with data: pick the one with the durations.`));
+      return;
+    }
     if (data.columns.length > 1) {
       controls.append(el("label", {}, "Column",
         el("select", { id: "fit-column", onchange: e => { fit.column = e.target.value || null; refresh(); } },
@@ -1696,12 +1836,13 @@ function tableColumns(tree, by) {
 
 /** Uploads a file through the system's file dialog, as `name` if given (to replace one). */
 function addDataFile(name = null) {
-  const input = el("input", { type: "file", accept: ".csv,.tsv,.txt,text/csv,text/plain", style: "display: none" });
+  const input = el("input", { type: "file", accept: DATA_FILE_TYPES, style: "display: none" });
   input.addEventListener("change", async () => {
     const file = input.files[0];
     input.remove();
     if (!file) return;
-    const { ok, data } = await api("POST", `projects/${encodeURIComponent(state.project)}/data`, { name: name || file.name, text: await file.text() });
+    // A workbook is saved as a CSV file per sheet with data.
+    const { ok, data } = await api("POST", `projects/${encodeURIComponent(state.project)}/data`, { name: name || file.name, ...await fileContents(file) });
     await dataSaved(ok, data, ok ? `${data.saved.message}: saved as a new version.` : null);
   });
   document.body.append(input);
@@ -1747,7 +1888,7 @@ function panel(tree) {
   if (!node) { state.selected = { ...EXPERIMENT }; renderSide(); return panel(tree); }
   const p = `${sel.section}.${sel.name}`;
   const kind = { sources: "Source", servers: "Server", conveyors: "Conveyor", queues: "Queue", transports: "Transport", sinks: "Sink" }[sel.section];
-  const header = [el("h3", {}, sel.name), el("div", { class: "kind" }, kind, otherTerm(sel.section) ? ` · ${otherTerm(sel.section)}` : ""),
+  const header = [el("h3", {}, sel.name, helpLink(OBJECT_HELP[sel.section], `${kind}s`)), el("div", { class: "kind" }, kind, otherTerm(sel.section) ? ` · ${otherTerm(sel.section)}` : ""),
     el("div", { class: "field" },
       el("label", { for: "f-name" }, "Name"),
       el("div", { class: "row" },
@@ -3878,10 +4019,12 @@ async function startRun() {
   }
   loadRuns();
   const run = await waitForRun(data, r => {
-    state.message = { kind: "ok", text: progressText(r), progress: r.progress.done / Math.max(1, r.progress.total) };
+    state.message = { kind: "ok", text: progressText(r), progress: r.progress.done / Math.max(1, r.progress.total), cancel: r };
     renderEditor();
   });
-  state.message = run.status === "failed" ? { kind: "error", text: "The run failed.", list: [run.error] } : null;
+  state.message = run.status === "failed" ? { kind: "error", text: "The run failed.", list: [run.error] }
+    : run.status === "done" ? null
+    : { kind: "ok", text: "The run was cancelled." };
   loadRuns();
   if (run.status === "done") {
     state.view = "report";   // a new run opens on its report, selected in History

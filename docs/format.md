@@ -55,13 +55,14 @@ argument     = value | parameter, ":", value ;     (* positional, then named *)
 | `exponential` | `mean` (time) |
 | `uniform` | `min`, `max` (times; `min` < `max`) |
 | `triangular` | `min`, `mode`, `max` (times; `min` ≤ `mode` ≤ `max`, `min` < `max`) |
+| `normal` | `mean`, `sd` (times); cut at zero: a negative draw is drawn again |
 | `lognormal` | `mean`, `sd` (times: of the distribution itself) |
 | `weibull` | `shape` (number), `scale` (time) |
 | `gamma` | `shape` (number), `scale` (time); mean = shape × scale |
 | `empirical` | two or more observed values (times), in any order; up to 10,000 |
 | `discrete` | values, each with a percentage (`2 min: 30%`, adding up to 100%), a weight (`2 min: 3`) or nothing (equally likely) |
 
-`empirical` and `discrete` also take their values from a data file: `empirical(file: data/x.csv, column: minutes, unit: min)`. `file` is relative to the model file and stays inside its folder (no `..`, no absolute path; `.csv`, `.tsv` or `.txt`); `column` is a header name or a 1-based position, needed when the file has several columns; `unit` is the unit of the numbers, the model's `units.time` by default. Values can't be negative; up to 1,000,000. `discrete(file: ...)` weighs each value by how often it appears.
+`empirical` and `discrete` also take their values from a data file: `empirical(file: data/x.csv, column: minutes, unit: min)`. `file` is relative to the model file and stays inside its folder (no `..`, no absolute path; `.csv`, `.tsv`, `.txt`, or an Excel workbook `.xlsx`, whose first sheet is read, or the one named after `#`: `data/plant.xlsx#Times`); `column` is a header name or a 1-based position, needed when the file has several columns; `unit` is the unit of the numbers, the model's `units.time` by default. Values can't be negative; up to 1,000,000. `discrete(file: ...)` weighs each value by how often it appears.
 
 All parameters are positive (`min` and `constant` may be zero). Inside a [formula](#formulas), a distribution whose arguments have no units draws plain numbers.
 
@@ -105,7 +106,7 @@ A variable is always a plain number. A held queue's `until` reads only variables
 | `tables` | no | `name: { file, key }`, optional `by` (a plain-number attribute) and `units` (`column: s \| min \| h \| d`): values read from a CSV data file |
 | `sources` | yes | at least one |
 | `servers`, `conveyors`, `queues`, `transports`, `vehicles`, `lines`, `sinks`, `resources`, `schedules` | no | maps of name → object |
-| `experiment` | yes | `replications` (≥ 1), `run_length` (> 0), `seed`; optional `warmup`, `precision`, `input_uncertainty` (`{ resamples }`, 2 to 200) |
+| `experiment` | yes | `replications` (≥ 1), `run_length` (> 0); optional `seed` (1 if left out), `warmup`, `precision`, `input_uncertainty` (`{ resamples }`, 2 to 200) |
 | `energy_price` | no | what a kWh costs, a number of zero or more |
 | `outputs` | no | `event_log`, `summary`, `throughput_per` |
 | `measures` | no | the model's own measures: `name: { from, to }`, `{ count }`, `{ level }`, `{ record, at }` or `{ track }`, optional `of` and `when` (not with `level` or `track`); at most 8 with `from` and `to` |

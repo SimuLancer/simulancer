@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use crate::SimTime;
 use crate::rng::Rng;
-use crate::stats::ln_gamma;
+use crate::stats::{ln_gamma, normal_cdf};
 
 /// Most attributes a model can declare: each part carries all of them.
 pub const MAX_ATTRIBUTES: usize = 8;
@@ -1104,6 +1104,13 @@ pub enum Distribution {
         mode: f64,
         max: f64,
     },
+    /// A normal with this mean and standard deviation, truncated at zero: a
+    /// negative draw is drawn again, so the actual mean is a little above
+    /// `mean` (see [`Distribution::mean`]). `mean` is positive.
+    Normal {
+        mean: f64,
+        sd: f64,
+    },
     /// Parameterized by the mean and standard deviation of the
     /// distribution itself, not of the underlying normal.
     Lognormal {
@@ -1142,6 +1149,12 @@ impl Distribution {
             Distribution::Exponential { mean } => mean,
             Distribution::Uniform { min, max } => (min + max) / 2.0,
             Distribution::Triangular { min, mode, max } => (min + mode + max) / 3.0,
+            Distribution::Normal { mean, sd } => {
+                // Truncated at zero: μ + σ φ(α) / (1 − Φ(α)), with α = −μ/σ.
+                let alpha = -mean / sd;
+                let pdf = (-alpha * alpha / 2.0).exp() / (2.0 * std::f64::consts::PI).sqrt();
+                mean + sd * pdf / (1.0 - normal_cdf(alpha))
+            }
             Distribution::Lognormal { mean, .. } => mean,
             Distribution::Weibull { shape, scale } => scale * ln_gamma(1.0 + 1.0 / shape).exp(),
             Distribution::Gamma { shape, scale } => shape * scale,

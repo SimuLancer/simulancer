@@ -4295,10 +4295,14 @@ impl Builder<'_> {
             End::To => ("to", "goes to"),
         };
         let Some(object) = objects.get(target.value.as_str()) else {
+            let names: Vec<&str> = objects.keys().copied().collect();
+            let hint = crate::messages::did_you_mean(&target.value, &names)
+                .map(|n| format!(": did you mean `{n}`?"))
+                .unwrap_or_default();
             self.error(
                 target,
                 format!(
-                    "{what} `{}` {verb} `{}`, which doesn't exist",
+                    "{what} `{}` {verb} `{}`, which doesn't exist{hint}",
                     conveyor.value, target.value
                 ),
             );
