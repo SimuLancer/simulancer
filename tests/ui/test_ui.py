@@ -539,6 +539,17 @@ clock = b.js("return document.querySelector('.overlay .clock').textContent")
 check(clock.startswith("day 1  00:0") and clock != "day 1  00:00:00", f"animation clock: {clock}")
 b.screenshot(f"{out}/6-animation.png")
 check(b.js("return [...document.querySelectorAll('.results-bar button')].map(x => x.textContent)") == ["Report", "Animation"], "results: report and animation, no 3D placeholder")
+# Recording the animation (#222): a video file of what plays, with the clock drawn in.
+b.js("window.__videos = []; const make = URL.createObjectURL; URL.createObjectURL = blob => { window.__videos.push([blob.size, blob.type]); return make(blob); }; HTMLAnchorElement.prototype.click = function () {}")
+b.js("document.getElementById('record').click()")
+b.wait("return document.getElementById('record').textContent === 'Stop recording'", 10)
+time.sleep(2.5)
+b.screenshot(f"{out}/6b-recording.png")
+b.js("document.getElementById('record').click()")
+b.wait("return window.__videos.length === 1", 10)
+size, kind = b.js("return window.__videos[0]")
+check(size > 10000 and kind in ("video/webm", "video/mp4"), f"the recording is a video: {size} bytes, {kind}")
+check(b.js("return document.getElementById('record').textContent") == "Record", "recording stops")
 
 # --- Recent runs: the trash deletes the open run and its results. ---------------
 if b.js("return document.getElementById('side-runs').hidden"):

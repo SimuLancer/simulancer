@@ -304,6 +304,8 @@
   .player { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
   .player input[type=range] { flex: 1; box-shadow: none; padding: 0; }
   .player select { width: auto; }
+  .player button.recording { color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
+  .player button.recording::before { content: "● "; }
   .player label.check { margin: 0; white-space: nowrap; }
   .note { padding: 24px; color: var(--ink-2); }
 
