@@ -54,6 +54,20 @@ impl DirData {
 impl DataFiles for DirData {
     fn read(&self, path: &str) -> Result<String, String> {
         simulancer_model::check_data_path(path)?;
+        let (file, _) = crate::workbook::split(path);
+        let bytes = fs::read(self.0.join(file))
+            .map_err(|e| format!("can't read the data file {file}: {e}"))?;
+        crate::workbook::read_data(path, bytes)
+    }
+}
+
+/// The data files a run kept, each as the text it read: a workbook's sheet
+/// is kept as CSV at its path (`inputs/data/plant.xlsx#Times`).
+pub struct KeptData(pub PathBuf);
+
+impl DataFiles for KeptData {
+    fn read(&self, path: &str) -> Result<String, String> {
+        simulancer_model::check_data_path(path)?;
         fs::read_to_string(self.0.join(path))
             .map_err(|e| format!("can't read the data file {path}: {e}"))
     }

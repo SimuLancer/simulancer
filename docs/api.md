@@ -249,7 +249,7 @@ The data files in the working copy's `data/` folder, which the model can read (`
 { "name": "service.csv", "text": "teller;minutes\nana;2.0\n..." }
 ```
 
-Adds a file to `data/` (or replaces one with the same name) and saves a version at once ("Added data/service.csv"). The name has no folder and ends in `.csv`, `.tsv` or `.txt`; up to 32 MB. `DELETE` removes one and saves a version too, unless the saved model reads it (`409`). Both answer `{ "ok": true, "saved": <commit>, "files": [...] }` with the new list. Modelers only.
+Adds a file to `data/` (or replaces one with the same name) and saves a version at once ("Added data/service.csv"). The name has no folder and ends in `.csv`, `.tsv` or `.txt`; up to 32 MB. An Excel workbook goes as `{ "name": "plant.xlsx", "base64": "..." }` and is saved as a CSV file per sheet with data: `plant.csv` for one sheet, `plant-times.csv`, `plant-loads.csv` for several ("Added data/plant-times.csv, data/plant-loads.csv (from plant.xlsx)"). A workbook sent under a CSV file's name replaces it with its first sheet. `DELETE` removes one and saves a version too, unless the saved model reads it (`409`). Both answer `{ "ok": true, "saved": <commit>, "files": [...] }` with the new list. Modelers only.
 
 ### `GET /api/v1/projects/{id}/scenarios[?version=vN]`
 
@@ -367,6 +367,7 @@ Suggests a distribution for observed durations, as `simulancer fit` does; the Mo
 ```
 
 - `text`: the file's contents (CSV with `,`, `;` or tabs, or one value per line), up to 32 MB. `name` is only used in messages.
+- `base64` and `sheet`: an Excel workbook in place of `text`, and its sheet. With several sheets of data and no `sheet`, the answer is `{ "sheets": [...], "sheet": null, ... }`, to ask which; the answers about a workbook carry `sheets` and `sheet`.
 - `column`: a header name or a position (`1` is the first). Leave it out for a single column; with several, the answer is just `{ "columns": [...], "column": null }`, to ask which.
 - `unit`: `s`, `min` (the default), `h` or `d`.
 
