@@ -24,6 +24,7 @@ pulldown-cmark = { version = "0.13.5", default-features = false, features = ["ht
 parquet = { version = "60", default-features = false, features = ["snap"] }
 bytes = "1"
 calamine = { version = "0.40.0", default-features = false }
+rust_xlsxwriter = { version = "0.105.0", default-features = false }
 
 # To end quietly on a closed pipe (`simulancer validate m.yaml | head`). Already
 # in the build through tokio.

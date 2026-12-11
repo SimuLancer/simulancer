@@ -290,6 +290,8 @@
   .results-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
   .results-bar .spacer { flex: 1; }
   .results-bar a { color: var(--accent); font-size: 13px; }
+  .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .section-head .section-title { margin-bottom: 0; }
   iframe.report { width: 100%; height: calc(100vh - 230px); min-height: 500px; border: 0; border-radius: 12px; box-shadow: 0 0 0 1px var(--ring); background: var(--page); }
   .animation { position: relative; }
   .animation canvas { display: block; width: 100%; height: calc(100vh - 300px); min-height: 420px; border-radius: 12px; background: var(--surface); box-shadow: 0 0 0 1px var(--ring); touch-action: none; }

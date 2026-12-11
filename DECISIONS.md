@@ -1318,6 +1318,14 @@ Data files were CSV only, and most of the data a model reads lives in Excel work
 - **Tested** (`crates/engine/tests/capacity_by_time.rs`): profile values and changes (past midnight, no change where two periods have the same value); a profile that never changes gives exactly the results of the plain number; a slot that closes finishes its part first; units off duty hand out nothing until more come on; utilization and off shift as shares of the capacity on duty (50% and 25% in a 2-then-4 day, servers and resources); waits match Erlang C period by period within 5% (c = 2 then 3, 12 h periods); after a `finish_work` shift the work in hand keeps the shift's capacity (identical to a fixed capacity); the errors. Also a scenario changing one period, a decision on one period, and the Modeling page's periods editor in the browser test. Every example's pinned results are unchanged.
 
 
+## Results as Excel workbooks (2026-12-10, issue #218)
+
+Results came as JSON, CSV, Parquet and the HTML report; whoever reads them in a spreadsheet rebuilt the table by hand from the CSV.
+
+- **What goes in:** a run's workbook has the project's key results, every measure (mean, ± 95% CI, sd, min, max, replications) and every replication, a column per measure; a comparison's has each scenario's key results against the current setup (now, the scenario, the change with its range, the verdict and the sentence), then every measure of each alternative. Numbers are in the units the report shows (minutes or hours by the mean, percentages for shares, per hour), as numbers rather than text, with the unit in its own column, so they chart at once; a difference of percentages says it's in points.
+- **Made on request** (`runs/{id}/files/results.xlsx`, `comparisons/{id}/results.xlsx`), not written with every run: it's built from what the run keeps, so old runs have it too, and nothing grows on disk. The command line writes one with `--excel`, on `run` and `compare`.
+- **Written with `rust_xlsxwriter`** (pure Rust, no default features), stacked on #217's `calamine`, which the tests use to read the files back.
+
 ## Costs (2026-11-29, issue #133)
 
 - **Rates on the objects** (`cost:` on sources, servers, queues, vehicles and resources), as plain numbers. Servers, resources and vehicles take `per_hour` (each unit, on shift, busy or not), `busy_per_hour` (on top, while busy) and, except vehicles (no schedule), `overtime_per_hour` (defaults to `per_hour`). Sources take `per_part` (each part that comes in: lost arrivals don't count; deliveries, when restocking) and, when restocking, `per_order`. Queues take `per_part_hour` (holding stock, or a customer's wait). A rate an object doesn't take is an error that lists the ones it does.

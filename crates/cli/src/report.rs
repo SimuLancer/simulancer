@@ -132,6 +132,17 @@ impl Format {
         }
     }
 
+    /// What a value is multiplied by to be shown (seconds → minutes: 1/60).
+    pub fn scale(&self) -> f64 {
+        self.scale
+    }
+
+    /// The unit as shown, without the space before it: `min`, `%`, `/h`;
+    /// empty for a plain number of parts.
+    pub fn unit(&self) -> &'static str {
+        self.suffix.trim_start()
+    }
+
     /// Differences of percentages are percentage points.
     pub fn difference(&self) -> Format {
         Format {

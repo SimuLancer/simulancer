@@ -402,6 +402,10 @@ pub fn router(state: Arc<AppState>) -> Router {
             get(list_comparisons).post(start_comparison),
         )
         .route("/api/v1/comparisons/{id}", get(get_comparison))
+        .route(
+            "/api/v1/comparisons/{id}/results.xlsx",
+            get(comparison_workbook),
+        )
         .route("/api/v1/select", post(select_step))
         .route("/api/v1/runs", get(list_runs).post(start_run))
         .route("/api/v1/runs/{id}", get(get_run).delete(delete_run))
@@ -2664,10 +2668,162 @@ const RUN_FILES: &[(&str, &str)] = &[
     ("model.yaml", "text/yaml; charset=utf-8"),
 ];
 
+/// An Excel workbook to download, named for what it holds.
+fn workbook_response(sheets: &[crate::excel::Sheet], file: &str) -> Response {
+    match crate::excel::write(sheets) {
+        Ok(bytes) => (
+            [
+                (header::CONTENT_TYPE, XLSX.to_string()),
+                (
+                    header::CONTENT_DISPOSITION,
+                    format!("attachment; filename=\"{file}\""),
+                ),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Err(e) => error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("can't write the workbook: {e}"),
+        ),
+    }
+}
+
+const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+/// A file name from what people see: letters, digits and dashes.
+fn file_slug(text: &str) -> String {
+    let slug: String = text
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { '-' })
+        .collect();
+    slug.split('-')
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+/// Every measure with its summary over the replications.
+fn summarized(measures: &[Measure]) -> Vec<(Measure, simulancer_engine::stats::Summary)> {
+    measures
+        .iter()
+        .map(|m| {
+            (
+                m.clone(),
+                simulancer_engine::stats::Summary::of(&m.values, crate::output::CONFIDENCE),
+            )
+        })
+        .collect()
+}
+
+/// A finished run as a workbook: the project's key results, every measure
+/// and every replication (#218).
+fn run_workbook(state: &AppState, id: &str) -> Response {
+    let job = state
+        .jobs
+        .lock()
+        .expect("jobs lock")
+        .iter()
+        .find(|j| j.id == id)
+        .cloned();
+    let Some(job) = job else {
+        return error(StatusCode::NOT_FOUND, format!("no run `{id}`"));
+    };
+    let Some(measures) = job.measures.clone() else {
+        return error(
+            StatusCode::NOT_FOUND,
+            format!("run `{id}` has no results (yet)"),
+        );
+    };
+    let summaries = summarized(&measures);
+    let version = (job.version != "working").then_some(job.version.as_str());
+    let specs = exposed_in(&state.projects, &job.project, version)
+        .map(|(exposed, _)| exposed.results)
+        .unwrap_or_default();
+    let key: Vec<crate::excel::Key> = specs
+        .iter()
+        .filter_map(|spec| {
+            let (m, s) = summaries
+                .iter()
+                .find(|(m, _)| m.object == spec.object && m.name == spec.measure)?;
+            Some(crate::excel::Key {
+                label: &spec.label,
+                measure: m,
+                summary: *s,
+            })
+        })
+        .collect();
+    workbook_response(
+        &crate::excel::run_sheets(&summaries, &key),
+        &format!("{}.xlsx", file_slug(&job.label)),
+    )
+}
+
+/// A finished comparison as a workbook: each alternative's key results
+/// against the current setup, and every measure of each.
+async fn comparison_workbook(
+    State(state): State<Arc<AppState>>,
+    UrlPath(id): UrlPath<String>,
+) -> Response {
+    let comparison = state
+        .comparisons
+        .lock()
+        .expect("comparisons lock")
+        .iter()
+        .find(|c| c.id == id)
+        .cloned();
+    let Some(c) = comparison else {
+        return error(StatusCode::NOT_FOUND, format!("no comparison `{id}`"));
+    };
+    let jobs = state.jobs.lock().expect("jobs lock").clone();
+    let value = c.to_json(&jobs);
+    if value["status"] != "done" {
+        return error(
+            StatusCode::CONFLICT,
+            format!("comparison `{id}` hasn't finished"),
+        );
+    }
+    let units = |object: &str, measure: &str| {
+        c.exposed
+            .results
+            .iter()
+            .find(|r| r.object == object && r.measure == measure)
+            .map(|r| r.unit)
+    };
+    let mut sheets = crate::excel::comparison_sheets(&value, &units);
+    // Every measure of each alternative, a sheet each.
+    let mut names: Vec<String> = sheets.iter().map(|s| s.name.clone()).collect();
+    for item in &c.items {
+        let Some(measures) = jobs
+            .iter()
+            .find(|j| j.id == item.run)
+            .and_then(|j| j.measures.clone())
+        else {
+            continue;
+        };
+        let Some(mut sheet) = crate::excel::run_sheets(&summarized(&measures), &[])
+            .into_iter()
+            .find(|s| s.name == "Measures")
+        else {
+            continue;
+        };
+        sheet.name = crate::excel::sheet_name(&item.name, &names);
+        names.push(sheet.name.clone());
+        sheets.push(sheet);
+    }
+    workbook_response(
+        &sheets,
+        &format!("{}-comparison.xlsx", file_slug(&c.project)),
+    )
+}
+
 async fn get_run_file(
     State(state): State<Arc<AppState>>,
     UrlPath((id, name)): UrlPath<(String, String)>,
 ) -> Response {
+    if name == "results.xlsx" {
+        return run_workbook(&state, &id);
+    }
     let known = state
         .jobs
         .lock()
@@ -4526,6 +4682,81 @@ mod tests {
 
     /// A project's runs check the precision of the results it shows on the
     /// Simulation page, not the sinks'.
+    /// A run's and a comparison's results as Excel workbooks (#218).
+    #[tokio::test]
+    async fn results_as_workbooks() {
+        let (app, root) = app("xlsx");
+        let (_, run) = call(
+            &app,
+            "POST",
+            "/api/v1/runs",
+            Some(json!({ "project": "conveyor-line", "version": "latest", "replications": 3 })),
+        )
+        .await;
+        let id = run["id"].as_str().unwrap().to_string();
+        wait_for(&app, &id).await;
+        let (status, headers, bytes) = call_bytes(
+            &app,
+            "GET",
+            &format!("/api/v1/runs/{id}/files/results.xlsx"),
+            Vec::new(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(headers[header::CONTENT_TYPE], XLSX);
+        assert!(
+            headers[header::CONTENT_DISPOSITION]
+                .to_str()
+                .unwrap()
+                .contains(".xlsx")
+        );
+        let sheets = crate::workbook::sheets(&bytes).unwrap();
+        let names: Vec<&str> = sheets.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["Key results", "Measures", "Replications"]);
+        assert!(
+            sheets[0].1.starts_with(
+                "Result,Unit,Mean,± (95% CI),Low,High,Replications\nParts shipped per hour,per h,"
+            ),
+            "{}",
+            sheets[0].1
+        );
+        assert_eq!(sheets[2].1.lines().count(), 4, "a row per replication");
+
+        let body = json!({ "project": "conveyor-line", "replications": 3, "scenarios": [{ "name": "Faster mill", "decisions": { "mill": "faster" } }] });
+        let (status, c) = call(&app, "POST", "/api/v1/comparisons", Some(body)).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{c}");
+        let cid = c["id"].as_str().unwrap().to_string();
+        for _ in 0..600 {
+            let (_, c) = call(&app, "GET", &format!("/api/v1/comparisons/{cid}"), None).await;
+            if c["status"] == "done" {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let (status, _, bytes) = call_bytes(
+            &app,
+            "GET",
+            &format!("/api/v1/comparisons/{cid}/results.xlsx"),
+            Vec::new(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let sheets = crate::workbook::sheets(&bytes).unwrap();
+        let names: Vec<&str> = sheets.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["Comparison", "Current setup", "Faster mill"]);
+        assert!(
+            sheets[0]
+                .1
+                .lines()
+                .nth(1)
+                .unwrap()
+                .starts_with("Faster mill,Parts shipped per hour,per h,"),
+            "{}",
+            sheets[0].1
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[tokio::test]
     async fn runs_check_the_projects_results() {
         let (app, root) = app("precision");
