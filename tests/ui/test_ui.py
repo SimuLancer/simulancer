@@ -1565,6 +1565,33 @@ b.wait("return document.getElementById('f-floor') !== null", 10)
 set_value("f-floor", "plain")
 b.wait("return document.querySelector('.diagram .floor') === null", 10)
 b.js("document.getElementById('show-components').click()")
+# --- A floor plan image behind the drawing (issue #221): one of the project's images,
+# placed and faded under Appearance › Floor plan, saved in the layout.
+from_template("conveyor-line", "plan-line")
+import struct, zlib
+def png(w, h):
+    raw = b"".join(b"\x00" + bytes([200, 200, 190]) * w for _ in range(h))
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+request = urllib.request.Request(url + "/api/v1/projects/plan-line/images/plan.png", method="PUT", data=png(40, 20))
+urllib.request.urlopen(request).close()
+b.go(url + "/modeling?project=plan-line")
+pick_look("plan")
+b.wait("return document.getElementById('floor-plan-image')?.options.length === 2", 10)
+set_value("floor-plan-image", "plan.png")
+b.wait("return document.getElementById('floor-plan-width') !== null && document.querySelector('.diagram image.floor-plan') !== null", 10)
+set_value("floor-plan-width", "30")
+b.wait("return document.querySelector('.diagram image.floor-plan')?.getAttribute('width') === '30'", 10)
+check(b.js("return document.querySelector('.diagram image.floor-plan').getAttribute('href')").endswith("/projects/plan-line/images/plan.png"), "the diagram shows the project's image")
+check(b.js("return document.getElementById('look-plan').textContent") == "Floor planplan.png", "the list names the image")
+b.screenshot(f"{out}/40d-floor-plan.png")
+set_value("floor-plan-opacity", "0.3")
+b.wait("return document.querySelector('.diagram image.floor-plan')?.getAttribute('opacity') === '0.3'", 10)
+set_value("save-message", "Floor plan", "input")
+b.js("document.getElementById('save').click()")
+b.wait("return document.getElementById('pending')?.textContent === 'all changes saved'", 10)
+saved = json.load(urllib.request.urlopen(url + "/api/v1/projects/plan-line"))["layout"]["background"]
+check(saved and saved["image"] == "plan.png" and saved["width"] == 30 and saved["opacity"] == 0.3, f"the floor plan is saved with the layout: {saved}")
 # --- Input uncertainty (issue #192): the mill's times from 15 observations, resampled.
 from_template("conveyor-line", "iu-line")
 mill_times = "minutes\n" + "".join(f"{0.6 + (i * 7) % 15 * 0.04:.2f}\n" for i in range(15))

@@ -295,6 +295,10 @@ function layoutTree() {
   return {
     units: "m",
     ...(state.layout.floor && state.layout.floor !== "plain" ? { floor: { model: state.layout.floor } } : {}),
+    ...(state.layout.background ? { background: {
+      image: state.layout.background.image, position: state.layout.background.at.map(r), width: r(state.layout.background.width),
+      ...(state.layout.background.opacity !== 0.5 ? { opacity: r(state.layout.background.opacity) } : {}),
+    } } : {}),
     objects, conveyors,
     ...(Object.keys(vehicles).length ? { vehicles } : {}),
     ...(Object.keys(entities).length ? { entities } : {}),
@@ -947,6 +951,7 @@ function definitionsPanel() {
  *  definition. How each object, connection, fleet or part type is drawn stays in its own panel. */
 const APPEARANCE = [
   ["floor", "Floor", () => FLOOR_CHOICES.find(([v]) => v === (state.layout?.floor || "plain"))[1], floorPanel],
+  ["plan", "Floor plan", () => state.layout?.background?.image || "None", floorPlanPanel],
 ];
 
 function appearancePanel() {
@@ -968,6 +973,58 @@ function floorPanel() {
     el("select", { id: "f-floor", onchange: e => { state.layout.floor = e.target.value === "plain" ? null : e.target.value; state.layoutChanged = true; renderEditor(); } },
       FLOOR_CHOICES.map(([v, text]) => el("option", { value: v, selected: (state.layout.floor || "plain") === v || null }, text)))),
     el("p", { class: "hint" }, "It covers the whole view, under the model. Plain is the page's own background.")];
+}
+
+/** The floor plan image behind the drawing (#221): one of the project's images, placed by
+ *  its top-left corner and its width in meters, faded so the model reads. */
+function floorPlanPanel() {
+  const project = encodeURIComponent(state.project);
+  // The project's images, fetched once; adding one fetches them again.
+  if (state.images === undefined) {
+    state.images = null;
+    api("GET", `projects/${project}/images`).then(({ data }) => { state.images = data?.images || []; renderEditor(); });
+  }
+  const bg = state.layout.background;
+  const b = boundsOf(state.layout, graphOf(currentTree()));
+  const update = next => {
+    state.layout.background = next;
+    state.layoutChanged = true;
+    renderEditor();
+  };
+  const placed = image => ({ image, at: bg?.at || [b.minX, b.minZ], width: bg?.width || Math.max(1, Math.round(b.maxX - b.minX)), opacity: bg?.opacity ?? 0.5 });
+  const number = (label, id, value, set) => el("div", { class: "field" }, el("label", { for: id }, label),
+    el("input", { id, type: "number", step: "any", value, onchange: e => { const v = Number(e.target.value); if (Number.isFinite(v)) set(v); } }));
+  const upload = el("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp", style: "display: none", onchange: async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const name = file.name.toLowerCase().replace(/[^a-z0-9._-]+/g, "-");
+    const response = await fetch(`${API}/projects/${project}/images/${encodeURIComponent(name)}`, { method: "PUT", body: file });
+    const answer = await response.json().catch(() => ({}));
+    state.planError = response.ok ? null : answer.error || `${file.name} couldn't be added.`;
+    state.images = undefined;
+    if (response.ok) update(placed(answer.name || name)); else renderEditor();
+  } });
+  return [
+    state.planError ? el("p", { class: "message" }, state.planError) : null,
+    el("div", { class: "field" }, el("label", { for: "floor-plan-image" }, "Image"),
+      el("div", { class: "row" },
+        el("select", { id: "floor-plan-image", disabled: state.images ? null : true, onchange: e => update(e.target.value ? placed(e.target.value) : null) },
+          el("option", { value: "", selected: !bg || null }, "None"),
+          ...(state.images || []).map(i => el("option", { value: i.name, selected: bg?.image === i.name || null }, i.name))),
+        el("button", { style: "flex: 0; white-space: nowrap", onclick: () => upload.click() }, "Add an image…"), upload)),
+    bg ? number("Width (m)", "floor-plan-width", bg.width, v => v > 0 && update({ ...bg, width: v })) : null,
+    bg ? el("div", { class: "row" },
+      number("Left (x, m)", "floor-plan-x", bg.at[0], v => update({ ...bg, at: [v, bg.at[1]] })),
+      number("Top (z, m)", "floor-plan-z", bg.at[1], v => update({ ...bg, at: [bg.at[0], v] }))) : null,
+    bg ? el("div", { class: "field" }, el("label", { for: "floor-plan-opacity" }, "How much it shows"),
+      // While dragging, only the image changes; letting go redraws the rest.
+      el("input", { id: "floor-plan-opacity", type: "range", min: 0.1, max: 1, step: 0.05, value: bg.opacity,
+        oninput: e => { document.querySelector(".diagram image.floor-plan")?.setAttribute("opacity", e.target.value); },
+        onchange: e => update({ ...bg, opacity: Number(e.target.value) }) })) : null,
+    el("p", { class: "hint" }, bg
+      ? "To scale it: set the width to the plant's real width, then move its corner until a machine sits on its drawing."
+      : "An image of the plant (a PNG or JPEG export of its drawing) behind the model, here and in the animation. It's kept with the project's images; the model's positions stay in meters, so changing it changes nothing else."),
+  ];
 }
 
 /** What can be added to the model, and the ways to connect objects. */
@@ -1108,6 +1165,12 @@ function diagram(tree) {
   // The floor first, under everything (#219).
   const floor = artFloorSvg(layout.floor, b);
   if (floor) root.append(floor);
+  // The floor plan image over the floor (#221), anchored at its top-left corner.
+  const bg = layout.background;
+  if (bg) root.append(svg("image", {
+    class: "floor-plan", href: `${API}/projects/${encodeURIComponent(state.project)}/images/${encodeURIComponent(bg.image)}`,
+    x: bg.at[0], y: bg.at[1], width: bg.width, height: bg.width * 10, preserveAspectRatio: "xMinYMin meet", opacity: bg.opacity,
+  }));
   // Connection labels go on top of everything, so a parked vehicle or a
   // nearer object doesn't hide them; each takes the first spot along its line
   // that's clear of the drawings and of the labels placed before it.

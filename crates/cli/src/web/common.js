@@ -254,6 +254,9 @@ function layoutOf(graph, layout) {
   for (const [name, c] of Object.entries(layout?.connections || {})) if (c.model) lines[name] = c.model;
   // What the floor under the drawing looks like (#219); none is plain.
   const floor = layout?.floor?.model || null;
+  // A floor plan image behind the drawing (#221): one of the project's images, in meters.
+  const b = layout?.background;
+  const background = b ? { image: b.image, at: [b.position[0], b.position[1]], width: b.width, opacity: b.opacity ?? 0.5 } : null;
   for (const [name, o] of Object.entries(layout?.objects || {})) if (o.model) drawn[name] = o.model;
   for (const [name, f] of Object.entries(layout?.vehicles || {})) if (f.model) fleets[name] = f.model;
   for (const [name, t] of Object.entries(layout?.entities || {})) if (t.model) types[name] = t.model;
@@ -266,9 +269,9 @@ function layoutOf(graph, layout) {
     const paths = {};
     for (const [name, c] of Object.entries(layout.conveyors)) paths[name] = c.path.map(p => [p[0], p[2]]);
     placeQueues(graph, positions, paths);
-    return { positions, paths, drawn, fleets, types, crews, lines, floor };
+    return { positions, paths, drawn, fleets, types, crews, lines, floor, background };
   }
-  return { ...autoLayout(graph), drawn, fleets, types, crews, lines, floor };
+  return { ...autoLayout(graph), drawn, fleets, types, crews, lines, floor, background };
 }
 
 // --- links from the documentation to the model (#178) ------------------------------------------
@@ -917,6 +920,12 @@ async function startAnimation(container, run) {
       el("label", { class: "check", title: "While playing, jump over hours when nothing happens, such as nights and closed days" }, skip, "Skip quiet time")));
 
   const typeLooks = (header.entities || ["part"]).map(t => artFor("entities", layout.types?.[t]));
+  // The floor plan, as the run's version of the project has it.
+  let plan = null;
+  if (layout.background) {
+    plan = new Image();
+    plan.src = `${API}/projects/${encodeURIComponent(run.project)}/images/${encodeURIComponent(layout.background.image)}${run.version && run.version !== "working" ? `?version=${encodeURIComponent(run.version)}` : ""}`;
+  }
   // Which way each vehicle faces (true: left), kept while it stands still.
   const facing = new Map();
   // Which unit of a server each part is on, kept while it's there, so a part
@@ -1050,8 +1059,15 @@ async function startAnimation(container, run) {
     // What a part looks like: its type's look in the layout (a box by default).
     const partLook = part => typeLooks[replay.typeOf(part)] || typeLooks[0];
 
-    // Floor first: its look, then queue lanes, transport routes and belts.
+    // Floor first: its look, the floor plan, then queue lanes, transport routes and belts.
     artFloorCanvas(ctx, layout.floor, X, Y, scale, w, h);
+    if (plan?.complete && plan.naturalWidth) {
+      const bg = layout.background;
+      ctx.save();
+      ctx.globalAlpha = bg.opacity;
+      ctx.drawImage(plan, X(bg.at[0]), Y(bg.at[1]), bg.width * scale, bg.width * scale * plan.naturalHeight / plan.naturalWidth);
+      ctx.restore();
+    }
     for (const path of Object.values(paths)) {
       if (path.strokes) {
         artLineCanvas(ctx, path.points, path.strokes, X, Y, scale);

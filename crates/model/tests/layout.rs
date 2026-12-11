@@ -341,3 +341,55 @@ fn the_floor_is_one_of_its_looks() {
         "{warnings:?}"
     );
 }
+
+#[test]
+fn a_floor_plan_image_behind_the_drawing() {
+    let plan = replace(
+        LAYOUT,
+        "units: m",
+        "units: m\nbackground: { image: plan.png, position: [-3, -5], width: 30 }",
+    );
+    let (layout, warnings) = load_layout(&plan, &model()).unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let b = layout.background.unwrap();
+    assert_eq!(
+        (b.image.as_str(), b.position, b.width, b.opacity),
+        ("plan.png", [-3.0, -5.0], 30.0, 0.5)
+    );
+    // In centimeters, like everything else in the layout.
+    let cm = replace(
+        LAYOUT,
+        "units: m",
+        "units: cm\nbackground: { image: plan.png, position: [0, 0], width: 3000, opacity: 0.3 }",
+    );
+    let b = load_layout(&cm, &model()).unwrap().0.background.unwrap();
+    assert_eq!((b.width, b.opacity), (30.0, 0.3));
+    for (bad, expected) in [
+        (
+            "{ image: plan.svg, position: [0, 0], width: 30 }",
+            "isn't one of the project's images",
+        ),
+        (
+            "{ image: plan.png, position: [0, 0, 0], width: 30 }",
+            "its top-left corner, `[x, z]`",
+        ),
+        (
+            "{ image: plan.png, position: [0, 0], width: 0 }",
+            "more than 0",
+        ),
+        (
+            "{ image: plan.png, position: [0, 0], width: 30, opacity: 2 }",
+            "from 0 (hidden) to 1",
+        ),
+    ] {
+        let messages = errors(&replace(
+            LAYOUT,
+            "units: m",
+            &format!("units: m\nbackground: {bad}"),
+        ));
+        assert!(
+            messages.iter().any(|m| m.contains(expected)),
+            "{bad}: {messages:?}"
+        );
+    }
+}

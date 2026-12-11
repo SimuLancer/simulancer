@@ -93,6 +93,19 @@ pub struct Layout {
     pub connections: Vec<DrawnAs>,
     /// One of [`FLOORS`]; `None` for a plain floor.
     pub floor: Option<String>,
+    /// A floor plan image behind the drawing.
+    pub background: Option<Background>,
+}
+
+/// A floor plan image behind the drawing (#221), in meters.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Background {
+    /// The project's image (`docs/images/<image>`).
+    pub image: String,
+    /// Its top-left corner, `[x, z]`.
+    pub position: [f64; 2],
+    pub width: f64,
+    pub opacity: f64,
 }
 
 /// How each kind of connection can be drawn; the first is its default.
@@ -163,6 +176,21 @@ struct RawLayout {
     connections: OrderedMap<RawLook>,
     /// What the floor under the drawing looks like.
     floor: Option<RawLook>,
+    /// A floor plan image behind the drawing.
+    background: Option<Spanned<RawBackground>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawBackground {
+    /// One of the project's images (`docs/images/`), by name.
+    image: Spanned<String>,
+    /// Where its top-left corner is: `[x, z]`, in the layout's units.
+    position: Spanned<Vec<f64>>,
+    /// How wide it is, in the layout's units; its height follows.
+    width: Spanned<f64>,
+    /// 0 to 1; 0.5 by default, so the model stays readable over it.
+    opacity: Option<Spanned<f64>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -516,6 +544,36 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
         }
         None => None,
     };
+    // The floor plan: an image of the project's, placed in meters.
+    let background = raw.background.as_ref().and_then(|b| {
+        let at = pos(&b.referenced);
+        let v = &b.value;
+        let image = &v.image.value;
+        let name_ok = !image.is_empty()
+            && image.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_' || c == '.')
+            && [".png", ".jpg", ".jpeg", ".gif", ".webp"].iter().any(|e| image.ends_with(e));
+        let problem = if !name_ok {
+            Some(format!("the floor plan `{image}` isn't one of the project's images: a name like `plan.png` (png, jpg, gif or webp)"))
+        } else if v.position.value.len() != 2 || v.position.value.iter().any(|n| !n.is_finite()) {
+            Some("the floor plan's `position` is its top-left corner, `[x, z]`".to_string())
+        } else if !(v.width.value.is_finite() && v.width.value > 0.0) {
+            Some("the floor plan's `width` is how wide it is, more than 0".to_string())
+        } else if v.opacity.as_ref().is_some_and(|o| !(0.0..=1.0).contains(&o.value)) {
+            Some("the floor plan's `opacity` is from 0 (hidden) to 1".to_string())
+        } else {
+            None
+        };
+        if let Some(message) = problem {
+            error(&mut errors, at, message);
+            return None;
+        }
+        Some(Background {
+            image: image.clone(),
+            position: [v.position.value[0] * scale, v.position.value[1] * scale],
+            width: v.width.value * scale,
+            opacity: v.opacity.as_ref().map_or(0.5, |o| o.value),
+        })
+    });
     if errors.is_empty() {
         Ok((
             Layout {
@@ -526,6 +584,7 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
                 resources,
                 connections,
                 floor,
+                background,
             },
             warnings,
         ))
