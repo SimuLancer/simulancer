@@ -9,6 +9,7 @@ mod diagnostic;
 mod expr;
 mod formula;
 mod layout;
+mod messages;
 mod raw;
 mod scenario;
 mod units;
@@ -260,9 +261,11 @@ fn parse_yaml<T: DeserializeOwned>(source: &str) -> Result<T, LoadError> {
         strict_booleans: true,
     };
     serde_saphyr::from_str_with_options(source, options).map_err(|err| {
+        let position = err.location().as_ref().and_then(Position::from_location);
+        let message = UserMessageFormatter.format_message(&err);
         LoadError::Syntax(Diagnostic {
-            position: err.location().as_ref().and_then(Position::from_location),
-            message: UserMessageFormatter.format_message(&err).into_owned(),
+            message: messages::friendlier(source, position.map(|p| (p.line, p.column)), &message),
+            position,
         })
     })
 }
