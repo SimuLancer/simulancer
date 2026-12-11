@@ -226,6 +226,26 @@ fn mg1_lognormal() {
 }
 
 #[test]
+fn mg1_normal() {
+    // mean 42 s, sd 12 s: the cut at zero (3.5 sd away) changes the moments
+    // by less than 1e-4, so the normal's own E[S²] stands.
+    let (mean, sd) = (42.0, 12.0);
+    let s = spec(&single_queue(
+        "exponential(1 min)",
+        "    process_time: \"normal(mean: 42 s, sd: 12 s)\"",
+        None,
+    ));
+    let w = mg1_time_in_system(1.0 / 60.0, mean, sd * sd + mean * mean);
+    check(
+        &replications(&s),
+        "M/G/1 (normal) time in system",
+        w + TRANSIT,
+        0.02,
+        time_in_system,
+    );
+}
+
+#[test]
 fn mg1_empirical() {
     // empirical(20, 30, 45, 50, 70) s: piecewise linear, each of the 4 gaps
     // a quarter likely. Over a gap [a, b], E[S] = (a + b) / 2 and

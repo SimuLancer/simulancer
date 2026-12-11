@@ -8,7 +8,7 @@ A simulator can be wrong in ways nobody notices: a queue that serves in the wron
 |---|---|---|
 | M/M/1, ρ = 0.7 | 1 / (μ − λ) | time in system, utilization |
 | M/M/3 | Erlang C | time in system, utilization |
-| M/D/1, M/G/1 with triangular and lognormal service | Pollaczek-Khinchine | time in system |
+| M/D/1, M/G/1 with triangular, normal and lognormal service | Pollaczek-Khinchine | time in system |
 | M/G/1 with empirical service (five observed values) and with discrete service (three values with probabilities) | Pollaczek-Khinchine, with the moments of the piecewise-linear and the discrete distribution | time in system |
 | M/G/1 with failures while busy (preemptive resume) | Pollaczek-Khinchine on the completion time: service plus the repairs during it | time in system, share failed, share busy |
 | Two M/M/1 in series | Burke's theorem | time in system |
