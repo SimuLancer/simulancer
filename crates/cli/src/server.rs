@@ -1831,9 +1831,16 @@ async fn check(
     UrlPath(id): UrlPath<String>,
     Json(body): Json<Changes>,
 ) -> Response {
-    let (ok, errors, mut project, source) =
+    let (ok, errors, mut project, source, warnings) =
         match load_with(&state, &id, None, &body.changes, body.layout.as_ref()) {
-            Ok(loaded) => (true, Vec::new(), loaded.project, loaded.text),
+            Ok(loaded) => {
+                // What the model alone says will go wrong when it runs.
+                let warnings: Vec<String> = crate::overload::check(&loaded.model.spec)
+                    .iter()
+                    .map(|o| o.text(crate::duration))
+                    .collect();
+                (true, Vec::new(), loaded.project, loaded.text, warnings)
+            }
             Err(LoadProblem::Request(e)) => return not_found_or_bad(e),
             Err(LoadProblem::Invalid(problems)) => {
                 let project = match state.projects.project_file(&id, None) {
@@ -1841,7 +1848,7 @@ async fn check(
                     Err(e) => return not_found_or_bad(e),
                 };
                 // The model has errors: only the structure of decisions is checked.
-                (false, problems, project, String::new())
+                (false, problems, project, String::new(), Vec::new())
             }
         };
     body.apply_to(&mut project);
@@ -1856,6 +1863,7 @@ async fn check(
         "decisions": exposed.decisions,
         "results": exposed.results,
         "decision_problems": problems,
+        "warnings": warnings,
     });
     if let Some(text) = &body.documentation {
         response["documentation_html"] = json!(markdown::to_html(text));
@@ -4878,6 +4886,48 @@ mod tests {
         assert_eq!(project["valid"], true, "{project}");
         assert_eq!(project["tree"]["name"], "line-3");
         assert!(project["layout"]["objects"]["machine"].is_object());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// The check warns about a server more parts reach than it can take.
+    #[tokio::test]
+    async fn the_check_warns_about_an_overloaded_server() {
+        let (app, root) = app("overload");
+        let (status, _) = call(
+            &app,
+            "POST",
+            "/api/v1/projects",
+            Some(json!({ "id": "line", "name": "Line" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        let (_, project) = call(&app, "GET", "/api/v1/projects/line", None).await;
+        let mut layout = project["layout"].clone();
+        layout["conveyors"].as_object_mut().unwrap().remove("c1");
+        let slow = json!({ "changes": {
+            "conveyors.c1": null,
+            "queues.q1": { "from": "arrivals", "to": "machine" },
+            "servers.machine.process_time": "exponential(72 s)",
+        }, "layout": layout });
+        let (_, checked) = call(&app, "POST", "/api/v1/projects/line/check", Some(slow)).await;
+        assert_eq!(checked["ok"], true, "{checked}");
+        let warnings = checked["warnings"].as_array().unwrap();
+        assert_eq!(warnings.len(), 1, "{checked}");
+        assert!(
+            warnings[0]
+                .as_str()
+                .unwrap()
+                .starts_with("`machine` can take about 50 parts/h"),
+            "{warnings:?}"
+        );
+        let (_, as_is) = call(
+            &app,
+            "POST",
+            "/api/v1/projects/line/check",
+            Some(json!({ "changes": {} })),
+        )
+        .await;
+        assert_eq!(as_is["warnings"], json!([]));
         fs::remove_dir_all(root).unwrap();
     }
 

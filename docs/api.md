@@ -174,7 +174,7 @@ Deletes an **archived** project for good, with its history, scenarios, runs and 
 Checks changes against the working copy. Nothing is saved.
 
 - **Pending decisions and results:** the body may also carry `decisions` and/or `results`, which replace `project.yaml`'s.
-- **Response:** `{ "ok": true, "errors": [], "decisions": [...], "results": [...], "decision_problems": [...] }`, where `decisions`, `results` and `decision_problems` are as in `GET /projects/{id}`.
+- **Response:** `{ "ok": true, "errors": [], "decisions": [...], "results": [...], "decision_problems": [...], "warnings": [] }`, where `decisions`, `results` and `decision_problems` are as in `GET /projects/{id}`. `warnings` says what the model alone shows will go wrong when it runs, such as a server more parts reach than it can take, as the command line's `validate` does.
 - **A new layout:** `layout` replaces the saved one, as the layout file or `layout.json` would hold it. This is for edits that add, remove or move objects.
 - **Documentation:** with `documentation` (Markdown), the response also has `documentation_html`, rendered as in `GET /projects/{id}`, for a preview. With `pages` (page name → Markdown), it has `pages`: page name → `html` and `links`.
 - **When the model itself has errors,** `ok` is false, `errors` lists them as above, and only the structure of the decisions is checked.

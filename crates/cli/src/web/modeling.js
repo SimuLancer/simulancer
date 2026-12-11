@@ -230,7 +230,10 @@ async function openProject(id, keepMessage = false) {
   if (!data.tree) {
     state.message = { kind: "error", text: "This model can't be read.", list: state.errors.map(e => e.message) };
   }
+  state.warnings = [];
   render();
+  // Warnings about the model as it is (a server more parts reach than it takes) come from a check.
+  if (data.tree && !state.errors.length) scheduleCheck();
 }
 
 /** project.yaml's decisions and results as saved. */
@@ -296,6 +299,7 @@ const scheduleCheck = debounce(async () => {
   if (!state.project) return;
   const { data } = await api("POST", `projects/${encodeURIComponent(state.project)}/check`, pending());
   state.errors = data.errors || [];
+  state.warnings = data.warnings || [];
   state.exposed = { decisions: data.decisions || [], results: data.results || [], decision_problems: data.decision_problems || [] };
   renderEditor();
 }, 250);
@@ -345,6 +349,10 @@ function renderEditor() {
     actionsBar(),
     state.offer ? offerForm() : null,
     statusBox(general),
+    // What the model alone says will go wrong when it runs (a server more parts reach than it takes).
+    state.warnings?.length && !general.length
+      ? el("div", { class: "status warn", role: "note" }, ...state.warnings.map(w => el("div", {}, ...withCode(say(w)))))
+      : null,
     // Down to the bottom of the window. While connecting, a line says what to click next.
     el("div", { class: "card diagram" }, diagramToolbar(), diagram(tree),
       state.connect ? el("p", { class: "hint" }, state.connect.from
@@ -464,6 +472,8 @@ const meters = text => { const m = typeof text === "string" && text.trim().match
 const lengthText = len => `${Math.max(0.5, Math.round(len * 10) / 10)} m`;
 const sectionOf = (tree, name) => ["sources", "servers", "sinks"].find(s => tree[s] && name in tree[s]);
 const isName = name => /^[A-Za-z][A-Za-z0-9_-]*$/.test(name);
+/** A message's `names` as code, the rest as text. */
+const withCode = text => text.split("`").map((t, i) => (i % 2 ? el("code", {}, t) : t));
 /** What flows through the model, in its words (`parts: { one, many }`), with capitals kept. */
 function say(text) {
   // From the saved model and pending changes, without rebuilding the whole tree.
