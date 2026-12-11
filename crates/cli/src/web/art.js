@@ -598,3 +598,63 @@ function artPartCanvas(ctx, look, x, z, lift, type, X, Y, scale, minPx = 7) {
   artShapesCanvas(ctx, art.shapes, type || art.plain, true, Boolean(type));
   ctx.restore();
 }
+
+// --- floors (the layout's `floor`, #219) -------------------------------------------------------
+
+/** Floor looks: a fill and grid lines `every` meters apart, as CSS colors that follow the theme. */
+const ART_FLOORS = {
+  concrete: { fill: "--floor-concrete", line: "--floor-concrete-grid", every: 1 },
+  tiles: { fill: "--floor-tiles", line: "--floor-tiles-grid", every: 0.6 },
+  epoxy: { fill: "--floor-epoxy", line: "--floor-epoxy-grid", every: 5 },
+};
+const FLOOR_CHOICES = [["plain", "Plain"], ["concrete", "Concrete, with a 1 m grid"], ["tiles", "Tiles"], ["epoxy", "Painted floor (epoxy)"]];
+
+/** The floor's rectangle: the drawing's bounds with a margin, in whole grid steps.
+ *  The margin is wide enough that the floor reaches every edge of the view, as in a
+ *  plant, even when the view is far wider or taller than the drawing. */
+function artFloorArea(b, every = 1) {
+  const m = 3 * Math.max(b.maxX - b.minX, b.maxZ - b.minZ, 10);
+  const x0 = Math.floor((b.minX - m) / every) * every, z0 = Math.floor((b.minZ - m) / every) * every;
+  const x1 = Math.ceil((b.maxX + m) / every) * every, z1 = Math.ceil((b.maxZ + m) / every) * every;
+  return { x: x0, y: z0, w: x1 - x0, h: z1 - z0 };
+}
+
+/** The floor under the Modeling diagram, or nothing for a plain one. It reaches past the
+ *  drawing on every side; the diagram's own box cuts it. */
+function artFloorSvg(look, b) {
+  const f = ART_FLOORS[look];
+  if (!f) return null;
+  const a = artFloorArea(b, f.every);
+  let d = "";
+  for (let x = a.x + f.every; x < a.x + a.w - 1e-6; x += f.every) d += `M${+x.toFixed(3)} ${a.y}V${a.y + a.h}`;
+  for (let z = a.y + f.every; z < a.y + a.h - 1e-6; z += f.every) d += `M${a.x} ${+z.toFixed(3)}H${a.x + a.w}`;
+  return svg("g", { class: "floor", "aria-hidden": "true", "data-floor": look },
+    svg("rect", { x: a.x, y: a.y, width: a.w, height: a.h, fill: `var(${f.fill})` }),
+    svg("path", { d, fill: "none", stroke: `var(${f.line})`, "stroke-width": 1, "vector-effect": "non-scaling-stroke" }));
+}
+
+/** The floor under the animation, over the whole canvas (`w` x `h` pixels) wherever it's
+ *  panned or zoomed. Grid lines fade in as they get far enough apart on screen, so a
+ *  zoomed-out floor doesn't turn into noise. */
+function artFloorCanvas(ctx, look, X, Y, scale, w, h) {
+  const f = ART_FLOORS[look];
+  if (!f) return;
+  ctx.save();
+  ctx.fillStyle = cssVar(f.fill);
+  ctx.fillRect(0, 0, w, h);
+  const apart = f.every * scale;
+  if (apart >= 8) {
+    // The grid lines that cross the view, in meters from the drawing's origin.
+    const ox = X(0), oy = Y(0);
+    const x0 = Math.floor(-ox / scale / f.every) * f.every, x1 = (w - ox) / scale;
+    const z0 = Math.floor(-oy / scale / f.every) * f.every, z1 = (h - oy) / scale;
+    ctx.globalAlpha = Math.min(1, (apart - 8) / 8);
+    ctx.strokeStyle = cssVar(f.line);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = x0; x <= x1; x += f.every) { const px = Math.round(X(x)) + 0.5; ctx.moveTo(px, 0); ctx.lineTo(px, h); }
+    for (let z = z0; z <= z1; z += f.every) { const py = Math.round(Y(z)) + 0.5; ctx.moveTo(0, py); ctx.lineTo(w, py); }
+    ctx.stroke();
+  }
+  ctx.restore();
+}

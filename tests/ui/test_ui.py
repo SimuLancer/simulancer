@@ -1512,6 +1512,40 @@ detail = json.load(urllib.request.urlopen(url + "/api/v1/projects/energy-line"))
 check(detail["tree"]["servers"]["mill"]["energy"] == {"working": "11 kW", "idle": 2} and detail["tree"]["energy_price"] == 0.2, f"saved: {detail['tree']['servers']['mill'].get('energy')}, {detail['tree'].get('energy_price')}")
 offered = [(m["object"], m["measure"]) for m in detail.get("measures", [])]
 check(("mill", "mean power (kW)") in offered and ("model", "energy per part (kWh)") in offered and ("energy", "cost") in offered, f"energy results: {[o for o in offered if 'energy' in o[0] or 'power' in o[1]]}")
+# --- A floor under the drawing (issue #219): chosen under Appearance in the bar on the left,
+# saved in the layout, and reaching every edge of the diagram.
+def pick_look(item):
+    if b.js("return document.getElementById('side-appearance').hidden"):
+        b.js("document.getElementById('show-appearance').click()")
+    b.wait(f"return document.getElementById('look-{item}')?.disabled === false", 10)
+    b.js(f"document.getElementById('look-{item}').click()")
+
+from_template("warehouse", "floor-warehouse")
+b.go(url + "/modeling?project=floor-warehouse")
+pick_look("floor")
+b.wait("return document.getElementById('f-floor') !== null", 10)
+check(b.js("return document.querySelector('.diagram .floor')") is None, "plain by default")
+check(b.js("return document.querySelector('.definition h3 .help-link')?.href") == url + "/docs/models/#layout-files", "the floor's ? goes to layout files")
+set_value("f-floor", "concrete")
+b.wait("return document.querySelector('.diagram .floor[data-floor=concrete]') !== null", 10)
+check(b.js("return document.getElementById('look-floor').textContent") == "FloorConcrete, with a 1 m grid", "the list says which floor")
+covers = b.js("""const s = document.querySelector('.diagram > svg').getBoundingClientRect(),
+  f = document.querySelector('.diagram .floor rect').getBoundingClientRect();
+  return f.left <= s.left && f.top <= s.top && f.right >= s.right && f.bottom >= s.bottom""")
+check(covers, "the floor covers the whole diagram")
+b.screenshot(f"{out}/40b-floor.png")
+set_value("save-message", "Concrete floor", "input")
+b.js("document.getElementById('save').click()")
+b.wait("return document.getElementById('pending')?.textContent === 'all changes saved'", 10)
+saved = json.load(urllib.request.urlopen(url + "/api/v1/projects/floor-warehouse"))["layout"]
+check(saved.get("floor") == {"model": "concrete"}, f"the floor is saved with the layout: {saved.get('floor')}")
+b.go(url + "/modeling?project=floor-warehouse")
+b.wait("return document.querySelector('.diagram .floor[data-floor=concrete]') !== null", 10)
+pick_look("floor")
+b.wait("return document.getElementById('f-floor') !== null", 10)
+set_value("f-floor", "plain")
+b.wait("return document.querySelector('.diagram .floor') === null", 10)
+b.js("document.getElementById('show-components').click()")
 # --- Input uncertainty (issue #192): the mill's times from 15 observations, resampled.
 from_template("conveyor-line", "iu-line")
 mill_times = "minutes\n" + "".join(f"{0.6 + (i * 7) % 15 * 0.04:.2f}\n" for i in range(15))
