@@ -75,7 +75,7 @@ impl<'a> Tracker<'a> {
                     t.on_leave[at].push(Hook::Record(measure));
                     t.active = true;
                 }
-                MeasureKind::Level { .. } => {}
+                MeasureKind::Level { .. } | MeasureKind::Track { .. } => {}
             }
         }
         t
@@ -160,7 +160,7 @@ impl<'a> Tracker<'a> {
             MeasureKind::Between { filter, .. }
             | MeasureKind::Count { filter, .. }
             | MeasureKind::Record { filter, .. } => filter,
-            MeasureKind::Level { .. } => return false,
+            MeasureKind::Level { .. } | MeasureKind::Track { .. } => return false,
         };
         (filter.types.is_empty() || filter.types.contains(&entity))
             && filter.when.as_ref().is_none_or(|when| {
@@ -198,6 +198,7 @@ impl<'a> Tracker<'a> {
                         .sum(),
                     _ => 0.0,
                 },
+                over_time: Default::default(),
             })
             .collect()
     }

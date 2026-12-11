@@ -40,17 +40,17 @@ Use a queue when the time to get from one object to the next doesn't matter, or 
 | `from` | a source or server | required | Where parts come from. |
 | `to` | a server or sink | required | Where they go. |
 | `capacity` | a whole number | no limit | Parts that can wait. When it's full, the object feeding it is blocked (or a source drops the part, with `when_blocked: drop`). |
-| `order` | `first_in`, `last_in`, `{ lowest: attr }`, `{ highest: attr }`, `{ by_type: [...] }` | `first_in` | Which part goes next. |
+| `order` | `first_in`, `last_in`, `{ lowest: attr }`, `{ highest: attr }` (an attribute or a formula), `{ by_type: [...] }` | `first_in` | Which part goes next. |
 | `patience` | a time or distribution, or one per part type | | How long each part waits before giving up. |
 | `target_wait` | a time | | A service level: the share of parts that waited at most this long. |
 | `starts_with` | a count, or `{ pallet: 150 }` | 0 | Parts in it at time 0. |
-| `hold` | `{ signal, releases }` or `{ until }` | | Keeps parts until a signal or a condition: see [below](#holding-parts-hold). |
+| `hold` | `{ signal, releases }`, `{ until }` or `{ match, by }` | | Keeps parts until a signal, a condition, or a part in each of some other queues: see [below](#holding-parts-hold). |
 | `preempts`, `on_preempt` | `true`; `resume` or `restart` | | A part ahead by the order takes the server from one in service: see below. |
 | `cost` | `per_part_hour` | | Each part waiting, per hour: see [Costs](../models.md#costs). |
 
 ## How it works
 
-- **Waiting in line:** parts are at the queue's end as soon as they get on, and leave in its `order`. With `by_type`, types not listed come after those listed. Ties go first in, first out. A part in service stays there, unless the queue preempts.
+- **Waiting in line:** parts are at the queue's end as soon as they get on, and leave in its `order`. `lowest` and `highest` take an attribute or a formula of the part's attributes and the model's variables, worked out for each part as it joins: `{ lowest: "due - now" }` serves the closest due date first, and a condition puts the parts it holds for first, as Arena's Search does: `{ highest: "type == rush" }`. With `by_type`, types not listed come after those listed. Ties go first in, first out. A part in service stays there, unless the queue preempts.
 - **Giving up:** with `patience`, each part draws how long it will wait as it gets on. If it's still waiting when that time is up, it leaves and is counted as lost, which makes room in a full queue. Parts a queue starts with don't give up.
 - **Service level:** with `target_wait`, the queue also reports *within target wait*, the share of parts that waited at most that long ("95% served within 5 minutes").
 - **Preemption:** with `preempts: true`, a part that gets to the front ahead of a part the server is working on, when the server has no slot free, takes that part's slot: an emergency patient takes the doctor from a routine one.
@@ -70,12 +70,16 @@ queues:
   staging:  { from: cutting, to: kitting, hold: { signal: truck_in } }              # until a signal
   dock:     { from: kitting, to: loading, hold: { signal: truck_in, releases: 20 } }  # 20 at most per signal
   gate:     { from: orders, to: door, hold: { until: "inside < limit" } }           # until a condition holds
+  frames_in: { from: frames, to: frames_out, hold: { match: [orders_in], by: order_id } }  # with a part from orders_in
 sinks:
   trucks: { signals: truck_in }
 ```
 
 - **Until a signal:** `signals:` on a source, server or sink sends one each time a part is created there, finishes there or arrives there (after its `sets`). Each signal lets go the parts waiting in the queue at that moment, `releases` of them at most (all by default), front first. Parts that get on later wait for the next signal. A signal must be awaited by some queue, and a queue's signal must be sent by some object.
 - **Until a condition:** the front part waits while `until` is false. It reads only the model's [variables](../definitions/variables.md), not `now` or random draws, since it's checked when a variable changes: `inside < limit` caps the parts in an area (CONWIP with a counter), `line_on == 1` follows a switch another object sets.
+- **Until matched** (Arena's Match): parts wait in this queue and in each queue `match` lists until every one has a part waiting; then one from each goes on, together. With `by`, only parts with the same value of that attribute go together (an order with its frame), the first value every queue has waiting going first. The listed queues have no `hold` of their own: on the Modeling page they say which queue holds them.
+
+  ![A queue ordered by a formula (priority customers first) and held until matched with the advisors' line](../images/match-search.webp)
 - **Meanwhile** a held part counts as waiting in the queue: its waiting time and the queue's results include the hold, and it can give up.
 
 ## Results
@@ -123,7 +127,7 @@ See also [Priorities, due dates and impatience](../guides/priorities.md) for a c
 
 | Tool | What they call it |
 |---|---|
-| [Arena](../why/arena.md) | Queue; Hold and Signal for `hold` |
+| [Arena](../why/arena.md) | Queue; Search for an `order` by a formula; Hold and Signal for `hold`, Match for `hold: { match }` |
 | [Simio](../why/simio.md) | Connector; Wait and Fire for `hold` |
 | [FlexSim](../why/flexsim.md) | Queue |
 | [AnyLogic](../why/anylogic.md) | Queue |

@@ -248,7 +248,7 @@ b.wait("return document.getElementById('f-servers-packer-process_time')?.textCon
 check(b.js("return document.getElementById('f-servers-packer-process_time-fit') !== null"), "the picker offers a fit")
 times = [38, 41, 36, 44, 39, 52, 40, 37, 43, 47, 35, 42, 39, 45, 41, 38, 50, 40, 36, 44, 42, 39, 46, 41, 37, 43, 40, 48, 38, 41]
 csv = "order;seconds\n" + "\n".join(f"{i + 1};{t}" for i, t in enumerate(times))
-b.js(f"fitDialog('Process time', 'servers.packer.process_time', 'packing.csv', {csv!r})")
+b.js(f"fitDialog('Process time', 'servers.packer.process_time', 'packing.csv', {{ text: {csv!r} }})")
 b.wait("return document.getElementById('fit-column') !== null")
 set_value("fit-column", "seconds")
 b.wait("return document.querySelectorAll('.fit-table tbody tr').length >= 6")
@@ -262,6 +262,20 @@ b.wait(f"return document.getElementById('f-servers-packer-process_time')?.textCo
 check(b.js("return document.querySelector('.fit-dialog') === null"), "using a fit closes the dialog")
 b.js("document.getElementById('undo').click()")
 b.wait("return document.getElementById('f-servers-packer-process_time')?.textContent === 'exponential(40 s)'")
+# An Excel workbook (#217): with two sheets of data, the dialog asks which first.
+import base64
+book = base64.b64encode(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../crates/cli/tests/data/plant.xlsx"), "rb").read()).decode()
+b.js(f"fitDialog('Process time', 'servers.packer.process_time', 'plant.xlsx', {{ base64: {book!r} }})")
+b.wait("return document.getElementById('fit-sheet') !== null")
+check(b.js("return document.getElementById('fit-column')") is None, "a workbook's sheet comes before its column")
+set_value("fit-sheet", "Times")
+b.wait("return document.getElementById('fit-column') !== null")
+set_value("fit-column", "minutes")
+b.wait("return document.querySelectorAll('.fit-table tbody tr').length >= 6")
+check("40 values" in b.js("return document.querySelector('.fit-dialog').textContent"), "the workbook's sheet is fitted")
+b.screenshot(f"{out}/2a-fit-workbook.png")
+b.js("document.querySelector('.fit-dialog .fit-actions button').click()")
+b.wait("return document.querySelector('.fit-dialog') === null")
 b.wait("return document.querySelector('.field.error') === null && !document.querySelector('.status:not(.ok)')", 10)
 b.screenshot(f"{out}/2a-drawn.png")
 set_value("save-message", "Packer after the machine", "input")
@@ -393,6 +407,12 @@ check("off shift" in measures, "schedule measures in the report")
 report_doc = "document.querySelector('iframe.report').contentDocument"
 check(b.js(f"return [...{report_doc}.querySelectorAll('h2')].some(h => h.textContent === \"The line's V-graph\")"), "a line's report has its V-graph")
 check("process time depends on the part type" in measures and b.js(f"return {report_doc}.querySelectorAll('.vg-machines tbody tr').length") == 2, "the V-graph says what it can't know")
+# A narrow interval keeps a significant digit instead of reading ± 0.0 (#228);
+# below the sixth decimal it's rounding noise, shown as zero.
+# (wrappedJSObject: the page's own globals, past Marionette's sandbox.)
+zero_ci = b.js("""const f = document.querySelector('iframe.report').contentWindow, w = f.wrappedJSObject || f;
+  return w.eval('data.measures').filter(m => m.half_width * w.formatFor(m).scale >= 5e-7).map(m => w.ci(m)).filter(t => /^± 0([.,]0*)?( |%|$)/.test(t))""")
+check(not zero_ci, f"no nonzero interval shows as zero: {zero_ci}")
 # New projects record an animation.
 click_text(".results-bar button", "Animation")
 b.wait("return document.querySelector('.animation canvas') !== null", 30)
@@ -510,7 +530,7 @@ time.sleep(1.5)
 title = b.js("return document.querySelector('iframe.report').contentDocument.querySelector('h1')?.textContent")
 check(title == "two-cells", f"report title: {title}")
 downloads = b.js("return [...document.querySelectorAll('.results-bar a')].map(a => a.textContent)")
-check(downloads == ["summary.json", "replications.csv", "replications.parquet", "events.jsonl", "layout.json", "model.yaml"], f"downloads: {downloads}")
+check(downloads == ["Excel", "summary.json", "replications.csv", "replications.parquet", "events.jsonl", "layout.json", "model.yaml"], f"downloads: {downloads}")
 b.screenshot(f"{out}/5-report.png")
 click_text(".results-bar button", "Animation")
 b.wait("return document.querySelector('.animation canvas') !== null", 30)
@@ -519,6 +539,17 @@ clock = b.js("return document.querySelector('.overlay .clock').textContent")
 check(clock.startswith("day 1  00:0") and clock != "day 1  00:00:00", f"animation clock: {clock}")
 b.screenshot(f"{out}/6-animation.png")
 check(b.js("return [...document.querySelectorAll('.results-bar button')].map(x => x.textContent)") == ["Report", "Animation"], "results: report and animation, no 3D placeholder")
+# Recording the animation (#222): a video file of what plays, with the clock drawn in.
+b.js("window.__videos = []; const make = URL.createObjectURL; URL.createObjectURL = blob => { window.__videos.push([blob.size, blob.type]); return make(blob); }; HTMLAnchorElement.prototype.click = function () {}")
+b.js("document.getElementById('record').click()")
+b.wait("return document.getElementById('record').textContent === 'Stop recording'", 10)
+time.sleep(2.5)
+b.screenshot(f"{out}/6b-recording.png")
+b.js("document.getElementById('record').click()")
+b.wait("return window.__videos.length === 1", 10)
+size, kind = b.js("return window.__videos[0]")
+check(size > 10000 and kind in ("video/webm", "video/mp4"), f"the recording is a video: {size} bytes, {kind}")
+check(b.js("return document.getElementById('record').textContent") == "Record", "recording stops")
 
 # --- Recent runs: the trash deletes the open run and its results. ---------------
 if b.js("return document.getElementById('side-runs').hidden"):
@@ -574,6 +605,10 @@ check(len(lead) == 2 and all("between" in s or "no clear change" in s for s in l
 headline = b.js("return document.querySelector('.ranking')?.textContent")
 check(headline and "Lead time: Faster repairs does best, clearly better than each of the other 2" in headline, f"ranking: {headline}")
 b.screenshot(f"{out}/9-comparison.png")
+# The comparison as an Excel workbook (#218): an .xlsx file, a zip.
+xlsx = b.js("return document.getElementById('comparison-excel')?.href")
+check(xlsx and xlsx.endswith("/results.xlsx"), f"the comparison offers a workbook: {xlsx}")
+check(urllib.request.urlopen(xlsx).read()[:2] == b"PK", "the workbook downloads")
 
 click_text("#comparison .actions button", "Faster repairs")
 b.wait("return document.querySelector('#details iframe.report') !== null", 10)
@@ -1046,6 +1081,28 @@ check(detail["tree"]["measures"]["lateness"] == {"record": "now - due", "at": "e
 offered = [(m["object"], m["measure"], m["unit"]) for m in detail.get("measures", []) if m["object"] == "lateness"]
 check(offered == [("lateness", "mean", "s"), ("lateness", "minimum", "s"), ("lateness", "maximum", "s")], f"lateness results: {offered}")
 expected["lateness"] = {"record": "now - due", "at": "exit"}
+# A fourth: a formula over time, the share of the time anyone waits for a teller (#224).
+define("measures")
+b.wait("return document.getElementById('add-measure') !== null", 10)
+b.js("document.getElementById('add-measure').click()")
+b.wait("return document.querySelector('[data-measure=lead_time_2]') !== null")
+set_value("f-measure-kind-lead_time_2", "track")
+b.wait("return document.getElementById('f-measures-lead_time_2-track') !== null", 10)
+check(b.js("return document.getElementById('f-measures-lead_time_2-at')") is None, "a formula over time follows no part")
+set_value("f-measures-lead_time_2-track", "teller_line.parts > 0")
+b.js("const i = document.querySelector('[data-measure=lead_time_2] input[aria-label]'); i.value = 'anyone_waiting'; i.dispatchEvent(new Event('change'))")
+b.wait("return document.querySelector('[data-measure=anyone_waiting]') !== null && document.querySelector('.field.error') === null", 10)
+b.js("document.querySelector('[data-measure=anyone_waiting]').scrollIntoView({block: 'center'})")
+time.sleep(0.2)
+b.screenshot(f"{out}/34-track-measure.png")
+set_value("save-message", "Anyone waiting", "input")
+b.js("document.getElementById('save').click()")
+b.wait("return document.getElementById('pending')?.textContent === 'all changes saved'", 10)
+detail = json.load(urllib.request.urlopen(url + "/api/v1/projects/bank-branch"))
+check(detail["tree"]["measures"]["anyone_waiting"] == {"track": "teller_line.parts > 0"}, f"saved: {detail['tree']['measures'].get('anyone_waiting')}")
+offered = [(m["measure"], m["unit"]) for m in detail.get("measures", []) if m["object"] == "anyone_waiting"]
+check([m for m, _ in offered] == ["mean", "minimum", "maximum"], f"anyone_waiting results: {offered}")
+expected["anyone_waiting"] = {"track": "teller_line.parts > 0"}
 
 # --- Costs: a closed section on each object, opened to set a rate.
 b.go(url + "/modeling?project=bank-branch")
@@ -1327,6 +1384,16 @@ b.screenshot(f"{out}/31-failure-every-n-parts.png")
 b.js("document.getElementById('undo').click()")
 b.wait("return document.getElementById('f-servers-mill-failures-0-counts')?.value === 'busy_time'", 10)
 check(b.js("return [...document.querySelectorAll('#properties label')].some(l => l.textContent.startsWith('Uptime between failures'))"), "one undo puts back the counts and the time uptime")
+# --- Objects and connections have a ? to their kind's page of the documentation.
+from_template("conveyor-line", "help-line")
+b.go(url + "/modeling?project=help-line")
+b.wait("return document.querySelector('[data-object=mill]') !== null", 10)
+click_obj("mill")
+b.wait("return document.getElementById('f-name')?.value === 'mill'", 10)
+check(b.js("return document.querySelector('h3 .help-link')?.href") == url + "/docs/objects/servers/", "a server links to Servers")
+click_in_diagram("conveyor c1:")
+b.wait("return document.getElementById('f-name')?.value === 'c1'", 10)
+check(b.js("return document.querySelector('h3 .help-link')?.href") == url + "/docs/objects/conveyors/", "a conveyor links to Conveyors")
 # --- Tables (issue #190): a data file used as a table, and a process time from its column.
 from_template("conveyor-line", "tables-line")
 request = urllib.request.Request(url + "/api/v1/projects/tables-line/data", method="POST",
@@ -1393,6 +1460,34 @@ b.wait("return document.getElementById('pending')?.textContent === 'all changes 
 detail = json.load(urllib.request.urlopen(url + "/api/v1/projects/preempt-bank"))
 check(detail["tree"]["queues"]["teller_line"].get("preempts") is True, f"saved: {detail['tree']['queues']['teller_line']}")
 check(("tellers", "preempted") in [(m["object"], m["measure"]) for m in detail.get("measures", [])], "preemptions offered as a result")
+# --- Match and Search (issue #223): two queues held until matched, and an order by a formula.
+from_template("bank-branch", "match-bank")
+b.go(url + "/modeling?project=match-bank")
+b.wait("return document.querySelector('[data-connection=teller_line]') !== null", 10)
+b.js("document.querySelector('[data-connection=teller_line]').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
+b.wait("return document.getElementById('f-hold-mode') !== null", 10)
+set_value("f-hold-mode", "match")
+b.wait("return document.querySelector('#f-hold-match [data-match=advisor_line]') !== null", 10)
+if not b.js("return document.querySelector('#f-hold-match [data-match=advisor_line]').checked"):
+    b.js("document.querySelector('#f-hold-match [data-match=advisor_line]').click()")
+b.wait("return document.querySelector('#f-hold-match [data-match=advisor_line]')?.checked === true", 10)
+# The first other queue comes ticked: untick it, to match with the advisors' line alone.
+b.js("const e = document.querySelector('#f-hold-match [data-match=entrance]'); if (e?.checked) e.click()")
+b.wait("return document.querySelector('#f-hold-match [data-match=entrance]')?.checked === false", 10)
+set_value("f-queue-order", "highest:=")
+b.wait("return document.getElementById('f-queue-order-formula') !== null", 10)
+# A formula that isn't one: the field says so, after the check.
+set_value("f-queue-order-formula", "nonsense - now")
+b.wait("return document.querySelector('.field.error') !== null", 10)
+set_value("f-queue-order-formula", "type == priority")
+time.sleep(0.6)
+b.wait("return document.querySelector('.field.error') === null && !document.querySelector('.status:not(.ok)')", 10)
+b.screenshot(f"{out}/39b-match.png")
+tree = b.js("return JSON.stringify(currentTree().queues.teller_line)")
+check('"match":["advisor_line"]' in tree and '"highest":"type == priority"' in tree, f"match and formula order: {tree}")
+b.js("document.querySelector('[data-connection=advisor_line]').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
+b.wait("return document.getElementById('f-hold-matched-by') !== null", 10)
+check("teller_line" in b.js("return document.getElementById('f-hold-matched-by').textContent"), "the matched queue says who holds it")
 # --- Energy (issue #194): the mill's power in each state, and the price of a kWh.
 from_template("conveyor-line", "energy-line")
 b.go(url + "/modeling?project=energy-line")
@@ -1514,9 +1609,44 @@ b.wait(f"return document.getElementById('f-drawn')?.selectedOptions[0].textConte
 b.js("document.getElementById('f-drawn').dispatchEvent(new MouseEvent('mousedown', {bubbles: true, button: 0}))")
 b.js("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")
 check(b.js("return document.querySelector('.select-list') === null"), "Escape closes the option list")
+# --- Labels in the Modeling diagram (#231): none over another, and no connection's
+# over a drawing, and in these templates every one finds a spot.
+for template in ["warehouse", "bank-branch", "assembly-line"]:
+    from_template(template, f"labels-{template}")
+    b.go(url + f"/modeling?project=labels-{template}")
+    b.wait("return document.querySelector('.diagram svg text') !== null", 10)
+    clashes = b.js("""const boxes = sel => [...document.querySelectorAll(sel)].map(e => ({n: e.textContent || e.dataset.object, b: e.getBBox()}));
+      const hit = (a, c) => Math.min(a.x + a.width, c.x + c.width) - Math.max(a.x, c.x) > 0.05 && Math.min(a.y + a.height, c.y + c.height) - Math.max(a.y, c.y) > 0.05;
+      const labels = boxes('.diagram svg text'), objects = boxes('.diagram .hit.object');
+      const out = [];
+      labels.forEach((l, i) => labels.slice(i + 1).forEach(m => { if (hit(l.b, m.b)) out.push(l.n + ' / ' + m.n); }));
+      labels.forEach(l => objects.forEach(o => { if (hit(l.b, o.b)) out.push(l.n + ' on ' + o.n); }));
+      return out;""")
+    check(not clashes, f"{template}: labels clear of each other and of the drawings: {clashes}")
+    hidden = b.js("return [...document.querySelectorAll('[data-connection]')].map(e => e.dataset.connection).filter(n => !document.querySelector(`[data-label=\"${n}\"]`))")
+    check(not hidden, f"{template}: every connection's label found a spot: {hidden}")
+b.screenshot(f"{out}/46-labels.png")
 # --- Each definition's editor has a ? to its page of the documentation; the list doesn't.
 define("resources")
 check(b.js("return document.querySelector('#side-definitions .help-link') === null"), "no ? in the list of definitions")
 check(b.js("return document.querySelector('.definition h3 .help-link')?.href") == url + "/docs/definitions/resources/", "the definition's title links to its page")
 b.screenshot(f"{out}/44-definitions-help.png")
+# --- The animation skips quiet time (#229): the branch opens at 10:00, so at 60×
+# it would show an empty branch for ten minutes.
+from_template("bank-branch", "quiet-bank")
+b.go(url + "/modeling?project=quiet-bank")
+b.wait("return document.getElementById('run') !== null && typeof setChange === 'function'", 10)
+b.js("setChange('experiment.replications', 2)")
+b.js("document.getElementById('run').click()")
+b.wait("return document.querySelector('iframe.report') !== null", 60)
+click_text(".results-bar button", "Animation")
+b.wait("return document.querySelector('.animation canvas') !== null", 30)
+time.sleep(2)
+clock = b.js("return document.querySelector('.overlay .clock').textContent")
+hour = int(re.search(r"(\d\d):\d\d:\d\d", clock).group(1))
+check(clock.startswith("day 1") and hour >= 9, f"the animation skipped the closed hours: {clock}")
+b.screenshot(f"{out}/45-quiet-time.png")
+b.js("document.querySelector('.player label.check input').click()")
+check(b.js("return localStorage.getItem('animation.skip')") == "off", "skipping can be turned off, and the browser remembers it")
+b.js("document.querySelector('.player label.check input').click()")
 print("web UI sessions (Modeling and Simulation): all checks passed")

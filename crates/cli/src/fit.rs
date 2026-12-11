@@ -12,7 +12,7 @@
 use std::fs;
 use std::path::Path;
 
-use simulancer_engine::stats::ln_gamma;
+use simulancer_engine::stats::{ln_gamma, normal_cdf};
 
 /// A CDF of a fitted distribution.
 type Cdf = Box<dyn Fn(f64) -> f64>;
@@ -94,6 +94,24 @@ pub fn fit(values: &[f64], unit: &str) -> Vec<Candidate> {
             Box::new(move |x| triangular_cdf(x, a, c, b)),
             tri_mean,
             tri_var.sqrt(),
+        ));
+    }
+    let sd = (data.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / n).sqrt();
+    // A normal only where the cut at zero barely touches it: closer to zero,
+    // the data are skewed, and the cut would move the mean away from the data's.
+    if sd > 0.0 && mean >= 3.0 * sd {
+        // Cut at zero, as the model draws it.
+        let (mu, sigma) = (mean, sd);
+        let below = normal_cdf(-mu / sigma);
+        out.push((
+            format!("normal(mean: {}, sd: {})", t(mu), t(sigma)),
+            Box::new(move |x| ((normal_cdf((x - mu) / sigma) - below) / (1.0 - below)).max(0.0)),
+            simulancer_engine::spec::Distribution::Normal {
+                mean: mu,
+                sd: sigma,
+            }
+            .mean(),
+            sigma,
         ));
     }
     // The rest need every value above zero.
@@ -354,26 +372,6 @@ fn gamma_p(a: f64, x: f64) -> f64 {
     }
 }
 
-/// Standard normal CDF, from erfc (Numerical Recipes' Chebyshev fit, error
-/// below 1.2e-7).
-fn normal_cdf(z: f64) -> f64 {
-    let x = -z / std::f64::consts::SQRT_2;
-    let t = 1.0 / (1.0 + 0.5 * x.abs());
-    let y = t
-        * (-x * x - 1.265_512_23
-            + t * (1.000_023_68
-                + t * (0.374_091_96
-                    + t * (0.096_784_18
-                        + t * (-0.186_288_06
-                            + t * (0.278_868_07
-                                + t * (-1.135_203_98
-                                    + t * (1.488_515_87
-                                        + t * (-0.822_152_23 + t * 0.170_872_77)))))))))
-            .exp();
-    let erfc = if x >= 0.0 { y } else { 2.0 - y };
-    0.5 * erfc
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -442,6 +440,21 @@ mod tests {
 
         let uniform = draws(&Distribution::Uniform { min: 2.0, max: 6.0 }, 5000);
         assert!(fit(&uniform, "min")[0].expression.starts_with("uniform("));
+
+        let normal = draws(
+            &Distribution::Normal {
+                mean: 50.0,
+                sd: 5.0,
+            },
+            5000,
+        );
+        let best = &fit(&normal, "s")[0];
+        assert!(
+            best.expression.starts_with("normal("),
+            "{}",
+            best.expression
+        );
+        assert!((number_in(&best.expression, "mean: ") - 50.0).abs() < 0.5);
     }
 
     #[test]

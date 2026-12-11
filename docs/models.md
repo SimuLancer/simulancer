@@ -58,13 +58,18 @@ Times can be random. Write a distribution with its parameters in time units:
 | Exponential | `"exponential(1 min)"` | mean |
 | Uniform | `"uniform(30 s, 50 s)"` | min, max |
 | Triangular | `"triangular(1 min, 1.4 min, 2.1 min)"` | min, most likely, max |
+| Normal | `"normal(mean: 50 s, sd: 5 s)"` | mean and standard deviation; never below zero (a negative draw is drawn again) |
 | Lognormal | `"lognormal(mean: 10 min, sd: 4 min)"` | mean and standard deviation of the times themselves |
 | Weibull | `"weibull(shape: 1.5, scale: 1 h)"` | shape (a plain number), scale |
 | Gamma | `"gamma(shape: 2, scale: 30 s)"` | shape (a plain number), scale; the mean is shape × scale |
 | Empirical | `"empirical(2 min, 3.5 min, 4 min, 7 min)"` | observed values, in any order |
 | Discrete | `"discrete(2 min: 30%, 5 min: 70%)"` | values with their probabilities |
 
-Parameters can be named (`mean: 10 min`) or given in order. A time can also be drawn from observed values in a [data file](definitions/data-files.md#using-observed-data), or be a [distribution with a name](definitions/distributions.md) the model defines once.
+On the Modeling page, a time field's list picks the distribution and asks for its parameters:
+
+![The process time set to a normal of mean 50 s and standard deviation 5 s](images/normal-distribution.webp)
+
+Parameters can be named (`mean: 10 min`) or given in order. A `normal` whose mean is less than three standard deviations from zero is cut there often enough to raise its mean: `validate` then says `cut at 0` and prints the actual mean, and a `lognormal` with the same mean and sd is usually the better choice. Names from other tools, such as Arena's `EXPO` or `NORM`, get a message with the name and the form used here. A time can also be drawn from observed values in a [data file](definitions/data-files.md#using-observed-data), or be a [distribution with a name](definitions/distributions.md) the model defines once.
 
 ## Definitions
 

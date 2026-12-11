@@ -132,6 +132,17 @@ impl Format {
         }
     }
 
+    /// What a value is multiplied by to be shown (seconds → minutes: 1/60).
+    pub fn scale(&self) -> f64 {
+        self.scale
+    }
+
+    /// The unit as shown, without the space before it: `min`, `%`, `/h`;
+    /// empty for a plain number of parts.
+    pub fn unit(&self) -> &'static str {
+        self.suffix.trim_start()
+    }
+
     /// Differences of percentages are percentage points.
     pub fn difference(&self) -> Format {
         Format {
@@ -167,14 +178,18 @@ impl Format {
         format!("± {:.*}{}", decimals, half_width * self.scale, self.suffix)
     }
 
-    /// Enough decimals that a small nonzero value doesn't show as zero
-    /// (two significant digits, at most 6 decimals).
+    /// Enough decimals that a small nonzero value doesn't show as zero (two
+    /// significant digits). Below the sixth decimal it's rounding noise, and
+    /// shows as zero.
     fn decimals_for(&self, v: f64) -> usize {
         let shown = (v * self.scale).abs();
         if shown == 0.0 || shown >= 0.5 * 10f64.powi(-(self.decimals as i32)) {
             return self.decimals;
         }
         let needed = (-shown.log10()).floor() as usize + 2;
-        needed.clamp(self.decimals, 6)
+        if needed > 6 {
+            return self.decimals;
+        }
+        needed.max(self.decimals)
     }
 }

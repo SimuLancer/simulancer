@@ -86,6 +86,8 @@ pub struct RawMeasure {
     pub record: Option<Spanned<Scalar>>,
     /// ...as it leaves this object (reaches it, for a sink).
     pub at: Option<Spanned<String>>,
+    /// A formula followed over time: variables and `name.parts`.
+    pub track: Option<Spanned<Scalar>>,
     /// Only these part types.
     pub of: Option<Spanned<RawNames>>,
     /// Only parts for which this condition holds.
@@ -817,6 +819,11 @@ pub struct RawHold {
     pub signal: Option<Spanned<String>>,
     pub releases: Option<Spanned<RawReleases>>,
     pub until: Option<Spanned<String>>,
+    /// Other queues whose parts go on together with this one's, one from each.
+    #[serde(rename = "match")]
+    pub matches: Option<Spanned<Vec<String>>>,
+    /// With `match`: only parts with the same value of this attribute.
+    pub by: Option<Spanned<String>>,
 }
 
 /// How many parts a signal lets go: a number, or `all`.
@@ -885,12 +892,22 @@ pub struct RawSchedule {
     pub finish_work: bool,
 }
 
+/// The seed of a model whose experiment doesn't give one.
+pub const DEFAULT_SEED: u64 = 1;
+
+fn default_seed() -> u64 {
+    DEFAULT_SEED
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RawExperiment {
     pub replications: Spanned<u32>,
     pub warmup: Option<Spanned<Scalar>>,
     pub run_length: Spanned<Scalar>,
+    /// Optional: a model without one uses [`DEFAULT_SEED`], so its results
+    /// still repeat.
+    #[serde(default = "default_seed")]
     pub seed: u64,
     /// A percentage: `5%`.
     pub precision: Option<Spanned<Scalar>>,

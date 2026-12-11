@@ -43,6 +43,11 @@ pub struct Names<'a> {
     pub variables: &'a [&'a str],
     /// The model's tables, read as `table.column`.
     pub tables: &'a [Table],
+    /// Servers and connections whose parts a formula may read, as
+    /// `name.parts`: the variables after the model's own
+    /// (`Expr::Variable(variables.len() + i)`). Only a measure followed over
+    /// time (`track`) has any.
+    pub counts: &'a [&'a str],
 }
 
 /// A table formulas look things up in (`tables:`), read from its file.
@@ -366,6 +371,16 @@ impl Parser<'_> {
         if let Some(i) = self.names.variables.iter().position(|n| *n == word) {
             return Ok((Expr::Variable(i), Kind::Number));
         }
+        if let Some(i) = self.names.counts.iter().position(|n| *n == word) {
+            if !self.rest().starts_with(".parts") {
+                return Err(format!(
+                    "`{word}` in `{}` is an object: read the parts in it as `{word}.parts`",
+                    self.whole()
+                ));
+            }
+            self.pos += ".parts".len();
+            return Ok((Expr::Variable(self.names.variables.len() + i), Kind::Number));
+        }
         let known: Vec<String> = self
             .names
             .attributes
@@ -540,6 +555,7 @@ mod tests {
         entities: &["frame", "wheel-set"],
         variables: &[],
         tables: &[],
+        counts: &[],
     };
 
     fn kind(text: &str) -> Kind {

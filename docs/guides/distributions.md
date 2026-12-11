@@ -6,6 +6,7 @@ Every random time in a model needs a distribution. The choice matters most where
 |---|---|---|
 | Arrivals of many independent customers or orders | `exponential(mean)` | Independent arrivals form a Poisson process; busier hours change the rate, not the shape (`arrivals_per_hour`) |
 | A machine cycle with little variation | `"45 s"` (constant), or `uniform`/`triangular` around it | Automated cycles barely vary |
+| A time that varies a little, evenly both ways | `normal(mean, sd)`, with the sd well under a third of the mean | Symmetric: as often a bit shorter as a bit longer. It never goes below zero: a negative draw is drawn again |
 | A manual task | `triangular(min, most likely, max)` from people who do it, or `lognormal(mean, sd)` from data | Manual times are skewed: rarely much shorter, sometimes much longer |
 | Repairs | `lognormal` or `gamma` | Most repairs are quick, a few take hours |
 | Time between failures | `exponential` (random failures) or `weibull` with shape > 1 (wear-out) | Age matters for wear |

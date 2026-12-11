@@ -8,9 +8,9 @@ use simulancer_engine::SimTime;
 use simulancer_engine::spec::{
     Arrivals, Attribute, CapacityProfile, Changeover, ConnectionKind, Conveyor, Count,
     Distribution, Experiment, Expr, Failure, FailureClock, Fleet, Hold, InputRule, LookupKey,
-    MAX_ATTRIBUTES, MAX_CARRIED, MAX_TIMED, Measure, MeasureKind, Node, OnFailure, OrderQuantity,
-    PacedLine, PartCosts, PartFilter, PerType, Place, QueueOrder, Resource, Restock, Routing,
-    Schedule, Server, ServerKind, SetTarget, Sink, Source, Spec, Uptime, Variable, Walks,
+    MAX_ATTRIBUTES, MAX_CARRIED, MAX_TIMED, Match, Measure, MeasureKind, Node, OnFailure,
+    OrderQuantity, PacedLine, PartCosts, PartFilter, PerType, Place, QueueOrder, Resource, Restock,
+    Routing, Schedule, Server, ServerKind, SetTarget, Sink, Source, Spec, Uptime, Variable, Walks,
     WhenBlocked,
 };
 
@@ -173,6 +173,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         entities: &entity_names,
         variables: &variable_names,
         tables: &tables,
+        counts: &[],
     };
     // Signals: named by the objects that send them, in the order first sent.
     let mut signal_names: Vec<String> = Vec::new();
@@ -322,6 +323,9 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         }
     }
 
+    // Queues matched with others (`hold: { match: [...] }`): each queue's group.
+    let (matches, matched) = b.match_groups(&raw, &names);
+
     // Queues come after the conveyors in `Spec::conveyors`.
     for (j, (name, q)) in raw.queues.0.iter().enumerate() {
         let i = raw.conveyors.0.len() + j;
@@ -372,9 +376,10 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                 )
                 .map(Some),
         };
-        let hold = match &q.hold {
-            None => Some(None),
-            Some(h) => b.hold(name, h, &signal_names, &variable_names).map(|hold| {
+        let hold = match (&q.hold, matched.get(name.value.as_str())) {
+            (_, Some(&m)) => Some(Some(Hold::Match(m))),
+            (None, None) => Some(None),
+            (Some(h), None) => b.hold(name, h, &signal_names, &variable_names).map(|hold| {
                 if let Hold::Signal { signal, .. } = hold {
                     awaited[signal] = true;
                 }
@@ -396,7 +401,13 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         } else {
             let ranks = matches!(
                 order,
-                Some(QueueOrder::Lowest(_) | QueueOrder::Highest(_) | QueueOrder::ByType(_))
+                Some(
+                    QueueOrder::Lowest(_)
+                        | QueueOrder::Highest(_)
+                        | QueueOrder::LowestOf(_)
+                        | QueueOrder::HighestOf(_)
+                        | QueueOrder::ByType(_)
+                )
             );
             let server = raw
                 .servers
@@ -1107,6 +1118,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         measures,
         variables,
         signals: signal_names,
+        matches,
         experiment: experiment.expect("no diagnostics means the experiment is valid"),
         part_costs: None,
     };
@@ -1263,6 +1275,42 @@ fn draws(e: &Expr) -> bool {
         | Expr::Now
         | Expr::IsType(_)
         | Expr::Lookup { .. } => false,
+    }
+}
+
+/// Whether a formula reads a part: its attributes, its type or a table value.
+fn reads_a_part(e: &Expr) -> bool {
+    match e {
+        Expr::Attribute(_) | Expr::IsType(_) | Expr::Lookup { .. } => true,
+        Expr::Neg(x) | Expr::Not(x) => reads_a_part(x),
+        Expr::Binary(_, a, b) => reads_a_part(a) || reads_a_part(b),
+        Expr::Value(_) | Expr::Seconds(_) | Expr::Variable(_) | Expr::Now | Expr::Draw { .. } => {
+            false
+        }
+    }
+}
+
+fn reads_now(e: &Expr) -> bool {
+    match e {
+        Expr::Now => true,
+        Expr::Neg(x) | Expr::Not(x) => reads_now(x),
+        Expr::Binary(_, a, b) => reads_now(a) || reads_now(b),
+        _ => false,
+    }
+}
+
+/// The formula with each read of an object's parts (a variable at
+/// `variables + i`) renumbered by `to(i)`.
+fn remap_counts(e: &Expr, variables: usize, to: &mut dyn FnMut(usize) -> usize) -> Expr {
+    match e {
+        Expr::Variable(v) if *v >= variables => Expr::Variable(to(v - variables)),
+        Expr::Neg(x) => Expr::Neg(Box::new(remap_counts(x, variables, to))),
+        Expr::Not(x) => Expr::Not(Box::new(remap_counts(x, variables, to))),
+        Expr::Binary(op, a, b) => {
+            let a = remap_counts(a, variables, to);
+            Expr::Binary(*op, Box::new(a), Box::new(remap_counts(b, variables, to)))
+        }
+        other => other.clone(),
     }
 }
 
@@ -1916,6 +1964,15 @@ impl Builder<'_> {
                     ),
                 );
             }
+            if let Some(track) = &m.track {
+                if let Some(kind) = self.track_measure(raw, objects, names, name, m, track) {
+                    out.push(Measure {
+                        name: name.value.clone(),
+                        kind,
+                    });
+                }
+                continue;
+            }
             if let Some(record) = &m.record {
                 let kind = if m.from.is_some()
                     || m.to.is_some()
@@ -2076,6 +2133,112 @@ impl Builder<'_> {
             }
         }
         out
+    }
+
+    /// A measure that follows a formula over time (`track`): the variables
+    /// and the parts in servers and connections (`press_in.parts`).
+    fn track_measure(
+        &mut self,
+        raw: &RawModel,
+        objects: &HashMap<&str, Object>,
+        names: &Names,
+        name: &Spanned<String>,
+        m: &raw::RawMeasure,
+        track: &Spanned<Scalar>,
+    ) -> Option<MeasureKind> {
+        let others = [
+            ("from", m.from.is_some()),
+            ("to", m.to.is_some()),
+            ("count", m.count.is_some()),
+            ("level", m.level.is_some()),
+            ("record", m.record.is_some()),
+            ("at", m.at.is_some()),
+            ("of", m.of.is_some()),
+            ("when", m.when.is_some()),
+        ];
+        if let Some((key, _)) = others.iter().find(|(_, there)| *there) {
+            self.error(
+                track,
+                format!(
+                    "measure `{}` follows a formula over time (`track`), so it takes no `{key}`: it doesn't follow parts, and its formula says what it counts",
+                    name.value
+                ),
+            );
+            return None;
+        }
+        // The objects whose parts it can read, by name.
+        let mut counted: Vec<(&str, Place)> = objects
+            .iter()
+            .filter_map(|(n, o)| {
+                let place = match o.kind {
+                    Kind::Server => Place::Server(o.index),
+                    Kind::Conveyor => Place::Conveyor(o.index),
+                    Kind::Queue => Place::Conveyor(raw.conveyors.0.len() + o.index),
+                    Kind::Transport => {
+                        Place::Conveyor(raw.conveyors.0.len() + raw.queues.0.len() + o.index)
+                    }
+                    _ => return None,
+                };
+                Some((*n, place))
+            })
+            .collect();
+        counted.sort_by(|a, b| a.0.cmp(b.0));
+        let count_names: Vec<&str> = counted.iter().map(|(n, _)| *n).collect();
+        let with_counts = Names {
+            attributes: names.attributes,
+            entities: names.entities,
+            variables: names.variables,
+            tables: names.tables,
+            counts: &count_names,
+        };
+        let text = match &track.value {
+            Scalar::Number(n) => n.to_string(),
+            Scalar::Text(t) => t.clone(),
+        };
+        let (expr, kind) = match formula::parse(&text, &with_counts) {
+            Ok(parsed) => parsed,
+            Err(message) => {
+                self.error(track, message);
+                return None;
+            }
+        };
+        let problem = if draws(&expr) {
+            Some("can't draw at random, since measuring never changes what happens")
+        } else if reads_a_part(&expr) {
+            Some(
+                "follows the model over time, so it reads variables and the parts in objects (`press_in.parts`), not a part's attributes, type or table values",
+            )
+        } else if reads_now(&expr) {
+            Some("can't read `now`: it's followed between events, when what it reads changes")
+        } else {
+            None
+        };
+        if let Some(problem) = problem {
+            self.error(
+                track,
+                format!("measure `{}`: `track` {problem}", name.value),
+            );
+            return None;
+        }
+        // Only the objects it reads, numbered after the variables in the order first read.
+        let variables = names.variables.len();
+        let mut places = Vec::new();
+        let mut used: Vec<usize> = Vec::new();
+        let value = remap_counts(&expr, variables, &mut |i| {
+            let at = used.iter().position(|u| *u == i).unwrap_or_else(|| {
+                used.push(i);
+                places.push(counted[i].1);
+                used.len() - 1
+            });
+            variables + at
+        });
+        Some(MeasureKind::Track {
+            value,
+            places,
+            time: kind == FormulaKind::Time,
+            share: kind == FormulaKind::Truth,
+            formula: text.trim().to_string(),
+        })
     }
 
     /// A measure that records a formula (`record`) as parts leave `at`.
@@ -2509,9 +2672,38 @@ impl Builder<'_> {
         match &order.value {
             raw::RawQueueOrder::FirstIn => Some(QueueOrder::FirstIn),
             raw::RawQueueOrder::LastIn => Some(QueueOrder::LastIn),
-            raw::RawQueueOrder::Lowest(a) => self.attribute(&at(a), names).map(QueueOrder::Lowest),
-            raw::RawQueueOrder::Highest(a) => {
-                self.attribute(&at(a), names).map(QueueOrder::Highest)
+            // An attribute, or a formula of attributes and variables (Arena's Search).
+            raw::RawQueueOrder::Lowest(a) | raw::RawQueueOrder::Highest(a) => {
+                let lowest = matches!(order.value, raw::RawQueueOrder::Lowest(_));
+                // A lone name is an attribute (misspelled, if it isn't one).
+                let lone =
+                    !a.is_empty() && a.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+                if lone || names.attributes.iter().any(|(n, _)| *n == a.as_str()) {
+                    let i = self.attribute(&at(a), names)?;
+                    return Some(if lowest {
+                        QueueOrder::Lowest(i)
+                    } else {
+                        QueueOrder::Highest(i)
+                    });
+                }
+                match formula::parse(a, names) {
+                    Ok((expr, _)) if draws(&expr) => {
+                        self.error(order, format!("the order `{a}` can't draw at random: each part's place in line is worked out once, as it joins"));
+                        None
+                    }
+                    Ok((expr, _)) => Some(if lowest {
+                        QueueOrder::LowestOf(expr)
+                    } else {
+                        QueueOrder::HighestOf(expr)
+                    }),
+                    Err(message) => {
+                        self.error(
+                            order,
+                            format!("the order `{a}` is an attribute or a formula: {message}"),
+                        );
+                        None
+                    }
+                }
             }
             raw::RawQueueOrder::ByType(types) => {
                 // Types not listed come after those listed.
@@ -2731,6 +2923,87 @@ impl Builder<'_> {
             .collect()
     }
 
+    /// The queues held to go on together (`hold: { match: [...], by }`):
+    /// the matches, and the match each matched queue belongs to.
+    fn match_groups(
+        &mut self,
+        raw: &RawModel,
+        names: &Names,
+    ) -> (Vec<Match>, HashMap<String, usize>) {
+        let mut matches = Vec::new();
+        let mut matched: HashMap<String, usize> = HashMap::new();
+        let queue_index = |n: &str| raw.queues.0.iter().position(|(q, _)| q.value == n);
+        for (name, q) in &raw.queues.0 {
+            let Some(hold) = &q.hold else { continue };
+            let h = &hold.value;
+            let Some(others) = &h.matches else {
+                if let Some(by) = &h.by {
+                    self.error(
+                        by,
+                        format!("queue `{}`: `by` goes with `match`", name.value),
+                    );
+                }
+                continue;
+            };
+            if h.signal.is_some() || h.until.is_some() || h.releases.is_some() {
+                self.error(hold, format!("queue `{}` holds until matched, or until a signal or a condition: give one of them", name.value));
+                continue;
+            }
+            let mut queues = vec![name.value.clone()];
+            let mut ok = true;
+            for other in &others.value {
+                let problem = if queues.contains(other) {
+                    Some(format!("`{other}` is listed twice, or is the queue itself"))
+                } else if queue_index(other).is_none() {
+                    Some(format!(
+                        "`{other}` isn't a queue: a match holds queues, whose parts wait"
+                    ))
+                } else if raw
+                    .queues
+                    .0
+                    .iter()
+                    .any(|(n, q)| n.value == *other && q.hold.is_some())
+                {
+                    Some(format!(
+                        "queue `{other}` has a hold of its own: list it in one queue's `match`, and leave its own `hold` out"
+                    ))
+                } else {
+                    None
+                };
+                if let Some(p) = problem {
+                    self.error(others, format!("queue `{}`'s match: {p}", name.value));
+                    ok = false;
+                }
+                queues.push(other.clone());
+            }
+            if others.value.is_empty() {
+                self.error(others, format!("queue `{}`'s match needs another queue to match with: `match: [other_queue]`", name.value));
+                ok = false;
+            }
+            if let Some(q) = queues.iter().find(|q| matched.contains_key(q.as_str())) {
+                self.error(others, format!("queue `{q}` is already in another match"));
+                ok = false;
+            }
+            let by = match &h.by {
+                None => Some(None),
+                Some(b) => self.attribute(b, names).map(Some),
+            };
+            let (true, Some(by)) = (ok, by) else { continue };
+            let m = matches.len();
+            for q in &queues {
+                matched.insert(q.clone(), m);
+            }
+            matches.push(Match {
+                queues: queues
+                    .iter()
+                    .map(|q| raw.conveyors.0.len() + queue_index(q).expect("checked"))
+                    .collect(),
+                by,
+            });
+        }
+        (matches, matched)
+    }
+
     /// A queue's `hold`: until a signal, or until a condition on the variables.
     fn hold(
         &mut self,
@@ -2781,6 +3054,7 @@ impl Builder<'_> {
                     entities: &[],
                     variables,
                     tables: &[],
+                    counts: &[],
                 };
                 match formula::parse(&until.value, &names) {
                     Ok((expr, _)) if only_variables(&expr) => Some(Hold::Condition(expr)),
@@ -4021,10 +4295,14 @@ impl Builder<'_> {
             End::To => ("to", "goes to"),
         };
         let Some(object) = objects.get(target.value.as_str()) else {
+            let names: Vec<&str> = objects.keys().copied().collect();
+            let hint = crate::messages::did_you_mean(&target.value, &names)
+                .map(|n| format!(": did you mean `{n}`?"))
+                .unwrap_or_default();
             self.error(
                 target,
                 format!(
-                    "{what} `{}` {verb} `{}`, which doesn't exist",
+                    "{what} `{}` {verb} `{}`, which doesn't exist{hint}",
                     conveyor.value, target.value
                 ),
             );
