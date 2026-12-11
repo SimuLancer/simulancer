@@ -278,6 +278,46 @@ fn resources_drawn_as_people_wait_where_the_layout_says() {
 }
 
 #[test]
+fn connections_are_drawn_as_their_kind_allows() {
+    let roller = replace(
+        LAYOUT,
+        "units: m",
+        "units: m\nconnections:\n  c1: { model: roller }",
+    );
+    let (layout, warnings) = load_layout(&roller, &model()).unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(layout.connections.len(), 1);
+    assert_eq!(
+        (
+            layout.connections[0].name.as_str(),
+            layout.connections[0].model.as_str()
+        ),
+        ("c1", "roller")
+    );
+    // A road is a transport's look, not a conveyor's: a warning, and a belt.
+    let road = replace(
+        LAYOUT,
+        "units: m",
+        "units: m\nconnections:\n  c1: { model: road }\n  nowhere: { model: belt }",
+    );
+    let (layout, warnings) = load_layout(&road, &model()).unwrap();
+    assert!(layout.connections.is_empty());
+    let messages: Vec<&str> = warnings.iter().map(|w| w.message.as_str()).collect();
+    assert!(
+        messages
+            .iter()
+            .any(|m| m.contains("conveyor `c1` can't be drawn as `road` (it can be belt, roller)")),
+        "{messages:?}"
+    );
+    assert!(
+        messages
+            .iter()
+            .any(|m| m.contains("`nowhere` isn't a conveyor, queue or transport")),
+        "{messages:?}"
+    );
+}
+
+#[test]
 fn the_floor_is_one_of_its_looks() {
     let (layout, _) = load_layout(LAYOUT, &model()).unwrap();
     assert_eq!(layout.floor, None, "plain without a floor");

@@ -89,9 +89,18 @@ pub struct Layout {
     /// Resources drawn as people walking to the servers that take them, in
     /// model order: `position` is where their units wait while free.
     pub resources: Vec<PlacedObject>,
+    /// Connections the layout says how to draw, in model order.
+    pub connections: Vec<DrawnAs>,
     /// One of [`FLOORS`]; `None` for a plain floor.
     pub floor: Option<String>,
 }
+
+/// How each kind of connection can be drawn; the first is its default.
+pub const CONNECTION_LOOKS: &[(&str, &[&str])] = &[
+    ("conveyor", &["belt", "roller"]),
+    ("queue", &["lane", "roller", "floor_area"]),
+    ("transport", &["route", "aisle", "road"]),
+];
 
 /// What the floor under the drawing can look like; `plain` is the default.
 pub const FLOORS: &[&str] = &["plain", "concrete", "tiles", "epoxy"];
@@ -149,6 +158,9 @@ struct RawLayout {
     entities: OrderedMap<RawLook>,
     #[serde(default)]
     resources: OrderedMap<RawObject>,
+    /// How conveyors, queues and transports are drawn.
+    #[serde(default)]
+    connections: OrderedMap<RawLook>,
     /// What the floor under the drawing looks like.
     floor: Option<RawLook>,
 }
@@ -442,6 +454,50 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
         }
     }
 
+    // Connections' looks: one that doesn't fit its kind is a warning, and
+    // draws the default, so it never stops a project opening.
+    let mut connections = Vec::new();
+    for (name, look) in &raw.connections.0 {
+        let Some(c) = spec.conveyors.iter().find(|c| c.name == name.value) else {
+            warnings.push(Diagnostic {
+                position: pos(&name.referenced),
+                message: format!(
+                    "`{}` isn't a conveyor, queue or transport in the model; it's ignored",
+                    name.value
+                ),
+            });
+            continue;
+        };
+        let kind = if c.transport_by().is_some() {
+            "transport"
+        } else if c.is_queue() {
+            "queue"
+        } else {
+            "conveyor"
+        };
+        let looks = CONNECTION_LOOKS
+            .iter()
+            .find(|(k, _)| *k == kind)
+            .expect("every kind")
+            .1;
+        if looks.contains(&look.model.value.as_str()) {
+            connections.push(DrawnAs {
+                name: name.value.clone(),
+                model: look.model.value.clone(),
+            });
+        } else {
+            warnings.push(Diagnostic {
+                position: pos(&look.model.referenced),
+                message: format!(
+                    "{kind} `{}` can't be drawn as `{}` (it can be {}); it's drawn as a {}",
+                    name.value,
+                    look.model.value,
+                    looks.join(", "),
+                    looks[0]
+                ),
+            });
+        }
+    }
     // The floor: a look it doesn't know is a warning, and draws plain.
     let floor = match &raw.floor {
         Some(f) if FLOORS.contains(&f.model.value.as_str()) => {
@@ -468,6 +524,7 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
                 vehicles,
                 entities,
                 resources,
+                connections,
                 floor,
             },
             warnings,

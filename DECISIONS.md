@@ -1230,6 +1230,14 @@ The theme settings planned above, shared with the other apps that take their ico
 - **The report** is a file of its own and has no class themes: inside the Modeling page it follows the page's mode (light or dark), and opened on its own it follows the system, as before.
 - **Mechanics:** `web/theme.js` (served at `/theme.js`, loaded in each page's head so the theme applies before the first paint) sets `data-theme` (the class) and `data-mode` (light or dark) on `<html>`.
 
+## How connections are drawn (2026-12-10, issue #220)
+
+Objects, fleets, part types and resources had a "Drawn as…"; connections didn't. A truck could be drawn, but not the road it drives on.
+
+- **A `connections` map in the layout,** like `vehicles` and `entities`: `name: { model }`, for conveyors (`belt`, `roller`), queues (`lane`, `roller`, `floor_area`) and transports (`route`, `aisle`, `road`); the first of each is the default and isn't written. It's a map of its own rather than a key on `conveyors` because queues and transports have no entry there (they're drawn between their objects).
+- **Strokes along the path,** as belts and lanes already were (`art.js`), so the Modeling page and the animation draw them the same way, and parts and vehicles stay centered on them. A road is wider than an aisle.
+- **Only a picture:** a look that doesn't fit the connection's kind is a warning and draws the default, so it never stops a project opening.
+
 ## Runs and comparisons survive restarts (2026-11-24)
 
 The run list lived in memory, so every restart (an upgrade, a reboot) lost every result and the Simulation page's last comparison. With the server running for real on the LAN, that was the first thing to fix.
