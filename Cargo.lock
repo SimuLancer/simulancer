@@ -957,6 +957,7 @@ dependencies = [
  "bytes",
  "clap",
  "http-body-util",
+ "libc",
  "mimalloc",
  "parquet",
  "pulldown-cmark",

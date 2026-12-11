@@ -198,6 +198,17 @@ struct RunArgs {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    // Rust ignores SIGPIPE, so a write to a closed pipe (`simulancer validate
+    // m.yaml | head`) fails, and `print!` panics on it. Command-line tools stop
+    // quietly instead. `serve` keeps Rust's default: it writes to sockets and to
+    // git, where a closed pipe is an error to handle, not a reason to exit.
+    #[cfg(unix)]
+    if !matches!(cli.command, Command::Serve { .. }) {
+        // SAFETY: called once at startup, before any other thread exists.
+        unsafe {
+            libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+        }
+    }
     match &cli.command {
         Command::Validate {
             model,
