@@ -1203,9 +1203,10 @@ The idea comes from `siamese-optimizer`, the project's predecessor: plot a line'
 
 The drawing sat on the page's background. A floor makes it read as a plant at a glance, and a grid gives the scale for free.
 
-- **In the layout,** like an object's look: `floor: { model: concrete }`, one of `plain` (the default), `concrete` (1 m grid), `tiles` (60 cm) and `epoxy` (a line every 5 m). Another look is a warning and draws plain, as for objects. On the Modeling page it's a **Floor** list in the diagram's toolbar: it's the drawing's, not any object's.
+- **In the layout,** like an object's look: `floor: { model: concrete }`, one of `plain` (the default), `concrete` (1 m grid), `tiles` (60 cm) and `epoxy` (a line every 5 m). Another look is a warning and draws plain, as for objects. It covers the whole view, as a plant's floor would, not only the drawing's bounds (the user found the margin around them odd).
+- **Appearance, a new entry in the bar on the left** (the user's idea, 2026-12-11): it lists what the layout keeps besides where things are, the floor first, and each opens its editor in the panel on the right, like a definition. It's the drawing's, not any object's, so it isn't in an object's panel; a list in the diagram's toolbar (where it was first) would grow with every look. How each object, connection, fleet or part type is drawn stays in its own panel. The app's theme stays in the top bar, with a link from Appearance: the theme is each person's, on every page, while Appearance is saved with the model for everyone.
 - **Colors are theme variables** (`--floor-*`, light and dark), neutral and close to the page's, so the server states (busy, blocked, failed, idle, off shift) keep their contrast in all six themes; nothing on the floor is colored.
-- **The area** is the drawing's bounds with 1.5 m around, in whole grid steps. In the animation the grid fades in between 8 and 16 pixels apart, so a zoomed-out floor isn't noise.
+- **The area** reaches every edge of the view: in the diagram, the drawing's bounds with three times its size around (the diagram's box cuts it); in the animation, the whole canvas wherever it's panned. In the animation the grid fades in between 8 and 16 pixels apart, so a zoomed-out floor isn't noise.
 - Walls, doors and rooms are left out; a floor plan image behind the drawing is #221.
 
 ## Class themes (2026-11-25)
@@ -1258,7 +1259,7 @@ The warm-up was explicit and applied, but nothing helped choose it. Every run no
 The user's concern: the pages could fill up as features are added one by one, the way commercial tools' interfaces did. The layout taken from code editors has kept things in order so far because each region has one job. So every feature has to fit a region by what it is, and a new region is a decision of its own.
 
 - **The regions:**
-  - **Activity bar and left panel** (Modeling): lists of what the model has: *Components*, *Definitions* (data files among them), *Decisions*, *History* (runs and saved versions).
+  - **Activity bar and left panel** (Modeling): lists of what the model has: *Components*, *Definitions* (data files among them), *Appearance* (the floor and what else the drawing has, since 2026-12-11), *Decisions*, *History* (runs and saved versions).
   - **The middle** (Modeling): the diagram, with Save, Publish and Run above it; a run's report, opened from *History*, takes its place until it's closed (#168). No tabs since #170. Since 2026-12-06 (the user's direction) the diagram fills it down to the bottom of the window, with no title above it (the model's name is in the top bar, and it's renamed and described on the projects page) and no hint under it (a line shows only while connecting, saying what to click next); a run's report keeps its title.
   - **The Documentation page** (2026-12-04, #169): a project's README (and since #177 its other pages, listed on the left), a third door beside Modeling and Simulation. It's a page and not a tab because it isn't modeling, and the people who decide, who never open Modeling, should read it. Opens on the published version; engineers edit the working copy, and saving makes a version of its own. The **?** link in the top bars is now called *Help*, so it isn't mistaken for it.
   - **The panel on the right** (Modeling): the properties of what's selected: an object, a connection, a definition or a decision.

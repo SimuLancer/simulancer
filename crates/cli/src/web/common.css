@@ -523,8 +523,6 @@
 
   /* /modeling: drawing the model. */
   .toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-  .toolbar .floor-choice { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
-  .toolbar .floor-choice select { width: auto; }
   .toolbar button { padding: 5px 10px; font-size: 13px; }
   .toolbar .icon-btn { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; }
   .toolbar .icon-btn svg.icon { margin: 0; width: 17px; height: 17px; stroke-width: 1.8; }
