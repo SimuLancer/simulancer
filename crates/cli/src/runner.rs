@@ -4,7 +4,7 @@
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use simulancer_engine::spec::Spec;
@@ -28,12 +28,18 @@ pub struct RunOptions<'a> {
     pub layout: Option<&'a Layout>,
     /// Incremented as each replication finishes.
     pub progress: Option<&'a AtomicU32>,
+    /// Set to stop the run: replications not yet started are skipped, and
+    /// `execute` returns [`CANCELLED`] once those running finish.
+    pub cancel: Option<&'a AtomicBool>,
     /// The results to check for precision (a project's); none means the sinks'.
     pub key_results: &'a [KeyResult],
     /// The model's spec with its observed data resampled for resample b
     /// (1-based), for `experiment.input_uncertainty`; without it, none is run.
     pub resampled: Option<&'a dyn Fn(u32) -> Result<Spec, String>>,
 }
+
+/// The error of a run stopped through [`RunOptions::cancel`].
+pub const CANCELLED: &str = "the run was cancelled";
 
 pub struct RunOutcome {
     pub spec: Spec,
@@ -82,8 +88,16 @@ pub fn execute(model: &Model, options: &RunOptions, out_dir: &Path) -> Result<Ru
 
     let started = Instant::now();
     // What the replications use, apart from the options (whose resampling isn't shared across threads).
-    let (log_replication, progress) = (options.log_replication, options.progress);
+    let (log_replication, progress, cancel) =
+        (options.log_replication, options.progress, options.cancel);
+    let cancelled = || cancel.is_some_and(|c| c.load(Ordering::Relaxed));
     let results = parallel_replications(replications, options.threads, |r| {
+        if cancelled() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::Interrupted,
+                CANCELLED,
+            ));
+        }
         let mut parts = PartsInSystem::new(&spec);
         let result = if log_events && r == log_replication {
             let header = output::event_log_header(&model.name, &spec, r);
@@ -118,7 +132,16 @@ pub fn execute(model: &Model, options: &RunOptions, out_dir: &Path) -> Result<Ru
     })
     .into_iter()
     .collect::<std::io::Result<Vec<_>>>()
-    .map_err(|e| format!("can't write the event log in {}: {e}", out_dir.display()))?;
+    .map_err(|e| {
+        if e.kind() == std::io::ErrorKind::Interrupted {
+            CANCELLED.to_string()
+        } else {
+            format!("can't write the event log in {}: {e}", out_dir.display())
+        }
+    })?;
+    if cancelled() {
+        return Err(CANCELLED.into());
+    }
     let (results, series): (Vec<_>, Vec<_>) = results.into_iter().unzip();
     let warmup = warmup::check(&spec, &series);
     let elapsed = started.elapsed();

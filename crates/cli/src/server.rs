@@ -15,7 +15,7 @@
 use std::fs;
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -75,6 +75,30 @@ pub struct ServeArgs {
     /// (comma-separated).
     #[arg(long, default_value = "modeler", value_delimiter = ',')]
     modelers: Vec<String>,
+    /// The most replications a run may ask for, resampling included; a
+    /// bigger one is refused, so a typo can't hold the server for days.
+    #[arg(long, default_value_t = 10_000, value_name = "N")]
+    max_replications: u32,
+    /// The longest a replication may simulate, warm-up included, in days.
+    #[arg(long, default_value_t = 3650.0, value_name = "DAYS")]
+    max_simulated_days: f64,
+}
+
+/// How big a run the server takes: see `--max-replications` and
+/// `--max-simulated-days`.
+#[derive(Clone, Copy)]
+pub struct Limits {
+    pub replications: u32,
+    pub simulated_days: f64,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Limits {
+            replications: 10_000,
+            simulated_days: 3650.0,
+        }
+    }
 }
 
 /// A run's folder name: `<seconds>-<n>`. Returns `n`.
@@ -204,6 +228,7 @@ fn read_run(dir: &Path) -> Option<Job> {
         replications: stored.replications,
         total: stored.total,
         progress: Arc::new(AtomicU32::new(done)),
+        cancel: Arc::new(AtomicBool::new(false)),
         status: stored.status,
         error: stored.error,
         files: stored.files,
@@ -268,7 +293,11 @@ pub fn serve(args: &ServeArgs) -> Result<(), String> {
         );
     }
     let state = AppState::start(projects, scenarios, runs_dir, thread_count(args.threads))
-        .with_roles(roles);
+        .with_roles(roles)
+        .with_limits(Limits {
+            replications: args.max_replications,
+            simulated_days: args.max_simulated_days,
+        });
     let address = SocketAddr::new(args.host, args.port);
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     runtime.block_on(async {
@@ -558,6 +587,7 @@ pub struct AppState {
     roles: Mutex<Option<Roles>>,
     /// The built documentation next to the binary, served at `/docs/`.
     docs: Mutex<Option<PathBuf>>,
+    limits: Mutex<Limits>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -585,6 +615,8 @@ struct Job {
     replications: Option<u32>,
     total: u32,
     progress: Arc<AtomicU32>,
+    /// Set by `DELETE /runs/{id}` to stop a running run.
+    cancel: Arc<AtomicBool>,
     status: Status,
     error: Option<String>,
     files: Vec<String>,
@@ -667,6 +699,7 @@ impl AppState {
             next_id: AtomicU64::new(next_id),
             roles: Mutex::new(None),
             docs: Mutex::new(docs_site::beside_executable()),
+            limits: Mutex::new(Limits::default()),
         });
         let worker = Arc::clone(&state);
         thread::spawn(move || {
@@ -735,6 +768,40 @@ impl AppState {
         }
     }
 
+    /// Sets how big a run may be.
+    pub fn with_limits(self: Arc<Self>, limits: Limits) -> Arc<Self> {
+        *self.limits.lock().expect("limits lock") = limits;
+        self
+    }
+
+    /// Whether a run fits the server's limits; if not, why, in the model's terms.
+    fn within_limits(&self, model: &Model, replications: Option<u32>) -> Result<(), String> {
+        let limits = *self.limits.lock().expect("limits lock");
+        let e = &model.spec.experiment;
+        let asked = replications.unwrap_or(e.replications);
+        let total = u64::from(asked) * (1 + u64::from(e.input_resamples.unwrap_or(0)));
+        if total > u64::from(limits.replications) {
+            let resampling = if total > u64::from(asked) {
+                format!(" ({asked} for each of the data's resamples and the run itself)")
+            } else {
+                String::new()
+            };
+            return Err(format!(
+                "this run asks for {total} replications{resampling}; this server runs at most {} (`--max-replications`)",
+                limits.replications
+            ));
+        }
+        let days = (e.warmup.as_secs_f64() + e.run_length.as_secs_f64()) / 86_400.0;
+        if days > limits.simulated_days {
+            return Err(format!(
+                "each replication would simulate {} days, warm-up included; this server simulates at most {} (`--max-simulated-days`)",
+                days.round(),
+                limits.simulated_days
+            ));
+        }
+        Ok(())
+    }
+
     /// Turns roles on (or off, with None).
     pub fn with_roles(self: Arc<Self>, roles: Option<Roles>) -> Arc<Self> {
         *self.roles.lock().expect("roles lock") = roles;
@@ -798,6 +865,7 @@ impl AppState {
                 log_replication: 1,
                 layout: job.layout.as_ref(),
                 progress: Some(&job.progress),
+                cancel: Some(&job.cancel),
                 key_results: &key_results,
                 resampled: Some(&resample),
             },
@@ -807,6 +875,15 @@ impl AppState {
             write_model(&out_dir, &job).map_err(|e| format!("can't write the model: {e}"))?;
             Ok(outcome)
         });
+        if job.cancel.load(Ordering::Relaxed) {
+            // Cancelled: `DELETE /runs/{id}` took it off the list; its folder goes too.
+            if let Err(e) = fs::remove_dir_all(&out_dir)
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                eprintln!("can't remove cancelled run {id}'s folder: {e}");
+            }
+            return;
+        }
         if result.is_err() {
             // A failed run keeps its model too, so it can be listed after a restart.
             let _ = fs::create_dir_all(&out_dir).and_then(|()| write_model(&out_dir, &job));
@@ -1820,9 +1897,16 @@ async fn check(
     UrlPath(id): UrlPath<String>,
     Json(body): Json<Changes>,
 ) -> Response {
-    let (ok, errors, mut project, source) =
+    let (ok, errors, mut project, source, warnings) =
         match load_with(&state, &id, None, &body.changes, body.layout.as_ref()) {
-            Ok(loaded) => (true, Vec::new(), loaded.project, loaded.text),
+            Ok(loaded) => {
+                // What the model alone says will go wrong when it runs.
+                let warnings: Vec<String> = crate::overload::check(&loaded.model.spec)
+                    .iter()
+                    .map(|o| o.text(crate::duration))
+                    .collect();
+                (true, Vec::new(), loaded.project, loaded.text, warnings)
+            }
             Err(LoadProblem::Request(e)) => return not_found_or_bad(e),
             Err(LoadProblem::Invalid(problems)) => {
                 let project = match state.projects.project_file(&id, None) {
@@ -1830,7 +1914,7 @@ async fn check(
                     Err(e) => return not_found_or_bad(e),
                 };
                 // The model has errors: only the structure of decisions is checked.
-                (false, problems, project, String::new())
+                (false, problems, project, String::new(), Vec::new())
             }
         };
     body.apply_to(&mut project);
@@ -1845,6 +1929,7 @@ async fn check(
         "decisions": exposed.decisions,
         "results": exposed.results,
         "decision_problems": problems,
+        "warnings": warnings,
     });
     if let Some(text) = &body.documentation {
         response["documentation_html"] = json!(markdown::to_html(text));
@@ -2436,6 +2521,9 @@ async fn start_run(
         Ok(l) => l,
         Err(problem) => return problem.into_response(),
     };
+    if let Err(e) = state.within_limits(&loaded.model, request.replications) {
+        return error(StatusCode::UNPROCESSABLE_ENTITY, e);
+    }
     let version_name = version.unwrap_or_else(|| "working".into());
     let label = request.label.clone().unwrap_or_else(|| {
         let changed = if request.changes.is_empty() {
@@ -2489,6 +2577,7 @@ fn enqueue(
         data: loaded.data,
         replications,
         progress: Arc::new(AtomicU32::new(0)),
+        cancel: Arc::new(AtomicBool::new(false)),
         status: Status::Queued,
         error: None,
         files: Vec::new(),
@@ -2542,20 +2631,21 @@ async fn get_run(State(state): State<Arc<AppState>>, UrlPath(id): UrlPath<String
     }
 }
 
-/// Removes a finished run and its result folder. Comparisons using it then say the run is gone.
+/// Removes a run and its result folder. A queued run never starts; a running
+/// one stops once the replications it's on finish, and the worker removes its
+/// folder then. Comparisons using it then say the run is gone.
 async fn delete_run(State(state): State<Arc<AppState>>, UrlPath(id): UrlPath<String>) -> Response {
     {
         let mut jobs = state.jobs.lock().expect("jobs lock");
         let Some(i) = jobs.iter().position(|j| j.id == id) else {
             return error(StatusCode::NOT_FOUND, format!("no run `{id}`"));
         };
-        if matches!(jobs[i].status, Status::Queued | Status::Running) {
-            return error(
-                StatusCode::CONFLICT,
-                format!("run `{id}` hasn't finished; delete it when it's done"),
-            );
+        let job = jobs.remove(i);
+        if matches!(job.status, Status::Queued | Status::Running) {
+            // The worker may be starting it this moment: the flag stops it either way.
+            job.cancel.store(true, Ordering::Relaxed);
+            return StatusCode::NO_CONTENT.into_response();
         }
-        jobs.remove(i);
     }
     match fs::remove_dir_all(state.runs.join(&id)) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => error(
@@ -3171,6 +3261,9 @@ async fn start_comparison(
         };
         // Comparisons compare scenarios; resampling the observed data is for a run of its own.
         loaded.model.spec.experiment.input_resamples = None;
+        if let Err(e) = state.within_limits(&loaded.model, request.replications) {
+            return error(StatusCode::UNPROCESSABLE_ENTITY, format!("{name}: {e}"));
+        }
         let run = match same_run(&state, project, &version, &loaded, request.replications) {
             Some(id) => id,
             None => {
@@ -3864,11 +3957,6 @@ mod tests {
         let body = json!({ "project": "two-cells", "replications": 2 });
         let (_, run) = call(&app, "POST", "/api/v1/runs", Some(body)).await;
         let id = run["id"].as_str().unwrap().to_string();
-        let (status, _) = call(&app, "DELETE", &format!("/api/v1/runs/{id}"), None).await;
-        assert!(
-            [StatusCode::CONFLICT, StatusCode::NO_CONTENT].contains(&status),
-            "a queued or running run can't be deleted: {status}"
-        );
         wait_for(&app, &id).await;
         assert!(root.join("runs").join(&id).join("events.jsonl").exists());
         let (status, _) = call(&app, "DELETE", &format!("/api/v1/runs/{id}"), None).await;
@@ -3890,6 +3978,111 @@ mod tests {
         assert!(runs.join("notes").exists() && runs.join("2-2").exists());
         let (_, list) = call(&app, "GET", "/api/v1/runs", None).await;
         assert_eq!(list["runs"], json!([]));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Deleting a queued or running run cancels it: it leaves the list at once,
+    /// its folder goes once it stops, and the queue goes on with the next one.
+    /// A run bigger than the server's limits is refused before it's queued.
+    #[tokio::test]
+    async fn cancels_runs_and_limits_their_size() {
+        let root =
+            std::env::temp_dir().join(format!("simulancer-serve-{}-cancel", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("projects")).unwrap();
+        let projects = Projects::new(root.join("projects"));
+        for t in ["bike-assembly", "two-cells"] {
+            projects::create_from_template(&projects, t, t, None).unwrap();
+        }
+        let state = AppState::start(
+            projects,
+            Scenarios::new(root.join("scenarios")),
+            root.join("runs"),
+            1,
+        )
+        .with_limits(Limits {
+            replications: 60,
+            simulated_days: 60.0,
+        });
+        let app = router(state);
+
+        let (status, answer) = call(
+            &app,
+            "POST",
+            "/api/v1/runs",
+            Some(json!({ "project": "two-cells", "replications": 61 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(
+            answer["error"]
+                .as_str()
+                .unwrap()
+                .contains("asks for 61 replications; this server runs at most 60"),
+            "{answer}"
+        );
+        let long = json!({ "project": "two-cells", "replications": 2, "changes": { "experiment.run_length": "100 d" } });
+        let (status, answer) = call(&app, "POST", "/api/v1/runs", Some(long)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(
+            answer["error"]
+                .as_str()
+                .unwrap()
+                .contains("simulates at most 60"),
+            "{answer}"
+        );
+
+        // A long run on one thread, and one queued behind it.
+        let (_, running) = call(
+            &app,
+            "POST",
+            "/api/v1/runs",
+            Some(json!({ "project": "bike-assembly", "replications": 60 })),
+        )
+        .await;
+        let (_, queued) = call(
+            &app,
+            "POST",
+            "/api/v1/runs",
+            Some(json!({ "project": "two-cells", "replications": 2 })),
+        )
+        .await;
+        let (running, queued) = (
+            running["id"].as_str().unwrap().to_string(),
+            queued["id"].as_str().unwrap().to_string(),
+        );
+        for id in [&queued, &running] {
+            let (status, _) = call(&app, "DELETE", &format!("/api/v1/runs/{id}"), None).await;
+            assert_eq!(status, StatusCode::NO_CONTENT, "cancelling {id}");
+            let (status, _) = call(&app, "GET", &format!("/api/v1/runs/{id}"), None).await;
+            assert_eq!(
+                status,
+                StatusCode::NOT_FOUND,
+                "{id} leaves the list at once"
+            );
+        }
+        // The queue goes on: a new run finishes, after the cancelled one stopped.
+        let (_, next) = call(
+            &app,
+            "POST",
+            "/api/v1/runs",
+            Some(json!({ "project": "two-cells", "replications": 2 })),
+        )
+        .await;
+        assert_eq!(
+            wait_for(&app, next["id"].as_str().unwrap()).await["status"],
+            "done"
+        );
+        assert!(
+            !root.join("runs").join(&running).exists(),
+            "the cancelled run's folder is gone"
+        );
+        assert!(
+            !root.join("runs").join(&queued).exists(),
+            "the queued run never started"
+        );
+        let (_, list) = call(&app, "GET", "/api/v1/runs", None).await;
+        assert_eq!(list["runs"].as_array().unwrap().len(), 1);
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -5124,6 +5317,48 @@ mod tests {
         assert_eq!(project["valid"], true, "{project}");
         assert_eq!(project["tree"]["name"], "line-3");
         assert!(project["layout"]["objects"]["machine"].is_object());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// The check warns about a server more parts reach than it can take.
+    #[tokio::test]
+    async fn the_check_warns_about_an_overloaded_server() {
+        let (app, root) = app("overload");
+        let (status, _) = call(
+            &app,
+            "POST",
+            "/api/v1/projects",
+            Some(json!({ "id": "line", "name": "Line" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        let (_, project) = call(&app, "GET", "/api/v1/projects/line", None).await;
+        let mut layout = project["layout"].clone();
+        layout["conveyors"].as_object_mut().unwrap().remove("c1");
+        let slow = json!({ "changes": {
+            "conveyors.c1": null,
+            "queues.q1": { "from": "arrivals", "to": "machine" },
+            "servers.machine.process_time": "exponential(72 s)",
+        }, "layout": layout });
+        let (_, checked) = call(&app, "POST", "/api/v1/projects/line/check", Some(slow)).await;
+        assert_eq!(checked["ok"], true, "{checked}");
+        let warnings = checked["warnings"].as_array().unwrap();
+        assert_eq!(warnings.len(), 1, "{checked}");
+        assert!(
+            warnings[0]
+                .as_str()
+                .unwrap()
+                .starts_with("`machine` can take about 50 parts/h"),
+            "{warnings:?}"
+        );
+        let (_, as_is) = call(
+            &app,
+            "POST",
+            "/api/v1/projects/line/check",
+            Some(json!({ "changes": {} })),
+        )
+        .await;
+        assert_eq!(as_is["warnings"], json!([]));
         fs::remove_dir_all(root).unwrap();
     }
 

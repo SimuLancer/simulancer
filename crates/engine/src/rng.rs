@@ -108,6 +108,14 @@ impl Rng {
                     max - ((1.0 - u) * (max - min) * (max - mode)).sqrt()
                 }
             }
+            Distribution::Normal { mean, sd } => loop {
+                // Truncated at zero by drawing again: with `mean` positive, at
+                // least half the draws are kept.
+                let x = mean + sd * self.standard_normal();
+                if x >= 0.0 {
+                    break x;
+                }
+            },
             Distribution::Lognormal { mean, sd } => {
                 let sigma2 = (1.0 + (sd * sd) / (mean * mean)).ln();
                 let mu = mean.ln() - sigma2 / 2.0;
@@ -262,6 +270,42 @@ mod tests {
             assert_close(m, mean, 0.01, &format!("{distribution:?} mean"));
             assert_close(s, sd, 0.02, &format!("{distribution:?} sd"));
         }
+    }
+
+    /// The normal is cut at zero by drawing again. With the mean far from
+    /// zero it's the normal itself; at mean = sd, the cut raises the mean to
+    /// μ + σλ and narrows the sd to σ√(1 + αλ − λ²), with α = −1 and
+    /// λ = φ(1) / Φ(1) = 0.287600.
+    #[test]
+    fn the_normal_is_cut_at_zero() {
+        let lambda: f64 = 0.241_970_72 / 0.841_344_75;
+        let cases = [
+            (50.0, 5.0, 50.0, 5.0),
+            (
+                60.0,
+                60.0,
+                60.0 + 60.0 * lambda,
+                60.0 * (1.0 - lambda - lambda * lambda).sqrt(),
+            ),
+        ];
+        for (mu, sigma, mean, sd) in cases {
+            let distribution = Distribution::Normal {
+                mean: mu,
+                sd: sigma,
+            };
+            assert_close(
+                distribution.mean(),
+                mean,
+                1e-6,
+                &format!("{distribution:?} exact mean"),
+            );
+            let (m, s) = moments(&distribution);
+            assert_close(m, mean, 0.01, &format!("{distribution:?} mean"));
+            assert_close(s, sd, 0.02, &format!("{distribution:?} sd"));
+        }
+        let mut rng = Rng::from_seed(9);
+        let cut = Distribution::Normal { mean: 1.0, sd: 3.0 };
+        assert!((0..100_000).all(|_| rng.sample(&cut) >= 0.0));
     }
 
     #[test]

@@ -77,7 +77,8 @@
   - `weibull(shape, scale)`, added 2026-10-09
   - `gamma(shape, scale)`, added 2026-10-09
 
-  Arguments can be positional or named. Shape parameters are plain numbers without units; every other argument is a time. There's no `normal`, since it can go negative.
+  Arguments can be positional or named. Shape parameters are plain numbers without units; every other argument is a time. There was no `normal`, since it can go negative; see below for why it was added.
+  - `normal(mean, sd)`, added 2026-12-10 (#225): cut at zero by drawing again. It's the first distribution most modelers reach for, and other tools' examples use it everywhere, so its absence was the first wall someone coming from them hit. Drawing again (rather than clipping to zero, which would pile draws up at exactly 0) keeps the shape; with `mean` positive, at least half the draws are kept. `Distribution::mean` gives the cut normal's actual mean (μ + σφ(α)/(1 − Φ(α)), α = −μ/σ), and `validate` writes `cut at 0` when the mean is less than 3 sd from zero. Validated against Pollaczek-Khinchine (M/G/1, normal service). `simulancer fit` tries a normal (cut at zero, as drawn) only when the data's mean is at least 3 sd above zero; nearer, the cut would move its mean away from the data's, and skewed data fit a lognormal or gamma better. Names from other tools (`EXPO`, `NORM`, `TRIA`, `ERLA`, Simio's `Random.Normal`, a capitalized `Normal`) get a message with the name and form used here, and what has no counterpart (beta, Poisson, Johnson) says so.
 - Weibull is the standard choice for failures that get more likely with age (shape > 1) or less likely (shape < 1); shape 1 is exponential. Gamma fits repair and process times with a mode above zero. Sampling:
   - Weibull: inverse transform, one number per draw.
   - Gamma: Marsaglia–Tsang rejection, which uses a varying number of draws. This doesn't hurt common random numbers: each input has its own stream, so its k-th sample is the same in both scenarios however many draws each sample took.
@@ -380,6 +381,15 @@ The help opened the public site, so on a company network that blocks it, or a pl
   - **Only what the pages use.** The plugin downloaded every font subset Google offers and Mermaid (3.5 MB), the diagram library Material loads only for a page with a Mermaid diagram; no page has one, so it's left out (`assets_exclude`; a page that adds a diagram must remove that line, or the app's copy fetches it from unpkg). This is SimuLancer's own documentation only: a project's documentation in the app is rendered by `markdown.rs`, which never ran Mermaid. `mkdocs_hooks/offline_fonts.py` then drops the `@font-face` rules whose characters no page uses (Cyrillic, Greek extended), and their files: 832 KB of fonts became 568 KB, and the site 13 MB became 8.8 MB. It reads the built pages, so a page that starts using Cyrillic gets it back on the next build. Weights can't be trimmed: Roboto comes as a variable font, one file per alphabet and style for every weight.
 - **Safe paths:** only plain names are served from the folder: `..`, `.`, backslashes and drive letters are refused, also when percent-encoded. A folder without its slash redirects to it, since the site's links are relative.
 - **The tarball's `docs/`** used to be the Markdown sources; it's the built site now. The sources stay in the repository.
+
+## Messages for a model's shape (2026-12-10, issue #227)
+
+Mistakes in a model's logic were explained in its terms, but mistakes in its shape came from the YAML reader as they were: `invalid u32`, `expected mapping start`, ``missing field `seed` ``. They read like the program's internals, at the moment a newcomer is deciding whether the tool is for them.
+
+- **Rewritten where the reader stops** (`crates/model/src/messages.rs`): the message is matched, and the key and value at its position are read from the line, so it can say "`replications` must be a whole number, like `30`, not `ten`", that a list was given where named entries go, that a key needs its settings under it (with the likely indentation slip), a tab, a key written twice, an unclosed quote, and how to write a missing required key. Messages it doesn't know pass through unchanged.
+- **Did you mean:** an unknown field, or a connection to an object that doesn't exist, names the closest one when it's within two edits (one for names of four letters or fewer).
+- **`seed` is optional,** 1 by default, so a model's results still repeat; `validate` prints the seed in use. It was the one required key a newcomer had no reason to know.
+- **Still one at a time:** the reader stops at the first shape mistake, so the next shows on the next check. Reporting them all would need a reader that keeps going; the logic checks after it already report every problem at once.
 
 ## Lowering the bus factor (2026-11-27, issue #101)
 
@@ -1358,3 +1368,11 @@ Results came as JSON, CSV, Parquet and the HTML report; whoever reads them in a 
   - One pool of 17 cards for both lengths (CONWIP) was measured: the saws take turns, the long shelf ends up holding the cards, short-shaft orders are never filled from stock, and the line ships 8 orders an hour instead of 10. The README explains this instead of offering it.
 - **Decisions:** cards per length. With 10 and 7 cards, 89% of short-shaft orders and 98% of long-shaft ones are filled from stock, with 8.7 shafts on the shelves and 6.0 on the floor. Moving two cards from long to short (12 and 5) cuts the order lead time by 10% with the same stock. Short cards start at 3: with 2, the short shafts' loop barely keeps up, orders wait 2.2 hours on average.
 - **Results:** throughput doesn't move with the cards (it's the demand), but it shows on the page to make that point. The waits for each length aren't key results: with 400 replications they're still ±12% and ±18% (a few long stock-outs), so the share filled from stock stands for service. The run is 400 replications (the order lead time needed ~330 for ±5%), 28 days after a 7-day warm-up: every card starts work at time 0, and the warm-up check suggests up to 4 days with 24 cards per length (5.5 in an early version of the model).
+
+## Servers that can't keep up (2026-12-10, issue #230)
+
+A model where more parts reach a server than it can take ran, and its queue grew without end; the only sign was the warm-up check's "the parts in the system don't settle". The model alone often says so before any run.
+
+- `crates/cli/src/overload.rs` carries arrival rates from the sources along the connections where the model alone fixes them: a source with a mean time between arrivals (or a rate by time of day) and no schedule; routing by fixed shares (one output, probabilities, in turn); servers that pass on what they take (single or batch, no split). Loops are left unknown, as are schedules, routing by room or condition, assembly and splits. A server's rate is capacity / mean process time × availability between failures.
+- **Only a server fed by connections without a limit** is warned about. Behind a limited queue or conveyor the excess blocks the source or loses parts, which the model shows as results (conveyor-line's source is blocked 7% of the time by design); the first version warned there too and was wrong.
+- Said by `validate`, by `run` after its table, and by the Modeling page above the diagram (the check endpoint's new `warnings`, also asked when a project opens). Nothing is said where a rate isn't known, rather than something wrong.

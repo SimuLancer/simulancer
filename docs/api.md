@@ -174,7 +174,7 @@ Deletes an **archived** project for good, with its history, scenarios, runs and 
 Checks changes against the working copy. Nothing is saved.
 
 - **Pending decisions and results:** the body may also carry `decisions` and/or `results`, which replace `project.yaml`'s.
-- **Response:** `{ "ok": true, "errors": [], "decisions": [...], "results": [...], "decision_problems": [...] }`, where `decisions`, `results` and `decision_problems` are as in `GET /projects/{id}`.
+- **Response:** `{ "ok": true, "errors": [], "decisions": [...], "results": [...], "decision_problems": [...], "warnings": [] }`, where `decisions`, `results` and `decision_problems` are as in `GET /projects/{id}`. `warnings` says what the model alone shows will go wrong when it runs, such as a server more parts reach than it can take, as the command line's `validate` does.
 - **A new layout:** `layout` replaces the saved one, as the layout file or `layout.json` would hold it. This is for edits that add, remove or move objects.
 - **Documentation:** with `documentation` (Markdown), the response also has `documentation_html`, rendered as in `GET /projects/{id}`, for a preview. With `pages` (page name → Markdown), it has `pages`: page name → `html` and `links`.
 - **When the model itself has errors,** `ok` is false, `errors` lists them as above, and only the structure of the decisions is checked.
@@ -341,6 +341,7 @@ Oldest first. `summary` is what the scenario changes, in words. `?version=` keep
 - `changes`: optional, applied on top of that version. That's how unsaved edits, and scenarios, run.
 - `layout`: optional, a whole new layout for unsaved edits that add or move objects.
 - The model is checked before it's queued: `202` with the run (below), or `422` with errors.
+- A run bigger than the server takes is refused with `422`: more replications than `--max-replications` (10,000 by default, resampling included), or a replication that would simulate more days than `--max-simulated-days` (3,650 by default, warm-up included). The same holds for each run of a comparison.
 
 ### `GET /api/v1/runs` and `GET /api/v1/runs/{id}`
 
@@ -356,7 +357,7 @@ Oldest first. `summary` is what the scenario changes, in words. `?version=` keep
 
 ### `DELETE /api/v1/runs/{id}`
 
-Removes a finished run and its result folder: `204`. A queued or running run gives `409`; an unknown one `404`. A comparison that used the run then fails with "the run is gone".
+Removes a run and its result folder: `204`; an unknown one gives `404`. A queued run is cancelled and never starts. A running one leaves the list at once and stops once the replications it's on finish; its folder goes then, and the queue moves on. A comparison that used the run then fails with "the run is gone".
 
 ### `POST /api/v1/fit`
 

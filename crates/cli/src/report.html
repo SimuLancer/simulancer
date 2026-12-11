@@ -88,6 +88,7 @@
   .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
   .tile .label { color: var(--ink-2); font-size: 13px; }
   .tile .value { font-size: 28px; font-weight: 600; line-height: 1.2; margin: 4px 0 2px; }
+  .tile .value .unit { font-size: 16px; font-weight: 500; margin-left: 6px; white-space: nowrap; }
   .tile .ci { color: var(--ink-2); font-size: 14px; }
   .tile .range { color: var(--muted); font-size: 12px; margin-top: 6px; }
 
@@ -191,16 +192,30 @@ function formatFor(m) {
   }
 }
 
-function fmt(m, v) {
+function fmt(m, v, decimals = formatFor(m).decimals) {
   if (v === null || v === undefined || Number.isNaN(v)) return "n/a";
   const f = formatFor(m);
   return (v * f.scale).toLocaleString("en-US", {
-    minimumFractionDigits: f.decimals, maximumFractionDigits: f.decimals,
+    minimumFractionDigits: decimals, maximumFractionDigits: decimals,
   }) + f.suffix;
 }
 
+/** A half width with enough decimals that a narrow interval doesn't show as
+ * ± 0.0: two significant digits, as on the command line. Below the sixth
+ * decimal it's rounding noise, and shows as zero. */
+function pm(m, v) {
+  if (v === null || v === undefined || Number.isNaN(v)) return "n/a";
+  const f = formatFor(m), shown = Math.abs(v * f.scale);
+  let decimals = f.decimals;
+  if (shown > 0 && shown < 0.5 * 10 ** -f.decimals) {
+    const needed = Math.floor(-Math.log10(shown)) + 2;
+    if (needed <= 6) decimals = Math.max(f.decimals, needed);
+  }
+  return `± ${fmt(m, v, decimals)}`;
+}
+
 function ci(m) {
-  return m.half_width === null ? "no CI (1 replication)" : `± ${fmt(m, m.half_width)}`;
+  return m.half_width === null ? "no CI (1 replication)" : pm(m, m.half_width);
 }
 
 function duration(seconds) {
@@ -285,11 +300,19 @@ function headlineTiles() {
   picks.push([measure("model", "model", "cost per part"), words("Cost per part shipped")]);
   const tiles = picks.filter(([m]) => m).map(([m, label]) => el("div", { class: "card tile" },
     el("div", { class: "label" }, label),
-    el("div", { class: "value" }, fmt(m, m.mean)),
+    tileValue(fmt(m, m.mean)),
     el("div", { class: "ci" }, `${ci(m)} (95% CI)`),
     el("div", { class: "range" }, `replications ranged ${fmt(m, m.min)} – ${fmt(m, m.max)}`),
   ));
   if (tiles.length) app.append(el("section", {}, el("div", { class: "tiles" }, ...tiles)));
+}
+
+/** A key result's number, with its unit smaller beside it and kept on one
+ *  line: "40.0" and "/working h", not "40.0 /" over "working h". */
+function tileValue(text) {
+  const at = text.indexOf(" ");
+  return at < 0 ? el("div", { class: "value" }, text)
+    : el("div", { class: "value" }, text.slice(0, at), el("span", { class: "unit" }, text.slice(at + 1)));
 }
 
 function expectations() {
@@ -326,8 +349,8 @@ function inputUncertainty(container) {
     return el("tr", {},
       el("td", {}, el("strong", {}, r.object), ` ${r.measure}`),
       el("td", {}, m ? fmt(m, m.mean) : "n/a"),
-      el("td", {}, `± ${m ? fmt(m, r.simulation_half_width) : r.simulation_half_width}`),
-      el("td", {}, el("b", {}, `± ${m ? fmt(m, r.half_width) : r.half_width}`)),
+      el("td", {}, m ? pm(m, r.simulation_half_width) : `± ${r.simulation_half_width}`),
+      el("td", {}, el("b", {}, m ? pm(m, r.half_width) : `± ${r.half_width}`)),
       el("td", {}, pct(r.input_share)));
   });
   const most = Math.max(...sinks.map(r => r.input_share), 0);
@@ -734,7 +757,7 @@ function ownMeasures(container) {
     if (!m) return null;
     return el("tr", {},
       el("td", {}, el("strong", {}, o.name)), el("td", {}, o.about),
-      el("td", {}, fmt(m, m.mean)), el("td", {}, m.half_width === null ? "n/a" : `± ${fmt(m, m.half_width)}`));
+      el("td", {}, fmt(m, m.mean)), el("td", {}, m.half_width === null ? "n/a" : pm(m, m.half_width)));
   }).filter(Boolean);
   if (!rows.length) return;
   container.append(el("section", {},
@@ -1079,7 +1102,7 @@ function fullTable(container) {
     tbody.append(el("tr", {},
       el("td", {}, ""), el("td", {}, words(m.measure)),
       el("td", {}, fmt(m, m.mean)),
-      el("td", {}, m.half_width === null ? "n/a" : `± ${fmt(m, m.half_width)}`),
+      el("td", {}, m.half_width === null ? "n/a" : pm(m, m.half_width)),
       el("td", {}, fmt(m, m.min)), el("td", {}, fmt(m, m.max)), el("td", {}, m.n)));
   }
   container.append(el("section", {},

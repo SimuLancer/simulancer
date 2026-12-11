@@ -55,6 +55,7 @@ argument     = value | parameter, ":", value ;     (* positional, then named *)
 | `exponential` | `mean` (time) |
 | `uniform` | `min`, `max` (times; `min` < `max`) |
 | `triangular` | `min`, `mode`, `max` (times; `min` ≤ `mode` ≤ `max`, `min` < `max`) |
+| `normal` | `mean`, `sd` (times); cut at zero: a negative draw is drawn again |
 | `lognormal` | `mean`, `sd` (times: of the distribution itself) |
 | `weibull` | `shape` (number), `scale` (time) |
 | `gamma` | `shape` (number), `scale` (time); mean = shape × scale |
@@ -105,7 +106,7 @@ A variable is always a plain number. A held queue's `until` reads only variables
 | `tables` | no | `name: { file, key }`, optional `by` (a plain-number attribute) and `units` (`column: s \| min \| h \| d`): values read from a CSV data file |
 | `sources` | yes | at least one |
 | `servers`, `conveyors`, `queues`, `transports`, `vehicles`, `lines`, `sinks`, `resources`, `schedules` | no | maps of name → object |
-| `experiment` | yes | `replications` (≥ 1), `run_length` (> 0), `seed`; optional `warmup`, `precision`, `input_uncertainty` (`{ resamples }`, 2 to 200) |
+| `experiment` | yes | `replications` (≥ 1), `run_length` (> 0); optional `seed` (1 if left out), `warmup`, `precision`, `input_uncertainty` (`{ resamples }`, 2 to 200) |
 | `energy_price` | no | what a kWh costs, a number of zero or more |
 | `outputs` | no | `event_log`, `summary`, `throughput_per` |
 | `measures` | no | the model's own measures: `name: { from, to }`, `{ count }`, `{ level }` or `{ record, at }`, optional `of` and `when` (not with `level`); at most 8 with `from` and `to` |

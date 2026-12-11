@@ -13,6 +13,7 @@ mod markdown;
 mod measures;
 mod observed;
 mod output;
+mod overload;
 mod plain;
 mod precision;
 mod projects;
@@ -208,6 +209,17 @@ struct RunArgs {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    // Rust ignores SIGPIPE, so a write to a closed pipe (`simulancer validate
+    // m.yaml | head`) fails, and `print!` panics on it. Command-line tools stop
+    // quietly instead. `serve` keeps Rust's default: it writes to sockets and to
+    // git, where a closed pipe is an error to handle, not a reason to exit.
+    #[cfg(unix)]
+    if !matches!(cli.command, Command::Serve { .. }) {
+        // SAFETY: called once at startup, before any other thread exists.
+        unsafe {
+            libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+        }
+    }
     match &cli.command {
         Command::Validate {
             model,
@@ -218,6 +230,9 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             };
             print!("{}", describe(model, &loaded));
+            for o in overload::check(&loaded.spec) {
+                println!("\nwarning: {}", o.text(duration));
+            }
             match expect::resolve(&loaded) {
                 Ok(expected) if !expected.is_empty() => {
                     println!("\nexpected results: {}", expected.len());
@@ -417,6 +432,7 @@ fn test_models(args: &TestArgs) -> Result<bool, String> {
                 log_replication: 1,
                 layout: layout.as_ref().map(|l| &l.layout),
                 progress: None,
+                cancel: None,
                 key_results: &[],
                 // Tests check expected results; they don't resample the data.
                 resampled: None,
@@ -652,6 +668,7 @@ fn run(args: &RunArgs) -> Result<(), String> {
             log_replication: args.log_replication,
             layout: layout.as_ref().map(|l| &l.layout),
             progress: None,
+            cancel: None,
             key_results: &[],
             resampled: Some(&resample),
         },
@@ -686,6 +703,9 @@ fn run(args: &RunArgs) -> Result<(), String> {
             ),
             _ => {}
         }
+    }
+    for o in overload::check(&model.spec) {
+        println!("\nwarning: {}", o.text(duration));
     }
     if !outcome.expectations.is_empty() {
         print!("\n{}", expectations_text(&outcome.expectations));
@@ -1417,6 +1437,12 @@ fn dist_body(d: &Distribution, value: impl Fn(f64) -> String) -> String {
             duration(mode),
             duration(max)
         ),
+        Distribution::Normal { mean, sd } => {
+            // Where the cut at zero moves the mean, say so: the mean printed
+            // after it is the actual one.
+            let cut = if mean < 3.0 * sd { ", cut at 0" } else { "" };
+            format!("normal(mean {}, sd {}{cut})", duration(mean), duration(sd))
+        }
         Distribution::Lognormal { mean, sd } => {
             format!("lognormal(mean {}, sd {})", duration(mean), duration(sd))
         }

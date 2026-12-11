@@ -1076,6 +1076,7 @@ dependencies = [
  "calamine",
  "clap",
  "http-body-util",
+ "libc",
  "mimalloc",
  "parquet",
  "pulldown-cmark",

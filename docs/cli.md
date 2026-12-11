@@ -22,6 +22,16 @@ Options:
   -h, --help                 Print help
 ```
 
+Besides errors, `validate` (and `run`, after its table) warns about a server that more parts reach than it can take, where the model alone says so: a source with a mean time between arrivals and no schedule, routing by fixed shares (one output, probabilities, in turn), and a server fed by queues without a limit. Behind a limited queue or conveyor the excess blocks or loses parts upstream instead, which the run shows.
+
+```text
+warning: `machine` can take about 50 parts/h (1 at a time, 1.2 min each), but about 60 parts/h reach it: the parts waiting for it will pile up without end
+```
+
+The Modeling page shows the same warning above the diagram:
+
+![The overload warning on the Modeling page](images/overload-warning.webp)
+
 ## `run`
 
 ```text
@@ -117,6 +127,8 @@ Options:
   -t, --threads <THREADS>          Threads per run [default: all CPU cores]
       --role-header <ROLE_HEADER>  Turns roles on: the header the reverse proxy sets with the user's groups (e.g. `X-Forwarded-Groups`). Users in a modeler group can build and publish models; everyone else only builds and compares scenarios. Without it, everyone can do everything
       --modelers <MODELERS>        The groups, in the role header, of people who build models (comma-separated) [default: modeler]
+      --max-replications <N>       The most replications a run may ask for, resampling included; a bigger one is refused, so a typo can't hold the server for days [default: 10000]
+      --max-simulated-days <DAYS>  The longest a replication may simulate, warm-up included, in days [default: 3650]
   -h, --help                       Print help
 ```
 
@@ -154,7 +166,7 @@ service.csv: 200 values, mean 4.544 min, sd 2.64 min, from 0.85 to 12.9 min
 best fit: lognormal(mean: 4.593 min, sd: 3.057 min)
 ```
 
-The file can be separated by commas, semicolons or tabs, with or without a header row; with semicolons or tabs, a decimal comma is read too. Each distribution's parameters are estimated by maximum likelihood (uniform and triangular from the range, with the mode that matches the mean). *KS D* is the largest gap between the fitted distribution and the data's, so smaller is better. The p-values come from the Kolmogorov distribution and are optimistic, since the parameters were estimated from the same data: use them to rank, not as a test. Several distributions often fit about equally well; then prefer the simpler one, or the one that matches how the process works (Law, *Simulation Modeling and Analysis*, chapter 6).
+The file can be separated by commas, semicolons or tabs, with or without a header row; with semicolons or tabs, a decimal comma is read too. Each distribution's parameters are estimated by maximum likelihood (uniform and triangular from the range, with the mode that matches the mean). A normal is tried only when the data's mean is at least three standard deviations above zero: nearer zero the data are skewed, and a lognormal or gamma fits them better. *KS D* is the largest gap between the fitted distribution and the data's, so smaller is better. The p-values come from the Kolmogorov distribution and are optimistic, since the parameters were estimated from the same data: use them to rank, not as a test. Several distributions often fit about equally well; then prefer the simpler one, or the one that matches how the process works (Law, *Simulation Modeling and Analysis*, chapter 6).
 
 ## `calibrate`
 

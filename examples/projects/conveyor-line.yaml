@@ -29,7 +29,7 @@ decisions:
     label: Mill
     choices:
       current:
-        label: Current mill
+        label: The mill it has (52 s a part on average)
       faster:
         label: A 10% faster mill
         changes: { servers.mill.process_time: "triangular(0.54 min, 0.81 min, 0.99 min)" }
