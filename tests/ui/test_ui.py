@@ -1436,13 +1436,27 @@ b.js("document.getElementById('save').click()")
 b.wait("return document.getElementById('pending')?.textContent === 'all changes saved'", 10)
 saved = json.load(urllib.request.urlopen(url + "/api/v1/projects/looks-warehouse"))
 check(saved["layout"].get("connections") == {"to_racks": {"model": "road"}, "racks": {"model": "floor_area"}}, f"saved: {saved['layout'].get('connections')}")
-# --- A floor under the drawing (issue #219): chosen in the diagram's toolbar, saved in the layout.
+# --- A floor under the drawing (issue #219): chosen under Appearance in the bar on the left,
+# saved in the layout, and reaching every edge of the diagram.
+def pick_look(item):
+    if b.js("return document.getElementById('side-appearance').hidden"):
+        b.js("document.getElementById('show-appearance').click()")
+    b.wait(f"return document.getElementById('look-{item}')?.disabled === false", 10)
+    b.js(f"document.getElementById('look-{item}').click()")
+
 from_template("warehouse", "floor-warehouse")
 b.go(url + "/modeling?project=floor-warehouse")
+pick_look("floor")
 b.wait("return document.getElementById('f-floor') !== null", 10)
 check(b.js("return document.querySelector('.diagram .floor')") is None, "plain by default")
+check(b.js("return document.querySelector('.definition h3 .help-link')?.href") == url + "/docs/models/#layout-files", "the floor's ? goes to layout files")
 set_value("f-floor", "concrete")
 b.wait("return document.querySelector('.diagram .floor[data-floor=concrete]') !== null", 10)
+check(b.js("return document.getElementById('look-floor').textContent") == "FloorConcrete, with a 1 m grid", "the list says which floor")
+covers = b.js("""const s = document.querySelector('.diagram > svg').getBoundingClientRect(),
+  f = document.querySelector('.diagram .floor rect').getBoundingClientRect();
+  return f.left <= s.left && f.top <= s.top && f.right >= s.right && f.bottom >= s.bottom""")
+check(covers, "the floor covers the whole diagram")
 b.screenshot(f"{out}/40b-floor.png")
 set_value("save-message", "Concrete floor", "input")
 b.js("document.getElementById('save').click()")
@@ -1451,10 +1465,13 @@ saved = json.load(urllib.request.urlopen(url + "/api/v1/projects/floor-warehouse
 check(saved.get("floor") == {"model": "concrete"}, f"the floor is saved with the layout: {saved.get('floor')}")
 b.go(url + "/modeling?project=floor-warehouse")
 b.wait("return document.querySelector('.diagram .floor[data-floor=concrete]') !== null", 10)
+pick_look("floor")
+b.wait("return document.getElementById('f-floor') !== null", 10)
 set_value("f-floor", "plain")
 b.wait("return document.querySelector('.diagram .floor') === null", 10)
+b.js("document.getElementById('show-components').click()")
 # --- A floor plan image behind the drawing (issue #221): one of the project's images,
-# placed and faded in the Floor plan dialog, saved in the layout.
+# placed and faded under Appearance › Floor plan, saved in the layout.
 from_template("conveyor-line", "plan-line")
 import struct, zlib
 def png(w, h):
@@ -1464,20 +1481,22 @@ def png(w, h):
 request = urllib.request.Request(url + "/api/v1/projects/plan-line/images/plan.png", method="PUT", data=png(40, 20))
 urllib.request.urlopen(request).close()
 b.go(url + "/modeling?project=plan-line")
-b.wait("return document.getElementById('floor-plan') !== null", 10)
-b.js("document.getElementById('floor-plan').click()")
+pick_look("plan")
 b.wait("return document.getElementById('floor-plan-image')?.options.length === 2", 10)
 set_value("floor-plan-image", "plan.png")
 b.wait("return document.getElementById('floor-plan-width') !== null && document.querySelector('.diagram image.floor-plan') !== null", 10)
 set_value("floor-plan-width", "30")
 b.wait("return document.querySelector('.diagram image.floor-plan')?.getAttribute('width') === '30'", 10)
 check(b.js("return document.querySelector('.diagram image.floor-plan').getAttribute('href')").endswith("/projects/plan-line/images/plan.png"), "the diagram shows the project's image")
-b.js("document.querySelector('#floor-plan-dialog .fit-actions button').click()")
+check(b.js("return document.getElementById('look-plan').textContent") == "Floor planplan.png", "the list names the image")
+b.screenshot(f"{out}/40d-floor-plan.png")
+set_value("floor-plan-opacity", "0.3")
+b.wait("return document.querySelector('.diagram image.floor-plan')?.getAttribute('opacity') === '0.3'", 10)
 set_value("save-message", "Floor plan", "input")
 b.js("document.getElementById('save').click()")
 b.wait("return document.getElementById('pending')?.textContent === 'all changes saved'", 10)
 saved = json.load(urllib.request.urlopen(url + "/api/v1/projects/plan-line"))["layout"]["background"]
-check(saved and saved["image"] == "plan.png" and saved["width"] == 30 and saved["opacity"] == 0.5, f"the floor plan is saved with the layout: {saved}")
+check(saved and saved["image"] == "plan.png" and saved["width"] == 30 and saved["opacity"] == 0.3, f"the floor plan is saved with the layout: {saved}")
 # --- Input uncertainty (issue #192): the mill's times from 15 observations, resampled.
 from_template("conveyor-line", "iu-line")
 mill_times = "minutes\n" + "".join(f"{0.6 + (i * 7) % 15 * 0.04:.2f}\n" for i in range(15))

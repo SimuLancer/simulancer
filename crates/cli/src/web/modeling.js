@@ -765,73 +765,12 @@ function rename(section, oldName, newName) {
   });
 }
 
-/** The floor plan image behind the drawing (#221): one of the project's images,
- *  placed by its top-left corner and its width in meters, faded so the model reads. */
-async function floorPlanDialog() {
-  const project = encodeURIComponent(state.project);
-  const body = el("div", { class: "fit-body" });
-  const dialog = el("dialog", { class: "fit-dialog", id: "floor-plan-dialog", "aria-label": "Floor plan" },
-    el("h3", {}, "Floor plan"), body,
-    el("div", { class: "row fit-actions" }, el("button", { onclick: () => dialog.close() }, "Done")));
-  dialog.addEventListener("close", () => dialog.remove());
-  document.body.append(dialog);
-  dialog.showModal();
-  const update = next => {
-    state.layout.background = next;
-    state.layoutChanged = true;
-    renderEditor();
-    draw();
-  };
-  async function draw() {
-    const { data } = await api("GET", `projects/${project}/images`);
-    const images = data?.images || [];
-    const bg = state.layout.background;
-    const b = boundsOf(state.layout, graphOf(currentTree()));
-    const number = (label, id, value, set) => el("label", {}, label,
-      el("input", { id, type: "number", step: "any", value, onchange: e => { const v = Number(e.target.value); if (Number.isFinite(v)) set(v); } }));
-    const upload = el("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp", style: "display: none", onchange: async e => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const name = file.name.toLowerCase().replace(/[^a-z0-9._-]+/g, "-");
-      const response = await fetch(`${API}/projects/${project}/images/${encodeURIComponent(name)}`, { method: "PUT", body: file });
-      const answer = await response.json().catch(() => ({}));
-      if (!response.ok) { body.prepend(el("p", { class: "message" }, answer.error || `${file.name} couldn't be added.`)); return; }
-      update({ image: answer.name || name, at: bg?.at || [b.minX, b.minZ], width: bg?.width || Math.max(1, Math.round(b.maxX - b.minX)), opacity: bg?.opacity ?? 0.5 });
-    } });
-    body.replaceChildren(
-      el("p", { class: "hint" }, "An image of the plant (a PNG or JPEG export of its drawing) behind the model, here and in the animation. It's kept with the project's images; the model's positions stay in meters, so changing it changes nothing else."),
-      el("div", { class: "row fit-controls" },
-        el("label", {}, "Image",
-          el("select", { id: "floor-plan-image", onchange: e => e.target.value
-            ? update({ image: e.target.value, at: bg?.at || [b.minX, b.minZ], width: bg?.width || Math.max(1, Math.round(b.maxX - b.minX)), opacity: bg?.opacity ?? 0.5 })
-            : update(null) },
-            el("option", { value: "", selected: !bg || null }, "None"),
-            ...images.map(i => el("option", { value: i.name, selected: bg?.image === i.name || null }, i.name)))),
-        el("button", { onclick: () => upload.click() }, "Add an image…"), upload),
-      bg ? el("div", { class: "row fit-controls" },
-        number("Width (m)", "floor-plan-width", bg.width, v => v > 0 && update({ ...bg, width: v })),
-        number("Left (x, m)", "floor-plan-x", bg.at[0], v => update({ ...bg, at: [v, bg.at[1]] })),
-        number("Top (z, m)", "floor-plan-z", bg.at[1], v => update({ ...bg, at: [bg.at[0], v] })),
-        el("label", {}, "Faded",
-          el("input", { id: "floor-plan-opacity", type: "range", min: 0.1, max: 1, step: 0.05, value: bg.opacity,
-            oninput: e => { state.layout.background = { ...bg, opacity: Number(e.target.value) }; state.layoutChanged = true; renderEditor(); },
-            onchange: () => draw() }))) : null,
-      bg ? el("p", { class: "hint" }, "To scale it: set the width to the plant's real width, then move its corner until a machine sits on its drawing.") : null);
-  }
-  draw();
-}
-
 /** Edits of what's on the diagram; adding and connecting are in the Components panel. */
 function diagramToolbar() {
   const tool = (label, onclick, attrs = {}) => el("button", { onclick, ...attrs }, label);
   return el("div", { class: "toolbar" },
     tool("Delete", deleteSelected, { id: "delete", disabled: state.selected?.section ? null : true, title: "Delete the selected object or conveyor" }),
     el("span", { style: "flex: 1" }),
-    tool("Floor plan…", floorPlanDialog, { id: "floor-plan", title: "An image of the plant behind the drawing, here and in the animation" }),
-    // The floor under the drawing, here and in the animation (#219).
-    el("label", { class: "floor-choice" }, "Floor",
-      el("select", { id: "f-floor", onchange: e => { state.layout.floor = e.target.value === "plain" ? null : e.target.value; state.layoutChanged = true; renderEditor(); } },
-        FLOOR_CHOICES.map(([v, text]) => el("option", { value: v, selected: (state.layout.floor || "plain") === v || null }, text)))),
     // Arrows alone: the direction says which is which, and the tooltip names it.
     el("button", { class: "icon-btn", id: "undo", onclick: undo, disabled: state.undo.length ? null : true, title: "Undo (Ctrl+Z)", "aria-label": "Undo" },
       svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: "M9 14 4 9l5-5" }), svg("path", { d: "M4 9h10.5a5.5 5.5 0 0 1 0 11H11" }))),
@@ -862,7 +801,7 @@ function openPanelOnDoubleClick(e) {
 
 // --- side panels: components, definitions, decisions and history ------------------------------
 
-/** The open panel ("components", "definitions", "decisions", "runs" or null), remembered in this browser. At first,
+/** The open panel ("components", "definitions", "appearance", "decisions", "runs" or null), remembered in this browser. At first,
  *  Components on a wide screen; none on a phone, where the panel covers the diagram. */
 state.side = (() => {
   const first = matchMedia("(max-width: 760px)").matches ? null : "components";
@@ -906,6 +845,9 @@ function renderSide() {
   const definitions = document.getElementById("side-definitions");
   definitions.hidden = state.side !== "definitions";
   definitions.replaceChildren(...definitionsPanel());
+  const appearance = document.getElementById("side-appearance");
+  appearance.hidden = state.side !== "appearance";
+  appearance.replaceChildren(...appearancePanel());
   const decisions = document.getElementById("side-decisions");
   decisions.hidden = state.side !== "decisions";
   decisions.replaceChildren(...decisionsPanel());
@@ -965,6 +907,90 @@ function definitionsPanel() {
       }, el("b", {}, title()), el("span", {}, list.length ? list.join(", ") : "none yet"),
         otherTerm(id) ? el("span", { class: "term" }, otherTerm(id)) : null);
     }),
+  ];
+}
+
+/** How the drawing looks (#219): what the layout keeps besides where things are, saved with
+ *  the model for everyone who opens it. Each opens its editor in the panel on the right, like a
+ *  definition. How each object, connection, fleet or part type is drawn stays in its own panel. */
+const APPEARANCE = [
+  ["floor", "Floor", () => FLOOR_CHOICES.find(([v]) => v === (state.layout?.floor || "plain"))[1], floorPanel],
+  ["plan", "Floor plan", () => state.layout?.background?.image || "None", floorPlanPanel],
+];
+
+function appearancePanel() {
+  const ready = Boolean(state.baseTree);
+  return [
+    el("h2", {}, "Appearance"),
+    ...APPEARANCE.map(([id, title, now]) => el("button", {
+      id: `look-${id}`, class: state.selected?.look === id ? "component current" : "component",
+      disabled: ready ? null : true,
+      onclick: () => pickInPanel({ look: id }),
+    }, el("b", {}, title), el("span", {}, ready ? now() : ""))),
+    el("p", { class: "hint" }, "Saved with the model's layout: everyone who opens it, and its animation, sees it."),
+    el("p", { class: "hint" }, "The app's own colors are yours alone: ",
+      el("button", { class: "link", id: "appearance-theme", onclick: () => document.querySelector("header [data-theme-picker]")?.click() }, "Theme…")),
+  ];
+}
+
+/** The floor under the drawing, here and in the animation. */
+function floorPanel() {
+  return [el("div", { class: "field" },
+    el("label", { for: "f-floor" }, "Looks like"),
+    el("select", { id: "f-floor", onchange: e => { state.layout.floor = e.target.value === "plain" ? null : e.target.value; state.layoutChanged = true; renderEditor(); } },
+      FLOOR_CHOICES.map(([v, text]) => el("option", { value: v, selected: (state.layout.floor || "plain") === v || null }, text)))),
+    el("p", { class: "hint" }, "It covers the whole view, under the model. Plain is the page's own background.")];
+}
+
+/** The floor plan image behind the drawing (#221): one of the project's images, placed by
+ *  its top-left corner and its width in meters, faded so the model reads. */
+function floorPlanPanel() {
+  const project = encodeURIComponent(state.project);
+  // The project's images, fetched once; adding one fetches them again.
+  if (state.images === undefined) {
+    state.images = null;
+    api("GET", `projects/${project}/images`).then(({ data }) => { state.images = data?.images || []; renderEditor(); });
+  }
+  const bg = state.layout.background;
+  const b = boundsOf(state.layout, graphOf(currentTree()));
+  const update = next => {
+    state.layout.background = next;
+    state.layoutChanged = true;
+    renderEditor();
+  };
+  const placed = image => ({ image, at: bg?.at || [b.minX, b.minZ], width: bg?.width || Math.max(1, Math.round(b.maxX - b.minX)), opacity: bg?.opacity ?? 0.5 });
+  const number = (label, id, value, set) => el("div", { class: "field" }, el("label", { for: id }, label),
+    el("input", { id, type: "number", step: "any", value, onchange: e => { const v = Number(e.target.value); if (Number.isFinite(v)) set(v); } }));
+  const upload = el("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp", style: "display: none", onchange: async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const name = file.name.toLowerCase().replace(/[^a-z0-9._-]+/g, "-");
+    const response = await fetch(`${API}/projects/${project}/images/${encodeURIComponent(name)}`, { method: "PUT", body: file });
+    const answer = await response.json().catch(() => ({}));
+    state.planError = response.ok ? null : answer.error || `${file.name} couldn't be added.`;
+    state.images = undefined;
+    if (response.ok) update(placed(answer.name || name)); else renderEditor();
+  } });
+  return [
+    state.planError ? el("p", { class: "message" }, state.planError) : null,
+    el("div", { class: "field" }, el("label", { for: "floor-plan-image" }, "Image"),
+      el("div", { class: "row" },
+        el("select", { id: "floor-plan-image", disabled: state.images ? null : true, onchange: e => update(e.target.value ? placed(e.target.value) : null) },
+          el("option", { value: "", selected: !bg || null }, "None"),
+          ...(state.images || []).map(i => el("option", { value: i.name, selected: bg?.image === i.name || null }, i.name))),
+        el("button", { style: "flex: 0; white-space: nowrap", onclick: () => upload.click() }, "Add an image…"), upload)),
+    bg ? number("Width (m)", "floor-plan-width", bg.width, v => v > 0 && update({ ...bg, width: v })) : null,
+    bg ? el("div", { class: "row" },
+      number("Left (x, m)", "floor-plan-x", bg.at[0], v => update({ ...bg, at: [v, bg.at[1]] })),
+      number("Top (z, m)", "floor-plan-z", bg.at[1], v => update({ ...bg, at: [bg.at[0], v] }))) : null,
+    bg ? el("div", { class: "field" }, el("label", { for: "floor-plan-opacity" }, "How much it shows"),
+      // While dragging, only the image changes; letting go redraws the rest.
+      el("input", { id: "floor-plan-opacity", type: "range", min: 0.1, max: 1, step: 0.05, value: bg.opacity,
+        oninput: e => { document.querySelector(".diagram image.floor-plan")?.setAttribute("opacity", e.target.value); },
+        onchange: e => update({ ...bg, opacity: Number(e.target.value) }) })) : null,
+    el("p", { class: "hint" }, bg
+      ? "To scale it: set the width to the plant's real width, then move its corner until a machine sits on its drawing."
+      : "An image of the plant (a PNG or JPEG export of its drawing) behind the model, here and in the animation. It's kept with the project's images; the model's positions stay in meters, so changing it changes nothing else."),
   ];
 }
 
@@ -1821,6 +1847,11 @@ function panel(tree) {
     state.selected = { ...EXPERIMENT };
     renderSide();
     return panel(tree);
+  }
+  if (sel.look) {
+    const [, title, , editor] = APPEARANCE.find(([id]) => id === sel.look);
+    return el("div", { class: "definition" }, el("h3", {}, title, helpLink("models/#layout-files", "Layout files")),
+      el("div", { class: "kind" }, "Appearance"), ...editor(tree));
   }
   if (sel.definition) {
     const [, title, , editor] = DEFINITIONS.find(([id]) => id === sel.definition);

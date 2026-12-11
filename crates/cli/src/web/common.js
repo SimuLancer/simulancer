@@ -991,7 +991,7 @@ async function startAnimation(container, run) {
     const partLook = part => typeLooks[replay.typeOf(part)] || typeLooks[0];
 
     // Floor first: its look, the floor plan, then queue lanes, transport routes and belts.
-    artFloorCanvas(ctx, layout.floor, b, X, Y, scale);
+    artFloorCanvas(ctx, layout.floor, X, Y, scale, w, h);
     if (plan?.complete && plan.naturalWidth) {
       const bg = layout.background;
       ctx.save();
