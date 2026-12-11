@@ -364,6 +364,18 @@ enum Gate {
     Signal { released: usize },
     /// Held while a condition on the variables is false.
     Condition { open: bool },
+    /// Held until matched: the parts at the front a match has let go.
+    Match { released: usize },
+}
+
+impl Gate {
+    /// The parts at the front already let go, for gates that count them.
+    fn released(&mut self) -> Option<&mut usize> {
+        match self {
+            Gate::Signal { released } | Gate::Match { released } => Some(released),
+            Gate::Open | Gate::Condition { .. } => None,
+        }
+    }
 }
 
 impl ConveyorState {
@@ -408,7 +420,7 @@ impl ConveyorState {
         self.head_reached_end(c, now)
             && match self.gate {
                 Gate::Open => true,
-                Gate::Signal { released } => released > 0,
+                Gate::Signal { released } | Gate::Match { released } => released > 0,
                 Gate::Condition { open } => open,
             }
     }
@@ -807,6 +819,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 gate: match &c.hold {
                     None => Gate::Open,
                     Some(Hold::Signal { .. }) => Gate::Signal { released: 0 },
+                    Some(Hold::Match(_)) => Gate::Match { released: 0 },
                     // Set from the variables' starting values in `run`.
                     Some(Hold::Condition(_)) => Gate::Condition { open: false },
                 },
@@ -1977,15 +1990,32 @@ impl<'a, O: Observer> Sim<'a, O> {
         }
         // Where it goes in line: at the back, unless a queue's order puts it ahead.
         let belt = &state.belt;
+        let (now, variables) = (self.now, &self.variables);
         let ahead_of = |behind: &dyn Fn(&Part) -> bool| belt.iter().position(|p| behind(&p.part));
+        let key = |p: &Part| {
+            c.order
+                .key(&p.attributes, p.entity, now, variables)
+                .unwrap_or(0.0)
+        };
         let at = match &c.order {
             QueueOrder::FirstIn => None,
             QueueOrder::LastIn => Some(0),
-            QueueOrder::Lowest(a) => ahead_of(&|p| p.attributes[*a] > part.attributes[*a]),
-            QueueOrder::Highest(a) => ahead_of(&|p| p.attributes[*a] < part.attributes[*a]),
             QueueOrder::ByType(rank) => ahead_of(&|p| rank[p.entity] > rank[part.entity]),
+            order => {
+                let mine = key(&part);
+                if order.lowest_first() {
+                    ahead_of(&|p| key(p) > mine)
+                } else {
+                    ahead_of(&|p| key(p) < mine)
+                }
+            }
         }
         .unwrap_or(belt.len());
+        // Never ahead of the parts a signal or a match already let go.
+        let at = match state.gate {
+            Gate::Signal { released } | Gate::Match { released } => at.max(released),
+            Gate::Open | Gate::Condition { .. } => at,
+        };
         state.belt.insert(
             at,
             OnBelt {
@@ -2021,7 +2051,92 @@ impl<'a, O: Observer> Sim<'a, O> {
                 },
             );
         }
+        if let Some(Hold::Match(m)) = c.hold {
+            self.try_match(m);
+        }
         true
+    }
+
+    /// A match lets go a part from each of its queues, as many times as each
+    /// has one waiting (with the same value of its attribute, when it has
+    /// one), and the queues' fronts move on.
+    fn try_match(&mut self, m: usize) {
+        let spec = self.spec;
+        let group = &spec.matches[m];
+        let mut matched = false;
+        loop {
+            let unreleased = |sim: &Self, q: usize| {
+                let state = &sim.conveyors[q];
+                let Gate::Match { released } = state.gate else {
+                    unreachable!("a matched queue has a match gate");
+                };
+                (released, state.belt.len())
+            };
+            match group.by {
+                None => {
+                    if !group.queues.iter().all(|&q| {
+                        let (released, waiting) = unreleased(self, q);
+                        waiting > released
+                    }) {
+                        break;
+                    }
+                }
+                Some(attribute) => {
+                    // The first value, in the first queue's order, that every
+                    // queue has waiting; each queue's first part with it moves
+                    // up to just behind the parts already let go.
+                    let first = group.queues[0];
+                    let (released, _) = unreleased(self, first);
+                    let value = self.conveyors[first]
+                        .belt
+                        .iter()
+                        .skip(released)
+                        .map(|p| p.part.attributes[attribute])
+                        .find(|v| {
+                            group.queues[1..].iter().all(|&q| {
+                                let (r, _) = unreleased(self, q);
+                                self.conveyors[q]
+                                    .belt
+                                    .iter()
+                                    .skip(r)
+                                    .any(|p| p.part.attributes[attribute] == *v)
+                            })
+                        });
+                    let Some(value) = value else {
+                        break;
+                    };
+                    for &q in &group.queues {
+                        let (r, _) = unreleased(self, q);
+                        let belt = &mut self.conveyors[q].belt;
+                        let at = r + belt
+                            .iter()
+                            .skip(r)
+                            .position(|p| p.part.attributes[attribute] == value)
+                            .expect("checked");
+                        if at != r {
+                            let part = belt.remove(at).expect("found");
+                            belt.insert(r, part);
+                            if r == 0 {
+                                // A new front part: when it gets to the end.
+                                self.schedule_reach_end(q);
+                            }
+                        }
+                    }
+                }
+            }
+            for &q in &group.queues {
+                self.mark_conveyor(q);
+                if let Gate::Match { released } = &mut self.conveyors[q].gate {
+                    *released += 1;
+                }
+            }
+            matched = true;
+        }
+        if matched {
+            for &q in &group.queues {
+                self.kick(q);
+            }
+        }
     }
 
     /// A part's patience ran out: if it's still waiting in the queue, it
@@ -2033,7 +2148,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             return; // already taken
         };
         let mut gone = state.belt.remove(at).expect("found").part;
-        if let Gate::Signal { released } = &mut state.gate
+        if let Some(released) = state.gate.released()
             && at < *released
         {
             *released -= 1;
@@ -2105,7 +2220,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         }
         // A non-accumulating belt moves again.
         state.stopped_at = None;
-        if let Gate::Signal { released } = &mut state.gate {
+        if let Some(released) = state.gate.released() {
             *released -= 1;
         }
         let mut head = state.belt.pop_front().expect("head exists");
@@ -2735,12 +2850,22 @@ impl<'a, O: Observer> Sim<'a, O> {
     // --- Preemption ---
 
     /// Whether `a` goes before `b` by a queue's order (strictly).
-    fn ahead(order: &QueueOrder, a: &Part, b: &Part) -> bool {
+    fn ahead(order: &QueueOrder, a: &Part, b: &Part, now: SimTime, variables: &[f64]) -> bool {
         match order {
-            QueueOrder::Lowest(i) => a.attributes[*i] < b.attributes[*i],
-            QueueOrder::Highest(i) => a.attributes[*i] > b.attributes[*i],
             QueueOrder::ByType(rank) => rank[a.entity] < rank[b.entity],
             QueueOrder::FirstIn | QueueOrder::LastIn => false,
+            _ => {
+                let key = |p: &Part| {
+                    order
+                        .key(&p.attributes, p.entity, now, variables)
+                        .unwrap_or(0.0)
+                };
+                if order.lowest_first() {
+                    key(a) < key(b)
+                } else {
+                    key(a) > key(b)
+                }
+            }
         }
     }
 
@@ -2772,12 +2897,12 @@ impl<'a, O: Observer> Sim<'a, O> {
                 } => Some((k, *part, *finish - *total)),
                 _ => None,
             })
-            .filter(|(_, part, _)| Self::ahead(&c.order, &front, part))
+            .filter(|(_, part, _)| Self::ahead(&c.order, &front, part, self.now, &self.variables))
             // The furthest back by the order; of equals, the latest started.
             .max_by(|a, b| {
-                if Self::ahead(&c.order, &b.1, &a.1) {
+                if Self::ahead(&c.order, &b.1, &a.1, self.now, &self.variables) {
                     std::cmp::Ordering::Greater
-                } else if Self::ahead(&c.order, &a.1, &b.1) {
+                } else if Self::ahead(&c.order, &a.1, &b.1, self.now, &self.variables) {
                     std::cmp::Ordering::Less
                 } else {
                     a.2.cmp(&b.2)
@@ -2835,11 +2960,12 @@ impl<'a, O: Observer> Sim<'a, O> {
         st.preempted += 1;
         // Back in line, by the order (behind the part that took its place).
         self.mark_conveyor(conveyor);
+        let (now, variables) = (self.now, &self.variables);
         let state = &mut self.conveyors[conveyor];
         let at = state
             .belt
             .iter()
-            .position(|p| Self::ahead(&c.order, &part, &p.part))
+            .position(|p| Self::ahead(&c.order, &part, &p.part, now, variables))
             .unwrap_or(state.belt.len());
         state.belt.insert(
             at,

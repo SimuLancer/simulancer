@@ -89,6 +89,32 @@ fn queues_let_parts_go_in_their_order() {
     assert!(lowest.windows(2).all(|w| w[0] <= w[1]), "{lowest:?}");
     let highest = sizes(", order: { highest: size }");
     assert!(highest.windows(2).all(|w| w[0] >= w[1]), "{highest:?}");
+
+    // A formula (Arena's Search): the distance from 50 is a value of the
+    // part's attribute, worked out as it joins; a condition's highest puts
+    // the parts it holds for first, each group first in, first out (#223).
+    let near = sizes(", order: { lowest: \"(size - 50) * (size - 50)\" }");
+    let distance: Vec<f64> = near.iter().map(|v| (v - 50.0).abs()).collect();
+    assert!(distance.windows(2).all(|w| w[0] <= w[1]), "{near:?}");
+    let big_first = started(&spec(&burst(", order: { highest: \"size > 50\" }")), 0);
+    let big: Vec<bool> = big_first.iter().map(|p| p.1 > 50.0).collect();
+    assert!(
+        big.windows(2).all(|w| w[0] >= w[1]),
+        "parts over 50 first: {big_first:?}"
+    );
+    let ids_of = |want: bool| -> Vec<u64> {
+        big_first
+            .iter()
+            .filter(|p| (p.1 > 50.0) == want)
+            .map(|p| p.0)
+            .collect()
+    };
+    for group in [ids_of(true), ids_of(false)] {
+        assert!(
+            group.windows(2).all(|w| w[0] < w[1]),
+            "first in, first out within: {group:?}"
+        );
+    }
 }
 
 #[test]

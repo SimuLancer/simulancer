@@ -8,9 +8,9 @@ use simulancer_engine::SimTime;
 use simulancer_engine::spec::{
     Arrivals, Attribute, CapacityProfile, Changeover, ConnectionKind, Conveyor, Count,
     Distribution, Experiment, Expr, Failure, FailureClock, Fleet, Hold, InputRule, LookupKey,
-    MAX_ATTRIBUTES, MAX_CARRIED, MAX_TIMED, Measure, MeasureKind, Node, OnFailure, OrderQuantity,
-    PacedLine, PartCosts, PartFilter, PerType, Place, QueueOrder, Resource, Restock, Routing,
-    Schedule, Server, ServerKind, SetTarget, Sink, Source, Spec, Uptime, Variable, Walks,
+    MAX_ATTRIBUTES, MAX_CARRIED, MAX_TIMED, Match, Measure, MeasureKind, Node, OnFailure,
+    OrderQuantity, PacedLine, PartCosts, PartFilter, PerType, Place, QueueOrder, Resource, Restock,
+    Routing, Schedule, Server, ServerKind, SetTarget, Sink, Source, Spec, Uptime, Variable, Walks,
     WhenBlocked,
 };
 
@@ -323,6 +323,9 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         }
     }
 
+    // Queues matched with others (`hold: { match: [...] }`): each queue's group.
+    let (matches, matched) = b.match_groups(&raw, &names);
+
     // Queues come after the conveyors in `Spec::conveyors`.
     for (j, (name, q)) in raw.queues.0.iter().enumerate() {
         let i = raw.conveyors.0.len() + j;
@@ -373,9 +376,10 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                 )
                 .map(Some),
         };
-        let hold = match &q.hold {
-            None => Some(None),
-            Some(h) => b.hold(name, h, &signal_names, &variable_names).map(|hold| {
+        let hold = match (&q.hold, matched.get(name.value.as_str())) {
+            (_, Some(&m)) => Some(Some(Hold::Match(m))),
+            (None, None) => Some(None),
+            (Some(h), None) => b.hold(name, h, &signal_names, &variable_names).map(|hold| {
                 if let Hold::Signal { signal, .. } = hold {
                     awaited[signal] = true;
                 }
@@ -397,7 +401,13 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         } else {
             let ranks = matches!(
                 order,
-                Some(QueueOrder::Lowest(_) | QueueOrder::Highest(_) | QueueOrder::ByType(_))
+                Some(
+                    QueueOrder::Lowest(_)
+                        | QueueOrder::Highest(_)
+                        | QueueOrder::LowestOf(_)
+                        | QueueOrder::HighestOf(_)
+                        | QueueOrder::ByType(_)
+                )
             );
             let server = raw
                 .servers
@@ -1108,6 +1118,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         measures,
         variables,
         signals: signal_names,
+        matches,
         experiment: experiment.expect("no diagnostics means the experiment is valid"),
         part_costs: None,
     };
@@ -2661,9 +2672,38 @@ impl Builder<'_> {
         match &order.value {
             raw::RawQueueOrder::FirstIn => Some(QueueOrder::FirstIn),
             raw::RawQueueOrder::LastIn => Some(QueueOrder::LastIn),
-            raw::RawQueueOrder::Lowest(a) => self.attribute(&at(a), names).map(QueueOrder::Lowest),
-            raw::RawQueueOrder::Highest(a) => {
-                self.attribute(&at(a), names).map(QueueOrder::Highest)
+            // An attribute, or a formula of attributes and variables (Arena's Search).
+            raw::RawQueueOrder::Lowest(a) | raw::RawQueueOrder::Highest(a) => {
+                let lowest = matches!(order.value, raw::RawQueueOrder::Lowest(_));
+                // A lone name is an attribute (misspelled, if it isn't one).
+                let lone =
+                    !a.is_empty() && a.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+                if lone || names.attributes.iter().any(|(n, _)| *n == a.as_str()) {
+                    let i = self.attribute(&at(a), names)?;
+                    return Some(if lowest {
+                        QueueOrder::Lowest(i)
+                    } else {
+                        QueueOrder::Highest(i)
+                    });
+                }
+                match formula::parse(a, names) {
+                    Ok((expr, _)) if draws(&expr) => {
+                        self.error(order, format!("the order `{a}` can't draw at random: each part's place in line is worked out once, as it joins"));
+                        None
+                    }
+                    Ok((expr, _)) => Some(if lowest {
+                        QueueOrder::LowestOf(expr)
+                    } else {
+                        QueueOrder::HighestOf(expr)
+                    }),
+                    Err(message) => {
+                        self.error(
+                            order,
+                            format!("the order `{a}` is an attribute or a formula: {message}"),
+                        );
+                        None
+                    }
+                }
             }
             raw::RawQueueOrder::ByType(types) => {
                 // Types not listed come after those listed.
@@ -2881,6 +2921,87 @@ impl Builder<'_> {
             .iter()
             .map(|n| signals.iter().position(|s| s == n).expect("collected"))
             .collect()
+    }
+
+    /// The queues held to go on together (`hold: { match: [...], by }`):
+    /// the matches, and the match each matched queue belongs to.
+    fn match_groups(
+        &mut self,
+        raw: &RawModel,
+        names: &Names,
+    ) -> (Vec<Match>, HashMap<String, usize>) {
+        let mut matches = Vec::new();
+        let mut matched: HashMap<String, usize> = HashMap::new();
+        let queue_index = |n: &str| raw.queues.0.iter().position(|(q, _)| q.value == n);
+        for (name, q) in &raw.queues.0 {
+            let Some(hold) = &q.hold else { continue };
+            let h = &hold.value;
+            let Some(others) = &h.matches else {
+                if let Some(by) = &h.by {
+                    self.error(
+                        by,
+                        format!("queue `{}`: `by` goes with `match`", name.value),
+                    );
+                }
+                continue;
+            };
+            if h.signal.is_some() || h.until.is_some() || h.releases.is_some() {
+                self.error(hold, format!("queue `{}` holds until matched, or until a signal or a condition: give one of them", name.value));
+                continue;
+            }
+            let mut queues = vec![name.value.clone()];
+            let mut ok = true;
+            for other in &others.value {
+                let problem = if queues.contains(other) {
+                    Some(format!("`{other}` is listed twice, or is the queue itself"))
+                } else if queue_index(other).is_none() {
+                    Some(format!(
+                        "`{other}` isn't a queue: a match holds queues, whose parts wait"
+                    ))
+                } else if raw
+                    .queues
+                    .0
+                    .iter()
+                    .any(|(n, q)| n.value == *other && q.hold.is_some())
+                {
+                    Some(format!(
+                        "queue `{other}` has a hold of its own: list it in one queue's `match`, and leave its own `hold` out"
+                    ))
+                } else {
+                    None
+                };
+                if let Some(p) = problem {
+                    self.error(others, format!("queue `{}`'s match: {p}", name.value));
+                    ok = false;
+                }
+                queues.push(other.clone());
+            }
+            if others.value.is_empty() {
+                self.error(others, format!("queue `{}`'s match needs another queue to match with: `match: [other_queue]`", name.value));
+                ok = false;
+            }
+            if let Some(q) = queues.iter().find(|q| matched.contains_key(q.as_str())) {
+                self.error(others, format!("queue `{q}` is already in another match"));
+                ok = false;
+            }
+            let by = match &h.by {
+                None => Some(None),
+                Some(b) => self.attribute(b, names).map(Some),
+            };
+            let (true, Some(by)) = (ok, by) else { continue };
+            let m = matches.len();
+            for q in &queues {
+                matched.insert(q.clone(), m);
+            }
+            matches.push(Match {
+                queues: queues
+                    .iter()
+                    .map(|q| raw.conveyors.0.len() + queue_index(q).expect("checked"))
+                    .collect(),
+                by,
+            });
+        }
+        (matches, matched)
     }
 
     /// A queue's `hold`: until a signal, or until a condition on the variables.

@@ -116,7 +116,7 @@ A variable is always a plain number. A held queue's `until` reads only variables
 Each object's keys are on its page: [sources](objects/sources.md), [servers](objects/servers.md), [conveyors](objects/conveyors.md), [queues](objects/queues.md), [sinks](objects/sinks.md), and the [definitions](models.md#definitions). Beyond the keys, a model is valid only if:
 
 - **Names** are unique across sources, servers, conveyors, queues, transports, vehicles, sinks, resources and measures; part types, schedules and lines each have their own, and attributes and variables share one.
-- **Signals** (`signals:` on sources, servers and sinks) are each awaited by at least one queue's `hold: { signal }`, and every such hold names a signal some object sends. A hold has `signal` (with optional `releases`: a whole number ≥ 1, or `all`) or `until`, not both.
+- **Signals** (`signals:` on sources, servers and sinks) are each awaited by at least one queue's `hold: { signal }`, and every such hold names a signal some object sends. A hold has `signal` (with optional `releases`: a whole number ≥ 1, or `all`), `until`, or `match` (other queues, with optional `by`: an attribute), one of them. A queue listed in a `match` has no `hold` of its own, and is in one match at most.
 - **Connections** (conveyors, queues, transports) go from a source or server to a server or sink. An object with several outgoing connections has an `output` rule; a server with several incoming ones has an `input` rule. Rules name existing connections.
 - **Every part can reach a sink**, and every server can be reached from a source.
 - **Part types fit:** every part type that can reach a server has a process time and a route; an assembly's kit and the types that reach it match.
