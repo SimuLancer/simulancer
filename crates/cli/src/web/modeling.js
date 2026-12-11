@@ -767,10 +767,6 @@ function diagramToolbar() {
   return el("div", { class: "toolbar" },
     tool("Delete", deleteSelected, { id: "delete", disabled: state.selected?.section ? null : true, title: "Delete the selected object or conveyor" }),
     el("span", { style: "flex: 1" }),
-    // The floor under the drawing, here and in the animation (#219).
-    el("label", { class: "floor-choice" }, "Floor",
-      el("select", { id: "f-floor", onchange: e => { state.layout.floor = e.target.value === "plain" ? null : e.target.value; state.layoutChanged = true; renderEditor(); } },
-        FLOOR_CHOICES.map(([v, text]) => el("option", { value: v, selected: (state.layout.floor || "plain") === v || null }, text)))),
     // Arrows alone: the direction says which is which, and the tooltip names it.
     el("button", { class: "icon-btn", id: "undo", onclick: undo, disabled: state.undo.length ? null : true, title: "Undo (Ctrl+Z)", "aria-label": "Undo" },
       svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: "M9 14 4 9l5-5" }), svg("path", { d: "M4 9h10.5a5.5 5.5 0 0 1 0 11H11" }))),
@@ -801,7 +797,7 @@ function openPanelOnDoubleClick(e) {
 
 // --- side panels: components, definitions, decisions and history ------------------------------
 
-/** The open panel ("components", "definitions", "decisions", "runs" or null), remembered in this browser. At first,
+/** The open panel ("components", "definitions", "appearance", "decisions", "runs" or null), remembered in this browser. At first,
  *  Components on a wide screen; none on a phone, where the panel covers the diagram. */
 state.side = (() => {
   const first = matchMedia("(max-width: 760px)").matches ? null : "components";
@@ -845,6 +841,9 @@ function renderSide() {
   const definitions = document.getElementById("side-definitions");
   definitions.hidden = state.side !== "definitions";
   definitions.replaceChildren(...definitionsPanel());
+  const appearance = document.getElementById("side-appearance");
+  appearance.hidden = state.side !== "appearance";
+  appearance.replaceChildren(...appearancePanel());
   const decisions = document.getElementById("side-decisions");
   decisions.hidden = state.side !== "decisions";
   decisions.replaceChildren(...decisionsPanel());
@@ -905,6 +904,37 @@ function definitionsPanel() {
         otherTerm(id) ? el("span", { class: "term" }, otherTerm(id)) : null);
     }),
   ];
+}
+
+/** How the drawing looks (#219): what the layout keeps besides where things are, saved with
+ *  the model for everyone who opens it. Each opens its editor in the panel on the right, like a
+ *  definition. How each object, connection, fleet or part type is drawn stays in its own panel. */
+const APPEARANCE = [
+  ["floor", "Floor", () => FLOOR_CHOICES.find(([v]) => v === (state.layout?.floor || "plain"))[1], floorPanel],
+];
+
+function appearancePanel() {
+  const ready = Boolean(state.baseTree);
+  return [
+    el("h2", {}, "Appearance"),
+    ...APPEARANCE.map(([id, title, now]) => el("button", {
+      id: `look-${id}`, class: state.selected?.look === id ? "component current" : "component",
+      disabled: ready ? null : true,
+      onclick: () => pickInPanel({ look: id }),
+    }, el("b", {}, title), el("span", {}, ready ? now() : ""))),
+    el("p", { class: "hint" }, "Saved with the model's layout: everyone who opens it, and its animation, sees it."),
+    el("p", { class: "hint" }, "The app's own colors are yours alone: ",
+      el("button", { class: "link", id: "appearance-theme", onclick: () => document.querySelector("header [data-theme-picker]")?.click() }, "Theme…")),
+  ];
+}
+
+/** The floor under the drawing, here and in the animation. */
+function floorPanel() {
+  return [el("div", { class: "field" },
+    el("label", { for: "f-floor" }, "Looks like"),
+    el("select", { id: "f-floor", onchange: e => { state.layout.floor = e.target.value === "plain" ? null : e.target.value; state.layoutChanged = true; renderEditor(); } },
+      FLOOR_CHOICES.map(([v, text]) => el("option", { value: v, selected: (state.layout.floor || "plain") === v || null }, text)))),
+    el("p", { class: "hint" }, "It covers the whole view, under the model. Plain is the page's own background.")];
 }
 
 /** What can be added to the model, and the ways to connect objects. */
@@ -1754,6 +1784,11 @@ function panel(tree) {
     state.selected = { ...EXPERIMENT };
     renderSide();
     return panel(tree);
+  }
+  if (sel.look) {
+    const [, title, , editor] = APPEARANCE.find(([id]) => id === sel.look);
+    return el("div", { class: "definition" }, el("h3", {}, title, helpLink("models/#layout-files", "Layout files")),
+      el("div", { class: "kind" }, "Appearance"), ...editor(tree));
   }
   if (sel.definition) {
     const [, title, , editor] = DEFINITIONS.find(([id]) => id === sel.definition);
