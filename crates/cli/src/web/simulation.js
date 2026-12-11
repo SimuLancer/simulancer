@@ -107,7 +107,11 @@ function render() {
 function currentSetupCard() {
   const d = state.detail;
   return el("div", { class: "card" },
-    el("h3", { class: "card-title" }, "What you can change"),
+    el("div", { class: "card-head" }, el("h3", { class: "card-title" }, "What you can change"),
+      // It acts on all the decisions below, so it goes by the card's title.
+      sweepable().length >= 1 && !state.finding
+        ? el("button", { class: "link", id: "find-best", title: "Find the values of one or more decisions that give the best key result: every combination of up to two, or a search for more", onclick: startFinding }, "Find the best values…")
+        : null),
     el("p", { class: "hint", style: "margin: 0 0 10px" }, "Set in ", el("b", {}, d.version), " on the Modeling page. Each scenario changes some of these; everything else stays as it is now."),
     el("dl", { class: "decisions" }, ...d.decisions.flatMap(dec => [
       el("dt", {}, dec.label, dec.description ? el("span", { class: "sub" }, dec.description) : null),
@@ -117,10 +121,7 @@ function currentSetupCard() {
           ? el("button", { class: "link", "data-sweep": dec.id, title: `Compare every ${dec.kind === "choice" ? "option" : "value"} of ${dec.label} with the current setup`, onclick: () => sweep(dec) },
               dec.kind === "choice" ? "Try every option" : "Try every value")
           : null),
-    ])),
-    sweepable().length >= 1 && !state.finding
-      ? el("button", { class: "link", id: "find-best", title: "Find the values of one or more decisions that give the best key result: every combination of up to two, or a search for more", onclick: startFinding }, "Find the best values…")
-      : null);
+    ])));
 }
 
 // --- the best values of several decisions (issues #99 and #159) ---------------------------------
