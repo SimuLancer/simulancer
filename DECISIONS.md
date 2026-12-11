@@ -1341,6 +1341,14 @@ Results came as JSON, CSV, Parquet and the HTML report; whoever reads them in a 
 - **Left out:** per-use costs (each time a resource is seized), costs by part type, value-added and non-value-added time, conveyor and transport costs (other than through their vehicles), fixed costs that don't scale with capacity, and a cost breakdown per object (idle and busy separately). Each can be added as a rate or a measure without changing these.
 
 
+## Measures followed over time (2026-12-10, issue #224)
+
+A model's measures recorded a formula for each part (a tally) and its variables reported their mean and highest over time, but nothing gave the average over time of a formula: the parts in a group of queues weighted any way, a WIP limit's share of the time it's reached. The Arena and Simio pages listed it as missing.
+
+- **`{ track: "<formula>" }`**: the formula reads the model's variables and the parts in servers and connections, `name.parts`. That's a new word in formulas, allowed only here: it needs no part, and every other formula is worked out for a part. It can't read a part's attributes, `now` (it's followed between events) or draw at random.
+- **In the engine:** the measure keeps the places it reads, numbered after the variables, and after each event (`sample_state`, where every object's count is brought up to date) its formula is worked out with the variables and those counts and added to a time-weighted average with its minimum and maximum. Only models with a `track` pay for it. A condition is 1 or 0, so its mean is the share of the time it holds (reported as a percentage).
+- **Validated** against M/M/1 (Lq, L and the probability someone waits, ρ²) and checked equal to the queue's own mean parts replication by replication.
+
 ## Custom measures (2026-11-29, issue #135)
 
 - **`measures:` at the top of a model,** name → one of three kinds: `{ from, to }` (the time between two points), `{ count }` (parts through an object) and `{ level }` (parts in some objects together). Each reports one result: *time*, *throughput* (per `throughput_per`, like every throughput) or *mean parts*. A rate rather than a raw count, so results don't depend on the run length.

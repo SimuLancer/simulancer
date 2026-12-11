@@ -91,13 +91,14 @@ use crate::events::{Event, EventList};
 use crate::measuring::{NO_STARTS, Starts, Tracker};
 use crate::results::{
     ConveyorResult, FleetResult, FloatAverage, Histogram, LineResult, ReplicationResult,
-    ResourceResult, ServerResult, SinkResult, SourceResult, Tally, TimeAverage, Totals, TypeResult,
+    ResourceResult, ServerResult, SinkResult, SourceResult, Tally, TimeAverage, Totals, Tracked,
+    TypeResult,
 };
 use crate::rng::Rng;
 use crate::spec::{
     Arrivals, CapacityProfile, Conveyor, Distribution, FailureClock, Hold, InputRule,
-    MAX_ATTRIBUTES, MAX_CARRIED, Node, OnFailure, OrderQuantity, Place, QueueOrder, Restock,
-    Routing, ServerKind, SetTarget, Spec, Uptime, WhenBlocked,
+    MAX_ATTRIBUTES, MAX_CARRIED, MeasureKind, Node, OnFailure, OrderQuantity, Place, QueueOrder,
+    Restock, Routing, ServerKind, SetTarget, Spec, Uptime, WhenBlocked,
 };
 use crate::trace::{Observer, PartId, TraceEvent};
 
@@ -662,6 +663,10 @@ struct Sim<'a, O: Observer> {
     /// The model's variables, and their averages over time.
     variables: Vec<f64>,
     variable_averages: Vec<FloatAverage>,
+    /// The measures that follow a formula over time: (measure, its average).
+    tracks: Vec<(usize, Tracked)>,
+    /// The variables, then the parts in a track's places, for its formula.
+    track_values: Vec<f64>,
     /// For held queues' conditions, which draw nothing (validated).
     hold_rng: Rng,
     /// Servers and conveyors whose sampled state may have changed since the
@@ -965,6 +970,14 @@ impl<'a, O: Observer> Sim<'a, O> {
                 .iter()
                 .map(|v| FloatAverage::new(v.initial))
                 .collect(),
+            tracks: spec
+                .measures
+                .iter()
+                .enumerate()
+                .filter(|(_, m)| matches!(m.kind, MeasureKind::Track { .. }))
+                .map(|(i, _)| (i, Tracked::default()))
+                .collect(),
+            track_values: Vec::new(),
             hold_rng: stream("holds".to_string()),
             dirty: Dirty {
                 all: true,
@@ -3849,6 +3862,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 .set(now, u64::from(l.waiting_since.is_some() && !off));
             l.on.set(now, u64::from(!off));
         }
+        self.sample_tracks();
         for f in &mut self.fleets {
             let count =
                 |phase: Phase| f.vehicles.iter().filter(|v| v.phase == phase).count() as u64;
@@ -4001,6 +4015,31 @@ impl<'a, O: Observer> Sim<'a, O> {
         self.measuring.reset();
         let now = self.now;
         self.variable_averages.iter_mut().for_each(|v| v.reset(now));
+        self.tracks.iter_mut().for_each(|(_, t)| t.reset(now));
+    }
+
+    /// The formulas followed over time, after the event that may have
+    /// changed what they read (the parts in places, the variables).
+    fn sample_tracks(&mut self) {
+        for k in 0..self.tracks.len() {
+            let MeasureKind::Track { value, places, .. } =
+                &self.spec.measures[self.tracks[k].0].kind
+            else {
+                unreachable!("tracks are track measures");
+            };
+            self.track_values.clear();
+            self.track_values.extend_from_slice(&self.variables);
+            for place in places {
+                self.track_values.push(match *place {
+                    Place::Server(s) => self.servers[s].parts.current() as f64,
+                    Place::Conveyor(c) => self.conveyors[c].parts.current() as f64,
+                    // Validated: tracks read servers and connections.
+                    Place::Source(_) | Place::Sink(_) => 0.0,
+                });
+            }
+            let v = value.eval(&[], 0, self.now, &self.track_values, &mut self.hold_rng);
+            self.tracks[k].1.set(self.now, v);
+        }
     }
 
     fn result(&self) -> ReplicationResult {
@@ -4161,18 +4200,24 @@ impl<'a, O: Observer> Sim<'a, O> {
                     }
                 })
                 .collect(),
-            measures: self.measuring.results(
-                &self
-                    .servers
-                    .iter()
-                    .map(|s| s.parts.mean())
-                    .collect::<Vec<_>>(),
-                &self
-                    .conveyors
-                    .iter()
-                    .map(|c| c.parts.mean())
-                    .collect::<Vec<_>>(),
-            ),
+            measures: {
+                let mut measures = self.measuring.results(
+                    &self
+                        .servers
+                        .iter()
+                        .map(|s| s.parts.mean())
+                        .collect::<Vec<_>>(),
+                    &self
+                        .conveyors
+                        .iter()
+                        .map(|c| c.parts.mean())
+                        .collect::<Vec<_>>(),
+                );
+                for (i, t) in &self.tracks {
+                    measures[*i].over_time = t.result(self.now);
+                }
+                measures
+            },
             variables: self
                 .variable_averages
                 .iter()

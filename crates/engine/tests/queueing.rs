@@ -636,6 +636,37 @@ fn mm1_with_a_queue_waits_as_the_formula_says() {
 }
 
 #[test]
+fn formulas_followed_over_time_match_the_formulas() {
+    // M/M/1 with ρ = 0.8: Lq = ρ² / (1 − ρ) = 3.2 waiting; L = ρ / (1 − ρ) = 4
+    // in the queue and at the server; the queue is empty unless two or more
+    // are there, so it holds someone with probability ρ² = 0.64 (#224).
+    let yaml = queue_line("exponential(1 min)", "exponential(0.8 min)", None, "wait").replace(
+        "experiment:",
+        "measures:\n  waiting: { track: \"line.parts\" }\n  both: { track: \"line.parts + server.parts\" }\n  someone_waits: { track: \"line.parts > 0\" }\nexperiment:",
+    );
+    let results = replications(&spec(&yaml));
+    check(&results, "M/M/1 Lq over time", 3.2, 0.03, |r| {
+        r.measures[0].over_time.mean
+    });
+    check(&results, "M/M/1 L over time", 4.0, 0.03, |r| {
+        r.measures[1].over_time.mean
+    });
+    check(
+        &results,
+        "M/M/1 share of time someone waits",
+        0.64,
+        0.01,
+        |r| r.measures[2].over_time.mean,
+    );
+    // The same as the queue's own mean parts, replication by replication.
+    for r in &results {
+        assert!((r.measures[0].over_time.mean - r.conveyors[0].mean_parts).abs() < 1e-9);
+        assert_eq!(r.measures[2].over_time.min, 0.0);
+        assert_eq!(r.measures[2].over_time.max, 1.0);
+    }
+}
+
+#[test]
 fn mm1k_with_a_finite_queue_loses_as_the_formula_says() {
     // Room for 2 in the queue plus 1 in service: K = 3. With ρ = 0.8 an
     // arrival is lost with probability (1 − ρ) ρ^K / (1 − ρ^(K+1)).
