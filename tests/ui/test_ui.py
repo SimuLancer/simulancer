@@ -1327,6 +1327,16 @@ b.screenshot(f"{out}/31-failure-every-n-parts.png")
 b.js("document.getElementById('undo').click()")
 b.wait("return document.getElementById('f-servers-mill-failures-0-counts')?.value === 'busy_time'", 10)
 check(b.js("return [...document.querySelectorAll('#properties label')].some(l => l.textContent.startsWith('Uptime between failures'))"), "one undo puts back the counts and the time uptime")
+# --- Objects and connections have a ? to their kind's page of the documentation.
+from_template("conveyor-line", "help-line")
+b.go(url + "/modeling?project=help-line")
+b.wait("return document.querySelector('[data-object=mill]') !== null", 10)
+click_obj("mill")
+b.wait("return document.getElementById('f-name')?.value === 'mill'", 10)
+check(b.js("return document.querySelector('h3 .help-link')?.href") == url + "/docs/objects/servers/", "a server links to Servers")
+click_in_diagram("conveyor c1:")
+b.wait("return document.getElementById('f-name')?.value === 'c1'", 10)
+check(b.js("return document.querySelector('h3 .help-link')?.href") == url + "/docs/objects/conveyors/", "a conveyor links to Conveyors")
 # --- Tables (issue #190): a data file used as a table, and a process time from its column.
 from_template("conveyor-line", "tables-line")
 request = urllib.request.Request(url + "/api/v1/projects/tables-line/data", method="POST",
@@ -1461,16 +1471,6 @@ b.wait(f"return document.getElementById('f-drawn')?.selectedOptions[0].textConte
 b.js("document.getElementById('f-drawn').dispatchEvent(new MouseEvent('mousedown', {bubbles: true, button: 0}))")
 b.js("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")
 check(b.js("return document.querySelector('.select-list') === null"), "Escape closes the option list")
-# --- Objects and connections have a ? to their kind's page of the documentation.
-from_template("conveyor-line", "help-line")
-b.go(url + "/modeling?project=help-line")
-b.wait("return document.querySelector('[data-object=mill]') !== null", 10)
-click_obj("mill")
-b.wait("return document.getElementById('f-name')?.value === 'mill'", 10)
-check(b.js("return document.querySelector('h3 .help-link')?.href") == url + "/docs/objects/servers/", "a server links to Servers")
-click_in_diagram("conveyor c1:")
-b.wait("return document.getElementById('f-name')?.value === 'c1'", 10)
-check(b.js("return document.querySelector('h3 .help-link')?.href") == url + "/docs/objects/conveyors/", "a conveyor links to Conveyors")
 # --- Each definition's editor has a ? to its page of the documentation; the list doesn't.
 define("resources")
 check(b.js("return document.querySelector('#side-definitions .help-link') === null"), "no ? in the list of definitions")
