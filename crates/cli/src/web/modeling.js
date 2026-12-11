@@ -862,6 +862,12 @@ const DEFINITION_HELP = {
   data: "definitions/data-files/", experiment: "definitions/experiment/",
 };
 
+/** Each kind of object's and connection's page in the documentation (docs/objects/). */
+const OBJECT_HELP = {
+  sources: "objects/sources/", servers: "objects/servers/", sinks: "objects/sinks/",
+  conveyors: "objects/conveyors/", queues: "objects/queues/", transports: "definitions/vehicles/#transports",
+};
+
 /** What the panel on the right shows when the page opens or the selection is deleted. */
 const EXPERIMENT = { definition: "experiment" };
 
@@ -1742,7 +1748,7 @@ function panel(tree) {
   if (!node) { state.selected = { ...EXPERIMENT }; renderSide(); return panel(tree); }
   const p = `${sel.section}.${sel.name}`;
   const kind = { sources: "Source", servers: "Server", conveyors: "Conveyor", queues: "Queue", transports: "Transport", sinks: "Sink" }[sel.section];
-  const header = [el("h3", {}, sel.name), el("div", { class: "kind" }, kind, otherTerm(sel.section) ? ` · ${otherTerm(sel.section)}` : ""),
+  const header = [el("h3", {}, sel.name, helpLink(OBJECT_HELP[sel.section], `${kind}s`)), el("div", { class: "kind" }, kind, otherTerm(sel.section) ? ` · ${otherTerm(sel.section)}` : ""),
     el("div", { class: "field" },
       el("label", { for: "f-name" }, "Name"),
       el("div", { class: "row" },

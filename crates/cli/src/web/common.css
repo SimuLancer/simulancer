@@ -209,7 +209,7 @@
   .help-link:hover, .help-link:focus-visible { color: var(--accent); }
   .help-link .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
   .help-link .icon .dot { fill: currentColor; stroke: none; }
-  .definition h3 .help-link { margin-left: 6px; }
+  h3 > .help-link { margin-left: 6px; }
   button.component.current { background: var(--accent-wash); }
   .definition > .group > .group-title { display: none; }
   button.component.on, button.component.on:hover { background: var(--accent); color: var(--accent-ink); }
