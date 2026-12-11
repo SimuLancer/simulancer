@@ -283,6 +283,7 @@
   .status ul { margin: 4px 0 0; padding-left: 18px; }
   .status.ok { background: var(--accent-wash); color: var(--ink-2); }
   .progress { height: 6px; border-radius: 3px; background: var(--grid); overflow: hidden; margin-top: 8px; }
+  .status .cancel-run { display: block; margin-top: 8px; }
   .progress div { height: 100%; background: var(--accent); width: 0; transition: width 200ms; }
 
   .results-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }

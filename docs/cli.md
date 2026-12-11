@@ -114,6 +114,8 @@ Options:
   -t, --threads <THREADS>          Threads per run [default: all CPU cores]
       --role-header <ROLE_HEADER>  Turns roles on: the header the reverse proxy sets with the user's groups (e.g. `X-Forwarded-Groups`). Users in a modeler group can build and publish models; everyone else only builds and compares scenarios. Without it, everyone can do everything
       --modelers <MODELERS>        The groups, in the role header, of people who build models (comma-separated) [default: modeler]
+      --max-replications <N>       The most replications a run may ask for, resampling included; a bigger one is refused, so a typo can't hold the server for days [default: 10000]
+      --max-simulated-days <DAYS>  The longest a replication may simulate, warm-up included, in days [default: 3650]
   -h, --help                       Print help
 ```
 

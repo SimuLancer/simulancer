@@ -155,7 +155,7 @@ async function loadRuns() {
     el("span", { class: "sub" }, runDate(r))),
     r.status === "done" || r.status === "failed"
       ? el("button", { class: "trash", title: "Delete this run", "aria-label": `Delete the run ${r.label} of ${runDate(r)}`, onclick: () => deleteRun(r) }, trash())
-      : null)));
+      : el("button", { class: "trash", title: "Cancel this run", "aria-label": `Cancel the run ${r.label} of ${runDate(r)}`, onclick: () => cancelRun(r) }, cross()))));
 }
 
 /** When a run was asked for, in the browser's local time. */
@@ -174,6 +174,20 @@ async function deleteRun(r) {
   }
   render();
   loadRuns();
+}
+
+/** Stops a queued or running run; nothing of it is kept. */
+async function cancelRun(r) {
+  if (!confirm(`Cancel the run “${r.label}”? Nothing of it is kept.`)) return;
+  const { ok, data } = await api("DELETE", `runs/${encodeURIComponent(r.id)}`);
+  if (!ok) state.message = { kind: "error", text: data.error || "The run couldn't be cancelled." };
+  render();
+  loadRuns();
+}
+
+function cross() {
+  return svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" },
+    svg("path", { d: "M6 6l12 12M18 6L6 18" }));
 }
 
 function trash() {
@@ -407,6 +421,7 @@ function statusBox(general = []) {
   return el("div", { class: m?.kind === "ok" ? "status ok" : "status" },
     m?.text || "Problems with these changes:",
     m?.progress !== undefined ? el("div", { class: "progress" }, el("div", { style: `width: ${m.progress * 100}%` })) : null,
+    m?.cancel ? el("button", { class: "cancel-run", onclick: () => cancelRun(m.cancel) }, "Cancel") : null,
     lines.length ? el("ul", {}, lines.map(l => el("li", {}, l))) : null);
 }
 
@@ -3825,10 +3840,12 @@ async function startRun() {
   }
   loadRuns();
   const run = await waitForRun(data, r => {
-    state.message = { kind: "ok", text: progressText(r), progress: r.progress.done / Math.max(1, r.progress.total) };
+    state.message = { kind: "ok", text: progressText(r), progress: r.progress.done / Math.max(1, r.progress.total), cancel: r };
     renderEditor();
   });
-  state.message = run.status === "failed" ? { kind: "error", text: "The run failed.", list: [run.error] } : null;
+  state.message = run.status === "failed" ? { kind: "error", text: "The run failed.", list: [run.error] }
+    : run.status === "done" ? null
+    : { kind: "ok", text: "The run was cancelled." };
   loadRuns();
   if (run.status === "done") {
     state.view = "report";   // a new run opens on its report, selected in History
