@@ -721,12 +721,13 @@ function rename(section, oldName, newName) {
       }
       state.layout.paths[newName] = state.layout.paths[oldName];
       delete state.layout.paths[oldName];
+      renameInMeasures(tree, oldName, newName);
+      renameInDraft(`${section}.${oldName}`, `${section}.${newName}`, oldName, newName);
+      // Its look goes with it (#220).
       if (state.layout.lines?.[oldName]) {
         state.layout.lines[newName] = state.layout.lines[oldName];
         delete state.layout.lines[oldName];
       }
-      renameInMeasures(tree, oldName, newName);
-      renameInDraft(`${section}.${oldName}`, `${section}.${newName}`, oldName, newName);
     } else {
       for (const s of CONNECTIONS) {
         for (const [name, c] of Object.entries(tree[s] || {})) {
