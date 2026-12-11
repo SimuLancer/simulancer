@@ -63,6 +63,10 @@ The **Animation** tab replays the first replication on the drawing:
 
 ![The animation of the first replication](images/tutorial/animation.webp){ .shot }
 
+While it plays, **Skip quiet time** jumps over hours when nothing happens, such as nights and closed days, and says so under the clock. A bank branch that opens at 10:00 starts there, not at an empty midnight; untick it to watch those hours. The browser remembers the choice.
+
+![The animation after skipping the hours before a branch opens](images/animation-quiet-time.webp)
+
 ## 4. Offer a decision and publish
 
 The packer is busy most of the time, so would a second one help? Instead of changing the model, let the people who decide try it.

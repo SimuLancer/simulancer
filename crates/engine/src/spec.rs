@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use crate::SimTime;
 use crate::rng::Rng;
-use crate::stats::ln_gamma;
+use crate::stats::{ln_gamma, normal_cdf};
 
 /// Most attributes a model can declare: each part carries all of them.
 pub const MAX_ATTRIBUTES: usize = 8;
@@ -40,6 +40,9 @@ pub struct Spec {
     pub variables: Vec<Variable>,
     /// Signals objects send (`signals:`) and held queues wait for, by name.
     pub signals: Vec<String>,
+    /// Queues held until each has a part to go with the others' (Arena's
+    /// Match): [`Hold::Match`] points here.
+    pub matches: Vec<Match>,
     pub experiment: Experiment,
     /// Rates for splitting each part's cost; `None` when not needed.
     pub part_costs: Option<PartCosts>,
@@ -74,6 +77,20 @@ pub enum Hold {
     /// While a condition on the variables is false. It's checked again
     /// whenever a variable changes.
     Condition(Expr),
+    /// Until every queue of the match (an index into [`Spec::matches`]) has
+    /// a part waiting: then one from each goes, together.
+    Match(usize),
+}
+
+/// Queues whose parts go on together, one from each (Arena's Match).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Match {
+    /// Indices into [`Spec::conveyors`]: queues, each held by this match.
+    pub queues: Vec<usize>,
+    /// Only parts with the same value of this attribute go together; the
+    /// first value every queue has waiting goes first. `None`: the parts at
+    /// the front of each.
+    pub by: Option<usize>,
 }
 
 /// Most time-between measures a model can have: each part carries a start
@@ -111,6 +128,18 @@ pub enum MeasureKind {
         time: bool,
         formula: String,
         filter: PartFilter,
+    },
+    /// A formula followed over time: its time-weighted mean, minimum and
+    /// maximum. The formula reads the model's variables, then (as the
+    /// variables after them, `Expr::Variable(variables + i)`) the parts in
+    /// each of `places`. `time`: seconds; `share`: a condition, so its mean
+    /// is the share of the time it holds.
+    Track {
+        value: Expr,
+        places: Vec<Place>,
+        time: bool,
+        share: bool,
+        formula: String,
     },
 }
 
@@ -782,6 +811,42 @@ pub enum QueueOrder {
     /// By part type: indexed by [`Spec::entities`], each type's rank (lower
     /// goes first); ties first in, first out.
     ByType(Vec<usize>),
+    /// Lowest (or highest) value of a formula of the part's attributes and
+    /// the variables, worked out as the part joins (Arena's Search); a
+    /// condition's highest puts the parts it holds for first. Never draws.
+    LowestOf(Expr),
+    HighestOf(Expr),
+}
+
+impl QueueOrder {
+    /// The value a part is ordered by, for the orders that compare values.
+    pub fn key(
+        &self,
+        part_attributes: &[f64],
+        entity: usize,
+        now: crate::SimTime,
+        variables: &[f64],
+    ) -> Option<f64> {
+        match self {
+            QueueOrder::Lowest(a) | QueueOrder::Highest(a) => Some(part_attributes[*a]),
+            QueueOrder::LowestOf(e) | QueueOrder::HighestOf(e) => {
+                // Validated: these formulas draw nothing, so any stream will do.
+                Some(e.eval(
+                    part_attributes,
+                    entity,
+                    now,
+                    variables,
+                    &mut crate::rng::Rng::from_seed(0),
+                ))
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether lower values go first.
+    pub fn lowest_first(&self) -> bool {
+        matches!(self, QueueOrder::Lowest(_) | QueueOrder::LowestOf(_))
+    }
 }
 
 /// Cost rates the engine charges to each part as it goes, so a part's cost
@@ -1039,6 +1104,13 @@ pub enum Distribution {
         mode: f64,
         max: f64,
     },
+    /// A normal with this mean and standard deviation, truncated at zero: a
+    /// negative draw is drawn again, so the actual mean is a little above
+    /// `mean` (see [`Distribution::mean`]). `mean` is positive.
+    Normal {
+        mean: f64,
+        sd: f64,
+    },
     /// Parameterized by the mean and standard deviation of the
     /// distribution itself, not of the underlying normal.
     Lognormal {
@@ -1077,6 +1149,12 @@ impl Distribution {
             Distribution::Exponential { mean } => mean,
             Distribution::Uniform { min, max } => (min + max) / 2.0,
             Distribution::Triangular { min, mode, max } => (min + mode + max) / 3.0,
+            Distribution::Normal { mean, sd } => {
+                // Truncated at zero: μ + σ φ(α) / (1 − Φ(α)), with α = −μ/σ.
+                let alpha = -mean / sd;
+                let pdf = (-alpha * alpha / 2.0).exp() / (2.0 * std::f64::consts::PI).sqrt();
+                mean + sd * pdf / (1.0 - normal_cdf(alpha))
+            }
             Distribution::Lognormal { mean, .. } => mean,
             Distribution::Weibull { shape, scale } => scale * ln_gamma(1.0 + 1.0 / shape).exp(),
             Distribution::Gamma { shape, scale } => shape * scale,

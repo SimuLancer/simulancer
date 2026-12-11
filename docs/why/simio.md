@@ -81,7 +81,6 @@ The training figure is AnyLogic's published price for a public course, used as a
 - **Data tables written during a run**, and binding them to spreadsheets or databases. SimuLancer reads CSV files kept with the project, as columns of observed data and as [tables](../definitions/data-files.md#tables-tables) looked up by part type or attribute, but doesn't write during a run.
 - **Your own objects:** there's no way to build a new kind of object.
 - **Task sequences** on a server, and workers that carry parts. Workers [walk](../definitions/resources.md#units-that-walk) between the servers that need them.
-- **State and output statistics of any expression:** a model's [measures](../definitions/measures.md) record any expression for each part (a tally), and its variables report their mean and highest over time, but not a formula of them over time.
 - **Input parameters**, and which input contributes most to the uncertainty. SimuLancer [tells how much the observed data adds](../methods/input-uncertainty.md) in all, by resampling it.
 - **Optimization** as broad as OptQuest's: SimuLancer searches up to six decisions, from the current values or from the best of combinations spread over their ranges, one step at a time, for one key result, and can keep another key result within a target (such as the least cost with throughput at least 60 /h). It isn't a metaheuristic like OptQuest's: past its start, it only looks near the best it has found.
 - **Maturity.** A vendor with support, courses and consultants. SimuLancer is young, has one maintainer, and its model format can still change.
@@ -163,7 +162,7 @@ The biggest difference is where parts wait:
 | **Functions** | Formulas on attributes, variables and `now` |
 | **Elements**: failure | `failures` on a server |
 | **Elements**: material (bill of materials) | An assembly's kit (`assembles`); restocking a queue from a source (`restocks`, `reorder_point`) |
-| **Elements**: tally, state and output statistics | Built-in results, and the model's [measures](../definitions/measures.md): the time between two points, parts through an object, parts in some objects together, and an expression for each part (a tally). A variable's mean and highest over time (a state statistic) |
+| **Elements**: tally, state and output statistics | Built-in results, and the model's [measures](../definitions/measures.md): the time between two points, parts through an object, parts in some objects together, an expression for each part (a tally), and a formula followed over time (`track`, a state statistic of variables and the parts in objects). A variable's mean and highest over time |
 | **Elements**: timer, monitor | None |
 | **Input parameters** (sample size error, response sensitivity) | Fitting a distribution to data: `simulancer fit` and *Fit from data…* on the Modeling page, or the data as they are with `empirical(...)` ([Using observed data](../definitions/data-files.md#using-observed-data)). Sample size error and response sensitivity: not yet |
 | Your own objects (subclassed or built from processes) | None: models use the built-in objects; the [templates](../getting-started.md) are the starting points |

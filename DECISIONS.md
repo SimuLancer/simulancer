@@ -77,7 +77,8 @@
   - `weibull(shape, scale)`, added 2026-10-09
   - `gamma(shape, scale)`, added 2026-10-09
 
-  Arguments can be positional or named. Shape parameters are plain numbers without units; every other argument is a time. There's no `normal`, since it can go negative.
+  Arguments can be positional or named. Shape parameters are plain numbers without units; every other argument is a time. There was no `normal`, since it can go negative; see below for why it was added.
+  - `normal(mean, sd)`, added 2026-12-10 (#225): cut at zero by drawing again. It's the first distribution most modelers reach for, and other tools' examples use it everywhere, so its absence was the first wall someone coming from them hit. Drawing again (rather than clipping to zero, which would pile draws up at exactly 0) keeps the shape; with `mean` positive, at least half the draws are kept. `Distribution::mean` gives the cut normal's actual mean (μ + σφ(α)/(1 − Φ(α)), α = −μ/σ), and `validate` writes `cut at 0` when the mean is less than 3 sd from zero. Validated against Pollaczek-Khinchine (M/G/1, normal service). `simulancer fit` tries a normal (cut at zero, as drawn) only when the data's mean is at least 3 sd above zero; nearer, the cut would move its mean away from the data's, and skewed data fit a lognormal or gamma better. Names from other tools (`EXPO`, `NORM`, `TRIA`, `ERLA`, Simio's `Random.Normal`, a capitalized `Normal`) get a message with the name and form used here, and what has no counterpart (beta, Poisson, Johnson) says so.
 - Weibull is the standard choice for failures that get more likely with age (shape > 1) or less likely (shape < 1); shape 1 is exponential. Gamma fits repair and process times with a mode above zero. Sampling:
   - Weibull: inverse transform, one number per draw.
   - Gamma: Marsaglia–Tsang rejection, which uses a varying number of draws. This doesn't hurt common random numbers: each input has its own stream, so its k-th sample is the same in both scenarios however many draws each sample took.
@@ -380,6 +381,15 @@ The help opened the public site, so on a company network that blocks it, or a pl
   - **Only what the pages use.** The plugin downloaded every font subset Google offers and Mermaid (3.5 MB), the diagram library Material loads only for a page with a Mermaid diagram; no page has one, so it's left out (`assets_exclude`; a page that adds a diagram must remove that line, or the app's copy fetches it from unpkg). This is SimuLancer's own documentation only: a project's documentation in the app is rendered by `markdown.rs`, which never ran Mermaid. `mkdocs_hooks/offline_fonts.py` then drops the `@font-face` rules whose characters no page uses (Cyrillic, Greek extended), and their files: 832 KB of fonts became 568 KB, and the site 13 MB became 8.8 MB. It reads the built pages, so a page that starts using Cyrillic gets it back on the next build. Weights can't be trimmed: Roboto comes as a variable font, one file per alphabet and style for every weight.
 - **Safe paths:** only plain names are served from the folder: `..`, `.`, backslashes and drive letters are refused, also when percent-encoded. A folder without its slash redirects to it, since the site's links are relative.
 - **The tarball's `docs/`** used to be the Markdown sources; it's the built site now. The sources stay in the repository.
+
+## Messages for a model's shape (2026-12-10, issue #227)
+
+Mistakes in a model's logic were explained in its terms, but mistakes in its shape came from the YAML reader as they were: `invalid u32`, `expected mapping start`, ``missing field `seed` ``. They read like the program's internals, at the moment a newcomer is deciding whether the tool is for them.
+
+- **Rewritten where the reader stops** (`crates/model/src/messages.rs`): the message is matched, and the key and value at its position are read from the line, so it can say "`replications` must be a whole number, like `30`, not `ten`", that a list was given where named entries go, that a key needs its settings under it (with the likely indentation slip), a tab, a key written twice, an unclosed quote, and how to write a missing required key. Messages it doesn't know pass through unchanged.
+- **Did you mean:** an unknown field, or a connection to an object that doesn't exist, names the closest one when it's within two edits (one for names of four letters or fewer).
+- **`seed` is optional,** 1 by default, so a model's results still repeat; `validate` prints the seed in use. It was the one required key a newcomer had no reason to know.
+- **Still one at a time:** the reader stops at the first shape mistake, so the next shows on the next check. Reporting them all would need a reader that keeps going; the logic checks after it already report every problem at once.
 
 ## Lowering the bus factor (2026-11-27, issue #101)
 
@@ -1303,12 +1313,28 @@ The user's concern: the pages could fill up as features are added one by one, th
 - **Every feature issue says where it goes** in the UI before it's implemented, and the pull request shows a screenshot of it.
 
 
+## Recording the animation (2026-12-10, issue #222)
+
+To show a model to someone without it, people recorded their screen. **Record** under the animation does it from the page.
+
+- **The browser's own recorder** (`MediaRecorder` on the canvas's stream, 30 frames a second): nothing on the server, no encoder in the binary. MP4 where the browser records one, WebM otherwise.
+- **What's in it:** the canvas as it plays, at the speed being watched. The clock and the counts are HTML over the canvas, so while recording they're drawn into it, and the page's background (CSS behind a transparent canvas) is painted in too. It stops with **Stop recording** or at the run's end, and downloads named for the run.
+- **Left for later:** a size of its own (1080p, square for posts) and frames rendered one at a time at a fixed rate, independent of how fast the computer draws. Today the video has the animation's size on the page.
+
 ## Time before the first event (fixed 2026-11-30)
 
 - **The bug:** time averages were first sampled at the first event. In a run without a warm-up whose first event comes after time 0 (everything follows a schedule that starts at 08:00), the hours before it counted with the averages' starting values: on shift, nothing busy. A machine on 08:00-16:00 weekdays read 75.0% off shift instead of 76.2%, and its *busy* and *idle* were shares of a working time 8 hours too long. Found while building costs (#133) and capacity by time of day (#134).
 - **The fix:** the engine samples the state once at time 0, before the first event.
 - **Results change:** only the bank-branch template, which has no warm-up and opens at 09:45. Waits and throughputs don't move; the shares of working time do: tellers' busy 60.2% → 64.8%, advisors' 66.2% → 71.2%, and *off shift* about 1.5 points higher. The pinned copy is updated. Models with a warm-up, or with an event at time 0, give the same results.
 
+
+## Excel workbooks as data files (2026-12-10, issue #217)
+
+Data files were CSV only, and most of the data a model reads lives in Excel workbooks: each sheet had to be exported, again whenever it changed.
+
+- **In a model:** `file: data/plant.xlsx` reads the first sheet and `data/plant.xlsx#Times` the sheet named Times, wherever a CSV file goes (observed data, `empirical`/`discrete`, arrival times, tables). `#` because it works the same in every place that takes a path, with no new key in each. The sheet is turned into the CSV text the rest already reads (`crates/cli/src/workbook.rs`), so nothing downstream changed; a run keeps that text as its input, at the sheet's path.
+- **Read with `calamine`** (pure Rust, no default features): the binary stays static. Formulas give the values Excel saved; a date or time cell gives Excel's number of days, said in the docs rather than guessed at (a time-formatted cell could be a clock time or a duration). An error cell stops with its address.
+- **On the Modeling page, a workbook added to the Data tab becomes a CSV file per sheet with data**, not a binary in the project: the history then shows what changed, a file can be removed on its own, and the rest of the page (columns, previews, tables) is unchanged. A workbook already in a project's `data/` (put there with git) is listed a sheet at a time. *Fit from data…* takes a workbook too and asks which sheet when there are several.
 
 ## Capacity by time of day (2026-11-29, issue #134)
 
@@ -1326,6 +1352,14 @@ The user's concern: the pages could fill up as features are added one by one, th
 - **Tested** (`crates/engine/tests/capacity_by_time.rs`): profile values and changes (past midnight, no change where two periods have the same value); a profile that never changes gives exactly the results of the plain number; a slot that closes finishes its part first; units off duty hand out nothing until more come on; utilization and off shift as shares of the capacity on duty (50% and 25% in a 2-then-4 day, servers and resources); waits match Erlang C period by period within 5% (c = 2 then 3, 12 h periods); after a `finish_work` shift the work in hand keeps the shift's capacity (identical to a fixed capacity); the errors. Also a scenario changing one period, a decision on one period, and the Modeling page's periods editor in the browser test. Every example's pinned results are unchanged.
 
 
+## Results as Excel workbooks (2026-12-10, issue #218)
+
+Results came as JSON, CSV, Parquet and the HTML report; whoever reads them in a spreadsheet rebuilt the table by hand from the CSV.
+
+- **What goes in:** a run's workbook has the project's key results, every measure (mean, ± 95% CI, sd, min, max, replications) and every replication, a column per measure; a comparison's has each scenario's key results against the current setup (now, the scenario, the change with its range, the verdict and the sentence), then every measure of each alternative. Numbers are in the units the report shows (minutes or hours by the mean, percentages for shares, per hour), as numbers rather than text, with the unit in its own column, so they chart at once; a difference of percentages says it's in points.
+- **Made on request** (`runs/{id}/files/results.xlsx`, `comparisons/{id}/results.xlsx`), not written with every run: it's built from what the run keeps, so old runs have it too, and nothing grows on disk. The command line writes one with `--excel`, on `run` and `compare`.
+- **Written with `rust_xlsxwriter`** (pure Rust, no default features), stacked on #217's `calamine`, which the tests use to read the files back.
+
 ## Costs (2026-11-29, issue #133)
 
 - **Rates on the objects** (`cost:` on sources, servers, queues, vehicles and resources), as plain numbers. Servers, resources and vehicles take `per_hour` (each unit, on shift, busy or not), `busy_per_hour` (on top, while busy) and, except vehicles (no schedule), `overtime_per_hour` (defaults to `per_hour`). Sources take `per_part` (each part that comes in: lost arrivals don't count; deliveries, when restocking) and, when restocking, `per_order`. Queues take `per_part_hour` (holding stock, or a customer's wait). A rate an object doesn't take is an error that lists the ones it does.
@@ -1340,6 +1374,14 @@ The user's concern: the pages could fill up as features are added one by one, th
 - **Report:** total cost and cost per part as headline tiles, and a *What it costs* section with each object's cost and share of the total.
 - **Left out:** per-use costs (each time a resource is seized), costs by part type, value-added and non-value-added time, conveyor and transport costs (other than through their vehicles), fixed costs that don't scale with capacity, and a cost breakdown per object (idle and busy separately). Each can be added as a rate or a measure without changing these.
 
+
+## Measures followed over time (2026-12-10, issue #224)
+
+A model's measures recorded a formula for each part (a tally) and its variables reported their mean and highest over time, but nothing gave the average over time of a formula: the parts in a group of queues weighted any way, a WIP limit's share of the time it's reached. The Arena and Simio pages listed it as missing.
+
+- **`{ track: "<formula>" }`**: the formula reads the model's variables and the parts in servers and connections, `name.parts`. That's a new word in formulas, allowed only here: it needs no part, and every other formula is worked out for a part. It can't read a part's attributes, `now` (it's followed between events) or draw at random.
+- **In the engine:** the measure keeps the places it reads, numbered after the variables, and after each event (`sample_state`, where every object's count is brought up to date) its formula is worked out with the variables and those counts and added to a time-weighted average with its minimum and maximum. Only models with a `track` pay for it. A condition is 1 or 0, so its mean is the share of the time it holds (reported as a percentage).
+- **Validated** against M/M/1 (Lq, L and the probability someone waits, ρ²) and checked equal to the queue's own mean parts replication by replication.
 
 ## Custom measures (2026-11-29, issue #135)
 
@@ -1356,6 +1398,14 @@ The user's concern: the pages could fill up as features are added one by one, th
 - **Modeling page:** a *Measures* item in Definitions, editor on the right (the UI placement rule): kind, objects as pickers, part types as checkboxes, the condition as a formula field. Renaming an object, a part type or an attribute renames it in the measures; a measure can be renamed (key results follow). Scenario changes can now start a `measures` section.
 - **Left out:** a measure of any expression (Arena's Record of an expression, Simio's output statistics), the time between two points per visit when the stretch loops on itself in more complex ways, percentiles and maximums of custom times, counts per period, levels by part type, and a "share of parts" (a count over another count).
 
+## Match and Search (2026-12-10, issue #223)
+
+The Arena page listed four logic modules with no counterpart. Two are here; Pickup and Dropoff aren't yet.
+
+- **Search** is a queue's `order` by a formula: `{ lowest: "due - now" }`, `{ highest: "type == rush" }`. An attribute name still means the attribute (same results as before); anything else is a formula of the part's attributes and the variables, worked out as the part joins and kept as its place in line (it can't draw at random). Searching a queue at the moment a part is taken, as Arena does, would need the queue re-sorted whenever a variable changes; ordering on joining covers the cases we've met.
+- **Match** is a queue's `hold: { match: [other queues], by: attribute }`: the queues wait until each has a part (with the same value of `by`), then one from each goes on, together. It's declared once, on one queue; the others are listed and have no hold of their own, so a queue can't be in two matches. In the engine it's a gate like a signal's: it counts the parts at the front let go, checked each time a part joins one of the queues. With `by`, the part with the matching value moves up to just behind those already let go. Parts joining a held queue never go ahead of parts already let go (signals had the same gap, fixed with it).
+- **Pickup and Dropoff** need a part that carries other parts and puts them down again with their own attributes and clocks. Parts are copied by value all through the engine, so that's a change of its own; #223 stays open for it.
+
 ## Kanban line template (2026-12-01, issue #146)
 
 - **Why a template:** the question was whether pull production needs Hold/Signal (#103). It doesn't: kanban and CONWIP cards are resources parts carry (`takes`/`gives_back`). The docs only said so in passing, so the Arena map's "Hold, Signal: Not yet" read as a gap. A template shows it working, and its README names the tools. This is an exception to "each feature goes in an existing template" (2026-10-24). Pull is a way of running a whole line, and no existing template can show it: the assembly line's conveyors already cap work in process, and the bike assembly uses carried resources for its carts.
@@ -1368,3 +1418,11 @@ The user's concern: the pages could fill up as features are added one by one, th
   - One pool of 17 cards for both lengths (CONWIP) was measured: the saws take turns, the long shelf ends up holding the cards, short-shaft orders are never filled from stock, and the line ships 8 orders an hour instead of 10. The README explains this instead of offering it.
 - **Decisions:** cards per length. With 10 and 7 cards, 89% of short-shaft orders and 98% of long-shaft ones are filled from stock, with 8.7 shafts on the shelves and 6.0 on the floor. Moving two cards from long to short (12 and 5) cuts the order lead time by 10% with the same stock. Short cards start at 3: with 2, the short shafts' loop barely keeps up, orders wait 2.2 hours on average.
 - **Results:** throughput doesn't move with the cards (it's the demand), but it shows on the page to make that point. The waits for each length aren't key results: with 400 replications they're still ±12% and ±18% (a few long stock-outs), so the share filled from stock stands for service. The run is 400 replications (the order lead time needed ~330 for ±5%), 28 days after a 7-day warm-up: every card starts work at time 0, and the warm-up check suggests up to 4 days with 24 cards per length (5.5 in an early version of the model).
+
+## Servers that can't keep up (2026-12-10, issue #230)
+
+A model where more parts reach a server than it can take ran, and its queue grew without end; the only sign was the warm-up check's "the parts in the system don't settle". The model alone often says so before any run.
+
+- `crates/cli/src/overload.rs` carries arrival rates from the sources along the connections where the model alone fixes them: a source with a mean time between arrivals (or a rate by time of day) and no schedule; routing by fixed shares (one output, probabilities, in turn); servers that pass on what they take (single or batch, no split). Loops are left unknown, as are schedules, routing by room or condition, assembly and splits. A server's rate is capacity / mean process time × availability between failures.
+- **Only a server fed by connections without a limit** is warned about. Behind a limited queue or conveyor the excess blocks the source or loses parts, which the model shows as results (conveyor-line's source is blocked 7% of the time by design); the first version warned there too and was wrong.
+- Said by `validate`, by `run` after its table, and by the Modeling page above the diagram (the check endpoint's new `warnings`, also asked when a project opens). Nothing is said where a rate isn't known, rather than something wrong.

@@ -11,6 +11,7 @@
 | `events.jsonl` | The event log behind the animation, for one replication, when the model asks for it (`outputs.event_log: jsonl`). |
 | `events.parquet` | The same events in Parquet, for analysis, when the model asks for it (`outputs.event_log: parquet`). |
 | `layout.json` | The drawing the animation uses, when the model has a layout file. |
+| `results.xlsx` | With `run --excel`, and from the web app's **Excel** link: every measure (with its interval, sd, min and max) and every replication as an Excel workbook, in the units the report shows, as numbers ready to chart. On the web app it starts with the project's key results. `compare --excel` writes `comparison.xlsx`, every measure of both models with the difference and its interval. |
 
 The same model with the same seed gives byte-identical files, whatever the number of threads.
 
@@ -55,6 +56,12 @@ The same model with the same seed gives byte-identical files, whatever the numbe
 - **All measures:** the full table.
 
 Every chart has tooltips with the confidence intervals, and every value is also in the table, so nothing depends on hovering.
+
+## Recording the animation
+
+**Record**, under the animation on the Modeling page, records it as a video file while it plays, at the speed being watched, until **Stop recording** is clicked or the run ends; the clock and the counts are drawn into the video. It's MP4 where the browser records one (recent Chrome and Safari) and WebM otherwise (Firefox); a WebM file plays in browsers and most players, and a converter turns it into MP4 for a tool that needs one. The file is named for the run. The video has the animation's size on the page: make the window that size first, or zoom with **Fit**.
+
+![A frame of a recorded animation, with its clock](images/animation-recording.webp)
 
 ## `summary.json`
 

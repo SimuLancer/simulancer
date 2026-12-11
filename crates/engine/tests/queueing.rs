@@ -226,6 +226,26 @@ fn mg1_lognormal() {
 }
 
 #[test]
+fn mg1_normal() {
+    // mean 42 s, sd 12 s: the cut at zero (3.5 sd away) changes the moments
+    // by less than 1e-4, so the normal's own E[S²] stands.
+    let (mean, sd) = (42.0, 12.0);
+    let s = spec(&single_queue(
+        "exponential(1 min)",
+        "    process_time: \"normal(mean: 42 s, sd: 12 s)\"",
+        None,
+    ));
+    let w = mg1_time_in_system(1.0 / 60.0, mean, sd * sd + mean * mean);
+    check(
+        &replications(&s),
+        "M/G/1 (normal) time in system",
+        w + TRANSIT,
+        0.02,
+        time_in_system,
+    );
+}
+
+#[test]
 fn mg1_empirical() {
     // empirical(20, 30, 45, 50, 70) s: piecewise linear, each of the 4 gaps
     // a quarter likely. Over a gap [a, b], E[S] = (a + b) / 2 and
@@ -613,6 +633,37 @@ fn mm1_with_a_queue_waits_as_the_formula_says() {
     check(&results, "M/M/1 90th percentile wait (s)", p90, 0.03, |r| {
         r.conveyors[0].times.as_ref().unwrap().quantile(0.9)
     });
+}
+
+#[test]
+fn formulas_followed_over_time_match_the_formulas() {
+    // M/M/1 with ρ = 0.8: Lq = ρ² / (1 − ρ) = 3.2 waiting; L = ρ / (1 − ρ) = 4
+    // in the queue and at the server; the queue is empty unless two or more
+    // are there, so it holds someone with probability ρ² = 0.64 (#224).
+    let yaml = queue_line("exponential(1 min)", "exponential(0.8 min)", None, "wait").replace(
+        "experiment:",
+        "measures:\n  waiting: { track: \"line.parts\" }\n  both: { track: \"line.parts + server.parts\" }\n  someone_waits: { track: \"line.parts > 0\" }\nexperiment:",
+    );
+    let results = replications(&spec(&yaml));
+    check(&results, "M/M/1 Lq over time", 3.2, 0.03, |r| {
+        r.measures[0].over_time.mean
+    });
+    check(&results, "M/M/1 L over time", 4.0, 0.03, |r| {
+        r.measures[1].over_time.mean
+    });
+    check(
+        &results,
+        "M/M/1 share of time someone waits",
+        0.64,
+        0.01,
+        |r| r.measures[2].over_time.mean,
+    );
+    // The same as the queue's own mean parts, replication by replication.
+    for r in &results {
+        assert!((r.measures[0].over_time.mean - r.conveyors[0].mean_parts).abs() < 1e-9);
+        assert_eq!(r.measures[2].over_time.min, 0.0);
+        assert_eq!(r.measures[2].over_time.max, 1.0);
+    }
 }
 
 #[test]

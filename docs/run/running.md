@@ -12,6 +12,10 @@ A run plays the model's experiment: its replications, each for the run length af
 
     The replications, run length, warm-up and seed are under *Definitions › Experiment*.
 
+    While a run goes, **Cancel** under its progress bar (or the × next to it in *History*) stops it, and nothing of it is kept. A shared server also refuses a run far bigger than usual: see [Sizing](../deploy.md#sizing).
+
+    ![A run in progress, with Cancel under its progress bar](../images/run-cancel.webp)
+
 === "Command line"
 
     ```console

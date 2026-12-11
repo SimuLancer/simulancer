@@ -362,6 +362,27 @@ impl Projects {
 
     /// The data files in the working copy's `data/` folder: (path, contents),
     /// by name.
+    /// A file of the working folder or of a published version, as bytes.
+    pub fn read_optional_bytes(
+        &self,
+        id: &str,
+        version: Option<&str>,
+        file: &str,
+    ) -> Result<Option<Vec<u8>>, String> {
+        let dir = self.dir(id)?;
+        match version {
+            None => match fs::read(dir.join(file)) {
+                Ok(bytes) => Ok(Some(bytes)),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                Err(e) => Err(e.to_string()),
+            },
+            Some(v) => {
+                let tag = self.version_tag(id, v)?;
+                Ok(git_bytes(&dir, &["show", &format!("{tag}:{file}")]).ok())
+            }
+        }
+    }
+
     pub fn data_files(&self, id: &str) -> Result<Vec<(String, String)>, String> {
         let dir = self.dir(id)?.join(DATA_DIR);
         let Ok(entries) = fs::read_dir(&dir) else {
@@ -372,8 +393,19 @@ impl Projects {
             .filter_map(|e| {
                 let path = format!("{DATA_DIR}/{}", e.file_name().to_str()?);
                 simulancer_model::check_data_path(&path).ok()?;
-                Some((path, fs::read_to_string(e.path()).ok()?))
+                // A workbook is listed a sheet at a time: `data/plant.xlsx#Times`.
+                if crate::workbook::is_workbook(&path) {
+                    let sheets = crate::workbook::sheets(&fs::read(e.path()).ok()?).ok()?;
+                    return Some(
+                        sheets
+                            .into_iter()
+                            .map(|(sheet, text)| (format!("{path}#{sheet}"), text))
+                            .collect(),
+                    );
+                }
+                Some(vec![(path, fs::read_to_string(e.path()).ok()?)])
             })
+            .flatten()
             .collect();
         files.sort();
         Ok(files)

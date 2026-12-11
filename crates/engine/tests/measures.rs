@@ -254,3 +254,24 @@ fn record_errors() {
     );
     assert!(errors("  a: { record: rework, at: nowhere }\n").contains("there's no `nowhere`"));
 }
+
+#[test]
+fn track_errors() {
+    let errors = |measures: &str| match simulancer_model::load_str(&format!(
+        "{CELL}measures:\n{measures}"
+    )) {
+        Ok(_) => panic!("expected an error"),
+        Err(e) => e
+            .diagnostics()
+            .iter()
+            .map(|d| d.message.clone())
+            .collect::<Vec<_>>()
+            .join("\n"),
+    };
+    assert!(errors("  a: { track: rework }\n").contains("not a part's attributes"));
+    assert!(errors("  a: { track: \"now / 2\" }\n").contains("can't read `now`"));
+    assert!(errors("  a: { track: \"uniform(1, 2)\" }\n").contains("can't draw at random"));
+    assert!(errors("  a: { track: \"1\", at: shipping }\n").contains("takes no `at`"));
+    assert!(errors("  a: { track: shipping }\n").contains("isn't an attribute"));
+    assert!(errors("  a: { track: \"nowhere.parts\" }\n").contains("`nowhere`"));
+}
