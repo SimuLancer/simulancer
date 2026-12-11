@@ -393,6 +393,12 @@ check("off shift" in measures, "schedule measures in the report")
 report_doc = "document.querySelector('iframe.report').contentDocument"
 check(b.js(f"return [...{report_doc}.querySelectorAll('h2')].some(h => h.textContent === \"The line's V-graph\")"), "a line's report has its V-graph")
 check("process time depends on the part type" in measures and b.js(f"return {report_doc}.querySelectorAll('.vg-machines tbody tr').length") == 2, "the V-graph says what it can't know")
+# A narrow interval keeps a significant digit instead of reading ± 0.0 (#228);
+# below the sixth decimal it's rounding noise, shown as zero.
+# (wrappedJSObject: the page's own globals, past Marionette's sandbox.)
+zero_ci = b.js("""const f = document.querySelector('iframe.report').contentWindow, w = f.wrappedJSObject || f;
+  return w.eval('data.measures').filter(m => m.half_width * w.formatFor(m).scale >= 5e-7).map(m => w.ci(m)).filter(t => /^± 0([.,]0*)?( |%|$)/.test(t))""")
+check(not zero_ci, f"no nonzero interval shows as zero: {zero_ci}")
 # New projects record an animation.
 click_text(".results-bar button", "Animation")
 b.wait("return document.querySelector('.animation canvas') !== null", 30)
