@@ -276,7 +276,9 @@ function layoutTree() {
     if (c) resources[name] = { position: [r(c.at[0]), 0, r(c.at[1])], ...(c.model ? { model: c.model } : {}) };
   }
   return {
-    units: "m", objects, conveyors,
+    units: "m",
+    ...(state.layout.floor && state.layout.floor !== "plain" ? { floor: { model: state.layout.floor } } : {}),
+    objects, conveyors,
     ...(Object.keys(vehicles).length ? { vehicles } : {}),
     ...(Object.keys(entities).length ? { entities } : {}),
     ...(Object.keys(connections).length ? { connections } : {}),
@@ -764,6 +766,10 @@ function diagramToolbar() {
   return el("div", { class: "toolbar" },
     tool("Delete", deleteSelected, { id: "delete", disabled: state.selected?.section ? null : true, title: "Delete the selected object or conveyor" }),
     el("span", { style: "flex: 1" }),
+    // The floor under the drawing, here and in the animation (#219).
+    el("label", { class: "floor-choice" }, "Floor",
+      el("select", { id: "f-floor", onchange: e => { state.layout.floor = e.target.value === "plain" ? null : e.target.value; state.layoutChanged = true; renderEditor(); } },
+        FLOOR_CHOICES.map(([v, text]) => el("option", { value: v, selected: (state.layout.floor || "plain") === v || null }, text)))),
     // Arrows alone: the direction says which is which, and the tooltip names it.
     el("button", { class: "icon-btn", id: "undo", onclick: undo, disabled: state.undo.length ? null : true, title: "Undo (Ctrl+Z)", "aria-label": "Undo" },
       svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: "M9 14 4 9l5-5" }), svg("path", { d: "M4 9h10.5a5.5 5.5 0 0 1 0 11H11" }))),
@@ -1035,6 +1041,9 @@ function diagram(tree) {
     viewBox: `${b.minX - 2} ${b.minZ - 1} ${b.maxX - b.minX + 4} ${b.maxZ - b.minZ + 2}`,
     role: "img", "aria-label": `Diagram of ${tree.name}`, class: state.connect ? "connecting" : "",
   });
+  // The floor first, under everything (#219).
+  const floor = artFloorSvg(layout.floor, b);
+  if (floor) root.append(floor);
   // Connection labels go on top of everything, so a parked vehicle or a
   // nearer object doesn't hide them.
   const labels = [];

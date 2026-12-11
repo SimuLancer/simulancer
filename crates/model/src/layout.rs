@@ -91,6 +91,8 @@ pub struct Layout {
     pub resources: Vec<PlacedObject>,
     /// Connections the layout says how to draw, in model order.
     pub connections: Vec<DrawnAs>,
+    /// One of [`FLOORS`]; `None` for a plain floor.
+    pub floor: Option<String>,
 }
 
 /// How each kind of connection can be drawn; the first is its default.
@@ -99,6 +101,9 @@ pub const CONNECTION_LOOKS: &[(&str, &[&str])] = &[
     ("queue", &["lane", "roller", "floor_area"]),
     ("transport", &["route", "aisle", "road"]),
 ];
+
+/// What the floor under the drawing can look like; `plain` is the default.
+pub const FLOORS: &[&str] = &["plain", "concrete", "tiles", "epoxy"];
 
 /// How a fleet's vehicles, or a part type's parts, are drawn.
 #[derive(Debug, Clone)]
@@ -156,6 +161,8 @@ struct RawLayout {
     /// How conveyors, queues and transports are drawn.
     #[serde(default)]
     connections: OrderedMap<RawLook>,
+    /// What the floor under the drawing looks like.
+    floor: Option<RawLook>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -491,6 +498,24 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
             });
         }
     }
+    // The floor: a look it doesn't know is a warning, and draws plain.
+    let floor = match &raw.floor {
+        Some(f) if FLOORS.contains(&f.model.value.as_str()) => {
+            (f.model.value != "plain").then(|| f.model.value.clone())
+        }
+        Some(f) => {
+            warnings.push(Diagnostic {
+                position: pos(&f.model.referenced),
+                message: format!(
+                    "the floor can't be drawn as `{}` (it can be {}); it's drawn plain",
+                    f.model.value,
+                    FLOORS.join(", ")
+                ),
+            });
+            None
+        }
+        None => None,
+    };
     if errors.is_empty() {
         Ok((
             Layout {
@@ -500,6 +525,7 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
                 entities,
                 resources,
                 connections,
+                floor,
             },
             warnings,
         ))

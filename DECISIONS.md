@@ -1199,6 +1199,15 @@ The idea comes from `siamese-optimizer`, the project's predecessor: plot a line'
 - **Documentation** moves from `gustavofurtado.com/SimuLancer/` (which a repository gets only on the user's profile) to `simulancer.github.io/simulancer/`. The pages' **?** link, the README, the docs and the deploy files point there.
 - **Docker image:** the next release publishes `ghcr.io/simulancer/simulancer` (the release job names it after the repository). Images up to v0.3.0 stay at `ghcr.io/gusfurtado/simulancer`, and the docs keep that address until the first image is out at the new one. v0.4.0 is that first image: its release points the docs to `ghcr.io/simulancer/simulancer`.
 
+## A floor under the drawing (2026-12-10, issue #219)
+
+The drawing sat on the page's background. A floor makes it read as a plant at a glance, and a grid gives the scale for free.
+
+- **In the layout,** like an object's look: `floor: { model: concrete }`, one of `plain` (the default), `concrete` (1 m grid), `tiles` (60 cm) and `epoxy` (a line every 5 m). Another look is a warning and draws plain, as for objects. On the Modeling page it's a **Floor** list in the diagram's toolbar: it's the drawing's, not any object's.
+- **Colors are theme variables** (`--floor-*`, light and dark), neutral and close to the page's, so the server states (busy, blocked, failed, idle, off shift) keep their contrast in all six themes; nothing on the floor is colored.
+- **The area** is the drawing's bounds with 1.5 m around, in whole grid steps. In the animation the grid fades in between 8 and 16 pixels apart, so a zoomed-out floor isn't noise.
+- Walls, doors and rooms are left out; a floor plan image behind the drawing is #221.
+
 ## Class themes (2026-11-25)
 
 The theme settings planned above, shared with the other apps that take their icon from the RPG-class set: six themes, one per class (Violet Wizard, Crimson Dragoon, Forest Ranger, Cobalt Paladin, Amber Monk, Teal Necromancer), each light and dark.

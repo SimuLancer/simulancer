@@ -248,6 +248,8 @@ function layoutOf(graph, layout) {
   const drawn = {}, fleets = {}, types = {}, crews = {}, lines = {};
   // How connections are drawn (#220): a road, an aisle, a roller table.
   for (const [name, c] of Object.entries(layout?.connections || {})) if (c.model) lines[name] = c.model;
+  // What the floor under the drawing looks like (#219); none is plain.
+  const floor = layout?.floor?.model || null;
   for (const [name, o] of Object.entries(layout?.objects || {})) if (o.model) drawn[name] = o.model;
   for (const [name, f] of Object.entries(layout?.vehicles || {})) if (f.model) fleets[name] = f.model;
   for (const [name, t] of Object.entries(layout?.entities || {})) if (t.model) types[name] = t.model;
@@ -260,9 +262,9 @@ function layoutOf(graph, layout) {
     const paths = {};
     for (const [name, c] of Object.entries(layout.conveyors)) paths[name] = c.path.map(p => [p[0], p[2]]);
     placeQueues(graph, positions, paths);
-    return { positions, paths, drawn, fleets, types, crews, lines };
+    return { positions, paths, drawn, fleets, types, crews, lines, floor };
   }
-  return { ...autoLayout(graph), drawn, fleets, types, crews, lines };
+  return { ...autoLayout(graph), drawn, fleets, types, crews, lines, floor };
 }
 
 // --- links from the documentation to the model (#178) ------------------------------------------
@@ -979,7 +981,8 @@ async function startAnimation(container, run) {
     // What a part looks like: its type's look in the layout (a box by default).
     const partLook = part => typeLooks[replay.typeOf(part)] || typeLooks[0];
 
-    // Floor first: queue lanes, transport routes and belts.
+    // Floor first: its look, then queue lanes, transport routes and belts.
+    artFloorCanvas(ctx, layout.floor, b, X, Y, scale);
     for (const path of Object.values(paths)) {
       if (path.strokes) {
         artLineCanvas(ctx, path.points, path.strokes, X, Y, scale);
