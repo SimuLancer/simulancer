@@ -13,6 +13,7 @@ A simulator can be wrong in ways nobody notices: a queue that serves in the wron
 | M/G/1 with failures while busy (preemptive resume) | Pollaczek-Khinchine on the completion time: service plus the repairs during it | time in system, share failed, share busy |
 | Two M/M/1 in series | Burke's theorem | time in system |
 | M/M/1/5, arrivals lost when full | Finite-capacity formulas and PASTA | share of arrivals lost, time in system |
+| M/M/1 with a queue, ρ = 0.8, and measures followed over time | Lq = ρ²/(1 − ρ), L = ρ/(1 − ρ), and the share of the time anyone waits, ρ² | a formula of the parts in the queue, of the queue and the server, and a condition |
 | Two exponential machines with a buffer of 2 between them, blocking after service, the first never starved | A Markov chain, solved in the test and checked against its closed form (Buzacott & Shanthikumar) | throughput, first machine blocked, second machine starved, parts in the buffer |
 | Base stock: one-for-one restocking (S = 5), Poisson orders, exponential lead times, orders wait for stock | M/M/S with Erlang C: the S units are servers, busy while being replaced (Palm's theorem) | out of stock, order wait, on order, on the shelf |
 | Arrivals in groups of 4 (M^X/M/1), ρ = 0.8 | Pollaczek-Khinchine with Erlang group service, plus each part's place in its group | time in system, parts waiting |

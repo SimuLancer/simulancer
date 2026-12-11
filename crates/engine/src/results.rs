@@ -183,6 +183,17 @@ pub struct MeasureResult {
     pub count: u64,
     /// A level: the time-weighted mean of the parts in its objects.
     pub mean_parts: f64,
+    /// A formula followed over time: its time-weighted mean, min and max.
+    pub over_time: OverTime,
+}
+
+/// A value followed over the measured period.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct OverTime {
+    /// Time-weighted mean.
+    pub mean: f64,
+    pub min: f64,
+    pub max: f64,
 }
 
 /// A variable over the measured period.
@@ -347,7 +358,6 @@ impl TimeAverage {
     }
 
     /// The value it holds now.
-    #[cfg(debug_assertions)]
     pub fn current(&self) -> u64 {
         self.value
     }
@@ -417,6 +427,61 @@ impl FloatAverage {
             mean: if span > 0.0 { area / span } else { self.value },
             max: self.max,
             last: self.value,
+        }
+    }
+}
+
+/// A formula followed over time (`MeasureKind::Track`): its value × seconds,
+/// summed, and the lowest and highest it reached.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Tracked {
+    area: f64,
+    value: f64,
+    min: f64,
+    max: f64,
+    last: SimTime,
+    start: SimTime,
+    started: bool,
+}
+
+impl Tracked {
+    pub fn set(&mut self, now: SimTime, value: f64) {
+        if !self.started {
+            // The first value: it holds from the start.
+            *self = Tracked {
+                value,
+                min: value,
+                max: value,
+                last: now,
+                start: self.start,
+                started: true,
+                area: 0.0,
+            };
+            return;
+        }
+        self.area += self.value * (now - self.last).as_secs_f64();
+        self.last = now;
+        self.value = value;
+        self.min = self.min.min(value);
+        self.max = self.max.max(value);
+    }
+
+    /// Starts measuring from `now`, keeping the current value.
+    pub fn reset(&mut self, now: SimTime) {
+        self.area = 0.0;
+        self.last = now;
+        self.start = now;
+        self.min = self.value;
+        self.max = self.value;
+    }
+
+    pub fn result(&self, now: SimTime) -> OverTime {
+        let span = (now - self.start).as_secs_f64();
+        let area = self.area + self.value * (now - self.last).as_secs_f64();
+        OverTime {
+            mean: if span > 0.0 { area / span } else { self.value },
+            min: self.min,
+            max: self.max,
         }
     }
 }

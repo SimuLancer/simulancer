@@ -86,6 +86,8 @@ pub struct RawMeasure {
     pub record: Option<Spanned<Scalar>>,
     /// ...as it leaves this object (reaches it, for a sink).
     pub at: Option<Spanned<String>>,
+    /// A formula followed over time: variables and `name.parts`.
+    pub track: Option<Spanned<Scalar>>,
     /// Only these part types.
     pub of: Option<Spanned<RawNames>>,
     /// Only parts for which this condition holds.

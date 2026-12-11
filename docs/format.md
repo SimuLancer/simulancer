@@ -108,7 +108,7 @@ A variable is always a plain number. A held queue's `until` reads only variables
 | `experiment` | yes | `replications` (≥ 1), `run_length` (> 0), `seed`; optional `warmup`, `precision`, `input_uncertainty` (`{ resamples }`, 2 to 200) |
 | `energy_price` | no | what a kWh costs, a number of zero or more |
 | `outputs` | no | `event_log`, `summary`, `throughput_per` |
-| `measures` | no | the model's own measures: `name: { from, to }`, `{ count }`, `{ level }` or `{ record, at }`, optional `of` and `when` (not with `level`); at most 8 with `from` and `to` |
+| `measures` | no | the model's own measures: `name: { from, to }`, `{ count }`, `{ level }`, `{ record, at }` or `{ track }`, optional `of` and `when` (not with `level` or `track`); at most 8 with `from` and `to` |
 | `expect` | no | expected results: `object`, `measure`, `at_least` and/or `at_most`, optional `check` |
 | `observed` | no | what the real system did: `object`, `measure`, `value` or `values`, optional `source`, `close_within` |
 

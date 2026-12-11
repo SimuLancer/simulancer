@@ -805,6 +805,26 @@ fn collect_selected(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult
                 add("measure", &m.name, "minimum", unit, &|r| of(r, |t| t.min));
                 add("measure", &m.name, "maximum", unit, &|r| of(r, |t| t.max));
             }
+            // A formula over time: its time-weighted mean, lowest and highest;
+            // a condition's mean is the share of the time it holds.
+            MeasureKind::Track { time, share, .. } => {
+                let unit = if time {
+                    Unit::Seconds
+                } else if share {
+                    Unit::Fraction
+                } else {
+                    Unit::Count
+                };
+                add("measure", &m.name, "mean", unit, &|r| {
+                    r.measures[i].over_time.mean
+                });
+                add("measure", &m.name, "minimum", unit, &|r| {
+                    r.measures[i].over_time.min
+                });
+                add("measure", &m.name, "maximum", unit, &|r| {
+                    r.measures[i].over_time.max
+                });
+            }
         }
     }
     // The model's variables: their mean over time, and the highest.
@@ -870,6 +890,13 @@ pub fn describe(spec: &Spec, m: &spec::Measure, many: &str) -> String {
             filter,
             ..
         } => format!("`{formula}` on {}{}", leaving(at), only(filter)),
+        MeasureKind::Track { formula, share, .. } => {
+            if *share {
+                format!("Share of the time `{formula}` holds")
+            } else {
+                format!("`{formula}` over time")
+            }
+        }
     }
 }
 

@@ -2807,7 +2807,7 @@ function freeAttributeName(names) {
 /** Applies `rewrite` to every formula in sources' and servers' `sets`, and in measures' `when` and `record`. */
 function rewriteFormulas(tree, rewrite, renameKey = k => k) {
   for (const [m, measure] of Object.entries(tree.measures || {})) {
-    for (const key of ["when", "record"]) {
+    for (const key of ["when", "record", "track"]) {
       if (typeof measure[key] !== "string") continue;
       const next = rewrite(measure[key]);
       if (next !== measure[key]) setChange(`measures.${m}.${key}`, next);
@@ -2871,12 +2871,13 @@ function deleteAttribute(name) {
 
 const measuresOf = tree => Object.keys(tree.measures || {});
 /** A measure's kind, from the keys it has. */
-const measureKind = m => m?.record !== undefined ? "record" : m?.level !== undefined ? "level" : m?.count !== undefined ? "count" : "time";
+const measureKind = m => m?.track !== undefined ? "track" : m?.record !== undefined ? "record" : m?.level !== undefined ? "level" : m?.count !== undefined ? "count" : "time";
 const MEASURE_KINDS = [
   ["time", "Time between two points"],
   ["count", "Parts through an object"],
   ["level", "Parts in some objects together"],
   ["record", "A value for each part"],
+  ["track", "A formula over time"],
 ];
 
 /** Results of the model's own, besides the built-in ones (`measures:`). */
@@ -2908,15 +2909,21 @@ function measureEditor(tree, m) {
         ? [field("Value", `${p}.record`),
           el("p", { class: "hint", style: "margin: -4px 0 8px" }, say("A formula of the part's attributes, the model's variables and now, like now - due; its mean, lowest and highest are reported.")),
           objectChoice(`${p}.at`, say("For each part leaving (or reaching a sink)"), objects)]
-        : [levelChoice(tree, `${p}.level`, [...graph.servers, ...connections])];
+        : kind === "track"
+          ? [field("Formula", `${p}.track`),
+            // The examples stay as code: `.parts` is the formula's word, whatever the model calls them.
+            el("p", { class: "hint", style: "margin: -4px 0 8px" }, say("Followed over time: the model's variables and the parts in servers and connections, like "),
+              el("code", {}, "line_a.parts + line_b.parts"), ", or a condition like ", el("code", {}, "press_in.parts > 5"),
+              " for the share of the time it holds. Its mean over time, lowest and highest are reported.")]
+          : [levelChoice(tree, `${p}.level`, [...graph.servers, ...connections])];
   return el("div", { class: "resource", "data-measure": m },
     el("div", { class: "row", style: "align-items: center" },
       el("input", { value: m, "aria-label": `measure ${m}`, onchange: e => renameMeasure(m, e.target.value.trim()) }),
       el("button", { style: "flex: 0", onclick: () => setChange(measuresOf(tree).length > 1 ? p : "measures", null), title: `Remove ${m}` }, "Remove")),
     kindChoice,
     ...fields,
-    kind === "level" ? null : partTypesChoice(tree, `${p}.of`),
-    kind === "level" ? null : field(say("Only parts for which this holds"), `${p}.when`, "text", [], say("every part")));
+    kind === "level" || kind === "track" ? null : partTypesChoice(tree, `${p}.of`),
+    kind === "level" || kind === "track" ? null : field(say("Only parts for which this holds"), `${p}.when`, "text", [], say("every part")));
 }
 
 /** A new measure of `kind`, keeping the part types and condition of the one it replaces. */
@@ -2925,6 +2932,10 @@ function newMeasure(tree, kind, old = {}) {
   const keep = kind === "level" ? {} : Object.fromEntries(["of", "when"].filter(k => old[k] !== undefined).map(k => [k, old[k]]));
   if (kind === "count") return { count: old.to || old.count || old.at || graph.sinks[0] || graph.servers[0], ...keep };
   if (kind === "level") return { level: graph.servers.slice(0, 1) };
+  if (kind === "track") {
+    const first = CONNECTIONS.flatMap(s => Object.keys(tree[s] || {}))[0] || graph.servers[0];
+    return { track: first ? `${first}.parts` : "0" };
+  }
   if (kind === "record") return { record: attributesOf(tree)[0] || "now", at: old.to || old.count || old.at || graph.sinks[0], ...keep };
   return { from: old.from || graph.sources[0], to: old.to || old.count || old.at || graph.sinks[0], ...keep };
 }
@@ -3001,6 +3012,11 @@ function renameInMeasures(tree, oldName, newName) {
     const next = { ...value };
     for (const key of ["from", "to", "count", "at"]) if (next[key] === oldName) next[key] = newName;
     if ([].concat(next.level ?? []).includes(oldName)) next.level = [].concat(next.level).map(x => x === oldName ? newName : x);
+    // A formula over time reads objects as `name.parts`.
+    if (typeof next.track === "string") {
+      const escaped = oldName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      next.track = next.track.replace(new RegExp(`\\b${escaped}\\.parts\\b`, "g"), `${newName}.parts`);
+    }
     if (!equal(next, value)) setChange(`measures.${m}`, next);
   }
 }
