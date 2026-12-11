@@ -55,13 +55,14 @@ argument     = value | parameter, ":", value ;     (* positional, then named *)
 | `exponential` | `mean` (time) |
 | `uniform` | `min`, `max` (times; `min` < `max`) |
 | `triangular` | `min`, `mode`, `max` (times; `min` ≤ `mode` ≤ `max`, `min` < `max`) |
+| `normal` | `mean`, `sd` (times); cut at zero: a negative draw is drawn again |
 | `lognormal` | `mean`, `sd` (times: of the distribution itself) |
 | `weibull` | `shape` (number), `scale` (time) |
 | `gamma` | `shape` (number), `scale` (time); mean = shape × scale |
 | `empirical` | two or more observed values (times), in any order; up to 10,000 |
 | `discrete` | values, each with a percentage (`2 min: 30%`, adding up to 100%), a weight (`2 min: 3`) or nothing (equally likely) |
 
-`empirical` and `discrete` also take their values from a data file: `empirical(file: data/x.csv, column: minutes, unit: min)`. `file` is relative to the model file and stays inside its folder (no `..`, no absolute path; `.csv`, `.tsv` or `.txt`); `column` is a header name or a 1-based position, needed when the file has several columns; `unit` is the unit of the numbers, the model's `units.time` by default. Values can't be negative; up to 1,000,000. `discrete(file: ...)` weighs each value by how often it appears.
+`empirical` and `discrete` also take their values from a data file: `empirical(file: data/x.csv, column: minutes, unit: min)`. `file` is relative to the model file and stays inside its folder (no `..`, no absolute path; `.csv`, `.tsv`, `.txt`, or an Excel workbook `.xlsx`, whose first sheet is read, or the one named after `#`: `data/plant.xlsx#Times`); `column` is a header name or a 1-based position, needed when the file has several columns; `unit` is the unit of the numbers, the model's `units.time` by default. Values can't be negative; up to 1,000,000. `discrete(file: ...)` weighs each value by how often it appears.
 
 All parameters are positive (`min` and `constant` may be zero). Inside a [formula](#formulas), a distribution whose arguments have no units draws plain numbers.
 
@@ -105,17 +106,17 @@ A variable is always a plain number. A held queue's `until` reads only variables
 | `tables` | no | `name: { file, key }`, optional `by` (a plain-number attribute) and `units` (`column: s \| min \| h \| d`): values read from a CSV data file |
 | `sources` | yes | at least one |
 | `servers`, `conveyors`, `queues`, `transports`, `vehicles`, `lines`, `sinks`, `resources`, `schedules` | no | maps of name → object |
-| `experiment` | yes | `replications` (≥ 1), `run_length` (> 0), `seed`; optional `warmup`, `precision`, `input_uncertainty` (`{ resamples }`, 2 to 200) |
+| `experiment` | yes | `replications` (≥ 1), `run_length` (> 0); optional `seed` (1 if left out), `warmup`, `precision`, `input_uncertainty` (`{ resamples }`, 2 to 200) |
 | `energy_price` | no | what a kWh costs, a number of zero or more |
 | `outputs` | no | `event_log`, `summary`, `throughput_per` |
-| `measures` | no | the model's own measures: `name: { from, to }`, `{ count }`, `{ level }` or `{ record, at }`, optional `of` and `when` (not with `level`); at most 8 with `from` and `to` |
+| `measures` | no | the model's own measures: `name: { from, to }`, `{ count }`, `{ level }`, `{ record, at }` or `{ track }`, optional `of` and `when` (not with `level` or `track`); at most 8 with `from` and `to` |
 | `expect` | no | expected results: `object`, `measure`, `at_least` and/or `at_most`, optional `check` |
 | `observed` | no | what the real system did: `object`, `measure`, `value` or `values`, optional `source`, `close_within` |
 
 Each object's keys are on its page: [sources](objects/sources.md), [servers](objects/servers.md), [conveyors](objects/conveyors.md), [queues](objects/queues.md), [sinks](objects/sinks.md), and the [definitions](models.md#definitions). Beyond the keys, a model is valid only if:
 
 - **Names** are unique across sources, servers, conveyors, queues, transports, vehicles, sinks, resources and measures; part types, schedules and lines each have their own, and attributes and variables share one.
-- **Signals** (`signals:` on sources, servers and sinks) are each awaited by at least one queue's `hold: { signal }`, and every such hold names a signal some object sends. A hold has `signal` (with optional `releases`: a whole number ≥ 1, or `all`) or `until`, not both.
+- **Signals** (`signals:` on sources, servers and sinks) are each awaited by at least one queue's `hold: { signal }`, and every such hold names a signal some object sends. A hold has `signal` (with optional `releases`: a whole number ≥ 1, or `all`), `until`, or `match` (other queues, with optional `by`: an attribute), one of them. A queue listed in a `match` has no `hold` of its own, and is in one match at most.
 - **Connections** (conveyors, queues, transports) go from a source or server to a server or sink. An object with several outgoing connections has an `output` rule; a server with several incoming ones has an `input` rule. Rules name existing connections.
 - **Every part can reach a sink**, and every server can be reached from a source.
 - **Part types fit:** every part type that can reach a server has a process time and a route; an assembly's kit and the types that reach it match.

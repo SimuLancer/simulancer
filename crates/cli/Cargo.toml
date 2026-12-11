@@ -23,6 +23,13 @@ serde-saphyr = "1.3.0"
 pulldown-cmark = { version = "0.13.5", default-features = false, features = ["html"] }
 parquet = { version = "60", default-features = false, features = ["snap"] }
 bytes = "1"
+calamine = { version = "0.40.0", default-features = false }
+rust_xlsxwriter = { version = "0.105.0", default-features = false }
+
+# To end quietly on a closed pipe (`simulancer validate m.yaml | head`). Already
+# in the build through tokio.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 # musl's allocator serializes threads: the static Linux binary (releases,
 # Docker) ran no faster on 12 threads than on one (#150). Other targets keep

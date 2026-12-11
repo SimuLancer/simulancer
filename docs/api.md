@@ -174,7 +174,7 @@ Deletes an **archived** project for good, with its history, scenarios, runs and 
 Checks changes against the working copy. Nothing is saved.
 
 - **Pending decisions and results:** the body may also carry `decisions` and/or `results`, which replace `project.yaml`'s.
-- **Response:** `{ "ok": true, "errors": [], "decisions": [...], "results": [...], "decision_problems": [...] }`, where `decisions`, `results` and `decision_problems` are as in `GET /projects/{id}`.
+- **Response:** `{ "ok": true, "errors": [], "decisions": [...], "results": [...], "decision_problems": [...], "warnings": [] }`, where `decisions`, `results` and `decision_problems` are as in `GET /projects/{id}`. `warnings` says what the model alone shows will go wrong when it runs, such as a server more parts reach than it can take, as the command line's `validate` does.
 - **A new layout:** `layout` replaces the saved one, as the layout file or `layout.json` would hold it. This is for edits that add, remove or move objects.
 - **Documentation:** with `documentation` (Markdown), the response also has `documentation_html`, rendered as in `GET /projects/{id}`, for a preview. With `pages` (page name → Markdown), it has `pages`: page name → `html` and `links`.
 - **When the model itself has errors,** `ok` is false, `errors` lists them as above, and only the structure of the decisions is checked.
@@ -249,7 +249,7 @@ The data files in the working copy's `data/` folder, which the model can read (`
 { "name": "service.csv", "text": "teller;minutes\nana;2.0\n..." }
 ```
 
-Adds a file to `data/` (or replaces one with the same name) and saves a version at once ("Added data/service.csv"). The name has no folder and ends in `.csv`, `.tsv` or `.txt`; up to 32 MB. `DELETE` removes one and saves a version too, unless the saved model reads it (`409`). Both answer `{ "ok": true, "saved": <commit>, "files": [...] }` with the new list. Modelers only.
+Adds a file to `data/` (or replaces one with the same name) and saves a version at once ("Added data/service.csv"). The name has no folder and ends in `.csv`, `.tsv` or `.txt`; up to 32 MB. An Excel workbook goes as `{ "name": "plant.xlsx", "base64": "..." }` and is saved as a CSV file per sheet with data: `plant.csv` for one sheet, `plant-times.csv`, `plant-loads.csv` for several ("Added data/plant-times.csv, data/plant-loads.csv (from plant.xlsx)"). A workbook sent under a CSV file's name replaces it with its first sheet. `DELETE` removes one and saves a version too, unless the saved model reads it (`409`). Both answer `{ "ok": true, "saved": <commit>, "files": [...] }` with the new list. Modelers only.
 
 ### `GET /api/v1/projects/{id}/scenarios[?version=vN]`
 
@@ -328,6 +328,7 @@ Oldest first. `summary` is what the scenario changes, in words. `?version=` keep
 - **`small`:** true for a clear change under 1% (or 1 point), or no clear change whose whole range is that small. It is reported as "too small to matter" and not judged.
 - **`replications_needed`:** for no clear change that isn't small, about how many replications would narrow the range to ± 1% (or 1 point); `text.more` says it in words. Otherwise `null`.
 - **`text` and `sentence`:** the same, worded for people.
+- **As a workbook:** `GET /api/v1/comparisons/{id}/results.xlsx`, once `done`, gives an Excel file: a *Comparison* sheet with each scenario's key results against the current setup (now, the scenario, the change and its range, the verdict and the sentence), then every measure of each alternative, a sheet each. Numbers are in the units the report shows, as numbers.
 - **`ranking`** (at the top level, with two scenarios or more): for each result with a direction, `best` (a scenario's name or `the current setup`), `clear` (the best is clearly better than every other alternative), `confidence` (each comparison's level, 1 − 0.05 / (*k* − 1)), `others` (each with `clear`, `small` and the interval `low`/`high` of how much better the best is) and a `sentence`. See [Choosing the best of several](methods/comparisons.md#choosing-the-best-of-several).
 
 ### `POST /api/v1/runs`
@@ -340,6 +341,7 @@ Oldest first. `summary` is what the scenario changes, in words. `?version=` keep
 - `changes`: optional, applied on top of that version. That's how unsaved edits, and scenarios, run.
 - `layout`: optional, a whole new layout for unsaved edits that add or move objects.
 - The model is checked before it's queued: `202` with the run (below), or `422` with errors.
+- A run bigger than the server takes is refused with `422`: more replications than `--max-replications` (10,000 by default, resampling included), or a replication that would simulate more days than `--max-simulated-days` (3,650 by default, warm-up included). The same holds for each run of a comparison.
 
 ### `GET /api/v1/runs` and `GET /api/v1/runs/{id}`
 
@@ -355,7 +357,7 @@ Oldest first. `summary` is what the scenario changes, in words. `?version=` keep
 
 ### `DELETE /api/v1/runs/{id}`
 
-Removes a finished run and its result folder: `204`. A queued or running run gives `409`; an unknown one `404`. A comparison that used the run then fails with "the run is gone".
+Removes a run and its result folder: `204`; an unknown one gives `404`. A queued run is cancelled and never starts. A running one leaves the list at once and stops once the replications it's on finish; its folder goes then, and the queue moves on. A comparison that used the run then fails with "the run is gone".
 
 ### `POST /api/v1/fit`
 
@@ -366,6 +368,7 @@ Suggests a distribution for observed durations, as `simulancer fit` does; the Mo
 ```
 
 - `text`: the file's contents (CSV with `,`, `;` or tabs, or one value per line), up to 32 MB. `name` is only used in messages.
+- `base64` and `sheet`: an Excel workbook in place of `text`, and its sheet. With several sheets of data and no `sheet`, the answer is `{ "sheets": [...], "sheet": null, ... }`, to ask which; the answers about a workbook carry `sheets` and `sheet`.
 - `column`: a header name or a position (`1` is the first). Leave it out for a single column; with several, the answer is just `{ "columns": [...], "column": null }`, to ask which.
 - `unit`: `s`, `min` (the default), `h` or `d`.
 
@@ -412,6 +415,7 @@ The answer is `{ "survivors": [{ "name", "mean", "meets" }], "dropped": [], "nex
 | `events.parquet` | The same events in Parquet, if the model asks for them (`outputs.event_log: parquet`). |
 | `layout.json` | The layout, if the model has one. |
 | `model.yaml` | The exact model that ran (the version plus any changes). |
+| `results.xlsx` | Made on request, once the run is done: the project's key results, every measure (mean, 95% CI, sd, min, max) and every replication, as an Excel workbook, in the units the report shows. |
 
 ## Example: compare two scenarios from a script
 
