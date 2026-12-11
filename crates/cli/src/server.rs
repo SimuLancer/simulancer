@@ -4311,6 +4311,83 @@ mod tests {
 
     /// Deleting a project takes its runs and comparisons along, so a new
     /// project with the same id starts clean, before and after a restart.
+    /// An Excel workbook sent to a project becomes a CSV file per sheet, and
+    /// Fit from data reads a sheet of one (#217).
+    #[tokio::test]
+    async fn workbooks_as_data_files() {
+        let (app, root) = app("workbooks");
+        let book = include_bytes!("../tests/data/plant.xlsx");
+        let b64 = base64_for_tests(book);
+        let base = "/api/v1/projects/two-cells";
+        let (status, body) = call(
+            &app,
+            "POST",
+            &format!("{base}/data"),
+            Some(json!({ "name": "plant.xlsx", "base64": b64 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let paths: Vec<&str> = body["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["path"].as_str().unwrap())
+            .collect();
+        assert_eq!(paths, ["data/plant-loads.csv", "data/plant-times.csv"]);
+        assert_eq!(
+            body["saved"]["message"],
+            "Added data/plant-times.csv, data/plant-loads.csv (from plant.xlsx)"
+        );
+        // Fit: two sheets with data, so it asks which; then which column.
+        let (_, asked) = call(
+            &app,
+            "POST",
+            "/api/v1/fit",
+            Some(json!({ "name": "plant.xlsx", "base64": b64 })),
+        )
+        .await;
+        assert_eq!(asked["sheets"], json!(["Times", "Loads"]));
+        assert_eq!(asked["sheet"], Value::Null);
+        let (status, fitted) = call(&app, "POST", "/api/v1/fit", Some(json!({ "name": "plant.xlsx", "base64": b64, "sheet": "Times", "column": "minutes" }))).await;
+        assert_eq!(status, StatusCode::OK, "{fitted}");
+        assert_eq!(fitted["count"], 40);
+        assert_eq!(fitted["sheet"], "Times");
+        // Not a workbook.
+        let (status, body) = call(
+            &app,
+            "POST",
+            &format!("{base}/data"),
+            Some(json!({ "name": "x.xlsx", "base64": base64_for_tests(b"plain text") })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(
+            body["error"]
+                .as_str()
+                .unwrap()
+                .contains("can't read it as an Excel workbook"),
+            "{body}"
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    fn base64_for_tests(bytes: &[u8]) -> String {
+        const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::new();
+        for chunk in bytes.chunks(3) {
+            let n =
+                chunk.iter().fold(0u32, |n, b| n << 8 | u32::from(*b)) << (8 * (3 - chunk.len()));
+            for i in 0..4 {
+                out.push(if i <= chunk.len() {
+                    A[(n >> (18 - 6 * i) & 63) as usize] as char
+                } else {
+                    '='
+                });
+            }
+        }
+        out
+    }
+
     #[tokio::test]
     async fn deleting_a_project_removes_its_runs_and_comparisons() {
         let (app, root) = app("forget");
@@ -4412,6 +4489,81 @@ mod tests {
 
     /// A project's runs check the precision of the results it shows on the
     /// Simulation page, not the sinks'.
+    /// A run's and a comparison's results as Excel workbooks (#218).
+    #[tokio::test]
+    async fn results_as_workbooks() {
+        let (app, root) = app("xlsx");
+        let (_, run) = call(
+            &app,
+            "POST",
+            "/api/v1/runs",
+            Some(json!({ "project": "conveyor-line", "version": "latest", "replications": 3 })),
+        )
+        .await;
+        let id = run["id"].as_str().unwrap().to_string();
+        wait_for(&app, &id).await;
+        let (status, headers, bytes) = call_bytes(
+            &app,
+            "GET",
+            &format!("/api/v1/runs/{id}/files/results.xlsx"),
+            Vec::new(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(headers[header::CONTENT_TYPE], XLSX);
+        assert!(
+            headers[header::CONTENT_DISPOSITION]
+                .to_str()
+                .unwrap()
+                .contains(".xlsx")
+        );
+        let sheets = crate::workbook::sheets(&bytes).unwrap();
+        let names: Vec<&str> = sheets.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["Key results", "Measures", "Replications"]);
+        assert!(
+            sheets[0].1.starts_with(
+                "Result,Unit,Mean,± (95% CI),Low,High,Replications\nParts shipped per hour,per h,"
+            ),
+            "{}",
+            sheets[0].1
+        );
+        assert_eq!(sheets[2].1.lines().count(), 4, "a row per replication");
+
+        let body = json!({ "project": "conveyor-line", "replications": 3, "scenarios": [{ "name": "Faster mill", "decisions": { "mill": "faster" } }] });
+        let (status, c) = call(&app, "POST", "/api/v1/comparisons", Some(body)).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{c}");
+        let cid = c["id"].as_str().unwrap().to_string();
+        for _ in 0..600 {
+            let (_, c) = call(&app, "GET", &format!("/api/v1/comparisons/{cid}"), None).await;
+            if c["status"] == "done" {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let (status, _, bytes) = call_bytes(
+            &app,
+            "GET",
+            &format!("/api/v1/comparisons/{cid}/results.xlsx"),
+            Vec::new(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let sheets = crate::workbook::sheets(&bytes).unwrap();
+        let names: Vec<&str> = sheets.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["Comparison", "Current setup", "Faster mill"]);
+        assert!(
+            sheets[0]
+                .1
+                .lines()
+                .nth(1)
+                .unwrap()
+                .starts_with("Faster mill,Parts shipped per hour,per h,"),
+            "{}",
+            sheets[0].1
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[tokio::test]
     async fn runs_check_the_projects_results() {
         let (app, root) = app("precision");
@@ -4972,158 +5124,6 @@ mod tests {
         assert_eq!(project["valid"], true, "{project}");
         assert_eq!(project["tree"]["name"], "line-3");
         assert!(project["layout"]["objects"]["machine"].is_object());
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    /// An Excel workbook sent to a project becomes a CSV file per sheet, and
-    /// Fit from data reads a sheet of one (#217).
-    #[tokio::test]
-    async fn workbooks_as_data_files() {
-        let (app, root) = app("workbooks");
-        let book = include_bytes!("../tests/data/plant.xlsx");
-        let b64 = base64_for_tests(book);
-        let base = "/api/v1/projects/two-cells";
-        let (status, body) = call(
-            &app,
-            "POST",
-            &format!("{base}/data"),
-            Some(json!({ "name": "plant.xlsx", "base64": b64 })),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK, "{body}");
-        let paths: Vec<&str> = body["files"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|f| f["path"].as_str().unwrap())
-            .collect();
-        assert_eq!(paths, ["data/plant-loads.csv", "data/plant-times.csv"]);
-        assert_eq!(
-            body["saved"]["message"],
-            "Added data/plant-times.csv, data/plant-loads.csv (from plant.xlsx)"
-        );
-        // Fit: two sheets with data, so it asks which; then which column.
-        let (_, asked) = call(
-            &app,
-            "POST",
-            "/api/v1/fit",
-            Some(json!({ "name": "plant.xlsx", "base64": b64 })),
-        )
-        .await;
-        assert_eq!(asked["sheets"], json!(["Times", "Loads"]));
-        assert_eq!(asked["sheet"], Value::Null);
-        let (status, fitted) = call(&app, "POST", "/api/v1/fit", Some(json!({ "name": "plant.xlsx", "base64": b64, "sheet": "Times", "column": "minutes" }))).await;
-        assert_eq!(status, StatusCode::OK, "{fitted}");
-        assert_eq!(fitted["count"], 40);
-        assert_eq!(fitted["sheet"], "Times");
-        // Not a workbook.
-        let (status, body) = call(
-            &app,
-            "POST",
-            &format!("{base}/data"),
-            Some(json!({ "name": "x.xlsx", "base64": base64_for_tests(b"plain text") })),
-        )
-        .await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-        assert!(
-            body["error"]
-                .as_str()
-                .unwrap()
-                .contains("can't read it as an Excel workbook"),
-            "{body}"
-        );
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    fn base64_for_tests(bytes: &[u8]) -> String {
-        const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        let mut out = String::new();
-        for chunk in bytes.chunks(3) {
-            let n =
-                chunk.iter().fold(0u32, |n, b| n << 8 | u32::from(*b)) << (8 * (3 - chunk.len()));
-            for i in 0..4 {
-                out.push(if i <= chunk.len() {
-                    A[(n >> (18 - 6 * i) & 63) as usize] as char
-                } else {
-                    '='
-                });
-            }
-        }
-        out
-    }
-
-    /// A run's and a comparison's results as Excel workbooks (#218).
-    #[tokio::test]
-    async fn results_as_workbooks() {
-        let (app, root) = app("xlsx");
-        let (_, run) = call(
-            &app,
-            "POST",
-            "/api/v1/runs",
-            Some(json!({ "project": "conveyor-line", "version": "latest", "replications": 3 })),
-        )
-        .await;
-        let id = run["id"].as_str().unwrap().to_string();
-        wait_for(&app, &id).await;
-        let (status, headers, bytes) = call_bytes(
-            &app,
-            "GET",
-            &format!("/api/v1/runs/{id}/files/results.xlsx"),
-            Vec::new(),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK);
-        assert_eq!(headers[header::CONTENT_TYPE], XLSX);
-        assert!(
-            headers[header::CONTENT_DISPOSITION]
-                .to_str()
-                .unwrap()
-                .contains(".xlsx")
-        );
-        let sheets = crate::workbook::sheets(&bytes).unwrap();
-        let names: Vec<&str> = sheets.iter().map(|(n, _)| n.as_str()).collect();
-        assert_eq!(names, ["Key results", "Measures", "Replications"]);
-        assert!(
-            sheets[0].1.starts_with(
-                "Result,Unit,Mean,± (95% CI),Low,High,Replications\nParts shipped per hour,per h,"
-            ),
-            "{}",
-            sheets[0].1
-        );
-        assert_eq!(sheets[2].1.lines().count(), 4, "a row per replication");
-
-        let body = json!({ "project": "conveyor-line", "replications": 3, "scenarios": [{ "name": "Faster mill", "decisions": { "mill": "faster" } }] });
-        let (status, c) = call(&app, "POST", "/api/v1/comparisons", Some(body)).await;
-        assert_eq!(status, StatusCode::ACCEPTED, "{c}");
-        let cid = c["id"].as_str().unwrap().to_string();
-        for _ in 0..600 {
-            let (_, c) = call(&app, "GET", &format!("/api/v1/comparisons/{cid}"), None).await;
-            if c["status"] == "done" {
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        }
-        let (status, _, bytes) = call_bytes(
-            &app,
-            "GET",
-            &format!("/api/v1/comparisons/{cid}/results.xlsx"),
-            Vec::new(),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK);
-        let sheets = crate::workbook::sheets(&bytes).unwrap();
-        let names: Vec<&str> = sheets.iter().map(|(n, _)| n.as_str()).collect();
-        assert_eq!(names, ["Comparison", "Current setup", "Faster mill"]);
-        assert!(
-            sheets[0]
-                .1
-                .lines()
-                .nth(1)
-                .unwrap()
-                .starts_with("Faster mill,Parts shipped per hour,per h,"),
-            "{}",
-            sheets[0].1
-        );
         fs::remove_dir_all(root).unwrap();
     }
 
