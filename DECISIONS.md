@@ -1230,6 +1230,14 @@ The run list lived in memory, so every restart (an upgrade, a reboot) lost every
 - **Ids continue** after the highest kept run or comparison, so new ones never collide with old ones.
 - **Not done (kept lean):** automatic limits ("keep the last N"); runs are deleted by hand from the Modeling page. Re-queuing runs that were interrupted by a stop.
 
+## A floor plan image (2026-12-10, issue #221)
+
+Engineers have the plant's drawing; behind the animation, the drawing becomes their plant.
+
+- **The layout's `background: { image, position, width, opacity }`**: the image is one of the project's images (`docs/images/`, the documentation's, through the API that already stores, versions and serves them safely), placed by its top-left corner and its width in the layout's units, faded (0.5 by default). Positions stay in meters, so a new image changes nothing else.
+- **Drawn over the floor and under everything else**, on the Modeling page and in the animation; the animation loads it as the run's version of the project had it.
+- **Scaling by two clicks** on two points of known distance, as the issue proposed, is left for later: the **Floor plan…** dialog takes the width and the corner as numbers, which is enough to line a drawing up. PDF and DXF too.
+
 ## Warm-up check (2026-11-24)
 
 The warm-up was explicit and applied, but nothing helped choose it. Every run now checks it.

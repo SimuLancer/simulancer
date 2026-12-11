@@ -56,6 +56,9 @@ pub fn layout_json(layout: &Layout) -> serde_json::Value {
         "format": "simulancer-layout/0.1",
         "units": "m",
         "floor": layout.floor.as_ref().map(|f| json!({ "model": f })),
+        "background": layout.background.as_ref().map(|b| json!({
+            "image": b.image, "position": b.position, "width": b.width, "opacity": b.opacity,
+        })),
         "objects": objects,
         "conveyors": conveyors,
         "vehicles": looks(&layout.vehicles),

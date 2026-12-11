@@ -273,6 +273,10 @@ function layoutTree() {
   return {
     units: "m",
     ...(state.layout.floor && state.layout.floor !== "plain" ? { floor: { model: state.layout.floor } } : {}),
+    ...(state.layout.background ? { background: {
+      image: state.layout.background.image, position: state.layout.background.at.map(r), width: r(state.layout.background.width),
+      ...(state.layout.background.opacity !== 0.5 ? { opacity: r(state.layout.background.opacity) } : {}),
+    } } : {}),
     objects, conveyors,
     ...(Object.keys(vehicles).length ? { vehicles } : {}),
     ...(Object.keys(entities).length ? { entities } : {}),
@@ -756,6 +760,7 @@ function diagramToolbar() {
   return el("div", { class: "toolbar" },
     tool("Delete", deleteSelected, { id: "delete", disabled: state.selected?.section ? null : true, title: "Delete the selected object or conveyor" }),
     el("span", { style: "flex: 1" }),
+    tool("Floor plan…", floorPlanDialog, { id: "floor-plan", title: "An image of the plant behind the drawing, here and in the animation" }),
     // The floor under the drawing, here and in the animation (#219).
     el("label", { class: "floor-choice" }, "Floor",
       el("select", { id: "f-floor", onchange: e => { state.layout.floor = e.target.value === "plain" ? null : e.target.value; state.layoutChanged = true; renderEditor(); } },
@@ -1034,6 +1039,12 @@ function diagram(tree) {
   // The floor first, under everything (#219).
   const floor = artFloorSvg(layout.floor, b);
   if (floor) root.append(floor);
+  // The floor plan image over the floor (#221), anchored at its top-left corner.
+  const bg = layout.background;
+  if (bg) root.append(svg("image", {
+    class: "floor-plan", href: `${API}/projects/${encodeURIComponent(state.project)}/images/${encodeURIComponent(bg.image)}`,
+    x: bg.at[0], y: bg.at[1], width: bg.width, height: bg.width * 10, preserveAspectRatio: "xMinYMin meet", opacity: bg.opacity,
+  }));
   // Connection labels go on top of everything, so a parked vehicle or a
   // nearer object doesn't hide them.
   const labels = [];
@@ -1159,6 +1170,62 @@ function diagram(tree) {
   }
   root.append(...labels);
   return root;
+}
+
+/** The floor plan image behind the drawing (#221): one of the project's images,
+ *  placed by its top-left corner and its width in meters, faded so the model reads. */
+async function floorPlanDialog() {
+  const project = encodeURIComponent(state.project);
+  const body = el("div", { class: "fit-body" });
+  const dialog = el("dialog", { class: "fit-dialog", id: "floor-plan-dialog", "aria-label": "Floor plan" },
+    el("h3", {}, "Floor plan"), body,
+    el("div", { class: "row fit-actions" }, el("button", { onclick: () => dialog.close() }, "Done")));
+  dialog.addEventListener("close", () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+  const update = next => {
+    state.layout.background = next;
+    state.layoutChanged = true;
+    renderEditor();
+    draw();
+  };
+  async function draw() {
+    const { data } = await api("GET", `projects/${project}/images`);
+    const images = data?.images || [];
+    const bg = state.layout.background;
+    const b = boundsOf(state.layout, graphOf(currentTree()));
+    const number = (label, id, value, set) => el("label", {}, label,
+      el("input", { id, type: "number", step: "any", value, onchange: e => { const v = Number(e.target.value); if (Number.isFinite(v)) set(v); } }));
+    const upload = el("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp", style: "display: none", onchange: async e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const name = file.name.toLowerCase().replace(/[^a-z0-9._-]+/g, "-");
+      const response = await fetch(`${API}/projects/${project}/images/${encodeURIComponent(name)}`, { method: "PUT", body: file });
+      const answer = await response.json().catch(() => ({}));
+      if (!response.ok) { body.prepend(el("p", { class: "message" }, answer.error || `${file.name} couldn't be added.`)); return; }
+      update({ image: answer.name || name, at: bg?.at || [b.minX, b.minZ], width: bg?.width || Math.max(1, Math.round(b.maxX - b.minX)), opacity: bg?.opacity ?? 0.5 });
+    } });
+    body.replaceChildren(
+      el("p", { class: "hint" }, "An image of the plant (a PNG or JPEG export of its drawing) behind the model, here and in the animation. It's kept with the project's images; the model's positions stay in meters, so changing it changes nothing else."),
+      el("div", { class: "row fit-controls" },
+        el("label", {}, "Image",
+          el("select", { id: "floor-plan-image", onchange: e => e.target.value
+            ? update({ image: e.target.value, at: bg?.at || [b.minX, b.minZ], width: bg?.width || Math.max(1, Math.round(b.maxX - b.minX)), opacity: bg?.opacity ?? 0.5 })
+            : update(null) },
+            el("option", { value: "", selected: !bg || null }, "None"),
+            ...images.map(i => el("option", { value: i.name, selected: bg?.image === i.name || null }, i.name)))),
+        el("button", { onclick: () => upload.click() }, "Add an image…"), upload),
+      bg ? el("div", { class: "row fit-controls" },
+        number("Width (m)", "floor-plan-width", bg.width, v => v > 0 && update({ ...bg, width: v })),
+        number("Left (x, m)", "floor-plan-x", bg.at[0], v => update({ ...bg, at: [v, bg.at[1]] })),
+        number("Top (z, m)", "floor-plan-z", bg.at[1], v => update({ ...bg, at: [bg.at[0], v] })),
+        el("label", {}, "Faded",
+          el("input", { id: "floor-plan-opacity", type: "range", min: 0.1, max: 1, step: 0.05, value: bg.opacity,
+            oninput: e => { state.layout.background = { ...bg, opacity: Number(e.target.value) }; state.layoutChanged = true; renderEditor(); },
+            onchange: () => draw() }))) : null,
+      bg ? el("p", { class: "hint" }, "To scale it: set the width to the plant's real width, then move its corner until a machine sits on its drawing.") : null);
+  }
+  draw();
 }
 
 /** The ways to connect two objects: [section, name, what it is]. */
