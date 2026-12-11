@@ -509,6 +509,52 @@ const ART_LANE = [
   { off: 0.42, w: 0.06, color: "#D9A21B" },
 ];
 
+/** A roller conveyor: the same frame, a row of rollers across instead of a belt. */
+const ART_ROLLER = [
+  { dy: 0.14, w: 1.0, color: "#000000", op: 0.1 },
+  { dy: 0, w: 0.9, color: "#5E626A" },
+  { dy: -BELT_TOP / 2, w: 0.9, color: "#5E626A" },
+  { dy: -BELT_TOP, w: 0.9, color: "#464A51" },
+  { dy: -BELT_TOP, w: 0.8, color: "#9AA0A8", dash: [0.07, 0.09] },
+];
+/** A queue on a roller table, at floor level. */
+const ART_ROLLER_TABLE = [
+  { w: 0.95, color: "#5E626A" },
+  { w: 0.85, color: "#A7ACB4", dash: [0.07, 0.09] },
+];
+/** A queue as an area marked on the floor: pallets or people waiting. */
+const ART_FLOOR_AREA = [
+  { w: 1.6, color: "#E8B730", op: 0.1 },
+  { off: -0.78, w: 0.05, color: "#C99A1A", dash: [0.25, 0.15] },
+  { off: 0.78, w: 0.05, color: "#C99A1A", dash: [0.25, 0.15] },
+];
+/** A transport's aisle: a lane with painted yellow edges, as on a plant floor. */
+const ART_AISLE = [
+  { w: 1.6, color: "#9AA0A8", op: 0.14 },
+  { off: -0.8, w: 0.08, color: "#E2B33C" },
+  { off: 0.8, w: 0.08, color: "#E2B33C" },
+];
+/** A transport's road: asphalt, white edge lines and a dashed center line. */
+const ART_ROAD = [
+  { w: 2.6, color: "#45484D" },
+  { off: -1.15, w: 0.08, color: "#E8E8E4" },
+  { off: 1.15, w: 0.08, color: "#E8E8E4" },
+  { w: 0.1, color: "#E8E8E4", dash: [0.6, 0.6] },
+];
+
+/** How each kind of connection can be drawn (#220): [look, label, strokes];
+ *  a transport's `route` (the default) is a dashed line, not strokes. */
+const CONNECTION_LOOKS = {
+  conveyors: [["belt", "Belt", ART_BELT], ["roller", "Roller conveyor", ART_ROLLER]],
+  queues: [["lane", "Lane on the floor", ART_LANE], ["roller", "Roller table", ART_ROLLER_TABLE], ["floor_area", "Area marked on the floor", ART_FLOOR_AREA]],
+  transports: [["route", "Route (a dashed line)", null], ["aisle", "Aisle", ART_AISLE], ["road", "Road", ART_ROAD]],
+};
+/** A connection's look in `section`: [look, label, strokes], the default when unknown. */
+function connectionLook(section, model) {
+  const looks = CONNECTION_LOOKS[section];
+  return looks.find(([k]) => k === model) || looks[0];
+}
+
 /** The polyline moved `off` meters to the right of its direction (corners mitered). */
 function artOffset(points, off) {
   if (!off || points.length < 2) return points;

@@ -63,6 +63,7 @@ pub fn layout_json(layout: &Layout) -> serde_json::Value {
         "conveyors": conveyors,
         "vehicles": looks(&layout.vehicles),
         "entities": looks(&layout.entities),
+        "connections": looks(&layout.connections),
         "resources": layout
             .resources
             .iter()
