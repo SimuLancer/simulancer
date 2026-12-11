@@ -1467,6 +1467,23 @@ b.wait(f"return document.getElementById('f-drawn')?.selectedOptions[0].textConte
 b.js("document.getElementById('f-drawn').dispatchEvent(new MouseEvent('mousedown', {bubbles: true, button: 0}))")
 b.js("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")
 check(b.js("return document.querySelector('.select-list') === null"), "Escape closes the option list")
+# --- Labels in the Modeling diagram (#231): none over another, and no connection's
+# over a drawing, and in these templates every one finds a spot.
+for template in ["warehouse", "bank-branch", "assembly-line"]:
+    from_template(template, f"labels-{template}")
+    b.go(url + f"/modeling?project=labels-{template}")
+    b.wait("return document.querySelector('.diagram svg text') !== null", 10)
+    clashes = b.js("""const boxes = sel => [...document.querySelectorAll(sel)].map(e => ({n: e.textContent || e.dataset.object, b: e.getBBox()}));
+      const hit = (a, c) => Math.min(a.x + a.width, c.x + c.width) - Math.max(a.x, c.x) > 0.05 && Math.min(a.y + a.height, c.y + c.height) - Math.max(a.y, c.y) > 0.05;
+      const labels = boxes('.diagram svg text'), objects = boxes('.diagram .hit.object');
+      const out = [];
+      labels.forEach((l, i) => labels.slice(i + 1).forEach(m => { if (hit(l.b, m.b)) out.push(l.n + ' / ' + m.n); }));
+      labels.forEach(l => objects.forEach(o => { if (hit(l.b, o.b)) out.push(l.n + ' on ' + o.n); }));
+      return out;""")
+    check(not clashes, f"{template}: labels clear of each other and of the drawings: {clashes}")
+    hidden = b.js("return [...document.querySelectorAll('[data-connection]')].map(e => e.dataset.connection).filter(n => !document.querySelector(`[data-label=\"${n}\"]`))")
+    check(not hidden, f"{template}: every connection's label found a spot: {hidden}")
+b.screenshot(f"{out}/46-labels.png")
 # --- Each definition's editor has a ? to its page of the documentation; the list doesn't.
 define("resources")
 check(b.js("return document.querySelector('#side-definitions .help-link') === null"), "no ? in the list of definitions")
