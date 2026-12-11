@@ -4155,6 +4155,83 @@ mod tests {
 
     /// Deleting a project takes its runs and comparisons along, so a new
     /// project with the same id starts clean, before and after a restart.
+    /// An Excel workbook sent to a project becomes a CSV file per sheet, and
+    /// Fit from data reads a sheet of one (#217).
+    #[tokio::test]
+    async fn workbooks_as_data_files() {
+        let (app, root) = app("workbooks");
+        let book = include_bytes!("../tests/data/plant.xlsx");
+        let b64 = base64_for_tests(book);
+        let base = "/api/v1/projects/two-cells";
+        let (status, body) = call(
+            &app,
+            "POST",
+            &format!("{base}/data"),
+            Some(json!({ "name": "plant.xlsx", "base64": b64 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let paths: Vec<&str> = body["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["path"].as_str().unwrap())
+            .collect();
+        assert_eq!(paths, ["data/plant-loads.csv", "data/plant-times.csv"]);
+        assert_eq!(
+            body["saved"]["message"],
+            "Added data/plant-times.csv, data/plant-loads.csv (from plant.xlsx)"
+        );
+        // Fit: two sheets with data, so it asks which; then which column.
+        let (_, asked) = call(
+            &app,
+            "POST",
+            "/api/v1/fit",
+            Some(json!({ "name": "plant.xlsx", "base64": b64 })),
+        )
+        .await;
+        assert_eq!(asked["sheets"], json!(["Times", "Loads"]));
+        assert_eq!(asked["sheet"], Value::Null);
+        let (status, fitted) = call(&app, "POST", "/api/v1/fit", Some(json!({ "name": "plant.xlsx", "base64": b64, "sheet": "Times", "column": "minutes" }))).await;
+        assert_eq!(status, StatusCode::OK, "{fitted}");
+        assert_eq!(fitted["count"], 40);
+        assert_eq!(fitted["sheet"], "Times");
+        // Not a workbook.
+        let (status, body) = call(
+            &app,
+            "POST",
+            &format!("{base}/data"),
+            Some(json!({ "name": "x.xlsx", "base64": base64_for_tests(b"plain text") })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(
+            body["error"]
+                .as_str()
+                .unwrap()
+                .contains("can't read it as an Excel workbook"),
+            "{body}"
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    fn base64_for_tests(bytes: &[u8]) -> String {
+        const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::new();
+        for chunk in bytes.chunks(3) {
+            let n =
+                chunk.iter().fold(0u32, |n, b| n << 8 | u32::from(*b)) << (8 * (3 - chunk.len()));
+            for i in 0..4 {
+                out.push(if i <= chunk.len() {
+                    A[(n >> (18 - 6 * i) & 63) as usize] as char
+                } else {
+                    '='
+                });
+            }
+        }
+        out
+    }
+
     #[tokio::test]
     async fn deleting_a_project_removes_its_runs_and_comparisons() {
         let (app, root) = app("forget");
@@ -4817,83 +4894,6 @@ mod tests {
         assert_eq!(project["tree"]["name"], "line-3");
         assert!(project["layout"]["objects"]["machine"].is_object());
         fs::remove_dir_all(root).unwrap();
-    }
-
-    /// An Excel workbook sent to a project becomes a CSV file per sheet, and
-    /// Fit from data reads a sheet of one (#217).
-    #[tokio::test]
-    async fn workbooks_as_data_files() {
-        let (app, root) = app("workbooks");
-        let book = include_bytes!("../tests/data/plant.xlsx");
-        let b64 = base64_for_tests(book);
-        let base = "/api/v1/projects/two-cells";
-        let (status, body) = call(
-            &app,
-            "POST",
-            &format!("{base}/data"),
-            Some(json!({ "name": "plant.xlsx", "base64": b64 })),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK, "{body}");
-        let paths: Vec<&str> = body["files"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|f| f["path"].as_str().unwrap())
-            .collect();
-        assert_eq!(paths, ["data/plant-loads.csv", "data/plant-times.csv"]);
-        assert_eq!(
-            body["saved"]["message"],
-            "Added data/plant-times.csv, data/plant-loads.csv (from plant.xlsx)"
-        );
-        // Fit: two sheets with data, so it asks which; then which column.
-        let (_, asked) = call(
-            &app,
-            "POST",
-            "/api/v1/fit",
-            Some(json!({ "name": "plant.xlsx", "base64": b64 })),
-        )
-        .await;
-        assert_eq!(asked["sheets"], json!(["Times", "Loads"]));
-        assert_eq!(asked["sheet"], Value::Null);
-        let (status, fitted) = call(&app, "POST", "/api/v1/fit", Some(json!({ "name": "plant.xlsx", "base64": b64, "sheet": "Times", "column": "minutes" }))).await;
-        assert_eq!(status, StatusCode::OK, "{fitted}");
-        assert_eq!(fitted["count"], 40);
-        assert_eq!(fitted["sheet"], "Times");
-        // Not a workbook.
-        let (status, body) = call(
-            &app,
-            "POST",
-            &format!("{base}/data"),
-            Some(json!({ "name": "x.xlsx", "base64": base64_for_tests(b"plain text") })),
-        )
-        .await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-        assert!(
-            body["error"]
-                .as_str()
-                .unwrap()
-                .contains("can't read it as an Excel workbook"),
-            "{body}"
-        );
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    fn base64_for_tests(bytes: &[u8]) -> String {
-        const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        let mut out = String::new();
-        for chunk in bytes.chunks(3) {
-            let n =
-                chunk.iter().fold(0u32, |n, b| n << 8 | u32::from(*b)) << (8 * (3 - chunk.len()));
-            for i in 0..4 {
-                out.push(if i <= chunk.len() {
-                    A[(n >> (18 - 6 * i) & 63) as usize] as char
-                } else {
-                    '='
-                });
-            }
-        }
-        out
     }
 
     #[tokio::test]
