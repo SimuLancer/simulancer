@@ -922,9 +922,6 @@ function appearancePanel() {
       disabled: ready ? null : true,
       onclick: () => pickInPanel({ look: id }),
     }, el("b", {}, title), el("span", {}, ready ? now() : ""))),
-    el("p", { class: "hint" }, "Saved with the model's layout: everyone who opens it, and its animation, sees it."),
-    el("p", { class: "hint" }, "The app's own colors are yours alone: ",
-      el("button", { class: "link", id: "appearance-theme", onclick: () => document.querySelector("header [data-theme-picker]")?.click() }, "Theme…")),
   ];
 }
 
