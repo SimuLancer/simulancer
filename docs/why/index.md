@@ -10,19 +10,19 @@ For five of them there's a page of their own, with how each is sold, an estimate
 
 | | License | Price | Free edition | Runs on | Model files | Logic written in |
 |---|---|---|---|---|---|---|
-| **Arena** | Proprietary | On request | Student: model size limited, no commercial use | Windows | `.doe`, opened by Arena only | SIMAN expressions, VBA |
-| **Simio** | Proprietary | On request | Personal Edition: model size limited | Windows (on a Mac, inside a Windows VM) | Simio project files | Processes, C# for extensions |
-| **AnyLogic** | Proprietary | On request | PLE: 10 agent types, 5 hours of model time, 50,000 agents; learning only | Windows, macOS (Linux not guaranteed) | XML (`.alp`, or `.alpx` split into files); Git add-on, not in PLE | Java |
-| **FlexSim** | Proprietary (Autodesk) | On request | Express: 30 objects, 35 Process Flow activities | Windows 64-bit | `.fsm`; XML (`.fsx`) optional | FlexScript |
+| **Arena** | Proprietary | Hidden. Estimate: US$ 5,000 to 20,000 a year per seat, from what comparable tools cost ([Arena](arena.md#what-it-costs)) | Student: model size limited, no commercial use | Windows | `.doe`, opened by Arena only | SIMAN expressions, VBA |
+| **Simio** | Proprietary | Hidden. Estimate: US$ 6,000 to 36,000 a year per user, from third parties ([Simio](simio.md#what-it-costs)) | Trial: 30 days. Academic: no model size limit, no commercial use | Windows (on a Mac, through a Windows VM or Boot Camp) | Simio project files | Processes, C# for extensions |
+| **AnyLogic** | Proprietary | Hidden. Estimate: US$ 12,390 to 18,990 a seat, perpetual, plus 15 to 20% a year of maintenance, from third parties ([AnyLogic](anylogic.md#what-it-costs)) | PLE: 10 agent types, 50,000 agents, animated runs of up to 5 model hours; learning and evaluation only | Windows, macOS, Linux (Ubuntu) | XML (`.alp`, or `.alpx` split into files); Git add-on, not in PLE | Java |
+| **FlexSim** | Proprietary (Autodesk) | Hidden. Estimate: US$ 6,000 to 21,800 a year per seat, from resellers and third parties ([FlexSim](flexsim.md#what-it-costs)) | Express: 30 objects, 35 Process Flow activities | Windows 64-bit | `.fsm`; XML (`.fsx`) optional | FlexScript |
 | **Plant Simulation** | Proprietary (Siemens) | Published for Plant Simulation X: US$ 5,279 to 26,328 a year per user, by model size | Student: 80 objects, no commercial use | Windows | `.spp` | SimTalk; Python through COM |
 | **ExtendSim** | Proprietary | Published | Student package (paid), trial | Windows (on a Mac, through Parallels or Boot Camp) | ExtendSim model files | ModL |
 | **JaamSim** | Open source (Apache-2.0) | Free | The full program | Windows, macOS, Linux (Java) | Text (`.cfg`) | Expressions; new objects in Java |
 | **SimPy** | Open source (MIT) | Free | The full library | Wherever Python runs | Python code | Python |
 | **SimuLancer** | Open source (MIT or Apache-2.0) | Free | The full program | Linux, Windows, macOS, or Docker. Users: any browser | YAML text | None: the model is data, plus a small formula language |
 
-Checked on 2026-11-25 against the vendors' own pages where they exist (see [Sources](#sources)). Vendors change editions and limits often: if something here is out of date, [open an issue](https://github.com/SimuLancer/simulancer/issues). ProModel and WITNESS aren't in the table yet.
+Checked on 2026-12-12 against the vendors' own pages where they exist (see [Sources](#sources)). Where a vendor hides its price, the estimate comes from resellers and third parties, named on the tool's page: ask for a quote to get the real one. Vendors change editions and limits often: if something here is out of date, [open an issue](https://github.com/SimuLancer/simulancer/issues). ProModel and WITNESS aren't in the table yet.
 
-Two things stand out. First, the open-source tools aren't new: JaamSim and SimPy have been around for years, and the problems below aren't solved just by publishing the source. JaamSim is a desktop program for modelers, and SimPy is a library for programmers. SimuLancer aims at something neither does: a model that engineers review like code and managers question in plain language, with the statistics done for them. Second, a few commercial tools have moved: AnyLogic models are XML with Git built in, and FlexSim can save XML. They're the exceptions.
+Two things stand out. First, the open-source tools aren't new: JaamSim and SimPy have been around for years, and the problems below aren't solved just by publishing the source. JaamSim is a desktop program for modelers, and SimPy is a library for programmers. SimuLancer aims at something neither does: a model that engineers review like code and managers question in plain language, with the statistics done for them. Second, a few commercial tools have moved: AnyLogic models are XML with Git built in and run on Linux, and FlexSim can save XML. They're the exceptions.
 
 ## Where the commercial tools are ahead
 
@@ -42,8 +42,8 @@ Be clear about what you give up:
 - **Add-ons cost extra.** Optimization (e.g. OptQuest), 3D, extra libraries, database connectors, experiment runners and cloud execution are often sold separately.
 - **Runtime and distribution fees.** Giving a model to a client so they can run it can require a separate runtime or viewer license.
 - **Node-locked or dongle licenses.** Licenses tied to one machine, license servers and hardware keys make remote work, CI and cloud scaling difficult.
-- **Pricing is hidden.** You usually can't find list prices without talking to sales, so it's hard to compare tools or budget for them. ExtendSim is the exception in the table.
-- **Student versions are crippled.** Free or academic editions limit the number of entities, objects or model size, and often forbid commercial use. Students learn on toy models. Plant Simulation caps even paid tiers: 500 objects in Foundation, 4,000 in X Standard.
+- **Pricing is hidden.** Arena, Simio, AnyLogic and FlexSim publish no price: you have to talk to sales, so it's hard to compare tools or budget for them. Resellers and third parties put them at about US$ 5,000 to 36,000 a seat a year (see the table). ExtendSim and Plant Simulation X are the exceptions.
+- **Student versions are crippled.** Free or academic editions limit the number of entities, objects or model size, and often forbid commercial use. Students learn on toy models. Plant Simulation caps even paid tiers: 500 objects in X Essentials, 4,000 in X Standard.
 - **Using more compute costs more.** Running replications in parallel or in the cloud may need more licenses or a paid cloud tier, so doing statistically sound work costs extra.
 - **A powerful workstation for every user.** Each person who models needs a high-end Windows machine, with a fast CPU, lots of RAM and a graphics card for 3D. FlexSim, for instance, asks for 16 GB of RAM at least and recommends 32 GB. The machine sits idle most of the day and is overkill for everything else its user does. Simulation load comes in bursts, but the hardware is bought per seat.
 
@@ -58,7 +58,7 @@ Be clear about what you give up:
 | Pricing is hidden | There's no price. | done |
 | Crippled student versions | Students get the full program. | done |
 | More compute costs more | Replications run on every core at no extra cost. | done |
-| A powerful workstation per user | One server runs the simulations for everyone, and people only need a browser. Load comes in bursts, so one shared machine stays busier than many idle workstations. The engine is efficient, so it needn't be a big machine either: 20 replications of four weeks of the bike line take about a tenth of a second, report included. | done |
+| A powerful workstation per user | One server runs the simulations for everyone, and people only need a browser. Load comes in bursts, so one shared machine stays busier than many idle workstations. The engine is efficient, so it needn't be a big machine either: 20 replications of four weeks of the bike line take under 0.2 s, report included. | done |
 
 ## 2. Lock-in
 
@@ -92,7 +92,7 @@ Be clear about what you give up:
 
 | Problem | Answer | Status |
 |---|---|---|
-| Old foundations, Windows-only | A Rust engine; binaries for Linux, Windows and macOS (tested on all three on every build), a Docker image, and a web app in any browser. On a laptop, `simulancer serve` runs the web app for one person, with no server. | done |
+| Old foundations, Windows-only | A Rust engine; binaries for Linux, Windows and macOS (tested on Linux on every change, and on all three for every release), a Docker image, and a web app in any browser. On a laptop, `simulancer serve` runs the web app for one person, with no server. | done |
 | Single-threaded engines | Replications run in parallel across all cores, with results independent of the thread count. | done |
 | Slow startup and heavy UI | 30 replications of most examples take under 0.2 s, report included. The web app is plain HTML and JavaScript with nothing to install, and loads nothing from the internet (not even a font). | done |
 | The GUI is the only full interface | The command line, the HTTP API and the web app are equal citizens; the web app uses only the public API. | done |
@@ -114,7 +114,7 @@ Be clear about what you give up:
 | Problem | Answer | Status |
 |---|---|---|
 | No real version control | Projects are git repositories: on the Modeling page, **Save version** commits with a message about what changed and **Publish** tags it; the Simulation page only shows published versions. | done |
-| Huge files, multiplied by copies | A model is a few kilobytes of text (the templates are 1.4 to 2.5 KB), and each saved version is a git commit that stores only what changed: 100 saved versions of the warehouse model take 37 KB once packed, and there's one current file. Run results are kept apart from the project and can be recreated from the model and the seed. Each run can be deleted from *History*, on the Modeling page. | done |
+| Huge files, multiplied by copies | A model is a few kilobytes of text (the templates are 2.5 to 4.6 KB, comments included), and each saved version is a git commit that stores only what changed: 100 saved versions of the warehouse model take 37 KB once packed, and there's one current file. Run results are kept apart from the project and can be recreated from the model and the seed. Each run can be deleted from *History*, on the Modeling page. | done |
 | Logic is scattered | The whole model is one readable file; `validate` shows everything the engine understood. | done |
 | No automated testing | The engine is [validated against queueing theory](../methods/validation.md) on every build. A model states its [expected results](../models.md#expected-results-expect) ("throughput at least 54 per hour"), and `simulancer test` fails in CI when a change breaks one; `validate` checks models and scenarios without running them. | done |
 | Hard to automate | A headless [command line](../cli.md) and the [HTTP API](../api.md); a Python parameter sweep is in the API docs. | done |
@@ -139,7 +139,7 @@ Be clear about what you give up:
 | Implicit default behavior | Tie-breaking, blocking and failure rules are documented; routing and merging rules are required whenever there's a choice. | done |
 | Too many overlapping features | One way to express each thing. | done |
 | Abstraction leaks, weak programming | A deliberately small model language that grows as real models need it: attributes, variables, formulas, signals and held queues, plus the API for anything beyond it. No scripting language, on purpose ([#103](https://github.com/SimuLancer/simulancer/issues/103)). | partial |
-| Hard to model non-standard systems | Lines, cells, stores and service systems: failures, part types, shared resources, shifts, batches, assembly and splitting, restocking, vehicles, paced lines, attributes, priorities and preemption, conditional routing, customers who give up, workers who walk between machines, tables looked up during a run, and costs and energy. Several of them are checked against exact results. Conveyors accumulate or not (the whole belt stops). Variables, signals and queues that hold parts until a signal or a condition cover Arena's Assign, Hold and Signal. No scripting language. See [How a model works](../models.md). | partial |
+| Hard to model non-standard systems | Lines, cells, stores and service systems: failures, part types, shared resources, shifts, batches, assembly and splitting, restocking, vehicles, paced lines, attributes, priorities and preemption, conditional routing, customers who give up, workers who walk between machines, tables looked up during a run, costs and energy, and statistics over time of any formula. Several of them are checked against exact results. Conveyors accumulate or not (the whole belt stops). Variables, signals, queues that hold parts until a signal, a condition or a matching part, and queues ordered by a formula cover Arena's Assign, Hold, Signal, Match and Search. No scripting language. See [How a model works](../models.md). | partial |
 
 ## 6. Data integration
 
@@ -152,9 +152,9 @@ Be clear about what you give up:
 
 | Problem | Answer | Status |
 |---|---|---|
-| Clumsy data input | Models are YAML (easy to generate) and scenarios are change sets sent through the API. No database connectors yet. | partial |
-| Rigid output formats | A JSON summary, long-format CSV, a JSON Lines event log and a self-contained HTML report. See [Results](../results.md). | done |
-| Weak input modeling | Nine distributions, including Weibull, gamma, empirical (from observed values) and discrete, and arrival rates by time of day. `simulancer fit` suggests a distribution for a column of observed times. The Modeling page fits a CSV file too (**Fit from data…**). `empirical` and `discrete` can read a column of a data file kept with the project, and a source can replay the arrival times in one. When the data is short, [input uncertainty](../methods/input-uncertainty.md) resamples it and says how much it widens each interval. No correlated inputs yet. | partial |
+| Clumsy data input | Models are YAML (easy to generate) and scenarios are change sets sent through the API. Data files can be CSV or Excel workbooks, read as they are. No database connectors yet. | partial |
+| Rigid output formats | A JSON summary, long-format CSV and Parquet, an Excel workbook, a JSON Lines or Parquet event log, a self-contained HTML report and a video of the animation. See [Results](../results.md). | done |
+| Weak input modeling | Ten distributions, including normal, Weibull, gamma, empirical (from observed values) and discrete, and arrival rates by time of day. `simulancer fit` suggests a distribution for a column of observed times. The Modeling page fits a CSV file or an Excel workbook too (**Fit from data…**). `empirical` and `discrete` can read a column of a data file kept with the project, and a source can replay the arrival times in one. When the data is short, [input uncertainty](../methods/input-uncertainty.md) resamples it and says how much it widens each interval. No correlated inputs yet. | partial |
 | Disconnected from modern data tools | Replication values and the event log come in Parquet as well as CSV and JSON, so pandas, R, DuckDB or Power BI read them directly. The [Python package](https://simulancer.github.io/simulancer-python/) (`pip install simulancer`) runs and compares models from a notebook, with the results as DataFrames. | done |
 
 ## 7. Statistics and methodology
@@ -296,17 +296,17 @@ Use these to judge any tool, open-source or commercial. SimuLancer's answers are
 | Can I write automated tests for model logic? | Yes: expected results in the model, checked by `simulancer test` in CI, and runs exactly reproducible from the seed |
 | Is the tool helping me do correct analysis, or just a convincing demo? | Judge for yourself: every result carries its interval, and "no clear difference" is a valid answer |
 
-**Status** in the tables above: *done* (built and tested), *partial* (part of it is built), *planned* (designed, not built yet), *open* (not addressed yet). They're kept up to date with every change; last updated 2026-11-27.
+**Status** in the tables above: *done* (built and tested), *partial* (part of it is built), *planned* (designed, not built yet), *open* (not addressed yet). They're kept up to date with every change; last updated 2026-12-12.
 
 ## Sources
 
-Checked on 2026-11-25.
+Checked on 2026-12-12; Rockwell's and Autodesk's pages refuse automated reading, so Arena's and FlexSim's facts are as checked on 2026-11-25.
 
 - Arena: [system requirements](https://www.rockwellautomation.com/en-ie/products/software/arena-simulation/support/system-requirements.html), [academic editions](https://www.rockwellautomation.com/en-gb/products/software/arena-simulation/academic.html).
-- Simio: [installing on a Mac](https://myaccount.simio.com/articles/KB_SoftwareBestPractices/How-to-Install-Simio-on-a-Mac-26-6-2024), [academic program](https://simio.com/academics/order-academic-software).
-- AnyLogic: [editions](https://anylogic.help/anylogic/ui/editions.html), [system requirements](https://anylogic.help/anylogic/ui/system-requirements.html), [model formats](https://anylogic.help/anylogic/ui/model-formats.html), [Git add-on](https://anylogic.help/advanced/teamwork/git/about.html).
+- Simio: [installing on a Mac](https://myaccount.simio.com/articles/KB_SoftwareBestPractices/How-to-Install-Simio-on-a-Mac-26-6-2024), [academic licensing](https://www.simio.com/academic-licensing/), [trial](https://www.simio.com/trial-edition-download).
+- AnyLogic: [downloads, editions and system requirements](https://www.anylogic.com/downloads/), [editions](https://anylogic.help/anylogic/ui/editions.html), [model formats](https://anylogic.help/anylogic/ui/model-formats.html), [Git add-on](https://anylogic.help/advanced/teamwork/git/about.html).
 - FlexSim: [product details and requirements](https://www.autodesk.com/products/flexsim/product-details), [features by license type](https://forums.autodesk.com/t5/flexsim-knowledge-base/flexsim-feature-limitations-by-license-type/ta-p/13530769), [recommended system requirements](https://forums.autodesk.com/t5/flexsim-knowledge-base/recommended-system-requirements/ta-p/13480429), [FlexSim XML and git](https://forums.autodesk.com/t5/flexsim-knowledge-base/flexsim-xml-and-git/ta-p/13585106).
-- Plant Simulation: [student download](https://resources.sw.siemens.com/en-US/download-tecnomatix-plant-simulation-student-software), [Plant Simulation X Standard](https://plm.sw.siemens.com/de-DE/tecnomatix/products/plant-simulation-x-standard), [Plant Simulation Foundation](https://www.simplan.de/en/plant-simulation-foundation-license/).
+- Plant Simulation: [student download](https://resources.sw.siemens.com/en-US/download-tecnomatix-plant-simulation-student-software), [Plant Simulation X Essentials](https://www.siemens.com/en-us/products/tecnomatix/offerings/plant-simulation-x-essentials/) and [X Standard](https://www.siemens.com/en-us/products/tecnomatix/offerings/plant-simulation-x-standard/).
 - ExtendSim: [pricing](https://extendsim.com/products/purchase/pricing), [running on a Mac](https://extendsim.com/faq-general/858-faqgeneralmac), [academic](https://extendsim.com/academic).
 - JaamSim: [source and license](https://github.com/jaamsim/jaamsim).
 - SimPy: [documentation](https://simpy.readthedocs.io).

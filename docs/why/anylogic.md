@@ -8,15 +8,15 @@ This page is for people deciding whether to keep paying for it, or whether to us
 
 ## How AnyLogic is sold
 
-- **Price on request.** AnyLogic doesn't publish prices. The purchase page asks for the number of licenses and the options wanted, and sales sends a quote.
+- **Price hidden.** AnyLogic doesn't publish prices: the purchase page asks for the number of licenses and the options wanted, for a quote. Third parties put a Professional seat at US$ 12,390 to 18,990, perpetual, plus 15 to 20% a year of maintenance (see [What it costs](#what-it-costs)).
 - **Three editions.**
-  - **Personal Learning Edition (PLE):** free, for evaluation and personal learning only. Limited to 10 agent types, 5 hours of model time and 50,000 agents, and without the Git add-on.
+  - **Personal Learning Edition (PLE):** free, for evaluation and personal learning only. Limited to 10 agent types, 50,000 agents and animated runs of up to 5 model hours, and without Git integration.
   - **University Researcher:** for public research at universities.
   - **Professional:** for business use.
-- **Options priced on top**, on the quote: OptQuest for optimization experiments, OptQuest inside exported models, standalone export of models as Java applications, and AnyLogic Private Cloud.
+- **Options on the quote:** OptQuest for optimization experiments, OptQuest inside exported models, standalone export of models as Java applications, and AnyLogic Private Cloud.
 - **Perpetual licenses with maintenance.** A purchase includes a year of maintenance (upgrades and support), which can be renewed when it ends.
 - **AnyLogic Cloud.** AnyLogic Online runs, shares and edits models in the browser. Private Cloud runs them on your own servers, in tiers by cores and parallel runs (Lite up to 16, Pro up to 64, Enterprise unlimited), but models are still built in the desktop program.
-- **Windows and macOS.** Linux runs, but isn't guaranteed.
+- **Windows, macOS and Linux.** Tested on Ubuntu; other Linux distributions aren't guaranteed.
 
 ## What it costs
 
@@ -63,13 +63,13 @@ The training figure is AnyLogic's published price for a public course. The works
 | AnyLogic | SimuLancer |
 |---|---|
 | Quote, perpetual license, maintenance, options | No licenses: MIT or Apache-2.0 |
-| Windows or macOS workstation per modeler | One Linux server (or Docker image) for everyone; Windows and macOS builds too |
+| A workstation per modeler | One server (or Docker image) for everyone; Linux, Windows and macOS builds |
 | `.alp` / `.alpx` with embedded Java | YAML text, reviewed and versioned in git like code |
 | Java in fields, callbacks and functions | No scripting language: the model is data, plus a small formula language |
 | AnyLogic Cloud or exported applications for people who use the results | Managers open the Simulation page, set the decisions and compare scenarios themselves, in plain language |
 | Parameter variation, Monte Carlo and compare-runs experiments | Decisions on the Simulation page; key results with a precision check; warm-up check on every run |
 | OptQuest | **Try every value** for one decision; **Find the best values** of up to six, with KN (every combination of two, a local search beyond) |
-| Private Cloud on your servers, priced by cores | The same server runs everything, with every core, at no cost |
+| Private Cloud on your servers, in tiers by cores | The same server runs everything, with every core, at no cost |
 
 ## What you give up
 
@@ -78,7 +78,7 @@ The training figure is AnyLogic's published price for a public course. The works
 - **Statecharts, events and dynamic events.**
 - **The libraries:** pedestrians, rail, road traffic, fluids, and the Material Handling Library's conveyor networks, cranes, robots and free-space AGVs.
 - **3D and GIS maps.** SimuLancer animates in 2D, on its own drawing.
-- **Databases and Excel written during a run, or read live.** SimuLancer reads CSV files kept with the project, as columns of observed data and as [tables](../definitions/data-files.md#tables-tables) looked up by part type or attribute, but doesn't write during a run.
+- **Databases and Excel written during a run, or read live.** SimuLancer reads CSV files and Excel workbooks kept with the project, as columns of observed data and as [tables](../definitions/data-files.md#tables-tables) looked up by part type or attribute, but doesn't write during a run.
 - **Sensitivity experiments** across many inputs at once, and **optimization** as broad as OptQuest's: SimuLancer searches up to six decisions, from the current values or from the best of combinations spread over their ranges, one step at a time, for one key result, and can keep another key result within a target (such as the least cost with throughput at least 60 /h). It isn't a metaheuristic like OptQuest's: past its start, it only looks near the best it has found.
 - **Maturity.** A vendor with support, courses and a large community. SimuLancer is young, has one maintainer, and its model format can still change.
 
@@ -125,7 +125,7 @@ The biggest difference is how the flowchart is drawn:
 | **Batch**, **Unbatch** | `batch` | Processed together, then leave one by one |
 | **Combine**, **Assembler** | Assembly (`assembles`, `makes`) | A kit of given types becomes one new part |
 | **Split** | `splits_into` | Each finished part becomes N parts of another type |
-| **Match** | Not yet | An assembly takes any parts of the kit's types, not matching ones |
+| **Match** | A queue's `hold: { match: [other queues], by: attribute }` | One part from each goes on together, with the same attribute value when `by` is given; see [Holding parts](../objects/queues.md#holding-parts-hold) |
 | **TimeMeasureStart**, **TimeMeasureEnd** | A measure with `from` and `to` ([Measures](../definitions/measures.md)) | |
 | **Conveyor** (Process Modeling Library) | Conveyor | Length, speed and spacing; accumulating or not |
 | **Pickup**, **Dropoff**, **MoveTo** | Not yet | |
@@ -165,11 +165,11 @@ Rebuild the process model block by block with the tables above, merging Queue â†
 
 ## Sources
 
-Checked on 2026-12-04, except where noted. Prices change: if one here is out of date, [open an issue](https://github.com/SimuLancer/simulancer/issues).
+Checked on 2026-12-12, except where noted. Prices change: if one here is out of date, [open an issue](https://github.com/SimuLancer/simulancer/issues).
 
 - Editions and the quote's options (Personal Learning Edition, University Researcher, Professional; OptQuest, standalone export, Private Cloud): [AnyLogic's purchase page](https://www.anylogic.com/purchase/).
-- PLE limits, system requirements, model formats and the Git add-on, checked on 2026-11-25: [editions](https://anylogic.help/anylogic/ui/editions.html), [system requirements](https://anylogic.help/anylogic/ui/system-requirements.html), [model formats](https://anylogic.help/anylogic/ui/model-formats.html), [Git add-on](https://anylogic.help/advanced/teamwork/git/about.html).
+- PLE limits, Git integration and supported systems: [AnyLogic's downloads page](https://www.anylogic.com/downloads/). Model formats and the Git add-on, checked on 2026-11-25: [editions](https://anylogic.help/anylogic/ui/editions.html), [system requirements](https://anylogic.help/anylogic/ui/system-requirements.html), [model formats](https://anylogic.help/anylogic/ui/model-formats.html), [Git add-on](https://anylogic.help/advanced/teamwork/git/about.html).
 - Maintenance (a year included, renewable): [AnyLogic support services](https://anylogic.help/anylogic/ui/support-services.html).
 - AnyLogic Online and Private Cloud tiers: [AnyLogic Cloud](https://www.anylogic.com/features/cloud/).
 - Prices: an undated AnyLogic price list shared [on Scribd](https://www.scribd.com/document/428955164/Prices-AnyLogic-USD-pdf), and [Checkthat.ai's AnyLogic pricing page](https://checkthat.ai/brands/anylogic/pricing) (US$ 18,990 per seat, maintenance of 15 to 20% a year), neither from AnyLogic.
-- AnyLogic training: [a public course with its price](https://www.anylogic.com/resources/training-events/anylogic-training-simwell-apac-december-2026).
+- AnyLogic training: [a public course with its price](https://www.anylogic.com/resources/training-events/anylogic-training-simwell-apac-december-2026) (December 2026: US$ 1,500 a person, US$ 500 academic).
