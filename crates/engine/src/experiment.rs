@@ -33,7 +33,8 @@ pub fn parallel_replications<T: Send>(
             .collect();
         workers
             .into_iter()
-            .flat_map(|w| w.join().expect("a replication panicked"))
+            // A replication's panic goes on with its own message, for the caller to report.
+            .flat_map(|w| w.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
             .collect()
     });
     results.sort_by_key(|(r, _)| *r);
