@@ -14,6 +14,7 @@
 
 use std::fs;
 use std::net::{IpAddr, SocketAddr};
+use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
@@ -857,20 +858,23 @@ impl AppState {
             .collect();
         let data = crate::files::MemData(&job.data);
         let resample = |b: u32| crate::files::resampled(&job.model_text, &data, b);
-        let result = runner::execute(
-            &job.model,
-            &RunOptions {
-                replications: job.replications,
-                threads: self.threads,
-                log_replication: 1,
-                layout: job.layout.as_ref(),
-                progress: Some(&job.progress),
-                cancel: Some(&job.cancel),
-                key_results: &key_results,
-                resampled: Some(&resample),
-            },
-            &out_dir,
-        )
+        // A bug the run hits fails that run, not the queue: the worker goes on to the next.
+        let result = caught(|| {
+            runner::execute(
+                &job.model,
+                &RunOptions {
+                    replications: job.replications,
+                    threads: self.threads,
+                    log_replication: 1,
+                    layout: job.layout.as_ref(),
+                    progress: Some(&job.progress),
+                    cancel: Some(&job.cancel),
+                    key_results: &key_results,
+                    resampled: Some(&resample),
+                },
+                &out_dir,
+            )
+        })
         .and_then(|outcome| {
             write_model(&out_dir, &job).map_err(|e| format!("can't write the model: {e}"))?;
             Ok(outcome)
@@ -923,6 +927,23 @@ impl AppState {
 }
 
 // --- errors ------------------------------------------------------------------
+
+/// Runs `f`, turning a panic (a bug in SimuLancer) into an error that says so.
+fn caught<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    panic::catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|p| Err(internal_error(p.as_ref())))
+}
+
+/// The message of a run that stopped on a bug in SimuLancer, from the panic's payload.
+fn internal_error(payload: &(dyn std::any::Any + Send)) -> String {
+    let detail = payload
+        .downcast_ref::<&str>()
+        .map(|s| (*s).to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_default();
+    format!(
+        "the run stopped on an error in SimuLancer itself ({detail}); please report it with the model at https://github.com/SimuLancer/simulancer/issues"
+    )
+}
 
 fn error(status: StatusCode, message: impl Into<String>) -> Response {
     (status, Json(json!({ "error": message.into() }))).into_response()
@@ -3979,6 +4000,55 @@ mod tests {
         let (_, list) = call(&app, "GET", "/api/v1/runs", None).await;
         assert_eq!(list["runs"], json!([]));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A bug a run hits (a panic, here in a replication's thread) fails that run
+    /// with a message that says so, instead of stopping the queue.
+    #[test]
+    fn a_panic_fails_the_run_not_the_queue() {
+        let error = caught(|| -> Result<(), String> {
+            simulancer_engine::parallel_replications(3, 2, |r| {
+                assert!(r != 2, "time out of range: 1e300 s");
+            });
+            Ok(())
+        })
+        .unwrap_err();
+        assert!(error.contains("an error in SimuLancer itself"), "{error}");
+        assert!(error.contains("time out of range: 1e300 s"), "{error}");
+        assert_eq!(caught(|| Ok(1)), Ok(1));
+    }
+
+    /// A drawn time longer than any run (a typo like `1e14 min`) doesn't stop the
+    /// run, and the queue goes on with the next one (issue #252).
+    #[tokio::test]
+    async fn a_huge_drawn_time_finishes_the_run() {
+        let root =
+            std::env::temp_dir().join(format!("simulancer-serve-{}-huge", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("projects")).unwrap();
+        let projects = Projects::new(root.join("projects"));
+        projects::create_from_template(&projects, "two-cells", "two-cells", None).unwrap();
+        let state = AppState::start(
+            projects,
+            Scenarios::new(root.join("scenarios")),
+            root.join("runs"),
+            1,
+        );
+        let app = router(state);
+        for process in ["exponential(1e300 min)", "1e14 min"] {
+            let changes = json!({ "servers.mill_a.process_time": process });
+            let (status, run) = call(
+                &app,
+                "POST",
+                "/api/v1/runs",
+                Some(json!({ "project": "two-cells", "replications": 2, "changes": changes })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::ACCEPTED, "{process}: {run}");
+            let done = wait_for(&app, run["id"].as_str().unwrap()).await;
+            assert_eq!(done["status"], "done", "{process}: {done}");
+        }
+        let _ = fs::remove_dir_all(&root);
     }
 
     /// Deleting a queued or running run cancels it: it leaves the list at once,
