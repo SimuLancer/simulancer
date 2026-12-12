@@ -6,7 +6,7 @@ This page is for people deciding whether to keep paying for it. It covers how Fl
 
 ## How FlexSim is sold
 
-- **Price on request.** Neither FlexSim nor Autodesk publishes a price. Commercial licenses go through sales or resellers.
+- **Price hidden.** Neither FlexSim nor Autodesk publishes a price; commercial licenses go through sales or resellers. Resellers and third parties put a seat at US$ 6,000 to 21,800 a year (see [What it costs](#what-it-costs)).
 - **License types by what they allow.**
   - **Express** is what an unlicensed installation runs: up to 30 3D objects and 35 Process Flow activities, for evaluating and viewing models.
   - **Runtime** runs models without building them.
@@ -74,7 +74,7 @@ The training figure is AnyLogic's published price for a public course, used as a
 | Results reach managers as reports and videos, or each needs a license | Managers open the Simulation page, set the decisions and compare scenarios themselves, in plain language |
 | Experimenter with scenarios and performance measures | Decisions on the Simulation page; key results with a precision check; warm-up check on every run |
 | Optimizer (OptQuest) | **Try every value** for one decision; **Find the best values** of up to six, with KN (every combination of two, a local search beyond) |
-| Dashboards and exported tables | The report; JSON, CSV and Parquet, open in a spreadsheet, pandas, R or DuckDB |
+| Dashboards and exported tables | The report; an Excel workbook, or JSON, CSV and Parquet for pandas, R or DuckDB |
 | A line's buffers sized by trial and error | The report's [V-graph](../methods/v-graph.md) for a serial line: the bottleneck, each buffer in time of its output, and whether it covers the stops beside it |
 
 ## What you give up
@@ -175,8 +175,8 @@ The biggest difference is where parts wait:
 | Warm-up time | `warmup`; the **Warm-up check** says whether it's long enough and suggests one |
 | **Optimizer** (OptQuest) | **Find the best values…**: every combination of two decisions with KN, or a local search over three to six, optionally from a wider look and with a target on another key result ([Finding the best values](../methods/comparisons.md#finding-the-best-values)). Optionally from the best of combinations spread over the ranges, and keeping another key result within a target |
 | **Dashboards** (state charts, throughput, staytime) | The report: where each server's time goes, queues, conveyors, costs, the V-graph of a line, and every measure with its interval |
-| Exporting to Excel | `summary.json`, `replications.csv` or `replications.parquet`, and the event log |
-| 3D animation and recorded videos | 2D animation of the event log, in the browser |
+| Exporting to Excel | The run's Excel workbook (**Excel** under the run on the Modeling page, or `run --excel`); also `summary.json`, `replications.csv` or `replications.parquet`, and the event log |
+| 3D animation and recorded videos | 2D animation of the event log, in the browser, recorded as a video with **Record** ([Recording the animation](../results.md#recording-the-animation)) |
 | Expected values checked by hand | Expected results (`expect:`), checked on every run and by `simulancer test` in CI ([Expected results](../models.md#expected-results-expect)) |
 
 ## Moving a model over

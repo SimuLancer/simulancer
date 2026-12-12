@@ -13,7 +13,7 @@ This page is for people deciding whether to keep paying for it. It covers how Pl
   | Essentials | up to 500 objects | US$ 5,278.80 | US$ 15,836.40 |
   | Standard | up to 4,000 objects | US$ 13,216.80 | US$ 39,650.40 |
   | Advanced | unlimited, plus cost and energy analyzers and a sequential sampler | US$ 26,327.76 | US$ 78,983.28 |
-  | Runtime | runs and changes existing models, doesn't build them | US$ 2,632.80 | US$ 7,898.40 |
+  | Runtime | runs models built with the other tiers and sets their parameters | US$ 2,632.80 | US$ 7,898.40 |
 
   A Value Stream Mapping library is an add-on on top of Standard or Advanced. Siemens describes Plant Simulation X as software as a service. Classic Tecnomatix Plant Simulation goes through Siemens' sales and partners.
 - **A free student edition** for students at schools, colleges and universities: up to 80 objects, for private use only, never for industrial projects or paid work. Academic licenses with more capability are sold to schools at a discount.
@@ -168,7 +168,7 @@ Rebuild the model object by object with the tables above, starting from the temp
 
 ## Sources
 
-Checked on 2026-12-04. Prices change: if one here is out of date, [open an issue](https://github.com/SimuLancer/simulancer/issues).
+Checked on 2026-12-12. Prices change: if one here is out of date, [open an issue](https://github.com/SimuLancer/simulancer/issues).
 
 - Plant Simulation X tiers, limits and prices (subscription, named user; shown in US$ from the United States, in euros from Europe: €4,859.21, €12,166.25, €24,235.07 and €2,423.53 for one year): [Essentials](https://www.siemens.com/en-us/products/tecnomatix/offerings/plant-simulation-x-essentials/), [Standard](https://www.siemens.com/en-us/products/tecnomatix/offerings/plant-simulation-x-standard/), [Advanced](https://www.siemens.com/en-us/products/tecnomatix/offerings/plant-simulation-x-advanced/) and [Runtime](https://www.siemens.com/en-us/products/tecnomatix/offerings/plant-simulation-x-runtime/). The interfaces (ActiveX, C, MQTT, ODBC, OPC UA, PLCSIM Advanced, SIMIT, SQL, Socket) and the Runtime's GA optimization and neural networks are from the same pages.
 - Student edition (80 objects, private use, Windows): [student download](https://resources.sw.siemens.com/en-US/download-tecnomatix-plant-simulation-student-software). The 30-day trial: [Siemens' Tecnomatix blog](https://blogs.sw.siemens.com/tecnomatix/try-tecnomatix-plant-simulation-software-free-for-30-days).
