@@ -160,6 +160,7 @@
   - the full table.
 - Every chart has hover/keyboard tooltips with CIs; values are also in the table, so nothing depends on hovering.
 - Colors follow the dataviz reference palette. Server states use its first three categorical slots (busy blue, blocked orange, failed aqua), which are published as validated all-pairs for colour-vision deficiency in both modes, and idle is a neutral gray. The palette validator wasn't run locally (no Node.js); rerun it if the colors change. Dark mode uses its own color steps, not an inverted light theme. Labels inside bars use ink or white, whichever has more contrast against the fill.
+- Screen readers hear what happens after a click (#259) through two live regions outside what the pages redraw (`announce()` in common.js): a polite `role="status"` for news (saved, published, a run started and done, the model's problem count after an edit, a comparison's or a search's result) and `role="alert"` for failures. They say the page's own words, once: progress only when it starts. Report/Animation carry `aria-pressed`, and the project's name in the top bar is each page's `h1`.
 
 ## Viewer (implemented 2026-10-09)
 

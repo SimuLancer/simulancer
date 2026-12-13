@@ -307,12 +307,20 @@ function layoutTree() {
   };
 }
 
+/** How many problems the last check found, to say when an edit changes it. */
+let problemsSaid = 0;
+
 const scheduleCheck = debounce(async () => {
   if (!state.project) return;
   const { data } = await api("POST", `projects/${encodeURIComponent(state.project)}/check`, pending());
   state.errors = data.errors || [];
   state.warnings = data.warnings || [];
   state.exposed = { decisions: data.decisions || [], results: data.results || [], decision_problems: data.decision_problems || [] };
+  const problems = state.errors.length + state.exposed.decision_problems.length;
+  if (problems !== problemsSaid) {
+    announce(problems ? `${problems} problem${problems === 1 ? "" : "s"} in the model` : "No problems in the model");
+    problemsSaid = problems;
+  }
   renderEditor();
 }, 250);
 
@@ -436,6 +444,7 @@ function versionsList() {
 
 function statusBox(general = []) {
   const m = state.message;
+  announceMessage(m);
   const lines = [...(m?.list || []), ...general.map(e => e.message)];
   if (!m && !lines.length) return el("div");
   return el("div", { class: m?.kind === "ok" ? "status ok" : "status" },
@@ -4154,6 +4163,7 @@ async function startRun() {
     : { kind: "ok", text: "The run was cancelled." };
   loadRuns();
   if (run.status === "done") {
+    announce(`Run done: its report is open.`);
     state.view = "report";   // a new run opens on its report, selected in History
     if (!matchMedia("(max-width: 760px)").matches && state.side !== "runs") showSide("runs");
     showRun(run);
