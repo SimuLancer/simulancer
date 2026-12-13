@@ -160,7 +160,6 @@
   - the full table.
 - Every chart has hover/keyboard tooltips with CIs; values are also in the table, so nothing depends on hovering.
 - Colors follow the dataviz reference palette. Server states use its first three categorical slots (busy blue, blocked orange, failed aqua), which are published as validated all-pairs for colour-vision deficiency in both modes, and idle is a neutral gray. The palette validator wasn't run locally (no Node.js); rerun it if the colors change. Dark mode uses its own color steps, not an inverted light theme. Labels inside bars use ink or white, whichever has more contrast against the fill.
-- The diagram works from the keyboard (#257). Objects and connections are buttons with names ("server mill_a", "conveyor c_a: arrivals → mill_a"), but only one is in the Tab order at a time (the last focused, else the selection, else the first in reading order): the arrow keys go to the nearest one that way, so a large model doesn't take dozens of Tabs and Tab leaves the diagram. Enter or Space does what a click does (connecting included), Delete deletes, Shift with an arrow key moves an object one drag grid step (0.5 m), and Escape in the properties panel goes back to the selection. The focus is a dashed ring in the ink, apart from the selection's accent ring, and stays on the same item when the page redraws.
 
 ## Viewer (implemented 2026-10-09)
 
@@ -848,6 +847,10 @@ Run results piled up without limit: on the LAN server, 19 runs took 140 MB, 98.5
 - **A trash icon on each finished run** in *Recent runs* deletes it, after a confirmation, with its folder. A queued or running run can't be deleted (`409`). If the deleted run is open, its results close. A comparison that used it reports "the run is gone". That's acceptable: a run can be made again from the model and its seed.
 - **The server removed earlier results on start,** since they couldn't be listed after a restart. Replaced on 2026-11-24: runs are now kept across restarts (see Runs and comparisons survive restarts).
 - **Not done (kept lean):** automatic limits ("keep the last N").
+
+## The diagram from the keyboard (2026-12-13, issue #257)
+
+- The diagram works from the keyboard (#257). Objects and connections are buttons with names ("server mill_a", "conveyor c_a: arrivals → mill_a"), but only one is in the Tab order at a time (the last focused, else the selection, else the first in reading order): the arrow keys go to the nearest one that way, so a large model doesn't take dozens of Tabs and Tab leaves the diagram. Enter or Space does what a click does (connecting included), Delete deletes, Shift with an arrow key moves an object one drag grid step (0.5 m), and Escape in the properties panel goes back to the selection. The focus is a dashed ring in the ink, apart from the selection's accent ring, and stays on the same item when the page redraws.
 
 ## Side panels on the Modeling page (implemented 2026-10-22)
 
