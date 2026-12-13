@@ -456,6 +456,63 @@ b.wait("return document.getElementById('project-name')?.textContent === 'Two cel
 check("published v1" in b.js("return document.querySelector('.versions').textContent"), "v1 in versions")
 b.screenshot(f"{out}/2-modeling.png")
 
+# The diagram from the keyboard (#257): one Tab stop, arrows between objects and
+# connections, Enter selects, Escape comes back from the panel, Shift and an arrow
+# moves, Delete deletes, and Connect works with Enter. Each change is undone.
+def key(k, *held):
+    down = [{"type": "keyDown", "value": h} for h in held]
+    up = [{"type": "keyUp", "value": h} for h in reversed(held)]
+    b.call("WebDriver:PerformActions", {"actions": [{"type": "key", "id": "kb", "actions":
+        down + [{"type": "keyDown", "value": k}, {"type": "keyUp", "value": k}] + up}]})
+    b.call("WebDriver:ReleaseActions")
+    time.sleep(0.2)
+TAB, ENTER, ESC, DELETE, RIGHT, SHIFT, CTRL = "\ue004", "\ue007", "\ue00c", "\ue017", "\ue014", "\ue008", "\ue009"
+FOCUS = "return document.activeElement.getAttribute('data-key')"
+check(b.js("return document.querySelector('.diagram > svg').getAttribute('role')") == "group", "the diagram is a group, not an image")
+check(b.js("return document.querySelectorAll('.diagram [data-key][tabindex=\"0\"]').length") == 1, "one Tab stop in the diagram")
+b.js("document.getElementById('save-message').focus()")
+for _ in range(12):
+    key(TAB)
+    if b.js(FOCUS):
+        break
+check(b.js(FOCUS) is not None, "Tab reaches the diagram")
+b.js("document.querySelector('.diagram [data-key=\"servers.mill_a\"]').focus()")
+key(RIGHT)
+check(b.js(FOCUS) not in (None, "servers.mill_a"), f"an arrow goes on to the next: {b.js(FOCUS)}")
+b.js("document.querySelector('.diagram [data-key=\"servers.mill_a\"]').focus()")
+key(ENTER)
+b.wait("return document.querySelector('.panel h3')?.textContent === 'mill_a'", 10)
+check(b.js(FOCUS) == "servers.mill_a" and b.js("return document.activeElement.getAttribute('aria-pressed')") == "true", "Enter selects, and the focus stays")
+b.js("document.querySelector('#properties input').focus()")
+key(ESC)
+check(b.js(FOCUS) == "servers.mill_a", "Escape goes back from the panel to the diagram")
+at = lambda: b.js("return document.querySelector('.diagram [data-object=mill_a]').getAttribute('data-at')")
+before = at()
+key(RIGHT, SHIFT)
+moved = at()
+check(moved != before and float(moved.split(",")[0]) == float(before.split(",")[0]) + 0.5, f"Shift and an arrow move it a grid step: {before} -> {moved}")
+key("z", CTRL)
+check(at() == before, "and that's undone like a drag")
+b.js("document.querySelector('.diagram [data-key=\"servers.inspect\"]').focus()")
+key(DELETE)
+b.wait("return document.querySelector('.diagram [data-object=inspect]') === null", 10)
+check(b.js(FOCUS) is not None, "after Delete, the focus stays in the diagram")
+key("z", CTRL)
+b.wait("return document.querySelector('.diagram [data-object=inspect]') !== null", 10)
+if not b.js("return document.getElementById('connect-queue').checkVisibility()"):
+    b.js("document.getElementById('show-components').click()")
+b.js("document.getElementById('connect-queue').focus()")
+key(ENTER)
+check(b.js(FOCUS) is not None, "choosing a kind to connect from the keyboard goes on to the diagram")
+b.js("document.querySelector('.diagram [data-key=\"servers.mill_a\"]').focus()")
+key(ENTER)
+b.js("document.querySelector('.diagram [data-key=\"sinks.shipping\"]').focus()")
+key(ENTER)
+b.wait("return [...document.querySelectorAll('.diagram [data-connection]')].some(c => c.getAttribute('aria-label').startsWith('queue') && c.getAttribute('aria-label').endsWith('mill_a → shipping'))", 10)
+b.screenshot(f"{out}/2-keyboard.png")
+key("z", CTRL)
+b.wait("return document.getElementById('save').disabled", 10)
+
 click_in_diagram("conveyor c_a:")
 b.wait("return document.querySelector('.panel h3')?.textContent === 'c_a'")
 b.js("const i = document.getElementById('f-conveyors-c_a-speed'); i.value = '5 min'; i.dispatchEvent(new Event('change'))")
