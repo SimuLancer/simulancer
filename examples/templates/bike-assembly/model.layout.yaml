@@ -1,6 +1,6 @@
 # Visual layout for bike-assembly.yaml (meters, Y up). Frames come in on
 # the near side, wheels on the far side.
-model: bike-assembly.yaml
+model: model.yaml
 units: m
 
 objects:

@@ -156,8 +156,11 @@ fn looks_match_what_the_pages_draw() {
 
 #[test]
 fn fleets_say_what_their_vehicles_look_like() {
-    let model = load_str(include_str!("../../../examples/warehouse.yaml")).unwrap();
-    let layout = include_str!("../../../examples/warehouse.layout.yaml");
+    let model = load_str(include_str!(
+        "../../../examples/templates/warehouse/model.yaml"
+    ))
+    .unwrap();
+    let layout = include_str!("../../../examples/templates/warehouse/model.layout.yaml");
     let (placed, warnings) = load_layout(layout, &model).unwrap();
     assert!(warnings.is_empty(), "{warnings:?}");
     assert_eq!(placed.vehicles.len(), 1);
@@ -190,8 +193,11 @@ fn fleets_say_what_their_vehicles_look_like() {
 
 #[test]
 fn part_types_say_what_their_parts_look_like() {
-    let model = load_str(include_str!("../../../examples/bank-branch.yaml")).unwrap();
-    let layout = include_str!("../../../examples/bank-branch.layout.yaml");
+    let model = load_str(include_str!(
+        "../../../examples/templates/bank-branch/model.yaml"
+    ))
+    .unwrap();
+    let layout = include_str!("../../../examples/templates/bank-branch/model.layout.yaml");
     let (placed, warnings) = load_layout(layout, &model).unwrap();
     assert!(warnings.is_empty(), "{warnings:?}");
     let looks: Vec<(&str, &str)> = placed
@@ -234,8 +240,11 @@ fn part_types_say_what_their_parts_look_like() {
 
 #[test]
 fn resources_drawn_as_people_wait_where_the_layout_says() {
-    let model = load_str(include_str!("../../../examples/bank-branch.yaml")).unwrap();
-    let layout = include_str!("../../../examples/bank-branch.layout.yaml");
+    let model = load_str(include_str!(
+        "../../../examples/templates/bank-branch/model.yaml"
+    ))
+    .unwrap();
+    let layout = include_str!("../../../examples/templates/bank-branch/model.layout.yaml");
     let (placed, warnings) = load_layout(layout, &model).unwrap();
     assert!(warnings.is_empty(), "{warnings:?}");
     let crews: Vec<(&str, [f64; 3], Option<&str>)> = placed

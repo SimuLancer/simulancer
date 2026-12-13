@@ -56,7 +56,9 @@ set_value("template-search", "", "input")
 b.js("document.querySelector('[data-tag=manufacturing]').click()")
 b.js("document.querySelector('[data-tag=rework]').click()")
 b.wait("return document.querySelectorAll('.choice').length === 3")
-check(choices() == ["Blank", "Washing machine assembly line", "Two cells"], f"tags: {choices()}")
+check(choices() == ["Blank", "Two cells", "Washing machine assembly line"], f"tags: {choices()}")
+kinds = b.js("return [...document.querySelectorAll('.choices .kind h4')].map(x => x.textContent)")
+check(kinds == ["Learn a concept", "Complete projects"], f"two kinds of template: {kinds}")
 b.screenshot(f"{out}/0-first-run.png")
 
 # The sessions below use two of the templates.

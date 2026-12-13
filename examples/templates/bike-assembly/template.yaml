@@ -1,0 +1,4 @@
+# Where the New project gallery shows this template (see CONTRIBUTING.md,
+# "Templates"). Not copied into the project.
+kind: concept
+tags: [manufacturing, assembly, kits, batches, shifts, resources, carts, CONWIP]

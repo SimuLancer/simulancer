@@ -123,11 +123,11 @@ Creates a project from another one's working copy, with a fresh history. With `"
 ### `GET /api/v1/templates`
 
 ```json
-{ "templates": [ { "id": "bank-branch", "name": "Bank branch", "description": "...",
+{ "templates": [ { "id": "bank-branch", "kind": "complete", "name": "Bank branch", "description": "...",
                    "tags": ["services", "bank", "customers", "queues"] } ] }
 ```
 
-The built-in templates, to pass as `template` when creating a project. Tags say the kind of system first (manufacturing, services, logistics), then what the model shows; they come from `examples/templates.yaml`.
+The built-in templates, to pass as `template` when creating a project. Tags say the kind of system first (manufacturing, services, logistics), then what the model shows; they come from each template's `examples/templates/<id>/template.yaml`, with its `kind`: `concept` (the smallest model that explains one idea) or `complete` (a system as real as we can make it).
 
 ### `GET /api/v1/projects/{id}[?version=latest|vN]`
 

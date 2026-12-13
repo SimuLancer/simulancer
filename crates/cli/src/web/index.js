@@ -199,6 +199,12 @@ function offeredTags(found) {
 
 const FEW_TAGS = 10;
 
+/** The gallery's two sections (#267): templates that explain one idea, and complete projects. */
+const KINDS = [
+  ["concept", "Learn a concept", "The smallest model that explains one idea, with pages on how it works."],
+  ["complete", "Complete projects", "A system modeled in detail, as a real study would: data, assumptions, decisions and results."],
+];
+
 const templateNamed = from => from.startsWith("template:") ? state.templates.find(t => `template:${t.id}` === from) : null;
 
 function newProjectView() {
@@ -227,8 +233,14 @@ function newProjectView() {
       tagButtons(found)),
     el("div", { class: "choices" },
       choice("", el("b", {}, "Blank"), el("span", {}, "One source, one machine and an exit, to build on.")),
-      ...found.map(t => choice(`template:${t.id}`, el("b", {}, t.name), el("span", {}, t.description || ""),
-        el("span", { class: "chips" }, ...t.tags.map(tag => el("i", {}, tag))))),
+      ...KINDS.flatMap(([kind, title, about]) => {
+        const these = found.filter(t => t.kind === kind);
+        return these.length ? [
+          el("div", { class: "kind", "data-kind": kind }, el("h4", {}, title), el("span", {}, about)),
+          ...these.map(t => choice(`template:${t.id}`, el("b", {}, t.name), el("span", {}, t.description || ""),
+            el("span", { class: "chips" }, ...t.tags.map(tag => el("i", {}, tag))))),
+        ] : [];
+      }),
       found.length ? null : el("p", { class: "hint none" }, "No template matches. Try fewer words or tags.")),
     state.projects.length ? el("div", { class: "field copy" }, el("label", { for: "copy-from" }, "Or copy one of your projects"),
       el("select", { id: "copy-from", onchange: e => { c.from = e.target.value; render(); } },

@@ -1,7 +1,7 @@
 # Visual layout for bank-branch.yaml (meters, Y up). The kiosk is by the
 # door; tellers' counters on one side, advisors' desks on the other. The
 # queues are drawn straight between them.
-model: bank-branch.yaml
+model: model.yaml
 units: m
 
 objects:

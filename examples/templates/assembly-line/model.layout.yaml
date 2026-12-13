@@ -1,6 +1,6 @@
 # Visual layout for assembly-line.yaml (meters, Y up). The line runs left to
 # right; rework sits beside the test station.
-model: assembly-line.yaml
+model: model.yaml
 units: m
 
 objects:

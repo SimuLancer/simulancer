@@ -242,7 +242,9 @@ mod tests {
     /// cycle alone needs no warm-up, a first week that fills up needs one.
     #[test]
     fn with_shifts_the_cut_is_in_weeks() {
-        let spec = spec(include_str!("../../../examples/bank-branch.yaml"));
+        let spec = spec(include_str!(
+            "../../../examples/templates/bank-branch/model.yaml"
+        ));
         let (width, n) = bins(&spec);
         assert_eq!(width, DAY);
         let cycle = |day: usize| if day % 7 < 5 { 4.0 } else { 0.0 };

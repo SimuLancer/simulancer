@@ -2,7 +2,7 @@
 # near side, long ones on the far side; each length's orders come in from
 # the outside to its picking station. Every connection is a queue, drawn
 # straight between its objects.
-model: kanban-line.yaml
+model: model.yaml
 units: m
 
 objects:

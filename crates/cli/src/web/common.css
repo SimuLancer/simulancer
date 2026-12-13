@@ -400,6 +400,9 @@
   .choice .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
   .choice .chips i { font-style: normal; font-size: 11px; color: var(--muted); background: var(--page); padding: 1px 7px; border-radius: 99px; box-shadow: 0 0 0 1px var(--ring); }
   .choices .none { grid-column: 1 / -1; margin: 4px 0; }
+  .choices .kind { grid-column: 1 / -1; margin: 10px 0 0; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .choices .kind h4 { margin: 0; font-size: 14px; }
+  .choices .kind span { color: var(--ink-2); font-size: 13px; }
   .creating .field.copy { max-width: 420px; margin-top: 16px; }
   .creating .status { margin: 12px 0; max-width: 560px; }
   .creating > .actions { margin-top: 16px; }

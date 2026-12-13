@@ -1,7 +1,7 @@
 # Visual layout for warehouse.yaml (meters, Y up). Receiving and restocking
 # on the top side, orders on the bottom. The racks, shelves and order backlog
 # (queues) and the forklifts' transport are drawn straight between their objects.
-model: warehouse.yaml
+model: model.yaml
 units: m
 
 objects:

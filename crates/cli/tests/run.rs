@@ -219,7 +219,8 @@ fn shipping_throughput(dir: &Path) -> (f64, String) {
 #[test]
 fn throughput_per_hour_day_week_or_working_hour() {
     let source = fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/assembly-line.yaml"),
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/templates/assembly-line/model.yaml"),
     )
     .unwrap()
     .replace("event_log: jsonl", "event_log: none")
@@ -307,7 +308,13 @@ fn parquet_files_match_the_text_ones() {
     ] {
         // Three days are enough to see every kind of event, and keep the
         // comparison quick in a debug build.
-        let source: String = fs::read_to_string(examples.join(format!("{name}.yaml")))
+        let file = examples.join(format!("{name}.yaml"));
+        let file = if file.exists() {
+            file
+        } else {
+            examples.join(format!("templates/{name}/model.yaml"))
+        };
+        let source: String = fs::read_to_string(file)
             .unwrap()
             .lines()
             .map(|line| match line.trim_start() {

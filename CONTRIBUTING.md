@@ -43,6 +43,10 @@ CI runs all of these, plus `simulancer validate` on every example. Run fmt and c
 
 The format is versioned (`simulancer/0.1`). Until 1.0 a release may change it, and older files are then refused with a message naming the release that reads them; every format change is announced in the release notes. A change that adds an optional key keeps the version. The [format specification](docs/format.md) is the reference for anyone writing another implementation.
 
+## Templates
+
+A template is a folder in `examples/templates/<id>/`, built into the program and copied whole into a new project: `project.yaml`, `model.yaml`, `model.layout.yaml`, `README.md` (the documentation's home page), and optionally more pages in `docs/*.md`, pictures in `docs/images/` and files the model reads in `data/` (paths relative to the folder, so `simulancer run examples/templates/<id>/model.yaml` works as is). Its `template.yaml` (not copied into the project) gives its `kind`, `concept` (the smallest model that explains one idea) or `complete` (a system as real as we can make it), and its tags; the gallery shows concepts, then complete projects, each by name. Tests check that its pages link only to pages, model objects and images that exist, and its model is pinned as `tests/pinned/template-<id>.summary.json`. The page outlines for each kind are in DECISIONS.md, "Two kinds, and a folder each".
+
 ## Issues
 
 - **Bugs:** what you ran (the model file, or the smallest one that shows it), what you expected and what happened. `simulancer --version` helps.

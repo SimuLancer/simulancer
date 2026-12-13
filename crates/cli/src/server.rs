@@ -1606,7 +1606,7 @@ async fn list_templates() -> Response {
         .iter()
         .map(|t| {
             let file = t.project_file();
-            json!({ "id": t.id, "name": file.name, "description": file.description, "tags": t.tags() })
+            json!({ "id": t.id, "kind": t.kind, "name": file.name, "description": file.description, "tags": t.tags() })
         })
         .collect();
     Json(json!({ "templates": templates })).into_response()
@@ -3639,7 +3639,7 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("projects")).unwrap();
         let projects = Projects::new(root.join("projects"));
-        for t in projects::TEMPLATES {
+        for t in projects::TEMPLATES.iter() {
             projects::create_from_template(&projects, t.id, t.id, None).unwrap();
         }
         (reopen(&root), root)
@@ -3801,14 +3801,16 @@ mod tests {
         let (_, body) = call(&app, "GET", "/api/v1/templates", None).await;
         let templates = body["templates"].as_array().unwrap();
         assert_eq!(templates.len(), projects::TEMPLATES.len());
-        assert_eq!(templates[1]["name"], "Bank branch");
+        let bank = templates.iter().find(|t| t["id"] == "bank-branch").unwrap();
+        assert_eq!(bank["name"], "Bank branch");
+        assert!(["concept", "complete"].contains(&bank["kind"].as_str().unwrap()));
         assert!(
-            templates[1]["tags"]
+            bank["tags"]
                 .as_array()
                 .unwrap()
                 .contains(&json!("services"))
         );
-        for template in projects::TEMPLATES {
+        for template in projects::TEMPLATES.iter() {
             let (_, project) = call(
                 &app,
                 "GET",
