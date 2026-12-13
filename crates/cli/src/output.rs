@@ -83,6 +83,8 @@ pub struct Checks<'a> {
     pub line: Option<&'a crate::line::LineCheck>,
     /// How much the observed data adds to the uncertainty (`input_uncertainty`).
     pub uncertainty: Option<&'a crate::uncertainty::InputUncertainty>,
+    /// Mistakes in the model the results show, as sentences.
+    pub warnings: &'a [String],
 }
 
 /// A self-contained HTML report: the template with the results embedded as
@@ -101,6 +103,7 @@ pub fn write_report(
         observations,
         line,
         uncertainty,
+        warnings,
     } = *checks;
     let node = |n: Node| match n {
         Node::Source(i) => &spec.sources[i].name,
@@ -124,6 +127,7 @@ pub fn write_report(
         "observations": observations,
         "line": line,
         "input_uncertainty": uncertainty,
+        "warnings": warnings,
         "sources": spec.sources.iter().map(|s| {
             let mut source = json!({
                 "name": s.name,
@@ -209,6 +213,9 @@ struct SummaryFile<'a> {
     /// How much the observed data adds to the uncertainty.
     #[serde(skip_serializing_if = "Option::is_none")]
     input_uncertainty: Option<&'a crate::uncertainty::InputUncertainty>,
+    /// Mistakes in the model the results show, as sentences.
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    warnings: &'a [String],
 }
 
 #[derive(Serialize)]
@@ -240,6 +247,7 @@ pub fn write_summary(
         observations,
         line,
         uncertainty,
+        warnings,
     } = *checks;
     let e = &spec.experiment;
     let file = SummaryFile {
@@ -247,6 +255,7 @@ pub fn write_summary(
         observations,
         line,
         input_uncertainty: uncertainty,
+        warnings,
         warmup_check: warmup,
         precision_check: precision,
         format: "simulancer-summary/0.1",

@@ -194,6 +194,9 @@ pub struct OverTime {
     pub mean: f64,
     pub min: f64,
     pub max: f64,
+    /// When the value was first undefined (a division by zero), in seconds
+    /// from the start of the run, warm-up included.
+    pub undefined_at: Option<f64>,
 }
 
 /// A variable over the measured period.
@@ -442,10 +445,14 @@ pub(crate) struct Tracked {
     last: SimTime,
     start: SimTime,
     started: bool,
+    undefined_at: Option<SimTime>,
 }
 
 impl Tracked {
     pub fn set(&mut self, now: SimTime, value: f64) {
+        if !value.is_finite() && self.undefined_at.is_none() {
+            self.undefined_at = Some(now);
+        }
         if !self.started {
             // The first value: it holds from the start.
             *self = Tracked {
@@ -456,6 +463,7 @@ impl Tracked {
                 start: self.start,
                 started: true,
                 area: 0.0,
+                undefined_at: self.undefined_at,
             };
             return;
         }
@@ -468,6 +476,10 @@ impl Tracked {
 
     /// Starts measuring from `now`, keeping the current value.
     pub fn reset(&mut self, now: SimTime) {
+        // Undefined only during the warm-up: the results don't show it.
+        if self.value.is_finite() {
+            self.undefined_at = None;
+        }
         self.area = 0.0;
         self.last = now;
         self.start = now;
@@ -482,6 +494,7 @@ impl Tracked {
             mean: if span > 0.0 { area / span } else { self.value },
             min: self.min,
             max: self.max,
+            undefined_at: self.undefined_at.map(|t| t.as_secs_f64()),
         }
     }
 }
