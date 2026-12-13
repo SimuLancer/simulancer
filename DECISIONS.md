@@ -160,7 +160,6 @@
   - the full table.
 - Every chart has hover/keyboard tooltips with CIs; values are also in the table, so nothing depends on hovering.
 - Colors follow the dataviz reference palette. Server states use its first three categorical slots (busy blue, blocked orange, failed aqua), which are published as validated all-pairs for colour-vision deficiency in both modes, and idle is a neutral gray. The palette validator wasn't run locally (no Node.js); rerun it if the colors change. Dark mode uses its own color steps, not an inverted light theme. Labels inside bars use ink or white, whichever has more contrast against the fill.
-- Screen readers hear what happens after a click (#259) through two live regions outside what the pages redraw (`announce()` in common.js): a polite `role="status"` for news (saved, published, a run started and done, the model's problem count after an edit, a comparison's or a search's result) and `role="alert"` for failures. They say the page's own words, once: progress only when it starts. Report/Animation carry `aria-pressed`, and the project's name in the top bar is each page's `h1`.
 
 ## Viewer (implemented 2026-10-09)
 
@@ -325,6 +324,10 @@ The target deployment: IT hosts the simulator on a server, and users open it in 
 - `check: mean` (default) or `interval` (the whole 95% CI must be in range). With one replication, the mean is used.
 - Every run checks them (stdout, report section after the headline tiles, `summary.json` `expectations`); `simulancer test MODEL...` exits 1 when one isn't met. CI runs it on every example; conveyor-line has three expectations (its scenario inherits them).
 - Not done: editing expectations on the Modeling page (YAML only for now); see the issue.
+
+## Screen readers hear what happens (2026-12-13, issue #259)
+
+- Screen readers hear what happens after a click (#259) through two live regions outside what the pages redraw (`announce()` in common.js): a polite `role="status"` for news (saved, published, a run started and done, the model's problem count after an edit, a comparison's or a search's result) and `role="alert"` for failures. They say the page's own words, once: progress only when it starts. Report/Animation carry `aria-pressed`, and the project's name in the top bar is each page's `h1`.
 
 ## Observed values: validating a model against the real system (2026-11-27, issue #97)
 
