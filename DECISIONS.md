@@ -334,6 +334,15 @@ The target deployment: IT hosts the simulator on a server, and users open it in 
 - two-cells carries made-up example observations, labeled as such in `source`, to show the format.
 - Both confirmed by the user on 2026-11-28: the 10% (2 points) default stays independent of `experiment.precision`, and two-cells keeps its labeled example data.
 
+## Keeping other websites out (2026-12-13, issue #265)
+
+The server has no logins, so whatever a browser can send to it, it does. An audit of the HTTP API found three ways a page on another site could use the browser of someone who has SimuLancer open:
+
+- **DNS rebinding:** the server answered any `Host`. A page whose name is made to resolve to 127.0.0.1 counts as the same site as the server, so it could read and change every project. Now the server answers only IP addresses, `localhost` and the names given with `--allowed-host` (as Vite and Jupyter do). An IP address can't be rebound, so a server reached by its address needs nothing; one behind a proxy that passes the public name needs the option, and the `403` says so.
+- **Cross-site POSTs:** endpoints with a JSON body were already safe (a browser must ask before sending `application/json` to another site), as were PUT and DELETE. But archive and restore take no body, so a plain form could send them. Every request that changes something is now refused when `Sec-Fetch-Site` is `cross-site` or `Origin` names another host. Ports aren't compared, since a proxy may pass the name without one. No header means a script or a program, which is allowed: the API stays scriptable.
+- **Framing:** every response says `X-Frame-Options: SAMEORIGIN` and `frame-ancestors 'self'` (the report is shown in a frame of the server's own page), plus `nosniff`.
+- **Left as is:** no CSRF tokens (the Origin check covers browsers from 2020 on, and tokens would make the API harder to script), no CORS headers (other sites can't read answers, which is the point), no full Content Security Policy (the pages have inline scripts and styles; a later change).
+
 ## Roles: modelers and deciders (2026-11-27, issue #92)
 
 - Roles come from a header the reverse proxy sets after its login (`serve --role-header X-Forwarded-Groups --modelers a,b`): SSO stays in the proxy, as `deploy.md` already said, and the server has no users or passwords. Without `--role-header`, everyone is a modeler (unchanged).

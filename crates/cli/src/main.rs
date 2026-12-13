@@ -7,6 +7,7 @@ mod excel;
 mod expect;
 mod files;
 mod fit;
+mod guard;
 mod kn;
 mod line;
 mod markdown;
