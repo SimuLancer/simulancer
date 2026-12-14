@@ -16,5 +16,4 @@ objects:
   pick_long:  { position: [32, 0, 6], model: workstation }
   short_orders: { position: [32, 0, -12], model: generic }
   long_orders:  { position: [32, 0, 12], model: generic }
-  pack:       { position: [40, 0, 0], model: workstation }
-  customers:  { position: [48, 0, 0], model: dock }
+  customers:  { position: [40, 0, 0], model: dock }

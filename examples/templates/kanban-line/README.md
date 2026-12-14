@@ -1,53 +1,32 @@
 # Kanban line
 
-A shop makes steel shafts in two lengths to stock. Customers' orders are filled from the shelves, and kanban cards decide what gets made: a shaft is cut only when a card of its length is free. The card comes back when an order takes the shaft and it's packed.
+A shop makes steel shafts in two lengths to stock, and customers' orders are filled from the shelves. Nobody plans what to make: a shaft is cut only when a kanban card of its length is free, and a card comes free when an order takes a shaft off the shelf. So the line makes what customers take, no more, and the number of cards sets how much stock there is.
 
 ```
                                                             short_orders
                                                                   ↓
 bars_short → saw_short ─┐                   ┌→ short_shelf → pick_short ─┐
-                        ├→ lathe → grinder ─┤                            ├→ pack → customers
+                        ├→ lathe → grinder ─┤                            ├→ customers
 bars_long  → saw_long  ─┘                   └→ long_shelf  → pick_long  ─┘
                                                                   ↑
                                                              long_orders
+
+Cards: saw_short takes a short card, which the shaft carries to the
+shelf; pick_short gives it back when an order takes the shaft. The
+same for long shafts, with their own cards.
 ```
 
-## How the kanban is modeled
+The lathe is the bottleneck, about 90% busy. There are 10 cards for short shafts, which sell 6 an hour, and 7 for long ones, which sell 4.
 
-SimuLancer has no kanban object. The model builds the loop from three general tools:
+## What to try first
 
-- **The cards are resources the shafts carry.** Each saw `takes` a card as it starts a shaft. The shaft keeps the card on the floor and on the shelf, and `pack` gives it back (`gives_back`). A saw without a free card waits, so the cards cap the shafts of each length on the floor and on the shelf together. See [Resources parts carry](https://simulancer.github.io/simulancer/definitions/resources/#resources-parts-carry).
-- **One set of cards per length, each taken at that length's saw.** `takes` belongs to a server, not to a part type. A card taken at the lathe would be the same for both lengths, so each length has its own saw and its own cards. The grinder sends each shaft to its shelf by type (`by_type`).
-- **Orders filled from the shelf.** An order is assembled with a shaft of its length (`assembles`), so it waits only while its shelf is empty. `keeps_clock_of` times the shipment from the order, and the order queue's `target_wait` of one minute counts the orders filled from stock.
+On the Simulation page, make a scenario with **3 cards for short shafts**, and compare it with the base. The line ships the same 10 orders an hour, but only about half of the short-shaft orders find a shaft on the shelf (89% with 10 cards), and they wait 22 minutes on average instead of 5. Then try **24 cards**: 99% are filled from stock, but the shelf holds 18 short shafts instead of 5. The cards trade stock held against orders that wait.
 
-No new logic is needed: the "signal" that starts a shaft is a card going back to its saw.
+## The pages
 
-## Modeling assumptions
-
-- **Demand:** 6 orders an hour for short shafts and 4 for long ones, at random. Each order is for one shaft, and an order that finds no stock waits for one.
-- **Bar stock is always there:** each source keeps a bar ready at its saw, so only the cards decide when a shaft is started.
-- **The lathe is the bottleneck,** about 90% busy: 4.8 minutes for a short shaft and 6.3 for a long one on average, with some spread. The saws (3 minutes) and the grinder (4 minutes) have room to spare.
-- **Cards:** 10 for short shafts and 7 for long ones. They're the only limit on stock and work in process; the queues and shelves have no capacity of their own.
-- **Results** are measured over four weeks after a one-week warm-up, 400 replications: the order lead time has a long tail, from the few times a shelf runs empty.
-
-## What the cards change
-
-- **More cards** hold more stock on the shelves, and fewer orders wait. The work on the floor hardly grows: once there's enough stock, a card waits on the shelf, not in front of the lathe.
-- **Fewer cards** keep less stock, and more orders wait for a shaft to be made. With 3 cards for short shafts, about half of their orders find the shelf empty, and the average wait is 21 minutes. With fewer still, the short shafts' cards would barely keep up with demand, so the Simulation page starts at 3.
-- **Throughput** doesn't depend on the cards: the line makes what customers take.
-
-With 10 and 7 cards, about 89% of short-shaft orders and 98% of long-shaft orders are filled from stock. Short shafts sell more and run out first: try moving cards from long to short.
-
-## Why not one pool of cards (CONWIP)?
-
-One pool of 17 cards shared by both saws caps the total. It doesn't say which length to make: a free card goes to whichever saw asked first, so the saws take turns. Long shafts, which sell less, end up holding the cards on their shelf, and short-shaft orders are never filled from stock. In this model, that line ships 8 orders an hour instead of 10. CONWIP suits a line that makes to order. With several products made to stock, each product needs cards of its own, as here.
-
-## Data
+- **[The concept](docs/the-concept.md):** push and pull, cards as a cap on work in process, CONWIP, and how many cards a loop needs.
+- **[In SimuLancer](docs/in-simulancer.md):** the cards as resources the shafts carry, one set per length, and orders filled from the shelf.
+- **[Experiments](docs/experiments.md):** cards against stock-outs and stock held, moving cards between lengths, and the same line run as push or with one CONWIP pool.
+- **[Where it shows up](docs/where-it-shows-up.md):** factories, hospitals, warehouses and offices.
 
 All times and rates are illustrative.
-
-## Not modeled
-
-- Machine failures and operators.
-- Cards moved in batches: each card goes back to its saw as soon as its shaft is packed.
-- Changeovers at the lathe between the two lengths.
