@@ -1,0 +1,14 @@
+# Visual layout for model.yaml (meters, Y up). Used only by the diagram and
+# the animation; the engine never reads it. The queues are drawn straight
+# between the objects they join.
+model: model.yaml
+units: m
+
+objects:
+  door:    { position: [0, 0, 0], model: door }
+  desk:    { position: [9, 0, 0], model: counter }
+  cashier: { position: [17, 0, 0], model: counter }
+  exit:    { position: [23, 0, 0], model: door }
+
+entities:
+  customer: { model: person }
