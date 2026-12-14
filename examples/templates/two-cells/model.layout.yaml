@@ -1,5 +1,5 @@
-# Visual layout for two-cells.yaml (meters, Y up). Cells side by side, the
-# rework conveyor loops back around the top.
+# Visual layout for model.yaml (meters, Y up). The mills side by side, the
+# source splitting the flow on the left and inspection merging it on the right.
 model: model.yaml
 units: m
 
@@ -16,4 +16,3 @@ conveyors:
   c_a_out:  { path: [[8.7, 0, -3], [15.3, 0, -3], [15.3, 0, -0.7]] }        # 6.6 + 2.3
   c_b_out:  { path: [[8.7, 0, 3], [15.3, 0, 3], [15.3, 0, 0.7]] }           # 6.6 + 2.3
   c_ship:   { path: [[16.7, 0, 0], [23.3, 0, 0]] }                          # 6.6
-  c_rework: { path: [[16, 0, -0.7], [16, 0, -6], [8, 0, -6], [8, 0, -3.7]] }  # 5.3 + 8 + 2.3
