@@ -1,41 +1,73 @@
-# The project file of the two-cells example, as `simulancer serve` creates
+# The project file of the two-cells template, as `simulancer serve` creates
 # it: which file is the model, and what the Simulation page lets people change and read.
 
 format: simulancer-project/0.1
 name: Two cells
-description: Two parallel cells, one inspection station, 10% rework back to cell A.
+description: Routing and merging rules. Two identical mills share the work and one inspection station takes from both; change the rules and see where parts wait.
 model: model.yaml
 
 # What can be changed on the Simulation page. Each decision is either a set of options (the
 # first one is the current setup) or a number within bounds.
 decisions:
   arrival_routing:
-    label: How new parts are assigned to the cells
+    label: How new parts are sent to the mills
+    description: The output rule of the source, which has two ways out.
     choices:
       shortest_queue:
-        label: To the cell with the shorter queue
-      round_robin:
-        label: Alternate between the cells
-        changes: { sources.arrivals.output: { rule: round_robin } }
+        label: To the conveyor with fewer parts (shortest queue)
       first_available:
-        label: To cell A, unless its conveyor is full
+        label: To mill A, unless its conveyor is full (first available)
         changes: { sources.arrivals.output: { rule: first_available } }
+      round_robin:
+        label: Alternate between the mills (round robin)
+        changes: { sources.arrivals.output: { rule: round_robin } }
+      probability:
+        label: Half and half at random (probability)
+        changes: { sources.arrivals.output: { rule: probability, weights: { c_a: 0.5, c_b: 0.5 } } }
+      by_type:
+        label: Brackets to A, flanges to B (by type)
+        changes: { sources.arrivals.output: { rule: by_type, routes: { bracket: c_a, flange: c_b } } }
+      by_condition:
+        label: Parts due within 15 minutes to A, the rest to B (by condition)
+        changes:
+          sources.arrivals.output:
+            rule: by_condition
+            routes:
+              - { when: "due - now < 15 min", to: c_a }
+              - { to: c_b }
   inspectors:
     label: Inspectors
     description: People working side by side at the inspection station.
     path: servers.inspect.capacity
     min: 1
     max: 3
+  inspection_order:
+    label: Which part inspection takes next
+    description: The input rule of the inspection station, which has two ways in.
+    choices:
+      first_come:
+        label: The one that got there first (first come)
+      priority:
+        label: Mill A's parts first (priority)
+        changes: { servers.inspect.input: { rule: priority, order: [c_a_out, c_b_out] } }
+      round_robin:
+        label: From each mill in turn (round robin)
+        changes: { servers.inspect.input: { rule: round_robin } }
+      earliest_due:
+        label: The one due first (lowest due)
+        changes: { servers.inspect.input: { rule: lowest, by: due } }
   mill_b_repairs:
     label: Repairs on mill B
     choices:
       current:
-        label: Current crew (5 to 15 minutes)
+        label: Current crew (10 to 20 minutes)
       faster_crew:
         label: Faster crew (3 to 8 minutes)
         changes: { servers.mill_b.failures.0.downtime: "uniform(3 min, 8 min)" }
 
-# What the Simulation page shows, and which way is better.
+# What the Simulation page shows, and which way is better. The report also has
+# each mill's busy and idle time, and the model's measures (time through each
+# mill, late parts).
 results:
   - { label: Parts shipped per hour, object: shipping, measure: throughput, better: higher }
   - { label: Lead time, object: shipping, measure: time in system, better: lower }
