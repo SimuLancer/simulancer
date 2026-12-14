@@ -9,17 +9,17 @@ units: m
 objects:
   door:         { position: [0, 0, 0], model: door }
   appointments: { position: [5, 0, 10], model: door }         # booked customers, same street door
-  kiosk:        { position: [5, 0, 0], model: kiosk }
-  display:      { position: [8.5, 0, -1], model: kiosk }       # the call display over the counters
-  pref_ticket:  { position: [11, 0, 1.5], model: kiosk }       # the preferential counter's call number
+  kiosk:        { position: [4, 0, 0], model: kiosk }
+  display:      { position: [9, 0, -1], model: kiosk }       # the call display over the counters
+  pref_ticket:  { position: [10, 0, 4], model: kiosk }       # the preferential counter's call number
   atms:         { position: [9, 0, -14], model: kiosk }        # 3 machines
   tellers:      { position: [15, 0, -4.5], model: counter }    # 5 counters, two rows
   preferential: { position: [15, 0, 1.5], model: counter }
   advisors:     { position: [15, 0, 7.5], model: counter }     # 3 desks
   exit:         { position: [23, 0, 0], model: door }
-  lunch_bell:   { position: [18, 0, -12], model: generic }
-  break_room:   { position: [22, 0, -12], model: workstation }
-  back_to_work: { position: [26, 0, -12], model: generic }
+  lunch_bell:   { position: [16, 0, -14], model: generic }
+  break_room:   { position: [24, 0, -14], model: workstation }
+  back_to_work: { position: [32, 0, -14], model: generic }
 
 entities:
   withdrawal:      { model: person }

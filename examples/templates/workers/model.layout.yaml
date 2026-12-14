@@ -13,7 +13,7 @@ objects:
   unload_a: { position: [11, 0, -5], model: workstation }
   stock_b:  { position: [0, 0, 5], model: generic }
   load_b:   { position: [7, 0, 5], model: workstation }
-  run_b:    { position: [9, 0, 8.5], model: machine }
+  run_b:    { position: [9, 0, 10], model: machine }
   unload_b: { position: [11, 0, 5], model: workstation }
   done:     { position: [18, 0, 0], model: bin }
 

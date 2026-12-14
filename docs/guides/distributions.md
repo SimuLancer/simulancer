@@ -29,5 +29,5 @@ Ask the people who do the work for the shortest, the usual and the longest time,
 ## What not to do
 
 - **Averages instead of distributions.** A constant 1 minute where the real time varies from 30 s to 3 min hides the queues the model is for.
-- **Normal for times.** It can draw negative values, and it's symmetric where times are skewed. SimuLancer doesn't offer it.
+- **Normal for skewed times.** It's symmetric, and most times are skewed: rarely much shorter, sometimes much longer. Keep `normal` for times that vary a little both ways; SimuLancer draws again when it gives a negative value, so a wide normal no longer has the mean you gave it.
 - **Exponential for everything.** It has as much variation as its mean; manual tasks and machine cycles have much less, and models with it predict queues that are too long.

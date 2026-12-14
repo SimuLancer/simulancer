@@ -3786,10 +3786,10 @@ mod tests {
         let (status, body) = call(&app, "GET", "/api/v1/projects", None).await;
         assert_eq!(status, StatusCode::OK);
         let projects = body["projects"].as_array().unwrap();
-        assert_eq!(projects.len(), 7);
-        assert_eq!(projects[5]["id"], "two-cells");
-        assert_eq!(projects[5]["name"], "Two cells");
-        assert_eq!(projects[5]["published"]["name"], "v1");
+        assert_eq!(projects.len(), projects::TEMPLATES.len());
+        let cells = projects.iter().find(|p| p["id"] == "two-cells").unwrap();
+        assert_eq!(cells["name"], "Two cells");
+        assert_eq!(cells["published"]["name"], "v1");
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -5080,7 +5080,8 @@ mod tests {
         let uri = "/api/v1/projects/bank-branch";
         let (_, project) = call(&app, "GET", uri, None).await;
         let pages = project["pages"].as_array().unwrap();
-        assert_eq!(pages.len(), 1);
+        let own = pages.len(); // the template's README and its docs pages
+        assert!(own > 1);
         assert_eq!(pages[0]["page"], "");
         assert_eq!(pages[0]["file"], "README.md");
         assert_eq!(pages[0]["title"], "Bank branch");
@@ -5105,22 +5106,23 @@ mod tests {
         let (_, project) = call(&app, "GET", uri, None).await;
         let pages = project["pages"].as_array().unwrap();
         let titles: Vec<&str> = pages.iter().map(|p| p["title"].as_str().unwrap()).collect();
-        assert_eq!(
-            titles,
-            ["Bank branch", "Queues", "Tellers"],
-            "home first, then by title"
-        );
-        assert_eq!(pages[0]["links"], json!(["tellers"]));
+        assert_eq!(pages.len(), own + 2);
+        assert_eq!(titles[0], "Bank branch", "home first");
+        assert!(titles[1..].is_sorted(), "then by title: {titles:?}");
+        let page = |name: &str| pages.iter().find(|p| p["page"] == name).unwrap();
+        assert_eq!(page("queues")["title"], "Queues");
+        let home_links = pages[0]["links"].as_array().unwrap();
+        assert!(home_links.contains(&json!("tellers")), "{home_links:?}");
         assert!(
             pages[0]["html"]
                 .as_str()
                 .unwrap()
                 .contains(r##"href="?page=tellers#breaks""##)
         );
-        assert_eq!(pages[2]["links"], json!(["", "queues"]));
+        assert_eq!(page("tellers")["links"], json!(["", "queues"]));
         // The published version has only its own pages.
         let (_, published) = call(&app, "GET", &format!("{uri}?version=v1"), None).await;
-        assert_eq!(published["pages"].as_array().unwrap().len(), 1);
+        assert_eq!(published["pages"].as_array().unwrap().len(), own);
 
         // Checking renders the pages being edited.
         let (_, checked) = call(
@@ -5185,7 +5187,7 @@ mod tests {
         let copy = json!({ "id": "branch-2", "from": "bank-branch" });
         call(&app, "POST", "/api/v1/projects", Some(copy)).await;
         let (_, copied) = call(&app, "GET", "/api/v1/projects/branch-2", None).await;
-        assert_eq!(copied["pages"].as_array().unwrap().len(), 3);
+        assert_eq!(copied["pages"].as_array().unwrap().len(), own + 2);
         let remove = json!({ "pages": { "queues": null }, "message": "Deleted the page Queues" });
         let (status, _) = call(&app, "POST", &format!("{uri}/save"), Some(remove)).await;
         assert_eq!(status, StatusCode::OK);
