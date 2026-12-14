@@ -1,4 +1,4 @@
 # Where the New project gallery shows this template (see CONTRIBUTING.md,
 # "Templates"). Not copied into the project.
 kind: complete
-tags: [services, bank, customers, queues, opening hours, part types, routing by type, resources, priorities, giving up]
+tags: [services, bank, customers, part types, data files, appointments, priorities, variables, lunch breaks, opening hours, failures, service levels, giving up, resources]

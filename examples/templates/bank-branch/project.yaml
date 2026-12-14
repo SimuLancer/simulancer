@@ -1,53 +1,80 @@
-# The project file of the bank-branch example, as `simulancer serve`
+# The project file of the bank-branch template, as `simulancer serve`
 # creates it: which file is the model, and what the Simulation page lets
 # people change and read.
 
 format: simulancer-project/0.1
 name: Bank branch
-description: Customers take a ticket and wait in line for a teller or an account advisor; when the line at the kiosk is full, newcomers leave.
+description: A bank branch on weekdays, with five services, a preferential counter, account advisors with appointments, ATMs that run out of cash and staff lunch breaks. How many tellers, and is a preferential teller worth it?
 model: model.yaml
 
 # What can be changed on the Simulation page.
 decisions:
   tellers:
     label: Tellers on duty
+    description: Tellers at the common counters. The preferential counter's teller is counted apart.
     path: resources.teller.capacity
     min: 2
     max: 5
-  advisors:
-    label: Account advisors on duty
-    path: resources.advisor.capacity
-    min: 1
-    max: 3
-  opening_hours:
-    label: Opening hours
+  preferential_teller:
+    label: Preferential counter
     choices:
-      current:
-        label: 10:00 to 16:00
-      longer:
-        label: 09:00 to 17:00 (about as many customers, more spread out)
+      on:
+        label: One more teller at a preferential counter
+      off:
+        label: No preferential counter (preferential customers go first in the common line)
+        changes: { variables.pref_on: 0 }
+  lunch:
+    label: Tellers' lunch breaks
+    choices:
+      rota:
+        label: One at a time, 11:00 to 15:00
+      around_peak:
+        label: One at a time, before and after the lunchtime peak
+        changes: { schedules.lunch_rota.shifts: ["10:00-12:00", "14:00-16:00"] }
+      at_peak:
+        label: Two at a time, 12:00 to 14:00
+        changes: { schedules.lunch_rota.shifts: ["12:00-14:00"], sources.lunch_bell.group: 2 }
+  atms:
+    label: ATMs in the lobby
+    description: Each machine holds cash for about 100 withdrawals; the lobby's machines run out and are refilled together.
+    choices:
+      three:
+        label: 3 ATMs
+      two:
+        label: 2 ATMs
         changes:
-          schedules.doors_open.shifts: ["09:00-17:00"]
-          schedules.staff_hours.shifts: ["08:45-17:00"]
-          sources.door.arrivals_per_hour: { "09:00-12:00": 30, "12:00-14:00": 60, "14:00-17:00": 33 }
-  teller_line_order:
-    label: Teller line
+          servers.atms.capacity: 2
+          servers.atms.failures: [{ name: out_of_cash, counts: parts, uptime: 200, downtime: "uniform(1 h, 4 h)" }]
+      four:
+        label: 4 ATMs
+        changes:
+          servers.atms.capacity: 4
+          servers.atms.failures: [{ name: out_of_cash, counts: parts, uptime: 400, downtime: "uniform(1 h, 4 h)" }]
+  week:
+    label: Week
     choices:
-      priority:
-        label: Priority customers first
-      first_come:
-        label: First come, first served
-        changes: { queues.teller_line.order: first_in }
+      ordinary:
+        label: An ordinary week
+      payday:
+        label: A payday week (40% more customers)
+        changes:
+          sources.door.arrivals_per_hour: { "10:00-12:00": 56, "12:00-14:00": 98, "14:00-16:00": 63 }
 
 # What the Simulation page shows, and which way is better.
 results:
-  - { label: Served by a teller within 5 minutes, object: teller_line, measure: within target wait, better: higher }
-  - { label: Seen by an advisor within 15 minutes, object: advisor_line, measure: within target wait, better: higher }
-  - { label: Wait for a teller, object: teller_line, measure: waiting time, better: lower }
-  - { label: Wait for a teller (priority customers), object: teller_line, measure: waiting time of priority, better: lower }
+  - { label: Served by a teller within 5 minutes (common line), object: teller_line, measure: within target wait, better: higher }
+  - { label: Served within 5 minutes at the preferential counter, object: pref_line, measure: within target wait, better: higher }
+  - { label: Wait for a teller (common line), object: teller_line, measure: waiting time, better: lower }
+  - { label: Wait of preferential customers at their counter, object: wait_preferential, measure: mean, better: lower }
+  - { label: Wait of preferential customers in the common line, object: wait_preferential_common, measure: mean, better: lower }
   - { label: Gave up waiting for a teller, object: teller_line, measure: gave up, better: lower }
-  - { label: Time in the branch (quick transactions), object: exit, measure: time in system of quick, better: lower }
-  - { label: Time in the branch (advice), object: exit, measure: time in system of advice, better: lower }
-  - { label: Customers who left without being served, object: door, measure: lost, better: lower }
+  - { label: Walk-ins seen by an advisor within 20 minutes, object: advisor_line, measure: within target wait, better: higher }
+  - { label: Appointments seen within 5 minutes, object: appointment_line, measure: within target wait, better: higher }
+  - { label: ATM users served within 3 minutes, object: atm_line, measure: within target wait, better: higher }
+  - { label: Gave up at the ATMs, object: atm_line, measure: gave up, better: lower }
+  - { label: ATMs out of cash, object: atms, measure: failed, better: lower }
+  - { label: Customers who left at the door, object: door, measure: lost, better: lower }
   - { label: Tellers busy, object: teller, measure: busy }
-  - { label: Teller overtime per week, object: teller, measure: overtime per week, better: lower }
+  - { label: Preferential teller busy, object: preferential, measure: busy }
+  - { label: Advisors busy, object: advisor, measure: busy }
+  - { label: Staff overtime per week (tellers), object: teller, measure: overtime per week, better: lower }
