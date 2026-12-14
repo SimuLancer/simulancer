@@ -1,0 +1,81 @@
+# Arrivals and connections: four sources, each feeding a sink over a
+# different kind of connection. Nothing works on the parts except one
+# scanner, which is only there so that one conveyor has an end that can
+# say "not yet": a sink takes every part the moment it arrives, so without
+# it nothing would ever back up.
+#
+#   steady   ── infeed (accumulating conveyor) ──> scanner ── to_exit (queue) ──> steady_out
+#   by_hour  ── walkway (non-accumulating conveyor) ──────────────────────────> by_hour_out
+#   trucks   ── unloading (short roller conveyor, room for 5) ────────────────> trucks_out
+#   door_log ── lobby (queue) ────────────────────────────────────────────────> door_log_out
+#
+# Illustrative numbers. The pages in docs/ explain what each line teaches.
+
+format: simulancer/0.1
+name: arrivals-and-connections
+description: Four ways parts arrive, and the connections that carry them to where they leave.
+
+entities:
+  parcel: {}
+  pallet: {}
+  visitor: {}
+
+sources:
+  steady:                                  # a steady rate: random, one a minute on average
+    creates: parcel
+    interarrival: "exponential(1 min)"     # the time between arrivals; the rate is 1 / mean
+    when_blocked: wait                     # no room on the infeed: the parcel waits at the entrance
+  by_hour:                                 # a rate that changes with the time of day
+    creates: parcel
+    arrivals_per_hour: { "07:00-10:00": 40, "10:00-16:00": 15, "16:00-19:00": 50 }   # none at night
+  trucks:                                  # arrivals in groups: a truck of 8 to 16 pallets
+    creates: pallet
+    interarrival: "exponential(1 h)"
+    group: { min: 8, max: 16 }             # each number equally likely
+  door_log:                                # arrival times read from a file: a week of a door counter
+    creates: visitor
+    arrival_times: { file: data/arrivals.csv, column: minute, unit: min }
+
+servers:
+  scanner:                                 # the end of the infeed: one parcel every 50 s at most
+    process_time: "50 s"
+
+conveyors:
+  infeed:                                  # travel time 12 m / 0.2 m/s = 60 s; room for 12 / 0.5 = 24
+    from: steady
+    to: scanner
+    type: accumulating                     # parcels close up behind one that waits at the end
+    length: "12 m"
+    speed: "0.2 m/s"
+    spacing: "0.5 m"
+  walkway:                                 # travel time 24 m / 0.2 m/s = 2 min; room for 60
+    from: by_hour
+    to: by_hour_out
+    type: non_accumulating                 # the whole belt stops if its end is blocked (never, here)
+    length: "24 m"
+    speed: "0.2 m/s"
+    spacing: "0.4 m"
+  unloading:                               # pallets: 1.2 m each, so room for 5; one gets on every 12 s
+    from: trucks
+    to: trucks_out
+    length: "6 m"
+    speed: "0.1 m/s"
+    spacing: "1.2 m"
+
+queues:
+  to_exit: { from: scanner, to: steady_out }        # instant: no travel time, no limit
+  lobby:   { from: door_log, to: door_log_out }     # instant too
+
+sinks:
+  steady_out: {}
+  by_hour_out: {}
+  trucks_out: {}
+  door_log_out: {}
+
+experiment:
+  replications: 20
+  run_length: "5 d"        # Monday 00:00 to Saturday 00:00: the days the door log covers
+  seed: 268
+
+outputs:
+  event_log: jsonl         # what the animation replays

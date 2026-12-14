@@ -1,0 +1,61 @@
+# The project file of the arrivals-and-connections template, as
+# `simulancer serve` creates it: which file is the model, and what the
+# Simulation page lets people change and read.
+
+format: simulancer-project/0.1
+name: Arrivals and connections
+description: Four ways parts arrive (a steady rate, a rate by the hour, groups, times from a file) and the connections that carry them, from a queue with no travel time to accumulating and non-accumulating conveyors.
+model: model.yaml
+
+# What can be changed on the Simulation page. Each decision is either a set of options (the
+# first one is the current setup) or a number within bounds.
+decisions:
+  arrival_rate:
+    label: Steady arrivals
+    description: How often parcels arrive at the infeed, at random. The scanner can do at most 72 an hour.
+    choices:
+      current:
+        label: One a minute on average (60 an hour)
+      busier:
+        label: One every 55 s on average (about 65 an hour)
+        changes: { sources.steady.interarrival: "exponential(55 s)" }
+      double:
+        label: One every 30 s on average (120 an hour, double)
+        changes: { sources.steady.interarrival: "exponential(30 s)" }
+  infeed_kind:
+    label: Kind of infeed conveyor
+    description: What the parcels behind do when the one at the end waits for the scanner.
+    choices:
+      accumulating:
+        label: Accumulating (parcels close up behind it)
+      non_accumulating:
+        label: Non-accumulating (the whole conveyor stops, gaps and all)
+        changes: { conveyors.infeed.type: non_accumulating }
+  infeed_speed:
+    label: Infeed conveyor speed
+    description: The travel time is the length over the speed; a parcel can get on every spacing over speed.
+    path: conveyors.infeed.speed
+    unit: m/s
+    min: 0.1
+    max: 0.5
+    step: 0.05
+  infeed_length:
+    label: Infeed conveyor length
+    description: Every 0.5 m holds one more parcel, and adds 2.5 s of travel at 0.2 m/s.
+    path: conveyors.infeed.length
+    unit: m
+    min: 4
+    max: 24
+    step: 2
+
+# What the Simulation page shows, and which way is better.
+results:
+  - { label: Parcels scanned per hour, object: steady_out, measure: throughput, better: higher }
+  - { label: Time from arrival to scanned, object: steady_out, measure: time in system, better: lower }
+  - { label: Parcels on the infeed, object: infeed, measure: mean parts }
+  - { label: Infeed full, object: infeed, measure: full, better: lower }
+  - { label: Parcels held back at the entrance, object: steady, measure: blocked, better: lower }
+  - { label: Scanner busy, object: scanner, measure: busy }
+  - { label: Parcels on the walkway, object: walkway, measure: mean parts }
+  - { label: Trucks waiting to unload, object: trucks, measure: blocked, better: lower }
+  - { label: Visitors per hour, object: door_log_out, measure: throughput }
