@@ -1,0 +1,37 @@
+# The project file of the logic-without-code template, as `simulancer serve`
+# creates it: which file is the model, and what the Simulation page lets
+# people change and read.
+
+format: simulancer-project/0.1
+name: Logic without code
+description: Boards cut on a main saw, with short boards sent to a slower bench saw when the shop holds more than a set number of boards.
+model: model.yaml
+
+# What can be changed on the Simulation page. Each decision is either a set of options (the
+# first one is the current setup) or a number within bounds.
+decisions:
+  limit:
+    label: Boards in the shop before short ones go to the bench
+    description: The routing condition sends a board of 2 m or less to the bench saw when the shop holds more than this many boards, the new one included. Lower, the bench takes more boards; higher, more boards wait for the main saw.
+    path: variables.limit
+    min: 1
+    max: 15
+  oak_blade:
+    label: Oak on the main saw
+    description: A value in the cutting-times table. The new blade's table is the same file with oak at 5 minutes instead of 6.
+    choices:
+      current:
+        label: Current blade (6 minutes, data/woods.csv)
+      new_blade:
+        label: New blade (5 minutes, data/woods-new-blade.csv)
+        changes: { tables.woods.file: data/woods-new-blade.csv }
+
+# What the Simulation page shows, and which way is better.
+results:
+  - { label: Time in the shop, object: stack, measure: time in system, better: lower }
+  - { label: Flow factor (time in the shop over cutting time), object: flow_factor, measure: mean, better: lower }
+  - { label: Boards in the shop, object: open, measure: mean, better: lower }
+  - { label: Share of the time over the limit, object: over_limit, measure: mean }
+  - { label: Boards sent to the bench per hour, object: to_bench, measure: throughput }
+  - { label: Main saw busy, object: saw, measure: busy }
+  - { label: Bench saw busy, object: bench, measure: busy }
