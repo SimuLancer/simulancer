@@ -1,0 +1,33 @@
+# Visual layout for the emergency department (meters, Y up). Arrivals and
+# triage on the left, the doctors and the fast track in the middle, beds,
+# lab and imaging at the top, the ways out on the right. The queues are
+# drawn straight between their objects.
+model: model.yaml
+units: m
+
+objects:
+  walk_ins:       { position: [0, 0, -5], model: door }
+  ambulances:     { position: [0, 0, 5], model: dock }
+  triage:         { position: [7, 0, -5], model: counter }        # 2 triage rooms
+  handover:       { position: [7, 0, 5], model: counter }
+  streaming:      { position: [13, 0, 0], model: kiosk }
+  doctor:         { position: [22, 0, -3], model: counter }       # up to 3 doctors
+  fast_track:     { position: [22, 0, 8], model: counter }
+  treatment:      { position: [29, 0, -13], model: workstation }  # the beds
+  lab:            { position: [38, 0, -16], model: machine }
+  imaging:        { position: [38, 0, -8], model: machine }
+  discharge:      { position: [38, 0, 2], model: workstation }
+  boarding:       { position: [38, 0, 9], model: workstation }
+  transfer:       { position: [38, 0, 16], model: workstation }
+  home:           { position: [46, 0, 2], model: door }
+  ward:           { position: [46, 0, 9], model: door }
+  other_hospital: { position: [46, 0, 16], model: dock }
+
+entities:
+  walk_in:   { model: person }
+  ambulance: { model: person }
+
+# Nurses wait at the station between triage and the beds, and walk to where
+# they are needed.
+resources:
+  nurse: { position: [16, 0, -10], model: clerk }
