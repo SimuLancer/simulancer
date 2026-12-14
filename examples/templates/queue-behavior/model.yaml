@@ -1,0 +1,75 @@
+# Queues that behave like people: a walk-in clinic, open day and night.
+# Patients come in at the door, urgent or routine, and wait in the waiting
+# room for one of the doctors. Then most walk out; three in ten wait at
+# the taxi rank for a taxi.
+#
+#           waiting_room               walk_out
+#   door ────────────────> doctors ──────────────> home
+#                                 \
+#                                  \ taxi_rank
+#                                   └────────────> away
+#                       cabs                       ^
+#   taxis ─────────────────────────────────────────┘
+#
+# The waiting room shows what a line of people does that a buffer of
+# parts doesn't:
+# - balking: when every chair is taken, newcomers turn around (the door
+#   drops them, and counts them as lost);
+# - reneging: patients give up after a while (patience), routine ones
+#   much sooner than urgent ones;
+# - priority: urgent patients are seen first.
+# The taxi rank is a held queue: a patient leaves with a taxi, one of each
+# (Match). Taxis wait at the rank for passengers, three at most; a taxi
+# that finds the rank full drives on. The Simulation page can switch the
+# rank to a signal instead: each taxi takes whoever is waiting, or nobody.
+
+format: simulancer/0.1
+name: queue-behavior
+description: A walk-in clinic where patients turn away from a full waiting room, give up after a while, urgent ones go first, and some wait for a taxi.
+
+entities:
+  urgent: {}     # a sprain, a cut that needs stitches
+  routine: {}    # a prescription, a check-up, a cold
+  taxi: {}
+
+sources:
+  door:
+    creates: { urgent: 0.2, routine: 0.8 }
+    interarrival: "exponential(4 min)"   # 15 patients an hour
+    when_blocked: drop                    # the waiting room is full: they leave
+  taxis:
+    creates: taxi
+    interarrival: "exponential(10 min)"  # 6 taxis an hour
+    when_blocked: drop                    # the rank is full: it drives on
+
+servers:
+  doctors:
+    capacity: 2
+    process_time:
+      urgent: "lognormal(mean: 15 min, sd: 6 min)"
+      routine: "lognormal(mean: 7 min, sd: 3 min)"
+    output: { rule: probability, weights: { walk_out: 0.7, taxi_rank: 0.3 } }
+
+queues:
+  waiting_room:
+    from: door
+    to: doctors
+    capacity: 8                           # chairs
+    order: { by_type: [urgent, routine] }
+    patience:                             # how long each waits before leaving
+      urgent: "lognormal(mean: 2 h, sd: 1 h)"
+      routine: "lognormal(mean: 30 min, sd: 15 min)"
+    target_wait: "15 min"
+  walk_out: { from: doctors, to: home }
+  taxi_rank: { from: doctors, to: away, hold: { match: [cabs] } }
+  cabs: { from: taxis, to: away, capacity: 3 }
+
+sinks:
+  home: {}
+  away: {}
+
+experiment:
+  replications: 20
+  warmup: "1 d"
+  run_length: "14 d"
+  seed: 273
