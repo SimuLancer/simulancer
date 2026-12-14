@@ -1,0 +1,11 @@
+# Visual layout for logic-without-code (meters, Y up). The main saw on the
+# far side, the bench saw on the near side; every connection is a queue,
+# drawn straight between its objects.
+model: model.yaml
+units: m
+
+objects:
+  boards: { position: [0, 0, 0], model: dock }
+  saw:    { position: [9, 0, -4], model: machine }
+  bench:  { position: [9, 0, 4], model: workstation }
+  stack:  { position: [18, 0, 0], model: dock }
