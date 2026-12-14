@@ -1,0 +1,90 @@
+# The project file of the airport security template: which file is the
+# model, and what the Simulation page lets people change and read.
+
+format: simulancer-project/0.1
+name: Airport security checkpoint
+description: One morning at a security checkpoint, passengers from a flight schedule through regular, fast-track and extra lanes, with staff by period and bags pulled for search.
+model: model.yaml
+
+# What can be changed on the Simulation page.
+decisions:
+  lanes:
+    label: Lanes open by period
+    description: Regular lanes from 03:00, at the peak and from 08:00, and when the extra lane takes passengers. Every open lane has two screeners (X-ray and scanner), so this changes their numbers too.
+    choices:
+      current:
+        label: 2, 4, then 3 regular lanes; extra lane 04:30 to 08:00
+      no_extra:
+        label: 2, 4, then 3 regular lanes; no extra lane
+        changes:
+          variables.extra_closes: 4.5
+          resources.screener.capacity: { "03:00-04:30": 6, "04:30-08:00": 10, "08:00-12:00": 8 }
+      five_regular:
+        label: 2, 5, then 3 regular lanes; no extra lane (same staff)
+        changes:
+          variables.extra_closes: 4.5
+          servers.regular_divest.capacity: { "03:00-04:30": 6, "04:30-08:00": 15, "08:00-12:00": 9 }
+          servers.regular_xray.capacity: { "03:00-04:30": 2, "04:30-08:00": 5, "08:00-12:00": 3 }
+          servers.regular_scanner.capacity: { "03:00-04:30": 2, "04:30-08:00": 5, "08:00-12:00": 3 }
+      three_regular:
+        label: 2, 3, then 3 regular lanes; extra lane 04:30 to 08:00
+        changes:
+          servers.regular_divest.capacity: { "03:00-04:30": 6, "04:30-08:00": 9, "08:00-12:00": 9 }
+          servers.regular_xray.capacity: { "03:00-04:30": 2, "04:30-08:00": 3, "08:00-12:00": 3 }
+          servers.regular_scanner.capacity: { "03:00-04:30": 2, "04:30-08:00": 3, "08:00-12:00": 3 }
+          resources.screener.capacity: { "03:00-04:30": 6, "04:30-08:00": 10, "08:00-12:00": 8 }
+      early_extra:
+        label: 2, 4, then 3 regular lanes; extra lane 04:00 to 07:00
+        changes:
+          variables.extra_opens: 4
+          variables.extra_closes: 7
+          servers.extra_divest.capacity: { "04:00-07:30": 3 }
+          servers.extra_xray.capacity: { "04:00-07:30": 1 }
+          servers.extra_scanner.capacity: { "04:00-07:30": 1 }
+          resources.screener.capacity: { "03:00-04:00": 6, "04:00-04:30": 8, "04:30-07:30": 12, "07:30-08:00": 10, "08:00-12:00": 8 }
+  searchers:
+    label: Bag searchers per open lane
+    description: Counted with the current lanes (3, 6 and 4 lanes by period). With another lane plan, these stay the same numbers of people.
+    choices:
+      one:
+        label: One per lane (3, 6, then 4 searchers)
+      fewer:
+        label: Fewer at the peak (3, 4, then 4)
+        changes:
+          resources.searcher.capacity: { "03:00-04:30": 3, "04:30-08:00": 4, "08:00-12:00": 4 }
+      two:
+        label: Two per lane (6, 12, then 8)
+        changes:
+          resources.searcher.capacity: { "03:00-04:30": 6, "04:30-08:00": 12, "08:00-12:00": 8 }
+  fast_track_share:
+    label: Fast-track share
+    description: The share of passengers with fast track (business class, frequent flyers, paid). Crew stay at 3% and families at 10%.
+    choices:
+      current:
+        label: 15% of passengers
+      more:
+        label: 25% (fast track sold to more passengers)
+        changes:
+          sources.passengers.creates: { regular: 0.62, fast_track: 0.25, family: 0.10, crew: 0.03 }
+      fewer:
+        label: 8% (business class only)
+        changes:
+          sources.passengers.creates: { regular: 0.79, fast_track: 0.08, family: 0.10, crew: 0.03 }
+
+# What the Simulation page shows, and which way is better.
+results:
+  - { label: Waited at most 15 minutes in the regular line, object: regular_line, measure: within target wait, better: higher }
+  - { label: Wait in the regular line, object: regular_line, measure: waiting time of regular, better: lower }
+  - { label: Wait in the regular line (families), object: regular_line, measure: waiting time of family, better: lower }
+  - { label: Wait in the fast-track line, object: fast_line, measure: waiting time of fast_track, better: lower }
+  - { label: Wait in the fast-track line (crew), object: fast_line, measure: waiting time of crew, better: lower }
+  - { label: Longest wait in the regular line, object: regular_line, measure: longest wait, better: lower }
+  - { label: Time through security (regular), object: airside, measure: time in system of regular, better: lower }
+  - { label: Time through security (fast track), object: airside, measure: time in system of fast_track, better: lower }
+  - { label: Passengers at risk of missing their flight, object: at_risk, measure: throughput, better: lower }
+  - { label: Passengers airside after their gate closed, object: missed_gate, measure: throughput, better: lower }
+  - { label: Regular lanes busy (X-ray), object: regular_xray, measure: busy }
+  - { label: Fast-track lane busy (X-ray), object: fast_xray, measure: busy }
+  - { label: Extra lane busy (X-ray), object: extra_xray, measure: busy }
+  - { label: Bag searchers busy, object: searcher, measure: busy }
+  - { label: Staff hours, object: model, measure: total cost, better: lower }
