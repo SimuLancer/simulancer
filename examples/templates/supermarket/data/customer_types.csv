@@ -1,0 +1,4 @@
+type,offset,walk_out,help
+basket,0,0.5,0.1
+small_cart,1,0.25,0.25
+big_cart,2,0.1,0.4
