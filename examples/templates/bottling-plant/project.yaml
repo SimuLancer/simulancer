@@ -1,0 +1,77 @@
+# The project file of the bottling-plant template, as `simulancer serve`
+# creates it: which file is the model, and what the Simulation page lets
+# people change and read.
+
+format: simulancer-project/0.1
+name: Bottling plant
+description: Three flavors from a weekly production plan on a seven-machine bottling line, with changeovers, cleaning in place, failures, forklifts, energy and costs.
+model: model.yaml
+
+# What can be changed on the Simulation page.
+decisions:
+  sequence:
+    label: Production plan
+    description: How often the line runs through the three flavors, lightest first. Fewer, longer lots mean fewer changeovers but more stock in the warehouse.
+    choices:
+      twice_weekly:
+        label: Every flavor twice a week
+      weekly:
+        label: Every flavor once a week (longer lots, fewer changeovers)
+        changes:
+          sources.plan_lemon.arrival_times.file: data/plan-weekly.csv
+          sources.plan_orange.arrival_times.file: data/plan-weekly.csv
+          sources.plan_cola.arrival_times.file: data/plan-weekly.csv
+          sources.plan_lemon.group: 19440
+          sources.plan_orange.group: 19440
+          sources.plan_cola.group: 38880
+      daily:
+        label: Every flavor every day (short lots, little stock)
+        changes:
+          sources.plan_lemon.arrival_times.file: data/plan-daily.csv
+          sources.plan_orange.arrival_times.file: data/plan-daily.csv
+          sources.plan_cola.arrival_times.file: data/plan-daily.csv
+          sources.plan_lemon.group: 3240
+          sources.plan_orange.group: 3240
+          sources.plan_cola.group: 6480
+  filler_speed:
+    label: Filler speed
+    description: The filler is the key machine. The faster one costs more an hour (the upgrade paid off over its life) and draws more power.
+    choices:
+      current:
+        label: 600 cases (7,200 bottles) an hour
+      faster:
+        label: 667 cases (8,000 bottles) an hour, upgraded
+        changes:
+          servers.filler.process_time: "5.4 s"
+          servers.filler.cost.per_hour: 80
+          servers.filler.energy.working: 30
+  buffer_after_filler:
+    label: Conveyor between filler and capper
+    description: Its length. Every 0.5 m holds one more case, so the filler keeps going while the capper clears a jam.
+    path: conveyors.c_fill.length
+    unit: m
+    min: 3
+    max: 20
+  buffers_downstream:
+    label: Accumulation after the capper
+    description: The three conveyors from the capper to the palletizer.
+    choices:
+      as_built:
+        label: As built (15 m, 20 m and 15 m)
+      doubled:
+        label: Doubled (30 m, 40 m and 30 m)
+        changes:
+          conveyors.c_cap.length: "30 m"
+          conveyors.c_lab.length: "40 m"
+          conveyors.c_pack.length: "30 m"
+
+# What the Simulation page shows, and which way is better.
+results:
+  - { label: Cases made per week, object: warehouse, measure: throughput, better: higher }
+  - { label: Cost per case, object: model, measure: cost per part, better: lower }
+  - { label: Energy per case (kWh), object: model, measure: energy per part (kWh), better: lower }
+  - { label: Filler blocked by a full conveyor, object: filler, measure: blocked, better: lower }
+  - { label: Filler starved (waiting for bottles), object: filler, measure: idle, better: lower }
+  - { label: Filler down (failures and cleaning), object: filler, measure: failed, better: lower }
+  - { label: Filler changing over, object: filler, measure: changeover, better: lower }
+  - { label: Forklift busy, object: forklifts, measure: busy }
