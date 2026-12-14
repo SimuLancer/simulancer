@@ -1,0 +1,74 @@
+# Vehicles on roads: a store and two assembly lines joined by roads, and
+# one fleet of tugger trains that carries bins of parts from the store to
+# the lines. Nothing else: no machines, no buffers, so every number in the
+# results is about the vehicles.
+#
+#                      road_a (120 m)
+#              ┌═══════════════════════> line_a   (60% of the bins)
+#   store ─────┤
+#   (pickup)   └═══════════════════════════════> line_b   (40%)
+#                      road_b (200 m)
+#
+# Bins are called for at the store about every 90 s during production.
+# A tugger fetches them, loads up to 4 a trip, drives them to their line,
+# unloads them there and stays at that line until it's called again; the
+# drive back to the store is empty travel. Tuggers follow their drivers'
+# shifts (a 30-minute break in each) and stop to charge their batteries
+# and, now and then, for a breakdown.
+
+format: simulancer/0.1
+name: vehicles-on-roads
+description: A store and two assembly lines joined by roads; a fleet of tugger trains carries bins of parts from the store to the lines.
+parts: { one: bin, many: bins }
+
+entities:
+  bin_a: {}        # a bin of parts for line A
+  bin_b: {}        # and for line B
+
+schedules:
+  production:
+    shifts: ["06:00-14:00", "14:00-22:00"]
+    days: [mon, tue, wed, thu, fri]
+  drivers:                                   # the tuggers' drivers: a 30-minute break in each shift
+    shifts: ["06:00-10:00", "10:30-14:00", "14:00-18:00", "18:30-22:00"]
+    finish_work: true                        # carry the bins already waiting, then stop
+    days: [mon, tue, wed, thu, fri]
+
+vehicles:
+  tuggers:
+    count: 2
+    speed: "1.5 m/s"                         # loaded or empty
+    load_time: "20 s"                        # each bin, at the store
+    unload_time: "20 s"                      # each bin, at the line
+    home: store                              # where they are at the start
+    carries: 4                               # up to 4 bins a trip
+    waits: "2 min"                           # waits at most 2 min for more bins
+    schedule: drivers
+    failures:
+      - { name: charging, uptime: "4 h", downtime: "30 min", counts: busy_time }
+      - { name: breakdown, uptime: "exponential(40 h)", downtime: "uniform(20 min, 1 h)", counts: clock_time }
+
+sources:
+  store:
+    creates: { bin_a: 0.6, bin_b: 0.4 }
+    interarrival: "exponential(90 s)"        # a bin called for every 90 s, 40 an hour
+    schedule: production
+    output: { rule: by_type, routes: { bin_a: road_a, bin_b: road_b } }
+
+transports:
+  road_a: { from: store, to: line_a, by: tuggers, distance: "120 m", capacity: 30 }
+  road_b: { from: store, to: line_b, by: tuggers, distance: "200 m", capacity: 30 }
+
+sinks:
+  line_a: {}
+  line_b: {}
+
+experiment:
+  replications: 30
+  warmup: "1 d"
+  run_length: "21 d"
+  seed: 20261213
+
+outputs:
+  event_log: jsonl
+  throughput_per: production                 # per working hour
