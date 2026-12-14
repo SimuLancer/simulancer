@@ -1,0 +1,86 @@
+# Workers: two machines and one operator.
+#
+#   stock_a ──> load_a ──> run_a ──> unload_a ──┐
+#                  :                     :       ├──> done
+#                  :   operator (walks)  :       │
+#                  :                     :       │
+#   stock_b ──> load_b ──> run_b ──> unload_b ──┘
+#
+# Each machine is three steps: the operator loads it, it runs on its own,
+# the operator unloads it. The machine itself is a resource (machine_a,
+# machine_b) that the part takes as loading starts and gives back when
+# unloading ends, so a machine holds one part from load to unload. The
+# operator is needed only to load and unload, walks between the machines,
+# and takes a break in each shift; the machines keep running through it.
+# There is always stock waiting: the machines never wait for material,
+# only for the operator. Times are illustrative.
+
+format: simulancer/0.1
+name: workers
+description: Two machines and one operator who loads and unloads them, walks between them and takes breaks.
+
+entities:
+  part: {}
+
+schedules:
+  operator_shifts:                           # three 8-hour shifts, a 30-minute break in each
+    shifts: ["06:00-09:45", "10:15-14:00", "14:00-17:45", "18:15-22:00", "22:00-01:45", "02:15-06:00"]
+
+resources:
+  operator:
+    capacity: 1
+    schedule: operator_shifts
+    walks:
+      speed: "1.2 m/s"
+      home: load_a
+      distances:                             # as drawn: machines 10 m apart, load and unload 4 m apart
+        load_a: { unload_a: "4 m", load_b: "10 m", unload_b: "10.8 m" }
+        unload_a: { load_b: "10.8 m", unload_b: "10 m" }
+        load_b: { unload_b: "4 m" }
+  machine_a: { capacity: 1 }                 # the machine itself, held from load to unload
+  machine_b: { capacity: 1 }
+
+sources:
+  stock_a: { creates: part, interarrival: "4 min" }   # more than a machine can take: stock is always there
+  stock_b: { creates: part, interarrival: "4 min" }
+
+servers:
+  load_a:
+    process_time: "triangular(40 s, 50 s, 80 s)"
+    needs: { operator: 1 }                   # the operator, while loading
+    takes: { machine_a: 1 }                  # the machine, until unloaded
+  run_a:
+    process_time: "uniform(2 min, 5 min)"    # unattended; the cycle depends on the part
+  unload_a:
+    process_time: "triangular(30 s, 40 s, 60 s)"
+    needs: { operator: 1 }
+    gives_back: [machine_a]
+  load_b:
+    process_time: "triangular(40 s, 50 s, 80 s)"
+    needs: { operator: 1 }
+    takes: { machine_b: 1 }
+  run_b:
+    process_time: "uniform(2 min, 5 min)"
+  unload_b:
+    process_time: "triangular(30 s, 40 s, 60 s)"
+    needs: { operator: 1 }
+    gives_back: [machine_b]
+
+queues:
+  to_a:   { from: stock_a,  to: load_a, capacity: 5 }
+  in_a:   { from: load_a,   to: run_a }
+  out_a:  { from: run_a,    to: unload_a }
+  a_done: { from: unload_a, to: done }
+  to_b:   { from: stock_b,  to: load_b, capacity: 5 }
+  in_b:   { from: load_b,   to: run_b }
+  out_b:  { from: run_b,    to: unload_b }
+  b_done: { from: unload_b, to: done }
+
+sinks:
+  done: {}
+
+experiment:
+  replications: 20
+  warmup: "1 d"
+  run_length: "7 d"
+  seed: 20261213

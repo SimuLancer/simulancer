@@ -1,0 +1,23 @@
+# Visual layout for the workers template (meters, Y up). Each machine stands
+# behind its two benches, loading on the left and unloading on the right; the
+# benches face each other across a 10 m aisle, where the operator walks. The
+# walking distances in model.yaml are measured from these positions.
+model: model.yaml
+units: m
+floor: { model: concrete }
+
+objects:
+  stock_a:  { position: [0, 0, -5], model: generic }
+  load_a:   { position: [7, 0, -5], model: workstation }
+  run_a:    { position: [9, 0, -8.5], model: machine }
+  unload_a: { position: [11, 0, -5], model: workstation }
+  stock_b:  { position: [0, 0, 5], model: generic }
+  load_b:   { position: [7, 0, 5], model: workstation }
+  run_b:    { position: [9, 0, 8.5], model: machine }
+  unload_b: { position: [11, 0, 5], model: workstation }
+  done:     { position: [18, 0, 0], model: bin }
+
+# The operator, drawn as a person who walks from bench to bench and stays
+# where they last worked.
+resources:
+  operator: { position: [9, 0, 0], model: worker }
