@@ -1,0 +1,44 @@
+# Visual layout for the airport security checkpoint (meters, Y up).
+# Passengers come in on the left and go airside on the right. The fast-track
+# lane is the top row, the extra lane the middle one, the regular lanes the
+# bottom one (each server is drawn with its largest capacity: 4 lanes of
+# 3 divest places, 4 X-rays, 4 scanners). The bag search tables are above
+# the fast-track lane. The queues are drawn straight between their objects.
+model: model.yaml
+units: m
+floor: { model: tiles }
+
+objects:
+  passengers:      { position: [0, 0, 0], model: door }
+  regular_check:   { position: [8, 0, 14], model: kiosk }
+  fast_check:      { position: [8, 0, -12], model: kiosk }
+  extra_entry:     { position: [15, 0, 0], model: kiosk }
+  fast_divest:     { position: [26, 0, -12], model: counter }    # 3 places
+  extra_divest:    { position: [26, 0, 0], model: counter }      # 3 places
+  regular_divest:  { position: [26, 0, 14], model: counter }     # 12 places, 3 rows
+  fast_xray:       { position: [42, 0, -12], model: machine }
+  extra_xray:      { position: [42, 0, 0], model: machine }
+  regular_xray:    { position: [42, 0, 14], model: machine }     # 4 X-rays
+  fast_scanner:    { position: [57, 0, -12], model: machine }
+  extra_scanner:   { position: [57, 0, 0], model: machine }
+  regular_scanner: { position: [57, 0, 14], model: machine }     # 4 scanners
+  bag_search:      { position: [50, 0, -24], model: workstation } # 8 tables, 2 rows
+  reclaim:         { position: [69, 0, 0], model: counter }
+  airside:         { position: [79, 0, 0], model: door }
+
+entities:
+  regular:    { model: person }
+  fast_track: { model: person }
+  family:     { model: person }
+  crew:       { model: person }
+
+# The two lines are areas on the floor where people wait.
+connections:
+  regular_line: { model: floor_area }
+  fast_line: { model: floor_area }
+
+# Screeners stand between the X-rays and the scanners, searchers by the
+# search tables; each walks to the machine or table where they're needed.
+resources:
+  screener: { position: [50, 0, 6], model: worker }
+  searcher: { position: [50, 0, -30], model: worker }
