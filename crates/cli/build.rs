@@ -27,7 +27,11 @@ fn files(dir: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>) {
 }
 
 fn main() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/templates");
+    // Read when the script runs, not when it's compiled: a build script can be
+    // shared by checkouts of the same package in other folders (worktrees with
+    // one CARGO_TARGET_DIR), and each must embed its own templates.
+    let manifest = std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
+    let root = Path::new(&manifest).join("../../examples/templates");
     println!("cargo:rerun-if-changed={}", root.display());
     let mut folders: Vec<PathBuf> = fs::read_dir(&root)
         .expect("examples/templates")
