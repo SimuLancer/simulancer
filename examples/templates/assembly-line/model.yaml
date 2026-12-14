@@ -5,7 +5,7 @@
 #   release ─> frame ─> drum ─> wiring ─> test ─────> pack ─> shipping
 #                                          │  ^  │
 #                                     8%   v  │  └─> scrap (failed again after rework)
-#                                         rework (one technician)
+#                                         rework (one technician a machine)
 
 format: simulancer/0.1
 name: assembly-line
@@ -66,6 +66,7 @@ servers:
         - { to: c_to_pack }
     schedule: two_shifts
   rework:
+    capacity: 3                              # three benches; the technicians on shift are the limit
     process_time: "uniform(8 min, 20 min)"
     needs: { technician: 1 }
     schedule: two_shifts
