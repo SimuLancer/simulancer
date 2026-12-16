@@ -29,13 +29,26 @@ pub struct Candidate {
     pub sd: f64,
 }
 
-/// The values of one column of a CSV file (or a plain list, one per line).
-/// `column` is a header name or a 1-based position; without it, the file
-/// must have a single column. A first row that isn't numeric is a header.
+/// The values of one column of a CSV file (or a plain list, one per line),
+/// or of a workbook's sheet: `times.xlsx` (the first sheet) or
+/// `times.xlsx#Stopwatch`, as a model names it. `column` is a header name or
+/// a 1-based position; without it, the file must have a single column. A
+/// first row that isn't numeric is a header.
 pub fn read_column(path: &Path, column: Option<&str>) -> Result<Vec<f64>, String> {
-    let text =
-        fs::read_to_string(path).map_err(|e| format!("can't read {}: {e}", path.display()))?;
-    parse_column(&text, &path.display().to_string(), column)
+    let name = path.display().to_string();
+    let text = if crate::workbook::is_workbook(&name) {
+        let (file, _) = crate::workbook::split(&name);
+        let bytes = fs::read(file).map_err(|e| format!("can't read {file}: {e}"))?;
+        crate::workbook::read_data(&name, bytes)?
+    } else {
+        fs::read_to_string(path).map_err(|e| match e.kind() {
+            std::io::ErrorKind::InvalidData => format!(
+                "{name} isn't text: give a CSV file, a plain list or an Excel workbook (.xlsx)"
+            ),
+            _ => format!("can't read {name}: {e}"),
+        })?
+    };
+    parse_column(&text, &name, column)
 }
 
 /// The columns of a CSV text: the header's names, or `1`, `2`... when the

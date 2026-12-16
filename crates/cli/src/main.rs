@@ -84,7 +84,7 @@ enum Command {
     /// one isn't met, for CI.
     Test(TestArgs),
     /// Suggest a distribution for observed durations: a column of a CSV
-    /// file, or a plain list with one value per line.
+    /// file or an Excel sheet, or a plain list with one value per line.
     Fit(FitArgs),
     /// Find the values of some numbers in a model, within limits, that make
     /// its results closest to what the real system did (`observed:`).
@@ -140,7 +140,9 @@ struct TestArgs {
 
 #[derive(Args)]
 struct FitArgs {
-    /// The CSV file (or plain list) with the observed durations.
+    /// The CSV file (or plain list) with the observed durations, or an Excel
+    /// workbook: `times.xlsx` reads its first sheet, `times.xlsx#Sheet` the
+    /// sheet named Sheet.
     file: PathBuf,
     /// The column to fit, by header name or position (1 is the first).
     /// Needed when the file has more than one column.
