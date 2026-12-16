@@ -1,0 +1,58 @@
+# The project file of the workers template: which file is the model, and what
+# the Simulation page lets people change and read.
+
+format: simulancer-project/0.1
+name: Workers
+description: Two machines and one operator who loads and unloads them, walks between them and takes breaks.
+model: model.yaml
+
+# What can be changed on the Simulation page. Each decision is either a set of options (the
+# first one is the current setup) or a number within bounds.
+decisions:
+  operators:
+    label: Operators
+    description: People on each shift who load and unload the two machines. They take their breaks together.
+    path: resources.operator.capacity
+    min: 1
+    max: 2
+  distance:
+    label: Distance between the machines
+    choices:
+      drawn:
+        label: 10 m, as drawn (8 s at 1.2 m/s)
+      aisle:
+        label: 25 m, across an aisle (21 s)
+        changes:
+          resources.operator.walks.distances:
+            load_a: { unload_a: "4 m", load_b: "25 m", unload_b: "25.3 m" }
+            unload_a: { load_b: "25.3 m", unload_b: "25 m" }
+            load_b: { unload_b: "4 m" }
+      far:
+        label: 50 m, at opposite ends of the bay (42 s)
+        changes:
+          resources.operator.walks.distances:
+            load_a: { unload_a: "4 m", load_b: "50 m", unload_b: "50.2 m" }
+            unload_a: { load_b: "50.2 m", unload_b: "50 m" }
+            load_b: { unload_b: "4 m" }
+  breaks:
+    label: Breaks
+    choices:
+      half_hour:
+        label: 30 minutes in each 8-hour shift
+      hour:
+        label: 1 hour in each shift (15 + 30 + 15 minutes)
+        changes:
+          schedules.operator_shifts.shifts: ["06:00-08:00", "08:15-10:00", "10:30-12:00", "12:15-16:00", "16:15-18:00", "18:30-20:00", "20:15-00:00", "00:15-02:00", "02:30-04:00", "04:15-06:00"]
+      covered:
+        label: Covered (a relief operator takes over during breaks)
+        changes:
+          schedules.operator_shifts.shifts: ["00:00-24:00"]
+
+# What the Simulation page shows, and which way is better.
+results:
+  - { label: Parts made per hour, object: done, measure: throughput, better: higher }
+  - { label: Machine A running, object: run_a, measure: busy, better: higher }
+  - { label: Machine B running, object: run_b, measure: busy, better: higher }
+  - { label: Machine A done and waiting to be unloaded, object: unload_a, measure: waiting for resources, better: lower }
+  - { label: Operators busy (walking included), object: operator, measure: busy }
+  - { label: Operators walking, object: operator, measure: walking, better: lower }

@@ -1,0 +1,225 @@
+# Airport security checkpoint, one morning. Passengers reach security at the
+# times in data/passengers.csv (worked out from a morning's departures), join
+# the regular line or the fast-track line, have their boarding pass checked,
+# and go through a lane: divest (trays), X-ray (bags), body scanner. About
+# one bag in eight is pulled for a hand search and goes through the X-ray
+# again. Then they repack at reclaim and go airside, to their gate.
+#
+#                 ┌ regular_line ─> regular_check ─┬────────────────> regular lanes ─┐
+#                 │                                └─┐                              │
+#   passengers ───┤                                  ├─> extra_entry ─> extra lane ─┼─> reclaim ─> airside
+#                 │                                ┌─┘                              │
+#                 └ fast_line ────> fast_check ────┴────────────────> fast lane ────┘
+#
+#   each lane: divest ─> xray ─> scanner, and xray ─> bag_search ─> back to the same xray
+#
+# The extra lane opens from 04:30 to 08:00. While it's open, the officers at
+# the head of both lines send the next passenger there whenever it has fewer
+# than `extra_limit` (6) people in it: `extra_in`, counted at its entrance
+# and when they leave its scanner. The run is one day from 00:00, so `now` is the time of day.
+# The numbers are illustrative, not from a real airport.
+
+format: simulancer/0.1
+name: airport-security
+description: A morning at an airport security checkpoint, passengers by flight schedule through regular, fast-track and extra lanes, with staff by period and bags pulled for search.
+
+parts: { one: passenger, many: passengers }
+
+entities:
+  regular: {}
+  fast_track: {}   # business class, frequent flyers, paid fast track
+  family: {}       # adults with children: more trays, slower to divest
+  crew: {}         # airline crew, who use the fast-track line
+
+attributes:
+  seq: { default: 0 }              # the passenger's row in data/passengers.csv
+  departure: { default: "0 s" }    # their flight's departure time
+  lane: { default: 0 }             # 1 regular, 2 fast track, 3 extra: where a searched bag goes back to
+
+variables:
+  arrived: 0          # passengers so far, to find each one's row
+  extra_in: 0         # passengers in the extra lane
+  extra_limit: 6      # the officers send passengers there while fewer than this are in it
+  extra_opens: 4.5    # the extra lane takes passengers from 04:30...
+  extra_closes: 8     # ...until 08:00 (hours; it empties by 08:30)
+
+tables:
+  # Every passenger's arrival and flight. The source replays the arrivals,
+  # and the n-th passenger to arrive reads row n for their departure.
+  manifest: { file: data/passengers.csv, key: passenger, by: seq, units: { arrival: min, departure: min } }
+
+resources:
+  # Staff on duty by period: an early shift from 03:00, a peak shift from
+  # 04:30 to 08:00, a day shift from 08:00.
+  screener:            # X-ray operators and body scanner officers: two per open lane
+    capacity: { "03:00-04:30": 6, "04:30-08:00": 12, "08:00-12:00": 8 }
+    cost: { per_hour: 1 }          # 1 per hour on duty: the cost is staff hours
+  searcher:            # bag searchers: one per open lane
+    capacity: { "03:00-04:30": 3, "04:30-08:00": 6, "08:00-12:00": 4 }
+    cost: { per_hour: 1 }
+
+sources:
+  passengers:
+    creates: { regular: 0.72, fast_track: 0.15, family: 0.10, crew: 0.03 }
+    arrival_times: { file: data/passengers.csv, column: arrival, unit: min }
+    sets:
+      arrived: "arrived + 1"
+      seq: "arrived"
+      departure: "manifest.departure"
+    output: { rule: by_type, routes: { regular: regular_line, family: regular_line, fast_track: fast_line, crew: fast_line } }
+
+servers:
+  # Boarding-pass check at the head of each line; the officer sends the
+  # passenger to a lane.
+  regular_check:
+    capacity: { "03:00-12:00": 2 }
+    process_time: "uniform(5 s, 12 s)"
+    output:
+      rule: by_condition
+      routes:
+        - { when: "now >= extra_opens * 1 h and now < extra_closes * 1 h and extra_in < extra_limit", to: regular_to_extra }
+        - { to: regular_to_lanes }
+  fast_check:
+    capacity: { "03:00-12:00": 1 }
+    process_time: "uniform(5 s, 10 s)"
+    output:
+      rule: by_condition
+      routes:
+        - { when: "now >= extra_opens * 1 h and now < extra_closes * 1 h and extra_in < extra_limit", to: fast_to_extra }
+        - { to: fast_to_lane }
+  extra_entry:                     # where the extra lane's officer counts who goes in
+    capacity: 10
+    process_time: "0 s"
+    input: { rule: priority, order: [fast_to_extra, regular_to_extra] }
+    sets: { extra_in: "extra_in + 1" }
+
+  # Regular lanes: 3 divest places, an X-ray and a body scanner per lane.
+  regular_divest:
+    capacity: { "03:00-04:30": 6, "04:30-08:00": 12, "08:00-12:00": 9 }
+    process_time: { regular: divest, family: divest_family }
+    sets: { lane: 1 }
+  regular_xray:
+    capacity: { "03:00-04:30": 2, "04:30-08:00": 4, "08:00-12:00": 3 }
+    process_time: { regular: xray, family: xray_family, fast_track: xray, crew: xray_crew }
+    needs: { screener: 1 }
+    input: { rule: priority, order: [back_to_regular_xray, regular_trays] }
+    output: { rule: probability, weights: { regular_to_scanner: 0.88, regular_to_search: 0.12 } }
+  regular_scanner:
+    capacity: { "03:00-04:30": 2, "04:30-08:00": 4, "08:00-12:00": 3 }
+    process_time: { regular: scanner, family: scanner_family, fast_track: scanner, crew: scanner }
+    needs: { screener: 1 }
+
+  # The fast-track lane, open all morning.
+  fast_divest:
+    capacity: { "03:00-12:00": 3 }
+    process_time: { fast_track: divest_fast, crew: divest_crew }
+    sets: { lane: 2 }
+  fast_xray:
+    capacity: { "03:00-12:00": 1 }
+    process_time: { regular: xray, family: xray_family, fast_track: xray, crew: xray_crew }
+    needs: { screener: 1 }
+    input: { rule: priority, order: [back_to_fast_xray, fast_trays] }
+    output: { rule: probability, weights: { fast_to_scanner: 0.88, fast_to_search: 0.12 } }
+  fast_scanner:
+    capacity: { "03:00-12:00": 1 }
+    process_time: { regular: scanner, family: scanner_family, fast_track: scanner, crew: scanner }
+    needs: { screener: 1 }
+
+  # The extra lane takes every kind of passenger. It only gets passengers
+  # while it's open, and empties after.
+  extra_divest:
+    capacity: { "04:30-08:30": 3 }
+    process_time: { regular: divest, family: divest_family, fast_track: divest_fast, crew: divest_crew }
+    sets: { lane: 3 }
+  extra_xray:
+    capacity: { "04:30-08:30": 1 }
+    process_time: { regular: xray, family: xray_family, fast_track: xray, crew: xray_crew }
+    needs: { screener: 1 }
+    input: { rule: priority, order: [back_to_extra_xray, extra_trays] }
+    output: { rule: probability, weights: { extra_to_scanner: 0.88, extra_to_search: 0.12 } }
+  extra_scanner:
+    capacity: { "04:30-08:30": 1 }
+    process_time: { regular: scanner, family: scanner_family, fast_track: scanner, crew: scanner }
+    needs: { screener: 1 }
+    sets: { extra_in: "extra_in - 1" }
+
+  # Bags pulled at any lane are searched by hand at the search tables, then
+  # go back through the same lane's X-ray.
+  bag_search:
+    capacity: { "03:00-12:00": 8 } # tables
+    process_time: "lognormal(mean: 2 min, sd: 1 min)"
+    needs: { searcher: 1 }
+    input: { rule: first_come }
+    output:
+      rule: by_condition
+      routes:
+        - { when: "lane == 2", to: back_to_fast_xray }
+        - { when: "lane == 3", to: back_to_extra_xray }
+        - { to: back_to_regular_xray }
+
+  reclaim:                         # repacking at the benches
+    capacity: { "03:00-12:00": 40 }
+    process_time: { regular: reclaim, fast_track: reclaim, crew: "uniform(20 s, 40 s)", family: "lognormal(mean: 2 min, sd: 1 min)" }
+    input: { rule: first_come }
+
+distributions:
+  divest: "lognormal(mean: 75 s, sd: 30 s)"
+  divest_family: "lognormal(mean: 150 s, sd: 60 s)"
+  divest_fast: "lognormal(mean: 55 s, sd: 20 s)"
+  divest_crew: "uniform(20 s, 40 s)"
+  xray: "triangular(12 s, 18 s, 30 s)"
+  xray_family: "triangular(20 s, 30 s, 50 s)"
+  xray_crew: "triangular(8 s, 10 s, 15 s)"
+  scanner: "lognormal(mean: 20 s, sd: 15 s)"
+  scanner_family: "lognormal(mean: 35 s, sd: 20 s)"
+  reclaim: "lognormal(mean: 70 s, sd: 30 s)"
+
+queues:
+  regular_line:     { from: passengers, to: regular_check, target_wait: "15 min" }
+  fast_line:        { from: passengers, to: fast_check, target_wait: "5 min" }
+  regular_to_lanes: { from: regular_check, to: regular_divest, capacity: 6 }
+  regular_to_extra: { from: regular_check, to: extra_entry }
+  fast_to_lane:     { from: fast_check, to: fast_divest, capacity: 3 }
+  fast_to_extra:    { from: fast_check, to: extra_entry }
+  extra_to_divest:  { from: extra_entry, to: extra_divest }
+
+  regular_trays:      { from: regular_divest, to: regular_xray }
+  regular_to_scanner: { from: regular_xray, to: regular_scanner }
+  regular_to_search:  { from: regular_xray, to: bag_search, capacity: 8 }   # room for 2 bags a lane: when it's full, the X-ray stops
+  back_to_regular_xray: { from: bag_search, to: regular_xray }
+  regular_out:        { from: regular_scanner, to: reclaim }
+
+  fast_trays:      { from: fast_divest, to: fast_xray }
+  fast_to_scanner: { from: fast_xray, to: fast_scanner }
+  fast_to_search:  { from: fast_xray, to: bag_search, capacity: 2 }
+  back_to_fast_xray: { from: bag_search, to: fast_xray }
+  fast_out:        { from: fast_scanner, to: reclaim }
+
+  extra_trays:      { from: extra_divest, to: extra_xray }
+  extra_to_scanner: { from: extra_xray, to: extra_scanner }
+  extra_to_search:  { from: extra_xray, to: bag_search, capacity: 2 }
+  back_to_extra_xray: { from: bag_search, to: extra_xray }
+  extra_out:        { from: extra_scanner, to: reclaim }
+
+  to_gates: { from: reclaim, to: airside }
+
+sinks:
+  airside: {}
+
+measures:
+  # Gates close 20 minutes before departure, and the walk to the gate takes
+  # up to 10: a passenger airside later than 30 minutes before departure is
+  # at risk of missing the flight.
+  at_risk: { count: airside, when: "now > departure - 30 min" }
+  missed_gate: { count: airside, when: "now > departure - 20 min" }
+  time_to_spare: { record: "departure - now", at: airside }
+  extra_lane: { track: "extra_in" }
+
+experiment:
+  replications: 30
+  run_length: "1 d"
+  seed: 20261214
+
+outputs:
+  event_log: jsonl
+  throughput_per: day              # one morning, so counts per day are the morning's

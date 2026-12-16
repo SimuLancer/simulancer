@@ -1,0 +1,36 @@
+# Visual layout for model.yaml (meters, Y up). The line runs left to right;
+# the longer accumulation conveyors loop out beside it, so each is drawn as
+# long as it is. The plan's queues and the forklifts' trip to the warehouse
+# (150 m in the model) are drawn straight.
+model: model.yaml
+units: m
+floor: { model: epoxy }
+
+objects:
+  plan_lemon:   { position: [0, 0, -4], model: generic }
+  plan_orange:  { position: [0, 0, 0], model: generic }
+  plan_cola:    { position: [0, 0, 4], model: generic }
+  depalletizer: { position: [6.0, 0, 0], model: machine }
+  rinser:       { position: [15.4, 0, 0], model: machine }
+  filler:       { position: [23.8, 0, 0], model: machine }
+  capper:       { position: [28.2, 0, 0], model: machine }
+  labeler:      { position: [36.6, 0, 0], model: machine }
+  packer:       { position: [46.0, 0, 0], model: machine }
+  palletizer:   { position: [54.4, 0, 0], model: machine }
+  warehouse:    { position: [70.4, 0, 0], model: dock }
+
+conveyors:
+  c_dep:  { path: [[6.7, 0, 0], [6.7, 0, 6], [14.7, 0, 6], [14.7, 0, 0]] }   # 20 m
+  c_rin:  { path: [[16.1, 0, 0], [16.1, 0, 4], [23.1, 0, 4], [23.1, 0, 0]] }   # 15 m
+  c_fill: { path: [[24.5, 0, 0], [27.5, 0, 0]] }   # 3 m
+  c_cap:  { path: [[28.9, 0, 0], [28.9, 0, 4], [35.9, 0, 4], [35.9, 0, 0]] }   # 15 m
+  c_lab:  { path: [[37.3, 0, 0], [37.3, 0, 6], [45.3, 0, 6], [45.3, 0, 0]] }   # 20 m
+  c_pack: { path: [[46.7, 0, 0], [46.7, 0, 4], [53.7, 0, 4], [53.7, 0, 0]] }   # 15 m
+
+vehicles:
+  forklifts: { model: forklift }
+
+entities:
+  lemon: { model: box }
+  orange: { model: box }
+  cola: { model: box }

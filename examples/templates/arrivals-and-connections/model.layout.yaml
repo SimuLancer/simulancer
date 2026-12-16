@@ -1,0 +1,34 @@
+# Visual layout for model.yaml (meters, Y up). One lane per source, flowing
+# left to right, top to bottom: steady, by the hour, trucks, door log.
+# Queues are drawn straight between their objects.
+model: model.yaml
+units: m
+
+objects:
+  steady:       { position: [0, 0, 0], model: generic }
+  scanner:      { position: [14, 0, 0], model: machine }
+  steady_out:   { position: [20, 0, 0], model: bin }
+  by_hour:      { position: [0, 0, 6], model: generic }
+  by_hour_out:  { position: [25.5, 0, 6], model: bin }
+  trucks:       { position: [0, 0, 12], model: dock }
+  trucks_out:   { position: [7, 0, 12], model: dock }
+  door_log:     { position: [0, 0, 18], model: door }
+  door_log_out: { position: [8, 0, 18], model: door }
+
+conveyors:
+  infeed:    { path: [[0.7, 0, 0], [12.7, 0, 0]] }     # 12 m
+  walkway:   { path: [[0.7, 0, 6], [24.7, 0, 6]] }     # 24 m
+  unloading: { path: [[0.5, 0, 12], [6.5, 0, 12]] }    # 6 m
+
+# What each connection is drawn as (the Modeling page's "Drawn as").
+connections:
+  infeed:    { model: roller }       # a roller conveyor: accumulating
+  walkway:   { model: belt }         # a belt: non-accumulating
+  unloading: { model: roller }
+  to_exit:   { model: lane }         # a lane painted on the floor
+  lobby:     { model: floor_area }   # an area marked on the floor, for people
+
+entities:
+  parcel:  { model: box }
+  pallet:  { model: pallet }
+  visitor: { model: person }

@@ -61,6 +61,16 @@ pub(crate) fn friendlier(source: &str, at: Option<(u64, u64)>, message: &str) ->
                 "unknown field `{name}`: did you mean `{close}`? (expected one of {expected})"
             );
         }
+        let keys: Vec<String> = options.iter().map(|o| format!("`{o}`")).collect();
+        // Small settings whose keys don't say how they're written.
+        let example = match options.as_slice() {
+            ["one", "many"] => ", like `parts: { one: customer, many: customers }`",
+            _ => "",
+        };
+        return format!(
+            "`{name}` isn't a setting here: it takes {}{example}",
+            keys.join(", ")
+        );
     }
     message.to_string()
 }
@@ -210,6 +220,10 @@ mod tests {
                 "unknown field `capasity`, expected one of capacity, process_time"
             )
             .starts_with("unknown field `capasity`: did you mean `capacity`?")
+        );
+        assert_eq!(
+            friendlier("", None, "unknown field `part`, expected one of one, many"),
+            "`part` isn't a setting here: it takes `one`, `many`, like `parts: { one: customer, many: customers }`"
         );
         assert_eq!(friendlier("", None, "something else"), "something else");
     }

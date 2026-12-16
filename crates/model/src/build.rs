@@ -379,6 +379,8 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         let hold = match (&q.hold, matched.get(name.value.as_str())) {
             (_, Some(&m)) => Some(Some(Hold::Match(m))),
             (None, None) => Some(None),
+            // A match with errors: they were reported with the match.
+            (Some(h), None) if h.value.matches.is_some() => None,
             (Some(h), None) => b.hold(name, h, &signal_names, &variable_names).map(|hold| {
                 if let Hold::Signal { signal, .. } = hold {
                     awaited[signal] = true;
@@ -517,7 +519,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                     b.error(w, "`waits` can't be negative".to_string());
                     None
                 } else {
-                    Some(SimTime::from_secs_f64(t))
+                    b.fixed_time(w, t, "`waits`")
                 }
             }),
         };
@@ -1000,7 +1002,9 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
     let mut in_a_line: Vec<Option<&str>> = vec![None; raw.servers.0.len()];
     for (name, l) in &raw.lines.0 {
         b.check_name(name);
-        let takt = b.positive_quantity(&l.takt, Dimension::Time, "takt");
+        let takt = b
+            .positive_quantity(&l.takt, Dimension::Time, "takt")
+            .and_then(|t| b.fixed_time(&l.takt, t, "`takt`"));
         let mut stations = Vec::new();
         let mut ok = true;
         for station in &l.stations.value {
@@ -1043,7 +1047,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             lines.push(PacedLine {
                 name: name.value.clone(),
                 stations,
-                takt: SimTime::from_secs_f64(takt),
+                takt,
             });
         }
     }
@@ -2986,7 +2990,20 @@ impl Builder<'_> {
             }
             let by = match &h.by {
                 None => Some(None),
-                Some(b) => self.attribute(b, names).map(Some),
+                Some(b) => match self.attribute(b, names) {
+                    // Two parts almost never get somewhere at the same microsecond.
+                    Some(a) if names.attributes[a].1 == FormulaKind::Time => {
+                        self.error(
+                            b,
+                            format!(
+                                "queue `{}` can't match by `{}`: it holds a time, and two parts almost never have the same time to the microsecond, so none would ever go on. Match by a number they share, like an order number",
+                                name.value, b.value
+                            ),
+                        );
+                        None
+                    }
+                    a => a.map(Some),
+                },
             };
             let (true, Some(by)) = (ok, by) else { continue };
             let m = matches.len();
@@ -4002,7 +4019,8 @@ impl Builder<'_> {
             None => Some(None),
             Some(t) => self
                 .positive_quantity(t, Dimension::Time, "review_every")
-                .map(|secs| Some(SimTime::from_secs_f64(secs))),
+                .and_then(|secs| self.fixed_time(t, secs, "`review_every`"))
+                .map(Some),
         };
         Some(Restock {
             queue: queue?,
@@ -4275,8 +4293,18 @@ impl Builder<'_> {
             self.error(value, format!("{what} can't be {bound}"));
             return None;
         }
-        if seconds * 1e6 >= i64::MAX as f64 / 2.0 {
-            self.error(value, format!("{what} is too long"));
+        self.fixed_time(value, seconds, what)
+    }
+
+    /// A time the model fixes, refused when it's longer than the engine's clock can hold.
+    fn fixed_time(&mut self, value: &Spanned<Scalar>, seconds: f64, what: &str) -> Option<SimTime> {
+        if seconds > SimTime::LONGEST.as_secs_f64() {
+            self.error(
+                value,
+                format!(
+                    "{what} is too long: the longest time a model can hold is about 36,000 years"
+                ),
+            );
             return None;
         }
         Some(SimTime::from_secs_f64(seconds))

@@ -1,0 +1,79 @@
+# The project file of the bike-assembly template, as `simulancer serve`
+# creates it: which file is the model, and what the Simulation page lets people
+# change and read.
+
+format: simulancer-project/0.1
+name: Bike assembly
+description: Frames and wheels joined into kits and assembled into bikes, then cured in an oven that takes them in batches.
+model: model.yaml
+
+# What can be changed on the Simulation page.
+decisions:
+  oven_batch:
+    label: Oven loads, and how long the oven waits for them
+    description: How many bikes the oven waits for before it starts, or a timetable, where it starts every 30 or 60 min with whatever is waiting, up to its 16 places. Small batches wait less to fill but use the oven more; below 6 it can't keep up.
+    choices:
+      batch_8:
+        label: 8 bikes, waiting for a full batch (as built)
+      batch_4:
+        label: 4 bikes, waiting for a full batch
+        changes: { servers.oven.batch: 4 }
+      batch_5:
+        label: 5 bikes, waiting for a full batch
+        changes: { servers.oven.batch: 5 }
+      batch_6:
+        label: 6 bikes, waiting for a full batch
+        changes: { servers.oven.batch: 6 }
+      batch_7:
+        label: 7 bikes, waiting for a full batch
+        changes: { servers.oven.batch: 7 }
+      batch_9:
+        label: 9 bikes, waiting for a full batch
+        changes: { servers.oven.batch: 9 }
+      batch_10:
+        label: 10 bikes, waiting for a full batch
+        changes: { servers.oven.batch: 10 }
+      batch_12:
+        label: 12 bikes, waiting for a full batch
+        changes: { servers.oven.batch: 12 }
+      batch_16:
+        label: 16 bikes, waiting for a full batch
+        changes: { servers.oven.batch: 16 }
+      every_30:
+        label: Up to 16 bikes, starting every 30 min, full or not
+        changes:
+          servers.oven.batch: null
+          servers.oven.capacity: 16
+          queues.oven_line.hold: { signal: oven_start, releases: 16 }
+          sources.oven_timer.signals: oven_start
+      every_60:
+        label: Up to 16 bikes, starting every 60 min, full or not
+        changes:
+          servers.oven.batch: null
+          servers.oven.capacity: 16
+          queues.oven_line.hold: { signal: oven_start, releases: 16 }
+          sources.oven_timer.signals: oven_start
+          sources.oven_timer.interarrival: "60 min"
+  oven_cycle:
+    label: Oven cycle
+    description: How long one load cures, whatever its size.
+    path: servers.oven.process_time
+    unit: min
+    min: 10
+    max: 30
+    step: 5
+  wheel_rack:
+    label: Wheels the rack holds
+    description: The wheel supplier stops when the rack is full. A bigger rack means frames rarely wait for wheels, and wheels wait longer.
+    path: queues.wheel_rack.capacity
+    min: 4
+    max: 24
+    step: 4
+
+# What the Simulation page shows, and which way is better.
+results:
+  - { label: Bikes shipped per hour, object: shipping, measure: throughput, better: higher }
+  - { label: Lead time (frame in to bike out), object: shipping, measure: time in system, better: lower }
+  - { label: Time at the oven (waiting and curing), object: at_the_oven, measure: time, better: lower }
+  - { label: Frames waiting to be assembled, object: frames_in, measure: waiting time, better: lower }
+  - { label: Oven busy, object: oven, measure: busy }

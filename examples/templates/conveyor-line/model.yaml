@@ -1,0 +1,95 @@
+# Buffers and blocking: two machines with a buffer between them, both failing
+# at random.
+#
+#   arrivals ──c1──> lathe ──c2 (the buffer)──> mill ──c3──> shipping
+#
+# - Raw parts are always there: the source keeps conveyor c1 full, so the
+#   lathe never waits for work and the line makes all it can.
+# - The lathe (45 s a part) is faster than the mill (54 s), so the mill is the
+#   bottleneck: 57 parts an hour after failures, against the lathe's 68.
+# - Conveyor c2 is the buffer. When the mill stops, it fills and then the
+#   lathe is blocked; when the lathe stops, it empties and then the mill is
+#   starved. One part per metre, so its length in m is its size in parts.
+# - c3 never fills (the sink always takes parts): it's only the way out.
+
+format: simulancer/0.1
+name: conveyor-line
+description: Two machines that fail at random, with a buffer between them that absorbs their stops.
+
+entities:
+  part: {}
+
+sources:
+  arrivals:
+    creates: part
+    interarrival: "0 s"           # a raw part always ready: the source waits while c1 is full
+
+servers:
+  lathe:
+    capacity: 1
+    process_time: "triangular(0.5 min, 0.75 min, 1 min)"   # 45 s on average: 80 an hour while it works
+    failures:
+      - name: breakdown
+        uptime: "exponential(45 min)"     # operating time between failures
+        downtime: "uniform(4 min, 12 min)"
+        counts: busy_time                 # busy_time: only wears while processing
+                                          # clock_time: wears regardless of state
+        on_failure: resume                # resume: the interrupted part continues where it stopped
+                                          # restart: the interrupted part starts over
+
+  mill:                                   # the slower machine, so the bottleneck
+    capacity: 1
+    process_time: "triangular(0.7 min, 0.9 min, 1.1 min)"  # 54 s on average: 67 an hour while it works
+    failures:
+      - name: breakdown
+        uptime: "exponential(60 min)"
+        downtime: "lognormal(mean: 10 min, sd: 4 min)"
+        counts: busy_time
+        on_failure: resume
+
+conveyors:
+  c1:
+    from: arrivals
+    to: lathe
+    type: accumulating            # parts queue up at the end when the next object can't take them
+    length: "3 m"
+    speed: "0.5 m/s"
+    spacing: "1 m"                # capacity = floor(length / spacing) = 3 parts
+  c2:                             # the buffer: a decision on the Simulation page
+    from: lathe
+    to: mill
+    type: accumulating
+    length: "8 m"
+    speed: "0.5 m/s"
+    spacing: "1 m"                # 8 parts
+  c3:
+    from: mill
+    to: shipping
+    type: accumulating
+    length: "4 m"
+    speed: "0.5 m/s"
+    spacing: "1 m"
+
+sinks:
+  shipping: {}
+
+experiment:
+  replications: 30
+  warmup: "1 d"
+  run_length: "120 h"             # measured after the warm-up
+  seed: 20261009                  # replication i uses stream i, so the results are reproducible
+
+outputs:
+  event_log: jsonl                # what the animation replays
+  summary:
+    - throughput
+    - time_in_system
+    - server_states               # idle (starved), busy, blocked, failed: % of time, with CI
+    - conveyor_occupancy          # time-weighted mean, max, % of time full, with CI
+
+# What the results should be. `simulancer test` runs the model and fails if
+# one isn't met, so a change that breaks the line shows up in CI.
+expect:
+  - { object: shipping, measure: throughput, at_least: 54 }          # parts per hour, the mean
+  - { object: shipping, measure: time in system, at_most: 20 min, check: interval }
+  - { label: Lathe blocked, object: lathe, measure: blocked, at_least: 12%, at_most: 25% }

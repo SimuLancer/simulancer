@@ -6,7 +6,7 @@ This page is for people deciding whether to keep paying for it. It covers how Ar
 
 ## How Arena is sold
 
-- **Price on request.** Rockwell doesn't publish a price; you get a quote from Rockwell or a distributor.
+- **Price hidden.** Rockwell doesn't publish a price; you get a quote from Rockwell or a distributor. No reseller or third party publishes one either, so the estimate comes from what comparable tools cost: US$ 5,000 to 20,000 a year per seat (see [What it costs](#what-it-costs)).
 - **Editions.** Standard and Professional for commercial use; Professional is the full product. [OptQuest](#results), the optimizer, is an add-on sold separately.
 - **License terms.** A perpetual license (with yearly maintenance for updates and support) or a yearly one.
 - **Free editions.** A student edition, limited in model size, and academic licenses for teaching and research. Both are for non-commercial use only: what students learn on doesn't scale to a real plant, and a company can't use it.
@@ -71,7 +71,7 @@ The training figure is AnyLogic's published price for a public course, used as a
 | Output Analyzer, Process Analyzer | `compare` and the Simulation page |
 | Input Analyzer | `simulancer fit`, and *Fit from data…* on the Modeling page |
 | OptQuest | **Try every value** for one decision, and **Find the best values** of up to six |
-| Result files for Arena's reports | JSON, CSV and Parquet, open in a spreadsheet, pandas, R or DuckDB |
+| Result files for Arena's reports | An Excel workbook, or JSON, CSV and Parquet for pandas, R or DuckDB |
 | Tests by hand | Expected results in the model, checked by `simulancer test` in CI |
 
 ## What you give up

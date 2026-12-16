@@ -242,7 +242,14 @@ mod tests {
     /// cycle alone needs no warm-up, a first week that fills up needs one.
     #[test]
     fn with_shifts_the_cut_is_in_weeks() {
-        let spec = spec(include_str!("../../../examples/bank-branch.yaml"));
+        let bank = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/templates/bank-branch/model.yaml"
+        );
+        let data = crate::files::DirData::next_to(std::path::Path::new(bank));
+        let spec = simulancer_model::load_with_data(&std::fs::read_to_string(bank).unwrap(), &data)
+            .unwrap()
+            .spec;
         let (width, n) = bins(&spec);
         assert_eq!(width, DAY);
         let cycle = |day: usize| if day % 7 < 5 { 4.0 } else { 0.0 };

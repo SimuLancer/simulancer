@@ -83,7 +83,7 @@ servers:
 | `crates/engine` | Simulation core. Standard units only (time in integer µs, length in m), no I/O. |
 | `crates/model` | Loads and validates YAML model files and converts units for the engine. |
 | `crates/cli` | The `simulancer` command (`validate`, `run`, `compare`, `serve`); the web pages are in `src/web/`, compiled into the binary. |
-| `examples/` | Example models, which are also the templates new projects start from: an assembly line, a bank branch, a warehouse, and smaller ones. `templates.yaml` tags them for the template search, `projects/*.yaml` are their project files (decisions and results), `projects/*.md` their documentation, `*.layout.yaml` their drawings, and `blank.yaml` is what a blank project starts as. |
+| `examples/` | Example models for the command line, with their drawings (`*.layout.yaml`); `blank.yaml` is what a blank project starts as. `templates/<id>/` are the templates new projects start from, one folder each: model, drawing, project file (decisions and results), documentation pages and data, plus `template.yaml` with its kind (concept or complete project) and tags for the template search. |
 | `tests/` | Browser tests: `replay/` checks the animation's replay against the engine, `ui/` drives the web pages. |
 | `docs/`, `mkdocs.yml` | The documentation site (MkDocs Material): `mkdocs serve` to preview it. Published from `main` by `.github/workflows/docs.yml`. |
 | `deploy/` | A systemd unit and an nginx example, described in `docs/deploy.md`. |

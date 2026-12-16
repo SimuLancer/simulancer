@@ -1283,7 +1283,9 @@ fn costs_take_only_their_objects_rates() {
     );
     let unknown = errors(&with("{ per_hour: 1, hourly: 2 }"));
     assert!(
-        unknown[0].1.contains("unknown field `hourly`"),
+        unknown[0]
+            .1
+            .contains("`hourly` isn't a setting here: it takes `per_hour`"),
         "{unknown:?}"
     );
     // A source takes `per_order` only when it restocks.
@@ -1657,4 +1659,20 @@ fn resampling_the_observed_data() {
         Distribution::Empirical { points } => assert_ne!(points.to_vec(), one),
         other => panic!("{other:?}"),
     }
+}
+
+/// A fixed time longer than the engine's clock can hold is an error, not a crash
+/// (issue #252); a drawn one is cut in the engine instead.
+#[test]
+fn a_fixed_time_too_long_is_refused() {
+    let long = MINIMAL.replace("run_length: \"8 h\"", "run_length: \"1e14 h\"");
+    let errs = errors(&long);
+    assert_eq!(errs.len(), 1, "{errs:?}");
+    assert_eq!(errs[0].0, Some(20));
+    assert!(
+        errs[0].1.starts_with("`run_length` is too long"),
+        "{errs:?}"
+    );
+    let drawn = MINIMAL.replace("process_time: \"50 s\"", "process_time: \"1e14 min\"");
+    assert!(load_str(&drawn).is_ok());
 }

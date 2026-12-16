@@ -1,0 +1,73 @@
+# The project file of the one-line-n-servers template: which file is the
+# model, and what the Simulation page lets people change and read.
+
+format: simulancer-project/0.1
+name: One line, N servers
+description: Customers wait in one line for c identical servers; the textbook M/M/1 and M/M/c queue, checked against its formulas.
+model: model.yaml
+
+# What can be changed on the Simulation page. Each decision is either a set of
+# options (the first one is the current setup) or a number within bounds.
+decisions:
+  servers:
+    label: Servers (c)
+    description: Servers working side by side, each serving one customer at a time, about 4 minutes each. Together they serve up to 15 customers an hour per server.
+    path: servers.server.capacity
+    min: 1
+    max: 4
+  arrivals:
+    label: Arrivals per hour (λ)
+    description: Customers arriving an hour, at random (a Poisson process). Each server serves up to 15 an hour; above that, the line fills and newcomers leave.
+    choices:
+      per_hour_12:
+        label: 12 an hour
+      per_hour_6:
+        label: 6 an hour
+        changes: { sources.arrivals.arrivals_per_hour: { "00:00-24:00": 6 } }
+      per_hour_9:
+        label: 9 an hour
+        changes: { sources.arrivals.arrivals_per_hour: { "00:00-24:00": 9 } }
+      per_hour_13:
+        label: 13 an hour
+        changes: { sources.arrivals.arrivals_per_hour: { "00:00-24:00": 13 } }
+      per_hour_14:
+        label: 14 an hour
+        changes: { sources.arrivals.arrivals_per_hour: { "00:00-24:00": 14 } }
+      per_hour_18:
+        label: 18 an hour
+        changes: { sources.arrivals.arrivals_per_hour: { "00:00-24:00": 18 } }
+      per_hour_24:
+        label: 24 an hour
+        changes: { sources.arrivals.arrivals_per_hour: { "00:00-24:00": 24 } }
+      per_hour_36:
+        label: 36 an hour
+        changes: { sources.arrivals.arrivals_per_hour: { "00:00-24:00": 36 } }
+      per_hour_48:
+        label: 48 an hour
+        changes: { sources.arrivals.arrivals_per_hour: { "00:00-24:00": 48 } }
+      per_hour_56:
+        label: 56 an hour
+        changes: { sources.arrivals.arrivals_per_hour: { "00:00-24:00": 56 } }
+  service_times:
+    label: Service times
+    choices:
+      exponential:
+        label: Exponential, 4 min on average (as random as the formulas assume)
+      lognormal:
+        label: Lognormal, 4 min on average, standard deviation 2 min (less random)
+        changes: { servers.server.process_time: "lognormal(mean: 4 min, sd: 2 min)" }
+      constant:
+        label: Always 4 min (no randomness in service)
+        changes: { servers.server.process_time: "4 min" }
+
+# What the Simulation page shows, and which way is better. The letters are the
+# textbook's names for each result.
+results:
+  - { label: Wait in line (Wq), object: line, measure: waiting time, better: lower }
+  - { label: Served within 5 minutes, object: line, measure: within target wait, better: higher }
+  - { label: Customers waiting (Lq), object: line, measure: mean parts, better: lower }
+  - { label: Customers in the system (L), object: in_system, measure: mean parts, better: lower }
+  - { label: Time in the system (W), object: done, measure: time in system, better: lower }
+  - { label: Servers busy (ρ), object: server, measure: busy }
+  - { label: Customers served per hour, object: done, measure: throughput, better: higher }
+  - { label: Customers turned away (line full), object: arrivals, measure: lost, better: lower }
