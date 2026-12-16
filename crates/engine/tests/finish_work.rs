@@ -91,3 +91,75 @@ fn a_resource_on_the_schedule_keeps_working_too() {
     );
     assert!(r.resources[0].overtime > 0.0);
 }
+
+/// One data file, for a source that replays arrival times.
+struct OneFile(String);
+
+impl simulancer_model::DataFiles for OneFile {
+    fn read(&self, path: &str) -> Result<String, String> {
+        if path == "data/arrivals.csv" {
+            Ok(self.0.clone())
+        } else {
+            Err(format!("no data file `{path}`"))
+        }
+    }
+}
+
+#[test]
+fn replayed_arrivals_dont_keep_the_staff_all_night() {
+    // A customer every 5 min, 09:00-17:00, for a week; serving takes 5.5 min,
+    // so there's a line at closing. The source has no shift (arrival times
+    // can't have one), so only its next arrival says whether more is coming.
+    let mut times = String::from("minute\n");
+    for day in 0..7 {
+        for k in 0..96 {
+            times += &format!("{}\n", day * 1440 + 9 * 60 + k * 5);
+        }
+    }
+    let yaml = r#"
+format: simulancer/0.1
+name: replayed
+entities:
+  customer: {}
+schedules:
+  staff: { shifts: ["09:00-17:00"], finish_work: true }
+sources:
+  door: { creates: customer, arrival_times: { file: data/arrivals.csv, unit: min } }
+servers:
+  desk: { process_time: "5.5 min", schedule: staff }
+queues:
+  line: { from: door, to: desk }
+  out: { from: desk, to: exit }
+sinks:
+  exit: {}
+experiment:
+  replications: 1
+  run_length: "7 d"
+  seed: 1
+"#;
+    let spec = simulancer_model::load_with_data(yaml, &OneFile(times))
+        .unwrap()
+        .spec;
+    let r = simulate(&spec, 1, &mut NoTrace);
+    // The same customers from a source with doors open 09:00-17:00: the
+    // staff stay exactly as long past closing.
+    let doors = yaml
+        .replace(
+            "schedules:\n",
+            "schedules:\n  doors: { shifts: [\"09:00-17:00\"] }\n",
+        )
+        .replace(
+            "arrival_times: { file: data/arrivals.csv, unit: min }",
+            "interarrival: \"5 min\", schedule: doors",
+        );
+    let reference = run(&doors);
+    let (replayed, scheduled) = (r.servers[0].overtime, reference.servers[0].overtime);
+    assert!(scheduled > 0.0, "{scheduled}");
+    assert!(
+        (replayed - scheduled).abs() < 1e-9,
+        "overtime {replayed} replayed, {scheduled} with doors"
+    );
+    // Everyone arrived is served the same day.
+    assert_eq!(r.sinks[0].exited, 7 * 96);
+    assert_eq!(reference.sinks[0].exited, 7 * 96);
+}
