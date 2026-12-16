@@ -517,7 +517,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                     b.error(w, "`waits` can't be negative".to_string());
                     None
                 } else {
-                    Some(SimTime::from_secs_f64(t))
+                    b.fixed_time(w, t, "`waits`")
                 }
             }),
         };
@@ -1000,7 +1000,9 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
     let mut in_a_line: Vec<Option<&str>> = vec![None; raw.servers.0.len()];
     for (name, l) in &raw.lines.0 {
         b.check_name(name);
-        let takt = b.positive_quantity(&l.takt, Dimension::Time, "takt");
+        let takt = b
+            .positive_quantity(&l.takt, Dimension::Time, "takt")
+            .and_then(|t| b.fixed_time(&l.takt, t, "`takt`"));
         let mut stations = Vec::new();
         let mut ok = true;
         for station in &l.stations.value {
@@ -1043,7 +1045,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             lines.push(PacedLine {
                 name: name.value.clone(),
                 stations,
-                takt: SimTime::from_secs_f64(takt),
+                takt,
             });
         }
     }
@@ -4002,7 +4004,8 @@ impl Builder<'_> {
             None => Some(None),
             Some(t) => self
                 .positive_quantity(t, Dimension::Time, "review_every")
-                .map(|secs| Some(SimTime::from_secs_f64(secs))),
+                .and_then(|secs| self.fixed_time(t, secs, "`review_every`"))
+                .map(Some),
         };
         Some(Restock {
             queue: queue?,
@@ -4275,8 +4278,18 @@ impl Builder<'_> {
             self.error(value, format!("{what} can't be {bound}"));
             return None;
         }
-        if seconds * 1e6 >= i64::MAX as f64 / 2.0 {
-            self.error(value, format!("{what} is too long"));
+        self.fixed_time(value, seconds, what)
+    }
+
+    /// A time the model fixes, refused when it's longer than the engine's clock can hold.
+    fn fixed_time(&mut self, value: &Spanned<Scalar>, seconds: f64, what: &str) -> Option<SimTime> {
+        if seconds > SimTime::LONGEST.as_secs_f64() {
+            self.error(
+                value,
+                format!(
+                    "{what} is too long: the longest time a model can hold is about 36,000 years"
+                ),
+            );
             return None;
         }
         Some(SimTime::from_secs_f64(seconds))

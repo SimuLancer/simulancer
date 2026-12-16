@@ -51,7 +51,7 @@
 ## Units and time
 
 - Units exist only at the edges. Model files carry units, and a model may declare default units (`units: { time: min, length: m }`) so plain numbers are allowed. The loader checks units and converts everything to standard units once, at load time. The engine core never sees a unit: time is in seconds and length in meters. Choosing display units is up to the front ends and reports.
-- The engine stores time as 64-bit integer microseconds, not floating point. Simultaneous events are then exactly simultaneous, tie-breaking follows an explicit, documented rule, and results are identical on every platform. Values drawn from distributions are rounded to the nearest µs.
+- The engine stores time as 64-bit integer microseconds, not floating point. Simultaneous events are then exactly simultaneous, tie-breaking follows an explicit, documented rule, and results are identical on every platform. Values drawn from distributions are rounded to the nearest µs. A drawn time past `SimTime::LONGEST` (an eighth of the clock's range, about 36,000 years) is cut there rather than stopping the run: it ends after any run either way, so the results are exact, and a typo like `1e14 min` or a distribution's far tail can't overflow the clock (#252). A time the model fixes is refused past it instead.
 
 ## Format conventions (from examples/conveyor-line.yaml)
 
@@ -281,7 +281,7 @@ The target deployment: IT hosts the simulator on a server, and users open it in 
 - **One binary:** `simulancer serve --models <dir> --port <n>`. It serves the web UI and runs simulations on the server, natively, on all cores. Why the server and not WebAssembly in the browser: full performance, models and scenarios shared by the team, and thin clients (tablets work).
 - **No build step:** the web UI is plain HTML/JS compiled into the binary, like `report.html`. No npm, no CDN, works on intranets without internet.
 - **HTTP library: `axum`/`tokio`.** It's build-time weight only; the shipped binary is still a single static file with no runtime dependencies.
-- **Job queue:** concurrent runs wait their turn instead of fighting over cores; progress is streamed to the browser.
+- **Job queue:** concurrent runs wait their turn instead of fighting over cores; progress is streamed to the browser. A bug a run hits (a panic) fails that run, with a message asking for a report, and the queue goes on: one model can't stop everyone's runs on a shared server (#252).
 - **Storage:** no database. Models and scenarios are YAML files in a folder, which IT can back up or put in git.
 - **Security:** HTTPS and authentication come from IT's reverse proxy, not built in for v1.
 - **The web UI uses only the public, documented HTTP API**, so anything a user can click, a programmer can script (Python, R, curl). An OpenAPI description will be published. The CLI and its file formats stay the batch/CI interface. A Python package wrapping the engine in-process is a later option.

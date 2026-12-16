@@ -1658,3 +1658,19 @@ fn resampling_the_observed_data() {
         other => panic!("{other:?}"),
     }
 }
+
+/// A fixed time longer than the engine's clock can hold is an error, not a crash
+/// (issue #252); a drawn one is cut in the engine instead.
+#[test]
+fn a_fixed_time_too_long_is_refused() {
+    let long = MINIMAL.replace("run_length: \"8 h\"", "run_length: \"1e14 h\"");
+    let errs = errors(&long);
+    assert_eq!(errs.len(), 1, "{errs:?}");
+    assert_eq!(errs[0].0, Some(20));
+    assert!(
+        errs[0].1.starts_with("`run_length` is too long"),
+        "{errs:?}"
+    );
+    let drawn = MINIMAL.replace("process_time: \"50 s\"", "process_time: \"1e14 min\"");
+    assert!(load_str(&drawn).is_ok());
+}
