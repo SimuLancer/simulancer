@@ -200,3 +200,46 @@ fn the_log_says_who_holds_the_units_and_which_slot_works() {
         "lathe_a uses its second slot"
     );
 }
+
+#[test]
+fn a_part_paused_overnight_doesnt_count_its_resource_busy() {
+    // A repair takes 5 h; the bench and the technician work 08:00-16:00, so
+    // most nights a repair is left on the bench, holding the technician
+    // (issue #298). The technician can't be busier than the bench, and busy
+    // plus off shift can't pass 100%.
+    let s = spec(
+        r#"
+format: simulancer/0.1
+name: overnight
+entities: { part: {} }
+schedules:
+  day: { shifts: ["08:00-16:00"] }
+resources:
+  technician: { capacity: 1, schedule: day }
+sources:
+  arrivals: { creates: part, interarrival: "exponential(24 h)" }
+servers:
+  bench: { process_time: "5 h", needs: { technician: 1 }, schedule: day }
+queues:
+  line: { from: arrivals, to: bench }
+  out: { from: bench, to: done }
+sinks:
+  done: {}
+experiment: { replications: 1, run_length: "60 d", seed: 7 }
+"#,
+    );
+    let r = run(&s);
+    let (bench, tech) = (&r.servers[0], &r.resources[0]);
+    assert!(
+        (tech.busy - bench.busy).abs() < 1e-9,
+        "technician busy {}, bench busy {}",
+        tech.busy,
+        bench.busy
+    );
+    assert!(tech.busy > 0.3 && tech.busy < 0.9, "{}", tech.busy);
+    assert!(
+        (tech.off_shift - 2.0 / 3.0).abs() < 1e-9,
+        "{}",
+        tech.off_shift
+    );
+}

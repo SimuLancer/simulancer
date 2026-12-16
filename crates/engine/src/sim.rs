@@ -4020,7 +4020,10 @@ impl<'a, O: Observer> Sim<'a, O> {
             f.off.set(now, u64::from(f.off_shift));
         }
         for (r, spec) in self.resources.iter_mut().zip(&self.spec.resources) {
-            r.busy.set(now, u64::from(r.in_use));
+            // Units held off shift (a part paused on the bench overnight)
+            // count as off shift, not busy.
+            r.busy
+                .set(now, if r.off_shift { 0 } else { u64::from(r.in_use) });
             r.walking
                 .set(now, r.units.iter().filter(|u| u.until > now).count() as u64);
             // With a capacity by time of day: units off duty, of the most

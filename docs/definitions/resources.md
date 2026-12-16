@@ -14,7 +14,7 @@ servers:
 - **Holding:** units are held while processing, including during a failure mid-part. They go back as soon as processing ends, even if the part then waits for room on its conveyor.
 - **Waiting:** servers waiting for units are served first come, first served, including against the server that just gave them back.
 - **Priority:** `order: [lathe_b, lathe_a]` serves the servers listed first, in that order, when several are waiting; servers not listed follow, first come, first served. A server that can't start (it needs more units than are free) doesn't hold back one behind it that can.
-- **Results:** each resource reports *busy*, the share of its units in use (while on shift, if it has a schedule). Each server that needs resources reports *waiting for resources*, the share of its working time a part was ready but the units weren't. That time is part of *idle*.
+- **Results:** each resource reports *busy*, the share of its units in use (while on shift, if it has a schedule). A unit held off shift, by a part left on the bench when the shift ended, counts as off shift, not busy. Each server that needs resources reports *waiting for resources*, the share of its working time a part was ready but the units weren't. That time is part of *idle*.
 
 ## Units that walk
 
