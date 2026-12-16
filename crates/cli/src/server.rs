@@ -1244,7 +1244,7 @@ fn apply_changes(
         k.is_empty()
             || !k
                 .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | ':'))
     }) {
         return Err(one(format!(
             "`{key}` is not a change path (names separated by dots)"
@@ -1262,8 +1262,10 @@ fn apply_changes(
         json!(model_file)
     );
     let first_change_line = text.lines().count() as u64 + 1;
+    // Quoted, since a period of the day (`...capacity.11:00-14:00`) has
+    // colons in it.
     for (path, value) in changes {
-        text += &format!("  {path}: {value}\n");
+        text += &format!("  {}: {value}\n", json!(path));
     }
     let keys: Vec<&String> = changes.keys().collect();
     let located = |diagnostics: &[Diagnostic]| -> Vec<Value> {
@@ -4650,6 +4652,38 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    #[test]
+    fn a_period_of_the_day_is_a_change_path() {
+        let base = "format: simulancer/0.1\nname: line\nentities: { part: {} }\n\
+            sources:\n  arrivals:\n    creates: part\n    arrivals_per_hour: { \"08:00-12:00\": 30, \"12:00-18:00\": 20 }\n\
+            servers:\n  machine: { capacity: { \"08:00-18:00\": 2 }, process_time: \"exponential(2 min)\" }\n\
+            queues:\n  q1: { from: arrivals, to: machine }\n  q2: { from: machine, to: done }\n\
+            sinks: { done: {} }\nexperiment: { replications: 2, run_length: \"1 d\" }\n";
+        let mut changes = Map::new();
+        changes.insert(
+            "sources.arrivals.arrivals_per_hour.08:00-12:00".into(),
+            json!(45),
+        );
+        changes.insert("servers.machine.capacity.08:00-18:00".into(), json!(3));
+        let (_, merged) =
+            apply_changes(base, "model.yaml", &changes, &simulancer_model::NoDataFiles)
+                .unwrap_or_else(|e| panic!("{e:?}"));
+        let tree = simulancer_model::to_tree(&merged).unwrap();
+        assert_eq!(
+            tree["sources"]["arrivals"]["arrivals_per_hour"]["08:00-12:00"],
+            45
+        );
+        assert_eq!(
+            tree["sources"]["arrivals"]["arrivals_per_hour"]["12:00-18:00"],
+            20
+        );
+        assert_eq!(tree["servers"]["machine"]["capacity"]["08:00-18:00"], 3);
+
+        let mut bad = Map::new();
+        bad.insert("servers.machine.capacity 2".into(), json!(3));
+        assert!(apply_changes(base, "model.yaml", &bad, &simulancer_model::NoDataFiles).is_err());
     }
 
     #[tokio::test]
