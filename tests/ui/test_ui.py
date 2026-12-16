@@ -298,6 +298,9 @@ b.screenshot(f"{out}/2a-drawn.png")
 set_value("save-message", "Packer after the machine", "input")
 b.js("document.getElementById('save').click()")
 b.wait("return document.getElementById('pending')?.textContent === 'all changes saved'", 10)
+# Screen readers hear it (#259), and the project's name is the page's heading.
+b.wait("return document.getElementById('announce-status')?.textContent.startsWith('Saved: Packer after the machine')", 5)
+check(b.js("return document.querySelector('h1#project-name').textContent") == "Packing line", "the project's name is the h1")
 check(b.js(f"return {obj('packer')} !== null"), "the drawing is saved with the layout")
 check("Packer after the machine" in b.js("return document.querySelector('.versions').textContent"), "saved as a version")
 b.js("document.getElementById('show-runs').click()")
@@ -400,6 +403,9 @@ check(b.js("return document.querySelector('.panel h3').textContent") == "packer"
 b.js("document.getElementById('run').click()")
 b.wait("return document.querySelector('iframe.report') !== null", 60)
 time.sleep(1)
+check(b.js("return document.getElementById('announce-status').textContent") == "Run done: its report is open.", "the run's end is announced")
+check(b.js("return [...document.querySelectorAll('.results-bar button[aria-pressed]')].map(x => x.textContent + ':' + x.getAttribute('aria-pressed')).join()") == "Report:true,Animation:false",
+      "Report and Animation say which one shows")
 # The report opens from Recent runs, which shows the new run selected (#168).
 check(not b.js("return document.getElementById('side-runs').hidden"), "a run opens Recent runs")
 check(b.js("return document.querySelector('#runs .run-item button.current') !== null"), "with the new run selected")
@@ -621,6 +627,8 @@ check(len(lead) == 2 and all("between" in s or "no clear change" in s for s in l
 # Two scenarios: "Which does best" ranks them, in place of the per-result headline.
 headline = b.js("return document.querySelector('.ranking')?.textContent")
 check(headline and "Lead time: Faster repairs does best, clearly better than each of the other 2" in headline, f"ranking: {headline}")
+said = b.js("return document.getElementById('announce-status').textContent")
+check(said.startswith("Comparison done. ") and "Faster repairs does best" in said, f"the comparison's result is announced: {said}")
 b.screenshot(f"{out}/9-comparison.png")
 # The comparison as an Excel workbook (#218): an .xlsx file, a zip.
 xlsx = b.js("return document.getElementById('comparison-excel')?.href")
@@ -1343,6 +1351,7 @@ b.js("document.getElementById('find-start').click()")
 b.wait("return document.getElementById('selection') !== null", 180)
 text = b.js("return document.getElementById('selection').textContent")
 check(text.startswith("Best for Parts shipped per hour"), text)
+b.wait("return document.getElementById('announce-status').textContent.startsWith('Best for Parts shipped per hour: ')", 5)
 check(b.js("return document.getElementById('comparison') !== null"), "the last stage's comparison is shown")
 b.screenshot(f"{out}/27-best-combination.png")
 # Three decisions: too many combinations, so a local search (issue #159).
@@ -1496,9 +1505,11 @@ b.wait("return document.getElementById('f-queue-order-formula') !== null", 10)
 # A formula that isn't one: the field says so, after the check.
 set_value("f-queue-order-formula", "nonsense - now")
 b.wait("return document.querySelector('.field.error') !== null", 10)
+b.wait("return document.getElementById('announce-status')?.textContent === '1 problem in the model'", 5)
 set_value("f-queue-order-formula", "type == priority")
 time.sleep(0.6)
 b.wait("return document.querySelector('.field.error') === null && !document.querySelector('.status:not(.ok)')", 10)
+b.wait("return document.getElementById('announce-status')?.textContent === 'No problems in the model'", 5)
 b.screenshot(f"{out}/39b-match.png")
 tree = b.js("return JSON.stringify(currentTree().queues.teller_line)")
 check('"match":["advisor_line"]' in tree and '"highest":"type == priority"' in tree, f"match and formula order: {tree}")

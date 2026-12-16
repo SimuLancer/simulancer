@@ -326,6 +326,10 @@ The target deployment: IT hosts the simulator on a server, and users open it in 
 - Every run checks them (stdout, report section after the headline tiles, `summary.json` `expectations`); `simulancer test MODEL...` exits 1 when one isn't met. CI runs it on every example; conveyor-line has three expectations (its scenario inherits them).
 - Not done: editing expectations on the Modeling page (YAML only for now); see the issue.
 
+## Screen readers hear what happens (2026-12-13, issue #259)
+
+- Screen readers hear what happens after a click (#259) through two live regions outside what the pages redraw (`announce()` in common.js): a polite `role="status"` for news (saved, published, a run started and done, the model's problem count after an edit, a comparison's or a search's result) and `role="alert"` for failures. They say the page's own words, once: progress only when it starts. Report/Animation carry `aria-pressed`, and the project's name in the top bar is each page's `h1`.
+
 ## Observed values: validating a model against the real system (2026-11-27, issue #97)
 
 - `observed:` in the model file, next to `expect:` (same reasons: CLI, CI, versioned with the model): `object`, `measure`, `value` or `values` (one per period), `source`, `close_within`. Values are read per the measure's unit like expectation limits (`expect::read_value`).

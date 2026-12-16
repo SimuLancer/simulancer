@@ -120,6 +120,8 @@
   /* Native controls and scrollbars take the theme's accent and mode. */
   :root { accent-color: var(--accent); scrollbar-color: var(--axis) transparent; }
   html, body { height: 100%; }
+  /* Read by screen readers, not shown (the live regions of announce()). */
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   body {
     margin: 0; background: var(--page); color: var(--ink);
     font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -159,7 +161,7 @@
   .topbar .back { display: inline-flex; align-items: center; margin-left: -6px; padding: 6px 12px 6px 6px; border-radius: 8px; color: var(--ink-2); text-decoration: none; font-size: 13px; }
   .topbar .back:hover { background: var(--accent-wash); color: var(--ink); }
   .topbar .back svg.icon { margin-right: 4px; vertical-align: 0; }
-  .topbar #project-name { font-size: 16px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 16px; box-shadow: inset 1px 0 0 var(--ring); }
+  .topbar #project-name { margin: 0; font-weight: 700; font-size: 16px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 16px; box-shadow: inset 1px 0 0 var(--ring); }
   .topbar .pages { display: flex; gap: 4px; }
   .topbar .pages a { text-decoration: none; color: var(--ink-2); padding: 6px 12px; border-radius: 8px; font-size: 13px; }
   .topbar .pages a:hover { background: var(--accent-wash); }

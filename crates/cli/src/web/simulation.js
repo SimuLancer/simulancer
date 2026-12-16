@@ -102,7 +102,16 @@ function render() {
     details.append(box);
     runResults(box, state.details.run, state.view, v => { state.view = v; render(); });
   }
+  // A search's answer, said once: its title and what it found.
+  if (state.selection && state.selection !== selectionSaid) {
+    selectionSaid = state.selection;
+    const said = [...document.querySelectorAll("#selection .card-title, #selection > p:not(.hint)")].slice(0, 2);
+    announce(said.map(e => e.textContent).join(": "));
+  }
 }
+
+/** The search answer last announced. */
+let selectionSaid = null;
 
 function currentSetupCard() {
   const d = state.detail;
@@ -620,6 +629,7 @@ async function deleteScenario(s) {
 
 function statusBox() {
   const m = state.message;
+  announceMessage(m);
   if (!m) return el("div");
   return el("div", { class: m.kind === "ok" ? "status ok" : "status" }, m.text,
     m.progress !== undefined ? el("div", { class: "progress" }, el("div", { style: `width: ${m.progress * 100}%` })) : null);
@@ -657,6 +667,11 @@ async function followComparison(comparison, what = null) {
   state.message = c.status === "failed" ? { kind: "error", text: `The comparison failed: ${c.error}` } : null;
   state.comparison = c.status === "done" ? c : null;
   render();
+  // A comparison of its own (not a search's stage) says what it found.
+  if (c.status === "done" && !what) {
+    const found = [...document.querySelectorAll("#comparison .headline li, #comparison .rank-sentence")].slice(0, 3);
+    announce(["Comparison done.", ...found.map(e => e.textContent)].join(" "));
+  }
   const view = document.getElementById("selection") || document.getElementById("comparison");
   if (view) view.scrollIntoView({ behavior: "smooth", block: "start" });
   return c;
@@ -777,6 +792,7 @@ async function runAsPublished() {
     render();
   });
   state.message = run.status === "failed" ? { kind: "error", text: `The run failed: ${run.error}` } : null;
+  if (run.status === "done") announce("Run done: its report is below.");
   state.details = { run, name: "As published" };
   state.view = "report";
   render();
