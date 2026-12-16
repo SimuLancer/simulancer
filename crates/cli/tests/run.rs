@@ -334,6 +334,15 @@ fn parquet_files_match_the_text_ones() {
         let dir = temp_dir(&format!("parquet-{name}"));
         let model = dir.join("model.yaml");
         fs::write(&model, source).unwrap();
+        // A template that reads data files gets them next to its copy.
+        let data = examples.join(format!("templates/{name}/data"));
+        if data.is_dir() {
+            fs::create_dir_all(dir.join("data")).unwrap();
+            for file in fs::read_dir(&data).unwrap() {
+                let file = file.unwrap().path();
+                fs::copy(&file, dir.join("data").join(file.file_name().unwrap())).unwrap();
+            }
+        }
         let out = dir.join("out");
         run(&[
             "run",

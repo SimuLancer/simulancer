@@ -1,64 +1,61 @@
-# Bike assembly: frames and wheels arrive during two weekday shifts; fitters
-# (a shared resource on the same shifts) assemble a frame and two wheels into
-# a bike; bikes cure in an oven, eight at a time, before shipping.
-# Each bike is built on a curing cart, which it keeps until the oven is
-# done with it, so the carts cap the bikes between assembly and the oven.
+# Bike assembly: a frame and two wheels make a kit, the kit is assembled into
+# a bike, and bikes cure in an oven that takes eight at a time.
+# Two ideas, nothing else: an assembly waits until every part of its kit is
+# there, and a batch waits until it's full.
 #
-#   frames ──c_frames──┐
-#                      ├──> assembly ──c_bikes──> oven ──c_ship──> shipping
-#   wheels ──c_wheels──┘   (kits; fitters)       (batches)
+#   frames ──frames_in──┐
+#                       ├──> assembly ──oven_line──> oven ──shipped──> shipping
+#   wheels ──wheel_rack─┘     (kits)                (batches)
+#
+#   oven_timer ──ticks──> timer_done   (starts the oven only when the
+#                                       Simulation page puts it on a timetable)
 
 format: simulancer/0.1
 name: bike-assembly
-description: Frames and wheels assembled into bikes by fitters on two shifts, then cured in a batch oven.
+description: Frames and wheels joined into kits and assembled into bikes, then cured in an oven that takes them in batches.
 
 entities:
   frame: {}
   wheel: {}
   bike: {}
-
-schedules:
-  two_shifts:
-    shifts: ["06:00-14:00", "14:00-22:00"]
-    days: [mon, tue, wed, thu, fri]
-
-resources:
-  fitter: { capacity: 2, schedule: two_shifts }
-  cart: { capacity: 16 }                   # curing carts: a bike on each, from assembly to the end of curing
+  tick: {}                                 # the oven timer's marks, not a product
 
 sources:
-  frames: { creates: frame, interarrival: "exponential(3 min)", schedule: two_shifts }
-  wheels: { creates: wheel, interarrival: "exponential(1.5 min)", schedule: two_shifts }
+  frames: { creates: frame, interarrival: "exponential(4 min)" }   # 15 an hour
+  wheels: { creates: wheel, interarrival: "exponential(1.6 min)" } # 37.5 an hour, while the rack has room
+  oven_timer: { creates: tick, interarrival: "30 min" }
 
 servers:
   assembly:
-    capacity: 4                            # four stations; fitters are the limit
+    capacity: 2                            # two stations
     assembles: { frame: 1, wheel: 2 }      # a kit: one frame, two wheels
     makes: bike
+    keeps_clock_of: frame                  # a bike is timed from its frame's arrival
     process_time: "triangular(4 min, 5 min, 7 min)"
-    needs: { fitter: 1 }                   # one fitter per bike being assembled
-    takes: { cart: 1 }                     # and a cart, which the bike keeps
     input: { rule: first_come }
   oven:
-    batch: 8                               # cures 8 bikes together
+    batch: 8                               # waits for 8 bikes, cures them together
     process_time: "20 min"
-    gives_back: [cart]                     # carts come back empty when curing ends
 
-conveyors:
-  c_frames: { from: frames, to: assembly, length: "11.6 m", speed: "0.5 m/s", spacing: "0.5 m" }
-  c_wheels: { from: wheels, to: assembly, length: "11.6 m", speed: "0.5 m/s", spacing: "0.5 m" }
-  c_bikes:  { from: assembly, to: oven, length: "8.6 m", speed: "0.5 m/s", spacing: "0.5 m" }
-  c_ship:   { from: oven, to: shipping, length: "6.6 m", speed: "0.5 m/s", spacing: "0.5 m" }
+queues:
+  frames_in:  { from: frames, to: assembly }
+  wheel_rack: { from: wheels, to: assembly, capacity: 12 }   # full: the supplier waits
+  oven_line:  { from: assembly, to: oven }
+  shipped:    { from: oven, to: shipping }
+  ticks:      { from: oven_timer, to: timer_done }
 
 sinks:
   shipping: {}
+  timer_done: {}
+
+measures:
+  at_the_oven: { from: oven_line, to: oven }   # finished assembly to out of the oven: waiting and curing
 
 experiment:
-  replications: 300
-  warmup: "7 d"
-  run_length: "28 d"
+  replications: 40
+  warmup: "1 d"
+  run_length: "14 d"
   seed: 20261010
 
 outputs:
   event_log: jsonl
-  throughput_per: two_shifts           # per working hour of two_shifts

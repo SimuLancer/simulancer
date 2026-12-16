@@ -1,0 +1,334 @@
+{
+ "name": "Bank branch",
+ "description": "Customers take a ticket and wait in line for a teller or an account advisor; when the line at the kiosk is full, newcomers leave.",
+ "changes": {
+  "parts": {
+   "one": "customer",
+   "many": "customers"
+  },
+  "entities": {
+   "quick": {},
+   "priority": {},
+   "advice": {}
+  },
+  "schedules": {
+   "doors_open": {
+    "shifts": [
+     "10:00-16:00"
+    ],
+    "days": [
+     "mon",
+     "tue",
+     "wed",
+     "thu",
+     "fri"
+    ]
+   },
+   "staff_hours": {
+    "shifts": [
+     "09:45-16:00"
+    ],
+    "days": [
+     "mon",
+     "tue",
+     "wed",
+     "thu",
+     "fri"
+    ],
+    "finish_work": true
+   }
+  },
+  "resources": {
+   "teller": {
+    "capacity": 3,
+    "schedule": "staff_hours"
+   },
+   "advisor": {
+    "capacity": 2,
+    "schedule": "staff_hours"
+   }
+  },
+  "sources": {
+   "door": {
+    "creates": {
+     "quick": 0.75,
+     "priority": 0.1,
+     "advice": 0.15
+    },
+    "arrivals_per_hour": {
+     "10:00-12:00": 40,
+     "12:00-14:00": 70,
+     "14:00-16:00": 45
+    },
+    "when_blocked": "drop",
+    "schedule": "doors_open"
+   }
+  },
+  "servers": {
+   "kiosk": {
+    "process_time": "uniform(10 s, 25 s)",
+    "schedule": "staff_hours",
+    "output": {
+     "rule": "by_type",
+     "routes": {
+      "quick": "teller_line",
+      "priority": "teller_line",
+      "advice": "advisor_line"
+     }
+    }
+   },
+   "tellers": {
+    "capacity": 5,
+    "process_time": "lognormal(mean: 3 min, sd: 1.5 min)",
+    "needs": {
+     "teller": 1
+    },
+    "schedule": "staff_hours"
+   },
+   "advisors": {
+    "capacity": 3,
+    "process_time": "lognormal(mean: 12 min, sd: 5 min)",
+    "needs": {
+     "advisor": 1
+    },
+    "schedule": "staff_hours"
+   }
+  },
+  "queues": {
+   "entrance": {
+    "from": "door",
+    "to": "kiosk",
+    "capacity": 5
+   },
+   "teller_line": {
+    "from": "kiosk",
+    "to": "tellers",
+    "capacity": 15,
+    "target_wait": "5 min",
+    "patience": "exponential(20 min)",
+    "order": {
+     "by_type": [
+      "priority"
+     ]
+    }
+   },
+   "advisor_line": {
+    "from": "kiosk",
+    "to": "advisors",
+    "capacity": 7,
+    "target_wait": "15 min"
+   },
+   "teller_out": {
+    "from": "tellers",
+    "to": "exit"
+   },
+   "advisor_out": {
+    "from": "advisors",
+    "to": "exit"
+   }
+  },
+  "sinks": {
+   "exit": {}
+  },
+  "experiment": {
+   "replications": 100,
+   "run_length": "28 d",
+   "seed": 20261021
+  },
+  "outputs": {
+   "event_log": "jsonl"
+  },
+  "conveyors": null
+ },
+ "layout": {
+  "model": "model.yaml",
+  "units": "m",
+  "objects": {
+   "door": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "model": "door"
+   },
+   "kiosk": {
+    "position": [
+     5,
+     0,
+     0
+    ],
+    "model": "kiosk"
+   },
+   "tellers": {
+    "position": [
+     12,
+     0,
+     -5.5
+    ],
+    "model": "counter"
+   },
+   "advisors": {
+    "position": [
+     12,
+     0,
+     4.5
+    ],
+    "model": "counter"
+   },
+   "exit": {
+    "position": [
+     18,
+     0,
+     0
+    ],
+    "model": "door"
+   }
+  },
+  "entities": {
+   "quick": {
+    "model": "person"
+   },
+   "priority": {
+    "model": "person"
+   },
+   "advice": {
+    "model": "person"
+   }
+  },
+  "resources": {
+   "teller": {
+    "position": [
+     12,
+     0,
+     -10
+    ],
+    "model": "clerk"
+   },
+   "advisor": {
+    "position": [
+     6,
+     0,
+     6.5
+    ],
+    "model": "clerk"
+   }
+  }
+ },
+ "decisions": {
+  "tellers": {
+   "label": "Tellers on duty",
+   "path": "resources.teller.capacity",
+   "min": 2,
+   "max": 5
+  },
+  "advisors": {
+   "label": "Account advisors on duty",
+   "path": "resources.advisor.capacity",
+   "min": 1,
+   "max": 3
+  },
+  "opening_hours": {
+   "label": "Opening hours",
+   "choices": {
+    "current": {
+     "label": "10:00 to 16:00"
+    },
+    "longer": {
+     "label": "09:00 to 17:00 (about as many customers, more spread out)",
+     "changes": {
+      "schedules.doors_open.shifts": [
+       "09:00-17:00"
+      ],
+      "schedules.staff_hours.shifts": [
+       "08:45-17:00"
+      ],
+      "sources.door.arrivals_per_hour": {
+       "09:00-12:00": 30,
+       "12:00-14:00": 60,
+       "14:00-17:00": 33
+      }
+     }
+    }
+   }
+  },
+  "teller_line_order": {
+   "label": "Teller line",
+   "choices": {
+    "priority": {
+     "label": "Priority customers first"
+    },
+    "first_come": {
+     "label": "First come, first served",
+     "changes": {
+      "queues.teller_line.order": "first_in"
+     }
+    }
+   }
+  }
+ },
+ "results": [
+  {
+   "label": "Served by a teller within 5 minutes",
+   "object": "teller_line",
+   "measure": "within target wait",
+   "better": "higher"
+  },
+  {
+   "label": "Seen by an advisor within 15 minutes",
+   "object": "advisor_line",
+   "measure": "within target wait",
+   "better": "higher"
+  },
+  {
+   "label": "Wait for a teller",
+   "object": "teller_line",
+   "measure": "waiting time",
+   "better": "lower"
+  },
+  {
+   "label": "Wait for a teller (priority customers)",
+   "object": "teller_line",
+   "measure": "waiting time of priority",
+   "better": "lower"
+  },
+  {
+   "label": "Gave up waiting for a teller",
+   "object": "teller_line",
+   "measure": "gave up",
+   "better": "lower"
+  },
+  {
+   "label": "Time in the branch (quick transactions)",
+   "object": "exit",
+   "measure": "time in system of quick",
+   "better": "lower"
+  },
+  {
+   "label": "Time in the branch (advice)",
+   "object": "exit",
+   "measure": "time in system of advice",
+   "better": "lower"
+  },
+  {
+   "label": "Customers who left without being served",
+   "object": "door",
+   "measure": "lost",
+   "better": "lower"
+  },
+  {
+   "label": "Tellers busy",
+   "object": "teller",
+   "measure": "busy"
+  },
+  {
+   "label": "Teller overtime per week",
+   "object": "teller",
+   "measure": "overtime per week",
+   "better": "lower"
+  }
+ ],
+ "pages": {
+  "": "# Bank branch\n\nCustomers come in on weekdays while the doors are open (10:00–16:00), take a ticket at the kiosk, and wait in line for a teller (quick transactions, 85%) or an account advisor (longer appointments, 15%).\n\n```\n                          ┌─ teller line ──> tellers ──┐\ndoor → entrance → kiosk ──┤                            ├──> exit\n                          └─ advisor line ─> advisors ─┘\n```\n\n## Modeling assumptions\n\n- **Arrivals** are random and busier at lunchtime: 40 an hour from 10:00 to 12:00, 70 from 12:00 to 14:00, 45 from 14:00 to 16:00.\n- **Leaving:** when the line at the kiosk is full (5 people), newcomers turn around and leave. They are counted as lost customers.\n- **Lines** are first come, first served, except that **priority customers** (seniors, pregnant women, people with disabilities; 10% of all customers) go ahead of the others in the teller line. Nobody is interrupted for them. 15 places for tellers, 7 for advisors. The service level is the share who waited at most 5 minutes for a teller, 15 for an advisor.\n- **Giving up:** customers waiting for a teller leave after 20 minutes on average (each has their own patience, exponential). Those waiting for an advisor stay: they came for an appointment.\n- **Staff:** 3 tellers for 5 counters and 2 advisors for 3 desks. Staff start at 09:45 and, after closing, serve everyone still inside before going home.\n- **Service times** vary a lot (lognormal): about 3 minutes at a teller, 12 with an advisor.\n- **Results** cover four weeks, 100 replications: fewer leave the share seen by an advisor within 15 minutes too uncertain.\n\n## Data\n\nThe arrival rates and service times are illustrative. Ticket logs from the kiosk are the best source for real ones.\n\n## Not modeled\n\n- Appointments booked in advance.\n- Breaks and lunch shifts of the staff.\n"
+ }
+}

@@ -1,4 +1,4 @@
 # Where the New project gallery shows this template (see CONTRIBUTING.md,
 # "Templates"). Not copied into the project.
 kind: concept
-tags: [manufacturing, pull, kanban, CONWIP, make to stock, supermarket, part types, routing by type, kits, resources parts carry]
+tags: [manufacturing, kanban, pull, CONWIP, make to stock, supermarket, part types, routing by type, resources parts carry]

@@ -1,23 +1,36 @@
-# Visual layout for bank-branch.yaml (meters, Y up). The kiosk is by the
-# door; tellers' counters on one side, advisors' desks on the other. The
-# queues are drawn straight between them.
+# Visual layout for the bank branch (meters, Y up). The street door and the
+# kiosk on the left; the ATM lobby at the top; the tellers' counters, the
+# preferential counter and the advisors' desks in the middle, from top to
+# bottom; the exit on the right. The staff room, where tellers go for lunch,
+# is at the top right. Queues are drawn straight between their objects.
 model: model.yaml
 units: m
 
 objects:
-  door:     { position: [0, 0, 0], model: door }
-  kiosk:    { position: [5, 0, 0], model: kiosk }
-  tellers:  { position: [12, 0, -5.5], model: counter }    # 5 counters, two rows
-  advisors: { position: [12, 0, 4.5], model: counter }     # 3 desks
-  exit:     { position: [18, 0, 0], model: door }
+  door:         { position: [0, 0, 0], model: door }
+  appointments: { position: [5, 0, 10], model: door }         # booked customers, same street door
+  kiosk:        { position: [4, 0, 0], model: kiosk }
+  display:      { position: [9, 0, -1], model: kiosk }       # the call display over the counters
+  pref_ticket:  { position: [10, 0, 4], model: kiosk }       # the preferential counter's call number
+  atms:         { position: [9, 0, -14], model: kiosk }        # 3 machines
+  tellers:      { position: [15, 0, -4.5], model: counter }    # 5 counters, two rows
+  preferential: { position: [15, 0, 1.5], model: counter }
+  advisors:     { position: [15, 0, 7.5], model: counter }     # 3 desks
+  exit:         { position: [23, 0, 0], model: door }
+  lunch_bell:   { position: [16, 0, -14], model: generic }
+  break_room:   { position: [24, 0, -14], model: workstation }
+  back_to_work: { position: [32, 0, -14], model: generic }
 
 entities:
-  quick:    { model: person }
-  priority: { model: person }
-  advice:   { model: person }
+  withdrawal:      { model: person }
+  deposit:         { model: person }
+  bill_payment:    { model: person }
+  account_opening: { model: person }
+  loan:            { model: person }
+  lunch_break:     { model: person }
 
-# Tellers wait in the back office, advisors by the desks; each walks to the
-# counter or desk where a customer is served.
+# Tellers wait in the back office, advisors by their desks; each walks to the
+# counter or desk where a customer is served, or to the staff room.
 resources:
-  teller:  { position: [12, 0, -10], model: clerk }
-  advisor: { position: [6, 0, 6.5], model: clerk }
+  teller:  { position: [19, 0, -8], model: clerk }
+  advisor: { position: [15, 0, 11], model: clerk }

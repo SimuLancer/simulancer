@@ -1,4 +1,4 @@
-# The project file of the kanban-line example, as `simulancer serve`
+# The project file of the kanban-line template, as `simulancer serve`
 # creates it: which file is the model, and what the Simulation page lets
 # people change and read.
 
@@ -11,7 +11,7 @@ model: model.yaml
 decisions:
   short_cards:
     label: Kanban cards for short shafts
-    description: A short shaft is cut only with a free card, and the card comes back when an order takes the shaft. More cards, more stock on the shelf; fewer, more orders wait.
+    description: A short shaft is cut only with a free card, and the card comes back when an order takes the shaft off the shelf. More cards, more stock on the shelf; fewer, more orders wait. Short shafts sell 6 an hour.
     path: resources.short_cards.capacity
     min: 3
     max: 24

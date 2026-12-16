@@ -1,76 +1,74 @@
-# Two parallel cells feeding one inspection station, with rework.
+# Routing and merging: two identical mills between one source and one
+# inspection station, so only the rules change where parts wait.
 #
-#   arrivals ──c_a──> mill_a ──c_a_out──┐                  ┌──c_ship────> shipping   (90%)
-#       │               ^                ├──> inspect ──────┤
-#       └──c_b──> mill_b ──c_b_out───────┘                  └──c_rework──> mill_a   (10%)
+#   arrivals ──c_a──> mill_a ──c_a_out──┐
+#       │                                ├──> inspect ──c_ship──> shipping
+#       └──c_b──> mill_b ──c_b_out──────┘
 #
-# Routing (several outgoing conveyors) and merging (several incoming) each
-# need an explicit rule:
-# - arrivals sends each part to the cell whose conveyor holds fewer parts;
-# - inspect takes parts from both cells in the order they arrived;
-# - mill_a always takes rework before new parts;
-# - inspect sends 10% of parts back to mill_a.
+# Two places need a rule, because there are no hidden defaults:
+# - arrivals has two ways out, so it has an output rule: here each part goes
+#   to the conveyor that holds fewer parts (ties go to c_a);
+# - inspect has two ways in, so it has an input rule: here it takes parts in
+#   the order they reached it.
+# Everything else is the same on both sides on purpose: the mills take the
+# same times for both part types. Only mill B breaks down, so there is a
+# moment when one mill is idle and the other has parts waiting.
 
 format: simulancer/0.1
 name: two-cells
-description: Two parallel cells, one inspection station, 10% rework back to cell A.
+description: Two identical mills and one inspection station, to compare the rules that route and merge parts.
 
 entities:
-  part: {}
+  bracket: {}
+  flange: {}
+
+attributes:
+  due: { default: "0 s" }                   # when the part should be shipped
 
 sources:
   arrivals:
-    creates: part
+    creates: { bracket: 0.6, flange: 0.4 }
     interarrival: "exponential(1 min)"
+    sets: { due: "now + uniform(5 min, 25 min)" }
     output: { rule: shortest_queue }        # fewer parts on c_a or c_b; ties to c_a
 
 servers:
   mill_a:
     process_time: "triangular(1 min, 1.4 min, 2.1 min)"
-    input: { rule: priority, order: [c_rework, c_a] }
   mill_b:
     process_time: "triangular(1 min, 1.4 min, 2.1 min)"
     failures:
       - name: breakdown
         uptime: "exponential(1 h)"
-        downtime: "uniform(5 min, 15 min)"
+        downtime: "uniform(10 min, 20 min)"
   inspect:
     capacity: 1                             # inspectors working side by side
-    process_time: "uniform(30 s, 50 s)"
-    input: { rule: first_come }
-    output:
-      rule: probability
-      weights: { c_ship: 0.9, c_rework: 0.1 }
+    process_time: "uniform(40 s, 60 s)"
+    input: { rule: first_come }             # whichever part reached inspection first
 
 conveyors:
-  c_a:      { from: arrivals, to: mill_a,   length: "9.3 m",  speed: "0.5 m/s", spacing: "0.5 m" }
-  c_b:      { from: arrivals, to: mill_b,   length: "9.3 m",  speed: "0.5 m/s", spacing: "0.5 m" }
-  c_a_out:  { from: mill_a,   to: inspect,  length: "8.9 m",  speed: "0.5 m/s", spacing: "0.5 m" }
-  c_b_out:  { from: mill_b,   to: inspect,  length: "8.9 m",  speed: "0.5 m/s", spacing: "0.5 m" }
-  c_ship:   { from: inspect,  to: shipping, length: "6.6 m",  speed: "0.5 m/s", spacing: "0.5 m" }
-  c_rework: { from: inspect,  to: mill_a,   length: "15.6 m", speed: "0.5 m/s", spacing: "0.5 m" }
+  c_a:      { from: arrivals, to: mill_a,   length: "9.3 m", speed: "0.5 m/s", spacing: "0.5 m" }
+  c_b:      { from: arrivals, to: mill_b,   length: "9.3 m", speed: "0.5 m/s", spacing: "0.5 m" }
+  c_a_out:  { from: mill_a,   to: inspect,  length: "8.9 m", speed: "0.5 m/s", spacing: "0.5 m" }
+  c_b_out:  { from: mill_b,   to: inspect,  length: "8.9 m", speed: "0.5 m/s", spacing: "0.5 m" }
+  c_ship:   { from: inspect,  to: shipping, length: "6.6 m", speed: "0.5 m/s", spacing: "0.5 m" }
 
 sinks:
   shipping: {}
 
+# Where the time goes on each side, so the rules can be compared side by side.
+measures:
+  cell_a_time: { from: c_a, to: mill_a }            # on c_a, waiting and milling in A
+  cell_b_time: { from: c_b, to: mill_b }            # the same through B
+  merge_a_time: { from: c_a_out, to: inspect }      # from mill A to the end of inspection
+  merge_b_time: { from: c_b_out, to: inspect }      # from mill B to the end of inspection
+  late: { count: shipping, when: "now > due" }      # parts shipped after their due time
+
 experiment:
-  replications: 30
+  replications: 20
   warmup: "8 h"
-  run_length: "120 h"
+  run_length: "80 h"
   seed: 20261009
 
 outputs:
-  event_log: jsonl
-
-# What the real line did, to validate the model against: one value per
-# week. MADE-UP EXAMPLE DATA, to show the format; record your own system's.
-observed:
-  - object: shipping
-    measure: throughput
-    values: [59.2, 60.8, 61.5, 58.9, 60.3]        # parts per hour
-    source: "Example data (made up): weekly averages from the shipping scanner"
-  - object: shipping
-    measure: time in system
-    values: [9.8 min, 10.1 min, 9.7 min, 10.0 min]
-    source: "Example data (made up): weekly means of order lead time"
-  - { label: Inspection busy, object: inspect, measure: busy, value: 73% }
+  event_log: jsonl                          # what the animation replays
