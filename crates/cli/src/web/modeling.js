@@ -121,6 +121,13 @@ document.addEventListener("keydown", e => {
   else if (key === "y" || (key === "z" && e.shiftKey)) { e.preventDefault(); redo(); }
 });
 document.addEventListener("keydown", e => {
+  // From the properties panel, Escape goes back to what's selected in the diagram (#257).
+  const sel = state.selected;
+  if (e.key === "Escape" && !state.connect && sel?.name && document.activeElement?.closest?.("#properties")
+      && !document.querySelector(".select-list, .theme-pop")) {
+    const back = document.querySelector(`.diagram [data-key="${CSS.escape(`${sel.section}.${sel.name}`)}"]`);
+    if (back) { e.preventDefault(); back.focus(); return; }
+  }
   if (e.key === "Escape" && state.connect) { state.connect = null; renderEditor(); }
   else if (e.key === "Escape" && state.tab === "results" && !document.querySelector(".theme-pop")) closeRun();
 });
@@ -354,7 +361,10 @@ function render() {
 }
 
 function renderEditor() {
+  // Redrawing the side bar keeps the focus on the same button.
+  const sideFocus = document.activeElement?.closest?.("#side") && document.activeElement.id;
   renderSide();
+  if (sideFocus) document.getElementById(sideFocus)?.focus({ preventScroll: true });
   // Before the diagram: the panel may fall back to the experiment when the selection is gone.
   renderProperties();
   const content = document.getElementById("content");
@@ -365,6 +375,8 @@ function renderEditor() {
   }
   const tree = currentTree();
   const general = state.errors.filter(e => !e.change);
+  // Redrawing replaces the diagram: the focus stays on the same object or connection.
+  const focused = document.activeElement?.closest?.(".diagram [data-key]")?.dataset.key;
   content.replaceChildren(...[
     actionsBar(),
     state.offer ? offerForm() : null,
@@ -376,8 +388,12 @@ function renderEditor() {
     // Down to the bottom of the window. While connecting, a line says what to click next.
     el("div", { class: "card diagram" }, diagramToolbar(), diagram(tree),
       state.connect ? el("p", { class: "hint" }, state.connect.from
-        ? say(`Now click where parts go from ${state.connect.from}.`) : say("Click the object parts come from.")) : null),
+        ? say(`Now click where parts go from ${state.connect.from} (or press Enter on it).`) : say("Click the object parts come from (or press Enter on it).")) : null),
   ].filter(Boolean));
+  if (focused) {
+    const again = content.querySelector(`.diagram [data-key="${CSS.escape(focused)}"]`) || content.querySelector(".diagram [data-key][tabindex='0']");
+    again?.focus({ preventScroll: true });
+  }
 }
 
 /** The properties panel, docked on the right like an editor's secondary side bar: shown on the
@@ -1055,7 +1071,12 @@ function componentsPanel() {
   const connect = (kind, id, name, about) => {
     const on = state.connect?.kind === kind;
     return item(id, on ? `${name}: connecting… (Esc)` : name, about,
-      onModel(() => { state.connect = on ? null : { from: null, kind }; renderEditor(); }),
+      e => onModel(() => {
+        state.connect = on ? null : { from: null, kind };
+        renderEditor();
+        // From the keyboard, on to the diagram, where Enter picks the objects.
+        if (e.detail === 0 && state.connect) document.querySelector(".diagram [data-key][tabindex='0']")?.focus();
+      })(),
       { class: on ? "component on" : "component", "aria-pressed": String(on) }, otherTerm(kind));
   };
   return [
@@ -1169,8 +1190,20 @@ function diagram(tree) {
   const changedObj = (section, name) => Object.keys(state.changes).some(k => k.startsWith(`${section}.${name}.`) || k === `${section}.${name}`);
   const root = svg("svg", {
     viewBox: `${b.minX - 2} ${b.minZ - 1} ${b.maxX - b.minX + 4} ${b.maxZ - b.minZ + 2}`,
-    role: "img", "aria-label": `Diagram of ${tree.name}`, class: state.connect ? "connecting" : "",
+    role: "group", "aria-label": `Diagram of ${tree.name}. The arrow keys go from object to object, Enter selects, Delete deletes, and Shift with an arrow key moves an object.`,
+    class: state.connect ? "connecting" : "",
+    onkeydown: diagramKey,
+    onfocusin: e => { const k = e.target.closest?.("[data-key]"); if (k) state.diagramFocus = k.dataset.key; },
   });
+  // What the keyboard reaches (#257): objects and connections, as buttons.
+  const keyed = [];
+  const reachable = (node, section, name, label, [cx, cy]) => {
+    for (const [k, v] of Object.entries({ tabindex: "-1", role: "button", "aria-label": label, "data-key": `${section}.${name}`,
+      "data-section": section, "data-name": name, "data-cx": +cx.toFixed(3), "data-cy": +cy.toFixed(3) })) node.setAttribute(k, v);
+    if (isSelected(section, name)) node.setAttribute("aria-pressed", "true");
+    keyed.push(node);
+    return node;
+  };
   // The floor first, under everything (#219).
   const floor = artFloorSvg(layout.floor, b);
   if (floor) root.append(floor);
@@ -1205,8 +1238,9 @@ function diagram(tree) {
     const tip = [last[1][0] - (last[1][0] - last[0][0]) / seg * back, last[1][1] - (last[1][1] - last[0][1]) / seg * back - lift];
     const angle = Math.atan2(last[1][1] - last[0][1], last[1][0] - last[0][0]) * 180 / Math.PI;
     root.append(svg("polygon", { points: "-0.25,-0.28 0.2,0 -0.25,0.28", fill: c.transport ? "var(--accent)" : c.queue ? "#B98A12" : "#FFFFFF", "fill-opacity": c.queue ? 1 : 0.85, transform: `translate(${+tip[0].toFixed(3)},${+tip[1].toFixed(3)}) rotate(${+angle.toFixed(1)})` }));
-    root.append(svg("polyline", { points, fill: "none", stroke: "transparent", "stroke-width": 1.4, class: "hit", onclick: select(c.section, c.name), "data-connection": c.name },
-      svg("title", {}, `${c.transport ? "transport" : c.queue ? "queue" : "conveyor"} ${c.name}: ${c.from} → ${c.to}`)));
+    const what = `${c.transport ? "transport" : c.queue ? "queue" : "conveyor"} ${c.name}: ${c.from} → ${c.to}`;
+    root.append(reachable(svg("polyline", { points, fill: "none", stroke: "transparent", "stroke-width": 1.4, class: "hit", onclick: select(c.section, c.name), "data-connection": c.name },
+      svg("title", {}, what)), c.section, c.name, what, halfway(path, lift)));
     const node = tree[c.section][c.name];
     const text = (c.transport ? `${c.name} · ${node.by}, ${node.distance}`
       : c.queue ? `${c.name} · ${node.capacity ?? "∞"}` : c.name) + (changedObj(c.section, c.name) ? " •" : "");
@@ -1261,12 +1295,12 @@ function diagram(tree) {
       // Where the resources it needs are drawn as people, they are its crew.
       artSvg(look, x, z, fill, !(section === "servers" && Object.keys(tree.servers[name]?.needs || {}).length
         && Object.keys(tree.servers[name].needs).every(r => layout.crews?.[r]))),
-      svg("rect", {
+      reachable(svg("rect", {
         x: box.x, y: box.y, width: box.w, height: box.h, rx: 0.2, fill: "transparent",
         class: "hit object", "data-object": name, "data-model": look.kind, "data-at": `${x},${z}`,
         onclick: select(section, name),
         onpointerdown: e => startDrag(e, root, name),
-      }, svg("title", {}, `${section.slice(0, -1)} ${name}`)));
+      }, svg("title", {}, `${section.slice(0, -1)} ${name}`)), section, name, `${section.slice(0, -1)} ${name}`, [box.x + box.w / 2, box.y + box.h / 2]));
     // The handle to drag a connection from: parts leave sources and servers, not sinks.
     if (section !== "sinks" && !state.connect) node.append(svg("circle", {
       cx: box.x + box.w, cy: box.y + box.h / 2, r: 0.28, class: "handle", "vector-effect": "non-scaling-stroke", "data-handle": name,
@@ -1303,8 +1337,74 @@ function diagram(tree) {
     root.append(g, svg("text", { x: crew.at[0], y: crew.at[1] - 1.5, "text-anchor": "middle", "font-size": 0.6 }, r));
   }
   root.append(...labels);
+  // One of them is in the Tab order: the one last focused, else the selection, else the
+  // first in reading order (top to bottom, left to right). The arrow keys go to the others.
+  const first = keyed.find(k => k.dataset.key === state.diagramFocus)
+    || keyed.find(k => k.getAttribute("aria-pressed"))
+    || [...keyed].sort((p, q) => (+p.dataset.cy - +q.dataset.cy) || (+p.dataset.cx - +q.dataset.cx))[0];
+  first?.setAttribute("tabindex", "0");
   return root;
 }
+
+/** The point halfway along a path, raised by `lift`: where a connection's focus goes from. */
+function halfway(path, lift = 0) {
+  let left = pathLength(path) / 2;
+  for (let i = 1; i < path.length; i++) {
+    const [[x0, z0], [x1, z1]] = [path[i - 1], path[i]];
+    const seg = Math.hypot(x1 - x0, z1 - z0);
+    if (seg >= left && seg > 0) return [x0 + (x1 - x0) * left / seg, z0 + (z1 - z0) * left / seg - lift];
+    left -= seg;
+  }
+  const [x, z] = path[path.length - 1];
+  return [x, z - lift];
+}
+
+const ARROWS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
+
+/** The diagram from the keyboard (#257), on an object or connection with the focus: the
+ *  arrow keys go to the nearest one that way, Enter or Space does what a click does,
+ *  Delete deletes it, and Shift with an arrow key moves an object a grid step. */
+function diagramKey(e) {
+  const at = e.target.closest?.("[data-key]");
+  if (!at || e.ctrlKey || e.metaKey || e.altKey) return;
+  const { section, name } = at.dataset;
+  const arrow = ARROWS[e.key];
+  if (arrow && e.shiftKey) {
+    if (isConnection(section) || state.connect) return;
+    e.preventDefault();
+    const [x, z] = state.layout.positions[name];
+    batch(() => {
+      moveObject(name, x + arrow[0] * GRID_STEP, z + arrow[1] * GRID_STEP);
+      state.selected = { section, name };
+    });
+  } else if (arrow) {
+    e.preventDefault();
+    const [cx, cy] = [+at.dataset.cx, +at.dataset.cy];
+    let best = null, score = Infinity;
+    for (const k of at.ownerSVGElement.querySelectorAll("[data-key]")) {
+      if (k === at) continue;
+      const dx = +k.dataset.cx - cx, dy = +k.dataset.cy - cy;
+      const ahead = dx * arrow[0] + dy * arrow[1], aside = Math.abs(dx * arrow[1] - dy * arrow[0]);
+      if (ahead <= 0.01) continue;
+      // Nearer ahead counts, straying sideways counts more.
+      const s = ahead + 2 * aside;
+      if (s < score) { best = k; score = s; }
+    }
+    best?.focus({ preventScroll: false });
+  } else if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    at.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    if (!state.connect && state.panelClosed) setPanel(true);
+  } else if (e.key === "Delete" || e.key === "Backspace") {
+    if (state.connect) return;
+    e.preventDefault();
+    state.selected = { section, name };
+    deleteSelected();
+  }
+}
+
+/** How far Shift and an arrow key move an object: the grid a drag snaps to. */
+const GRID_STEP = 0.5;
 
 const OBJECT_LABEL = 0.7, CONNECTION_LABEL = 0.6;
 

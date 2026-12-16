@@ -252,6 +252,11 @@
   .diagram .node.selected .halo, .diagram .node.target .halo { stroke: var(--accent); stroke-width: 2; }
   .diagram .node.target .halo { stroke-dasharray: 4 3; }
   .diagram .node.invalid .halo { stroke: var(--danger); stroke-width: 2; }
+  /* The keyboard's place in the diagram (#257): a dashed ring in the ink, apart from the
+     selection's accent; a connection's whole click band, faintly. */
+  .diagram .hit:focus { outline: none; }
+  .diagram .node:has(.hit:focus-visible) .halo { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 5 3; }
+  .diagram polyline.hit:focus-visible { stroke: var(--ink); stroke-opacity: 0.22; }
   .hint { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
 
   .panel h3 { margin: 0 0 2px; font-size: 16px; }
