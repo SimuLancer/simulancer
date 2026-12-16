@@ -1,0 +1,84 @@
+# Logic without code: a joinery shop cuts boards to size on a main saw.
+# Each board carries its wood (its part type) and its length (an
+# attribute drawn as it arrives). A variable counts the boards in the shop:
+# +1 as a board arrives, -1 as it reaches the stack. When the shop holds
+# more than `limit` boards, short boards go to a slower bench saw instead of
+# queueing for the main saw. Cutting times come from a table in data/.
+#
+#                 open <= limit, or long board
+#   boards ──┬──────────────────────────────> saw ───┐
+#            │                                       ├──> stack (open - 1)
+#            └──────────────────────────────> bench ─┘
+#                 open > limit and length <= 2 m
+#
+# The logic, without a line of code:
+# - attributes: `length` (drawn on arrival) and `arrived` (the clock then);
+# - a variable: `open`, changed by `sets` at the source and the sink, read
+#   by the routing condition; `limit`, read by it too, is a decision;
+# - a table: data/woods.csv, cutting times by wood, for both saws;
+# - measures: a formula recorded for each board (`flow_factor`) and a
+#   formula followed over time (`over_limit`).
+
+format: simulancer/0.1
+name: logic-without-code
+description: Boards cut on a main saw, with short boards sent to a slower bench saw when the shop holds more than a set number of boards.
+
+parts: { one: board, many: boards }
+units: { time: min, length: m }
+
+entities:
+  oak: {}
+  pine: {}
+
+attributes:
+  length: { default: 0 }         # metres, a plain number
+  arrived: { default: "0 s" }    # the clock when the board arrived
+
+variables:
+  open: 0                        # boards in the shop: in line, being cut
+  limit: 4                       # above this, short boards go to the bench
+
+tables:
+  woods: { file: data/woods.csv, key: wood }   # cutting times by wood: saw, bench
+
+sources:
+  boards:
+    creates: { oak: 0.4, pine: 0.6 }
+    interarrival: "exponential(5 min)"         # 12 boards an hour
+    sets: { length: "uniform(0.5, 4)", arrived: "now", open: "open + 1" }
+    output:
+      rule: by_condition
+      routes:
+        - { when: "open > limit and length <= 2", to: to_bench }
+        - { to: to_saw }
+
+servers:
+  saw:
+    process_time: woods.saw                    # 6 min for oak, 4 for pine
+  bench:
+    process_time: woods.bench                  # 9 min for oak, 6 for pine
+
+queues:
+  to_saw: { from: boards, to: saw }
+  to_bench: { from: boards, to: bench }
+  saw_out: { from: saw, to: stack }
+  bench_out: { from: bench, to: stack }
+
+sinks:
+  stack: { sets: { open: "open - 1" } }
+
+measures:
+  # A formula for each board, as it reaches the stack: its time in the shop
+  # over its cutting time on the main saw (1 = never waited, cut on the saw).
+  flow_factor: { record: "(now - arrived) / woods.saw", at: stack }
+  # A formula over time: 1 while the shop is over the limit, so its mean is
+  # the share of the time short boards are sent to the bench.
+  over_limit: { track: "open > limit" }
+  # Parts through an object, picked by a condition: long boards cut.
+  long_boards: { count: stack, when: "length > 2" }
+
+experiment:
+  replications: 40
+  warmup: "1 d"
+  run_length: "14 d"
+  seed: 20261213

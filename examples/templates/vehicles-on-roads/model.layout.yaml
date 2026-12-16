@@ -1,0 +1,23 @@
+# Visual layout for model.yaml (meters, Y up), drawn like a map at about
+# 1:5, so the labels stay readable: the store on the left, line A up the
+# road (120 m in the model, 24 m drawn), line B down the other (200 m in
+# the model, 40 m drawn). Transports aren't in layout files: they're drawn
+# straight between their objects, and `connections` draws them as roads.
+model: model.yaml
+units: m
+
+objects:
+  store:  { position: [0, 0, 0], model: door }
+  line_a: { position: [18.4, 0, -15.4], model: door }   # 24 m drawn
+  line_b: { position: [36.3, 0, 16.9], model: door }    # 40 m drawn
+
+connections:
+  road_a: { model: road }
+  road_b: { model: road }
+
+vehicles:
+  tuggers: { model: tugger }
+
+entities:
+  bin_a: { model: box }
+  bin_b: { model: box }

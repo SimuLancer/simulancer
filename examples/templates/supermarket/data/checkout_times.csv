@@ -1,0 +1,10 @@
+step,lane,mean_s,sd_s,share
+start,staffed,15,5,
+start,self,20,8,
+scan_per_item,staffed,3.0,0.8,
+scan_per_item,self,5.5,1.5,
+pay_card,staffed,35,12,0.6
+pay_pix,staffed,45,15,0.25
+pay_cash,staffed,70,25,0.15
+pay_card,self,40,15,0.7
+pay_pix,self,50,18,0.3

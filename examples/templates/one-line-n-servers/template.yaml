@@ -1,0 +1,4 @@
+# Where the New project gallery shows this template (see CONTRIBUTING.md,
+# "Templates"). Not copied into the project.
+kind: concept
+tags: [queueing theory, queues, M/M/1, M/M/c, Erlang C, Little's law, utilization, replications, warm-up, distributions]

@@ -150,6 +150,7 @@ function render() {
   renderPages();
   const main = document.getElementById("main");
   const p = pageOf(state.page);
+  announceMessage(state.status);
   main.replaceChildren(...[
     toolbar(p),
     state.renaming ? renameForm(p) : null,
@@ -296,7 +297,7 @@ function newPageForm() {
   return el("form", { class: "doc-new-form", onsubmit: ev => { ev.preventDefault(); create(); } },
     el("input", { id: "doc-new-title", placeholder: "Title, e.g. Shift rules", value: c.title, "aria-label": "New page's title",
       oninput: ev => { c.title = ev.target.value; }, onkeydown: ev => { if (ev.key === "Escape") { state.creating = null; renderPages(); } } }),
-    c.error ? el("div", { class: "status" }, c.error) : null,
+    c.error ? el("div", { class: "status", role: "alert" }, c.error) : null,
     el("div", { class: "actions" },
       el("button", { class: "primary", id: "doc-create", type: "submit" }, "Create"),
       el("button", { type: "button", onclick: () => { state.creating = null; renderPages(); } }, "Cancel")),
@@ -417,7 +418,7 @@ function renameForm(p) {
       onkeydown: ev => { if (ev.key === "Escape") { state.renaming = null; render(); } } }),
     el("button", { class: "primary", id: "doc-rename-save", type: "submit" }, "Rename"),
     el("button", { type: "button", onclick: () => { state.renaming = null; render(); } }, "Cancel"),
-    r.error ? el("div", { class: "status" }, r.error) : el("p", { class: "hint" }, "Its address follows the title, and the links to it in other pages are changed. Saved as a version."));
+    r.error ? el("div", { class: "status", role: "alert" }, r.error) : el("p", { class: "hint" }, "Its address follows the title, and the links to it in other pages are changed. Saved as a version."));
 }
 
 // --- editing -----------------------------------------------------------------------------------

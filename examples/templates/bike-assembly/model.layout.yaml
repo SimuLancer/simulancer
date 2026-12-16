@@ -1,0 +1,14 @@
+# Visual layout for the bike assembly (meters, Y up). Frames come in on the
+# near side, wheels on the far side; the oven timer sits above the oven.
+# Queues aren't in this file: they're drawn straight between their objects.
+model: model.yaml
+units: m
+
+objects:
+  frames:     { position: [0, 0, -3], model: dock }
+  wheels:     { position: [0, 0, 3], model: dock }
+  assembly:   { position: [8, 0, 0], model: workstation }
+  oven:       { position: [16, 0, 0], model: oven }
+  shipping:   { position: [24, 0, 0], model: dock }
+  oven_timer: { position: [12, 0, -6], model: generic }
+  timer_done: { position: [20, 0, -6], model: generic }

@@ -1,0 +1,41 @@
+# Visual layout for model.yaml (meters, Y up). Customers come out of the
+# aisles on the left, choose a line, and queue along their lane towards the
+# till; the exit is on the right. The extra lane is at the top, the
+# self-checkouts at the bottom with the attendant's help point beside them.
+model: model.yaml
+units: m
+floor: { model: tiles }
+
+objects:
+  mon_thu:       { position: [0, 0, -6], model: door }
+  fri:           { position: [0, 0, -2], model: door }
+  sat:           { position: [0, 0, 2], model: door }
+  sun:           { position: [0, 0, 6], model: door }
+  choose_line:   { position: [6, 0, 0], model: kiosk }
+  join_lane_6:   { position: [12, 0, -16], model: kiosk }
+  join_express:  { position: [12, 0, -12], model: kiosk }
+  join_lane_1:   { position: [12, 0, -8], model: kiosk }
+  join_lane_2:   { position: [12, 0, -4], model: kiosk }
+  join_lane_3:   { position: [12, 0, 0], model: kiosk }
+  join_lane_4:   { position: [12, 0, 4], model: kiosk }
+  join_lane_5:   { position: [12, 0, 8], model: kiosk }
+  join_self:     { position: [12, 0, 13], model: kiosk }
+  lane_6:        { position: [22, 0, -16], model: counter }
+  express:       { position: [22, 0, -12], model: counter }
+  lane_1:        { position: [22, 0, -8], model: counter }
+  lane_2:        { position: [22, 0, -4], model: counter }
+  lane_3:        { position: [22, 0, 0], model: counter }
+  lane_4:        { position: [22, 0, 4], model: counter }
+  lane_5:        { position: [22, 0, 8], model: counter }
+  self_checkout: { position: [22, 0, 13], model: kiosk }
+  help:          { position: [28, 0, 17], model: counter }
+  paid:          { position: [34, 0, 0], model: door }
+  walked_out:    { position: [6, 0, 20], model: door }
+
+entities:
+  basket:     { model: person }
+  small_cart: { model: person }
+  big_cart:   { model: person }
+
+resources:
+  attendant: { position: [28, 0, 20], model: clerk }

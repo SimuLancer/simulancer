@@ -14,6 +14,7 @@
 
 use std::fs;
 use std::net::{IpAddr, SocketAddr};
+use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
@@ -35,6 +36,7 @@ use crate::compare::compare_pair;
 use crate::decisions::{self, Better, Exposed, Target};
 use crate::docs_site;
 use crate::fit;
+use crate::guard::{self, Hosts};
 use crate::markdown;
 use crate::measures::{self, Measure};
 use crate::output::layout_json;
@@ -60,6 +62,12 @@ pub struct ServeArgs {
     /// machine; use 0.0.0.0 to serve other machines (behind IT's proxy).
     #[arg(long, default_value = "127.0.0.1")]
     host: IpAddr,
+    /// A name people reach the server by, such as the proxy's public name
+    /// (repeat it, or separate names with commas). The server answers only
+    /// requests for its IP address, `localhost` and these names, so a page on
+    /// another site can't reach it by pointing a name of its own at it.
+    #[arg(long, value_name = "NAME", value_delimiter = ',')]
+    allowed_host: Vec<String>,
     #[arg(long, default_value_t = 8080)]
     port: u16,
     /// Threads per run [default: all CPU cores].
@@ -292,8 +300,13 @@ pub fn serve(args: &ServeArgs) -> Result<(), String> {
             r.header
         );
     }
+    let hosts = Hosts::new(&args.allowed_host)?;
+    if !hosts.names().is_empty() {
+        println!("also answering to {}", hosts.names().join(", "));
+    }
     let state = AppState::start(projects, scenarios, runs_dir, thread_count(args.threads))
         .with_roles(roles)
+        .with_hosts(hosts)
         .with_limits(Limits {
             replications: args.max_replications,
             simulated_days: args.max_simulated_days,
@@ -418,8 +431,42 @@ pub fn router(state: Arc<AppState>) -> Router {
             Arc::clone(&state),
             enforce_roles,
         ))
+        .layer(axum::middleware::from_fn_with_state(
+            Arc::clone(&state),
+            keep_other_sites_out,
+        ))
         .layer(CompressionLayer::new())
         .with_state(state)
+}
+
+/// Answers only requests for a name the server knows, takes changes only
+/// from its own pages, and lets no other site frame them (see `guard`).
+async fn keep_other_sites_out(
+    State(state): State<Arc<AppState>>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let authority = request
+        .headers()
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .map(str::to_string)
+        .or_else(|| request.uri().authority().map(|a| a.to_string()));
+    let refused = {
+        let hosts = state.hosts.lock().expect("hosts lock");
+        guard::refusal(
+            &hosts,
+            request.method(),
+            authority.as_deref(),
+            request.headers(),
+        )
+    };
+    let mut response = match refused {
+        Some(message) => error(StatusCode::FORBIDDEN, message),
+        None => next.run(request).await,
+    };
+    guard::protect(response.headers_mut());
+    response
 }
 
 /// With roles on, keeps deciders to what they may do, and tells handlers
@@ -588,6 +635,8 @@ pub struct AppState {
     /// The built documentation next to the binary, served at `/docs/`.
     docs: Mutex<Option<PathBuf>>,
     limits: Mutex<Limits>,
+    /// The names it answers to besides addresses and `localhost`.
+    hosts: Mutex<Hosts>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -700,6 +749,7 @@ impl AppState {
             roles: Mutex::new(None),
             docs: Mutex::new(docs_site::beside_executable()),
             limits: Mutex::new(Limits::default()),
+            hosts: Mutex::new(Hosts::default()),
         });
         let worker = Arc::clone(&state);
         thread::spawn(move || {
@@ -803,6 +853,11 @@ impl AppState {
     }
 
     /// Turns roles on (or off, with None).
+    pub fn with_hosts(self: Arc<Self>, hosts: Hosts) -> Arc<Self> {
+        *self.hosts.lock().expect("hosts lock") = hosts;
+        self
+    }
+
     pub fn with_roles(self: Arc<Self>, roles: Option<Roles>) -> Arc<Self> {
         *self.roles.lock().expect("roles lock") = roles;
         self
@@ -857,20 +912,23 @@ impl AppState {
             .collect();
         let data = crate::files::MemData(&job.data);
         let resample = |b: u32| crate::files::resampled(&job.model_text, &data, b);
-        let result = runner::execute(
-            &job.model,
-            &RunOptions {
-                replications: job.replications,
-                threads: self.threads,
-                log_replication: 1,
-                layout: job.layout.as_ref(),
-                progress: Some(&job.progress),
-                cancel: Some(&job.cancel),
-                key_results: &key_results,
-                resampled: Some(&resample),
-            },
-            &out_dir,
-        )
+        // A bug the run hits fails that run, not the queue: the worker goes on to the next.
+        let result = caught(|| {
+            runner::execute(
+                &job.model,
+                &RunOptions {
+                    replications: job.replications,
+                    threads: self.threads,
+                    log_replication: 1,
+                    layout: job.layout.as_ref(),
+                    progress: Some(&job.progress),
+                    cancel: Some(&job.cancel),
+                    key_results: &key_results,
+                    resampled: Some(&resample),
+                },
+                &out_dir,
+            )
+        })
         .and_then(|outcome| {
             write_model(&out_dir, &job).map_err(|e| format!("can't write the model: {e}"))?;
             Ok(outcome)
@@ -923,6 +981,23 @@ impl AppState {
 }
 
 // --- errors ------------------------------------------------------------------
+
+/// Runs `f`, turning a panic (a bug in SimuLancer) into an error that says so.
+fn caught<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    panic::catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|p| Err(internal_error(p.as_ref())))
+}
+
+/// The message of a run that stopped on a bug in SimuLancer, from the panic's payload.
+fn internal_error(payload: &(dyn std::any::Any + Send)) -> String {
+    let detail = payload
+        .downcast_ref::<&str>()
+        .map(|s| (*s).to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_default();
+    format!(
+        "the run stopped on an error in SimuLancer itself ({detail}); please report it with the model at https://github.com/SimuLancer/simulancer/issues"
+    )
+}
 
 fn error(status: StatusCode, message: impl Into<String>) -> Response {
     (status, Json(json!({ "error": message.into() }))).into_response()
@@ -1606,7 +1681,7 @@ async fn list_templates() -> Response {
         .iter()
         .map(|t| {
             let file = t.project_file();
-            json!({ "id": t.id, "name": file.name, "description": file.description, "tags": t.tags() })
+            json!({ "id": t.id, "kind": t.kind, "name": file.name, "description": file.description, "tags": t.tags() })
         })
         .collect();
     Json(json!({ "templates": templates })).into_response()
@@ -3639,7 +3714,7 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("projects")).unwrap();
         let projects = Projects::new(root.join("projects"));
-        for t in projects::TEMPLATES {
+        for t in projects::TEMPLATES.iter() {
             projects::create_from_template(&projects, t.id, t.id, None).unwrap();
         }
         (reopen(&root), root)
@@ -3786,10 +3861,10 @@ mod tests {
         let (status, body) = call(&app, "GET", "/api/v1/projects", None).await;
         assert_eq!(status, StatusCode::OK);
         let projects = body["projects"].as_array().unwrap();
-        assert_eq!(projects.len(), 7);
-        assert_eq!(projects[5]["id"], "two-cells");
-        assert_eq!(projects[5]["name"], "Two cells");
-        assert_eq!(projects[5]["published"]["name"], "v1");
+        assert_eq!(projects.len(), projects::TEMPLATES.len());
+        let cells = projects.iter().find(|p| p["id"] == "two-cells").unwrap();
+        assert_eq!(cells["name"], "Two cells");
+        assert_eq!(cells["published"]["name"], "v1");
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -3801,14 +3876,16 @@ mod tests {
         let (_, body) = call(&app, "GET", "/api/v1/templates", None).await;
         let templates = body["templates"].as_array().unwrap();
         assert_eq!(templates.len(), projects::TEMPLATES.len());
-        assert_eq!(templates[1]["name"], "Bank branch");
+        let bank = templates.iter().find(|t| t["id"] == "bank-branch").unwrap();
+        assert_eq!(bank["name"], "Bank branch");
+        assert!(["concept", "complete"].contains(&bank["kind"].as_str().unwrap()));
         assert!(
-            templates[1]["tags"]
+            bank["tags"]
                 .as_array()
                 .unwrap()
                 .contains(&json!("services"))
         );
-        for template in projects::TEMPLATES {
+        for template in projects::TEMPLATES.iter() {
             let (_, project) = call(
                 &app,
                 "GET",
@@ -3979,6 +4056,55 @@ mod tests {
         let (_, list) = call(&app, "GET", "/api/v1/runs", None).await;
         assert_eq!(list["runs"], json!([]));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A bug a run hits (a panic, here in a replication's thread) fails that run
+    /// with a message that says so, instead of stopping the queue.
+    #[test]
+    fn a_panic_fails_the_run_not_the_queue() {
+        let error = caught(|| -> Result<(), String> {
+            simulancer_engine::parallel_replications(3, 2, |r| {
+                assert!(r != 2, "time out of range: 1e300 s");
+            });
+            Ok(())
+        })
+        .unwrap_err();
+        assert!(error.contains("an error in SimuLancer itself"), "{error}");
+        assert!(error.contains("time out of range: 1e300 s"), "{error}");
+        assert_eq!(caught(|| Ok(1)), Ok(1));
+    }
+
+    /// A drawn time longer than any run (a typo like `1e14 min`) doesn't stop the
+    /// run, and the queue goes on with the next one (issue #252).
+    #[tokio::test]
+    async fn a_huge_drawn_time_finishes_the_run() {
+        let root =
+            std::env::temp_dir().join(format!("simulancer-serve-{}-huge", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("projects")).unwrap();
+        let projects = Projects::new(root.join("projects"));
+        projects::create_from_template(&projects, "two-cells", "two-cells", None).unwrap();
+        let state = AppState::start(
+            projects,
+            Scenarios::new(root.join("scenarios")),
+            root.join("runs"),
+            1,
+        );
+        let app = router(state);
+        for process in ["exponential(1e300 min)", "1e14 min"] {
+            let changes = json!({ "servers.mill_a.process_time": process });
+            let (status, run) = call(
+                &app,
+                "POST",
+                "/api/v1/runs",
+                Some(json!({ "project": "two-cells", "replications": 2, "changes": changes })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::ACCEPTED, "{process}: {run}");
+            let done = wait_for(&app, run["id"].as_str().unwrap()).await;
+            assert_eq!(done["status"], "done", "{process}: {done}");
+        }
+        let _ = fs::remove_dir_all(&root);
     }
 
     /// Deleting a queued or running run cancels it: it leaves the list at once,
@@ -4424,6 +4550,106 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A request with the headers a browser sends.
+    async fn from_browser(
+        app: &Router,
+        method: &str,
+        uri: &str,
+        headers: &[(&str, &str)],
+    ) -> (StatusCode, axum::http::HeaderMap, String) {
+        let mut request = Request::builder().method(method).uri(uri);
+        for (k, v) in headers {
+            request = request.header(*k, *v);
+        }
+        let response = app
+            .clone()
+            .oneshot(request.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let (status, headers) = (response.status(), response.headers().clone());
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, headers, String::from_utf8_lossy(&bytes).into())
+    }
+
+    #[tokio::test]
+    async fn keeps_other_websites_out() {
+        let (app, root) = app("other-sites");
+        let local = ("host", "localhost:8080");
+        // A name pointed at the server by another site (DNS rebinding).
+        let (status, _, body) = from_browser(
+            &app,
+            "GET",
+            "/api/v1/projects",
+            &[("host", "evil.example:8080")],
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert!(body.contains("--allowed-host evil.example"), "{body}");
+        let (status, _, _) = from_browser(&app, "GET", "/", &[("host", "192.168.0.60:8095")]).await;
+        assert_eq!(status, StatusCode::OK);
+        // A form on another site, posting without asking first.
+        let archive = "/api/v1/projects/two-cells/archive";
+        let (status, _, body) = from_browser(
+            &app,
+            "POST",
+            archive,
+            &[
+                local,
+                ("origin", "https://evil.example"),
+                ("sec-fetch-site", "cross-site"),
+            ],
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        let (_, list) = call(&app, "GET", "/api/v1/projects", None).await;
+        assert!(
+            list.to_string().contains("two-cells"),
+            "archived anyway: {list}"
+        );
+        // The server's own page, and a script.
+        let (status, _, body) = from_browser(
+            &app,
+            "POST",
+            archive,
+            &[
+                local,
+                ("origin", "http://localhost:8080"),
+                ("sec-fetch-site", "same-origin"),
+            ],
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, _, body) =
+            from_browser(&app, "POST", "/api/v1/projects/two-cells/restore", &[]).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        // No other site may frame the pages; the report frame is the server's own.
+        let (_, headers, _) = from_browser(&app, "GET", "/modeling", &[local]).await;
+        assert_eq!(headers[header::X_FRAME_OPTIONS], "SAMEORIGIN");
+        assert_eq!(
+            headers[header::CONTENT_SECURITY_POLICY],
+            "frame-ancestors 'self'"
+        );
+        assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+        // Behind a proxy that passes its public name.
+        let proxied = router(
+            AppState::start(
+                Projects::new(root.join("projects")),
+                Scenarios::new(root.join("scenarios")),
+                root.join("runs"),
+                1,
+            )
+            .with_hosts(Hosts::new(&["simulator.example.com".into()]).unwrap()),
+        );
+        let (status, _, body) = from_browser(
+            &proxied,
+            "GET",
+            "/api/v1/projects",
+            &[("host", "simulator.example.com")],
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
     }
 
     #[tokio::test]
@@ -5078,7 +5304,8 @@ mod tests {
         let uri = "/api/v1/projects/bank-branch";
         let (_, project) = call(&app, "GET", uri, None).await;
         let pages = project["pages"].as_array().unwrap();
-        assert_eq!(pages.len(), 1);
+        let own = pages.len(); // the template's README and its docs pages
+        assert!(own > 1);
         assert_eq!(pages[0]["page"], "");
         assert_eq!(pages[0]["file"], "README.md");
         assert_eq!(pages[0]["title"], "Bank branch");
@@ -5103,22 +5330,23 @@ mod tests {
         let (_, project) = call(&app, "GET", uri, None).await;
         let pages = project["pages"].as_array().unwrap();
         let titles: Vec<&str> = pages.iter().map(|p| p["title"].as_str().unwrap()).collect();
-        assert_eq!(
-            titles,
-            ["Bank branch", "Queues", "Tellers"],
-            "home first, then by title"
-        );
-        assert_eq!(pages[0]["links"], json!(["tellers"]));
+        assert_eq!(pages.len(), own + 2);
+        assert_eq!(titles[0], "Bank branch", "home first");
+        assert!(titles[1..].is_sorted(), "then by title: {titles:?}");
+        let page = |name: &str| pages.iter().find(|p| p["page"] == name).unwrap();
+        assert_eq!(page("queues")["title"], "Queues");
+        let home_links = pages[0]["links"].as_array().unwrap();
+        assert!(home_links.contains(&json!("tellers")), "{home_links:?}");
         assert!(
             pages[0]["html"]
                 .as_str()
                 .unwrap()
                 .contains(r##"href="?page=tellers#breaks""##)
         );
-        assert_eq!(pages[2]["links"], json!(["", "queues"]));
+        assert_eq!(page("tellers")["links"], json!(["", "queues"]));
         // The published version has only its own pages.
         let (_, published) = call(&app, "GET", &format!("{uri}?version=v1"), None).await;
-        assert_eq!(published["pages"].as_array().unwrap().len(), 1);
+        assert_eq!(published["pages"].as_array().unwrap().len(), own);
 
         // Checking renders the pages being edited.
         let (_, checked) = call(
@@ -5183,7 +5411,7 @@ mod tests {
         let copy = json!({ "id": "branch-2", "from": "bank-branch" });
         call(&app, "POST", "/api/v1/projects", Some(copy)).await;
         let (_, copied) = call(&app, "GET", "/api/v1/projects/branch-2", None).await;
-        assert_eq!(copied["pages"].as_array().unwrap().len(), 3);
+        assert_eq!(copied["pages"].as_array().unwrap().len(), own + 2);
         let remove = json!({ "pages": { "queues": null }, "message": "Deleted the page Queues" });
         let (status, _) = call(&app, "POST", &format!("{uri}/save"), Some(remove)).await;
         assert_eq!(status, StatusCode::OK);

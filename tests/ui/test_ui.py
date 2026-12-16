@@ -32,6 +32,21 @@ def from_template(template, id=None):
         data=json.dumps({"id": id or template, "template": template}).encode(), headers={"content-type": "application/json"})
     urllib.request.urlopen(request).close()
 
+def from_fixture(fixture, id=None):
+    """Creates a project from tests/ui/fixtures/<fixture>.json through the API: a blank
+    project, then one saved version with the fixture's model, layout, decisions,
+    results and pages, published. The sessions that edit a model use these, so
+    the templates can change without changing the sessions."""
+    fx = json.load(open(os.path.join(os.path.dirname(__file__), "fixtures", fixture + ".json")))
+    def post(path, body):
+        request = urllib.request.Request(url + path, method="POST", data=json.dumps(body).encode(), headers={"content-type": "application/json"})
+        urllib.request.urlopen(request).close()
+    id = id or fixture
+    post("/api/v1/projects", {"id": id, "name": fx["name"]})
+    post(f"/api/v1/projects/{id}/save", {"changes": fx["changes"], "layout": fx["layout"], "decisions": fx["decisions"],
+        "results": fx["results"], "pages": fx["pages"], "message": "Started from a fixture"})
+    post(f"/api/v1/projects/{id}/publish", {})
+
 def leaving_asks():
     """Whether leaving the page now would ask first (the page cancels beforeunload)."""
     return b.js("const e = new Event('beforeunload', {cancelable: true}); window.dispatchEvent(e); return e.defaultPrevented")
@@ -53,10 +68,12 @@ b.wait("return document.querySelectorAll('.choice').length === 2")
 check(choices() == ["Blank", "Bank branch"], f"search: {choices()}")
 check(b.js("return document.activeElement.id") == "template-search", "typing keeps the focus")
 set_value("template-search", "", "input")
-b.js("document.querySelector('[data-tag=manufacturing]').click()")
-b.js("document.querySelector('[data-tag=rework]').click()")
+b.js("document.querySelector('[data-tag=failures]').click()")
+b.js("document.querySelector('[data-tag=attributes]').click()")
 b.wait("return document.querySelectorAll('.choice').length === 3")
-check(choices() == ["Blank", "Washing machine assembly line", "Two cells"], f"tags: {choices()}")
+check(choices() == ["Blank", "Two cells", "Washing machine assembly line"], f"tags: {choices()}")
+kinds = b.js("return [...document.querySelectorAll('.choices .kind h4')].map(x => x.textContent)")
+check(kinds == ["Learn a concept", "Complete projects"], f"two kinds of template: {kinds}")
 b.screenshot(f"{out}/0-first-run.png")
 
 # The sessions below use two of the templates.
@@ -281,6 +298,9 @@ b.screenshot(f"{out}/2a-drawn.png")
 set_value("save-message", "Packer after the machine", "input")
 b.js("document.getElementById('save').click()")
 b.wait("return document.getElementById('pending')?.textContent === 'all changes saved'", 10)
+# Screen readers hear it (#259), and the project's name is the page's heading.
+b.wait("return document.getElementById('announce-status')?.textContent.startsWith('Saved: Packer after the machine')", 5)
+check(b.js("return document.querySelector('h1#project-name').textContent") == "Packing line", "the project's name is the h1")
 check(b.js(f"return {obj('packer')} !== null"), "the drawing is saved with the layout")
 check("Packer after the machine" in b.js("return document.querySelector('.versions').textContent"), "saved as a version")
 b.js("document.getElementById('show-runs').click()")
@@ -383,6 +403,9 @@ check(b.js("return document.querySelector('.panel h3').textContent") == "packer"
 b.js("document.getElementById('run').click()")
 b.wait("return document.querySelector('iframe.report') !== null", 60)
 time.sleep(1)
+check(b.js("return document.getElementById('announce-status').textContent") == "Run done: its report is open.", "the run's end is announced")
+check(b.js("return [...document.querySelectorAll('.results-bar button[aria-pressed]')].map(x => x.textContent + ':' + x.getAttribute('aria-pressed')).join()") == "Report:true,Animation:false",
+      "Report and Animation say which one shows")
 # The report opens from Recent runs, which shows the new run selected (#168).
 check(not b.js("return document.getElementById('side-runs').hidden"), "a run opens Recent runs")
 check(b.js("return document.querySelector('#runs .run-item button.current') !== null"), "with the new run selected")
@@ -455,6 +478,63 @@ click_text("[data-project=two-cells] a", "Modeling")
 b.wait("return document.getElementById('project-name')?.textContent === 'Two cells' && document.querySelector('.diagram > svg') !== null")
 check("published v1" in b.js("return document.querySelector('.versions').textContent"), "v1 in versions")
 b.screenshot(f"{out}/2-modeling.png")
+
+# The diagram from the keyboard (#257): one Tab stop, arrows between objects and
+# connections, Enter selects, Escape comes back from the panel, Shift and an arrow
+# moves, Delete deletes, and Connect works with Enter. Each change is undone.
+def key(k, *held):
+    down = [{"type": "keyDown", "value": h} for h in held]
+    up = [{"type": "keyUp", "value": h} for h in reversed(held)]
+    b.call("WebDriver:PerformActions", {"actions": [{"type": "key", "id": "kb", "actions":
+        down + [{"type": "keyDown", "value": k}, {"type": "keyUp", "value": k}] + up}]})
+    b.call("WebDriver:ReleaseActions")
+    time.sleep(0.2)
+TAB, ENTER, ESC, DELETE, RIGHT, SHIFT, CTRL = "\ue004", "\ue007", "\ue00c", "\ue017", "\ue014", "\ue008", "\ue009"
+FOCUS = "return document.activeElement.getAttribute('data-key')"
+check(b.js("return document.querySelector('.diagram > svg').getAttribute('role')") == "group", "the diagram is a group, not an image")
+check(b.js("return document.querySelectorAll('.diagram [data-key][tabindex=\"0\"]').length") == 1, "one Tab stop in the diagram")
+b.js("document.getElementById('save-message').focus()")
+for _ in range(12):
+    key(TAB)
+    if b.js(FOCUS):
+        break
+check(b.js(FOCUS) is not None, "Tab reaches the diagram")
+b.js("document.querySelector('.diagram [data-key=\"servers.mill_a\"]').focus()")
+key(RIGHT)
+check(b.js(FOCUS) not in (None, "servers.mill_a"), f"an arrow goes on to the next: {b.js(FOCUS)}")
+b.js("document.querySelector('.diagram [data-key=\"servers.mill_a\"]').focus()")
+key(ENTER)
+b.wait("return document.querySelector('.panel h3')?.textContent === 'mill_a'", 10)
+check(b.js(FOCUS) == "servers.mill_a" and b.js("return document.activeElement.getAttribute('aria-pressed')") == "true", "Enter selects, and the focus stays")
+b.js("document.querySelector('#properties input').focus()")
+key(ESC)
+check(b.js(FOCUS) == "servers.mill_a", "Escape goes back from the panel to the diagram")
+at = lambda: b.js("return document.querySelector('.diagram [data-object=mill_a]').getAttribute('data-at')")
+before = at()
+key(RIGHT, SHIFT)
+moved = at()
+check(moved != before and float(moved.split(",")[0]) == float(before.split(",")[0]) + 0.5, f"Shift and an arrow move it a grid step: {before} -> {moved}")
+key("z", CTRL)
+check(at() == before, "and that's undone like a drag")
+b.js("document.querySelector('.diagram [data-key=\"servers.inspect\"]').focus()")
+key(DELETE)
+b.wait("return document.querySelector('.diagram [data-object=inspect]') === null", 10)
+check(b.js(FOCUS) is not None, "after Delete, the focus stays in the diagram")
+key("z", CTRL)
+b.wait("return document.querySelector('.diagram [data-object=inspect]') !== null", 10)
+if not b.js("return document.getElementById('connect-queue').checkVisibility()"):
+    b.js("document.getElementById('show-components').click()")
+b.js("document.getElementById('connect-queue').focus()")
+key(ENTER)
+check(b.js(FOCUS) is not None, "choosing a kind to connect from the keyboard goes on to the diagram")
+b.js("document.querySelector('.diagram [data-key=\"servers.mill_a\"]').focus()")
+key(ENTER)
+b.js("document.querySelector('.diagram [data-key=\"sinks.shipping\"]').focus()")
+key(ENTER)
+b.wait("return [...document.querySelectorAll('.diagram [data-connection]')].some(c => c.getAttribute('aria-label').startsWith('queue') && c.getAttribute('aria-label').endsWith('mill_a → shipping'))", 10)
+b.screenshot(f"{out}/2-keyboard.png")
+key("z", CTRL)
+b.wait("return document.getElementById('save').disabled", 10)
 
 click_in_diagram("conveyor c_a:")
 b.wait("return document.querySelector('.panel h3')?.textContent === 'c_a'")
@@ -604,6 +684,8 @@ check(len(lead) == 2 and all("between" in s or "no clear change" in s for s in l
 # Two scenarios: "Which does best" ranks them, in place of the per-result headline.
 headline = b.js("return document.querySelector('.ranking')?.textContent")
 check(headline and "Lead time: Faster repairs does best, clearly better than each of the other 2" in headline, f"ranking: {headline}")
+said = b.js("return document.getElementById('announce-status').textContent")
+check(said.startswith("Comparison done. ") and "Faster repairs does best" in said, f"the comparison's result is announced: {said}")
 b.screenshot(f"{out}/9-comparison.png")
 # The comparison as an Excel workbook (#218): an .xlsx file, a zip.
 xlsx = b.js("return document.getElementById('comparison-excel')?.href")
@@ -654,7 +736,7 @@ b.wait("return document.querySelector('.notice')?.textContent.includes('Packing 
 check(b.js(f"return {card('packing-line')}") is None, "deleted")
 
 # --- New project from a template: published right away, a free address. ---------
-from_template("bank-branch")
+from_fixture("bank-branch")
 b.go(url + "/")
 b.wait("return document.getElementById('new-project') !== null")
 b.js("document.getElementById('new-project').click()")
@@ -1256,7 +1338,7 @@ check(("exit", "value-added share") in names, f"value-added results offered: {[n
 # With costs too, each part's cost is split the same way (issue #187): on a fresh copy of the
 # bank, serving adds value, staff cost by the hour and a customer's wait has a cost.
 check(("exit", "value-added time") in names, "value-added rows")
-from_template("bank-branch", "bank-costs")
+from_fixture("bank-branch", "bank-costs")
 b.go(url + "/modeling?project=bank-costs")
 b.wait("return document.querySelector('.diagram > svg') !== null", 10)
 b.js("""batch(() => {
@@ -1326,6 +1408,7 @@ b.js("document.getElementById('find-start').click()")
 b.wait("return document.getElementById('selection') !== null", 180)
 text = b.js("return document.getElementById('selection').textContent")
 check(text.startswith("Best for Parts shipped per hour"), text)
+b.wait("return document.getElementById('announce-status').textContent.startsWith('Best for Parts shipped per hour: ')", 5)
 check(b.js("return document.getElementById('comparison') !== null"), "the last stage's comparison is shown")
 b.screenshot(f"{out}/27-best-combination.png")
 # Three decisions: too many combinations, so a local search (issue #159).
@@ -1420,7 +1503,7 @@ tree = json.load(urllib.request.urlopen(url + "/api/v1/projects/tables-line"))["
 check(tree["tables"] == {"machines": {"file": "data/machines.csv", "key": "type"}}, f"table saved: {tree.get('tables')}")
 check(tree["servers"]["lathe"]["process_time"] == "machines.lathe", f"process time: {tree['servers']['lathe']['process_time']}")
 # --- Walking units (issue #189): a teller also staffs the kiosk, and walks between them.
-from_template("bank-branch", "walk-bank")
+from_fixture("bank-branch", "walk-bank")
 b.go(url + "/modeling?project=walk-bank")
 b.wait("return document.querySelector('.diagram > svg') !== null", 10)
 b.js("setChange('servers.kiosk.needs', { teller: 1 })")
@@ -1444,7 +1527,7 @@ detail = json.load(urllib.request.urlopen(url + "/api/v1/projects/walk-bank"))
 offered = [m["measure"] for m in detail.get("measures", []) if m["object"] == "teller"]
 check("walking" in offered and "meters walked" in offered, f"walking results: {offered}")
 # --- Preemption (issue #191): priority customers take a counter from a quick one.
-from_template("bank-branch", "preempt-bank")
+from_fixture("bank-branch", "preempt-bank")
 b.go(url + "/modeling?project=preempt-bank")
 b.wait("return document.querySelector('[data-connection=teller_line]') !== null", 10)
 b.js("setChange('queues.teller_line.patience', null)")
@@ -1461,7 +1544,7 @@ detail = json.load(urllib.request.urlopen(url + "/api/v1/projects/preempt-bank")
 check(detail["tree"]["queues"]["teller_line"].get("preempts") is True, f"saved: {detail['tree']['queues']['teller_line']}")
 check(("tellers", "preempted") in [(m["object"], m["measure"]) for m in detail.get("measures", [])], "preemptions offered as a result")
 # --- Match and Search (issue #223): two queues held until matched, and an order by a formula.
-from_template("bank-branch", "match-bank")
+from_fixture("bank-branch", "match-bank")
 b.go(url + "/modeling?project=match-bank")
 b.wait("return document.querySelector('[data-connection=teller_line]') !== null", 10)
 b.js("document.querySelector('[data-connection=teller_line]').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
@@ -1479,9 +1562,11 @@ b.wait("return document.getElementById('f-queue-order-formula') !== null", 10)
 # A formula that isn't one: the field says so, after the check.
 set_value("f-queue-order-formula", "nonsense - now")
 b.wait("return document.querySelector('.field.error') !== null", 10)
+b.wait("return document.getElementById('announce-status')?.textContent === '1 problem in the model'", 5)
 set_value("f-queue-order-formula", "type == priority")
 time.sleep(0.6)
 b.wait("return document.querySelector('.field.error') === null && !document.querySelector('.status:not(.ok)')", 10)
+b.wait("return document.getElementById('announce-status')?.textContent === 'No problems in the model'", 5)
 b.screenshot(f"{out}/39b-match.png")
 tree = b.js("return JSON.stringify(currentTree().queues.teller_line)")
 check('"match":["advisor_line"]' in tree and '"highest":"type == priority"' in tree, f"match and formula order: {tree}")
@@ -1660,7 +1745,7 @@ check(b.js("return document.querySelector('.definition h3 .help-link')?.href") =
 b.screenshot(f"{out}/44-definitions-help.png")
 # --- The animation skips quiet time (#229): the branch opens at 10:00, so at 60×
 # it would show an empty branch for ten minutes.
-from_template("bank-branch", "quiet-bank")
+from_fixture("bank-branch", "quiet-bank")
 b.go(url + "/modeling?project=quiet-bank")
 b.wait("return document.getElementById('run') !== null && typeof setChange === 'function'", 10)
 b.js("setChange('experiment.replications', 2)")

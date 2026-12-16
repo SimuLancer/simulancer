@@ -12,6 +12,10 @@ pub struct SimTime(i64);
 impl SimTime {
     pub const ZERO: SimTime = SimTime(0);
     pub const MAX: SimTime = SimTime(i64::MAX);
+    /// The longest time a model can fix (a run length, a takt...), about 36,000
+    /// years, and where a drawn time is cut. An eighth of the clock's range, so
+    /// a run's end plus a few such times still fits.
+    pub const LONGEST: SimTime = SimTime(i64::MAX / 8);
 
     const MICROS_PER_SEC: f64 = 1_000_000.0;
 

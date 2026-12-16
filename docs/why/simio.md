@@ -6,17 +6,17 @@ This page is for people deciding whether to keep paying for it. It covers how Si
 
 ## How Simio is sold
 
-- **Price on request.** Simio doesn't publish prices. Commercial editions go through its sales team.
+- **Price hidden.** Simio doesn't publish prices; commercial editions go through its sales team. Third parties put a seat at US$ 6,000 to 36,000 a year, and a reseller of another tool quotes US$ 11,244 a year (see [What it costs](#what-it-costs)).
 - **Editions by capability.** Commercial editions are tiered, from building models up to the RPS edition for planning and scheduling; each step up costs more.
 - **A generous academic program.** Academic licenses are free, have no limit on model size, and are equivalent to RPS. They're for non-commercial work only.
 - **Student work stays behind.** Models made in the Trial, Academic or Student editions can't be opened in a commercial edition, and a Trial model opens only on the machine it was made on.
-- **Windows only.** On a Mac, Simio runs inside a Windows virtual machine.
+- **Windows only.** On a Mac, Simio runs through a Windows virtual machine or Boot Camp.
 
 ## What it costs
 
 Simio doesn't publish prices, so the figures below are estimates. Ask for a quote and put it in the worksheet instead.
 
-One third-party guide puts Simio at US$ 500 to 3,000 or more per user per month (US$ 6,000 to 36,000 a year), without saying where the range comes from. The same guide estimates the one-time costs of a deployment: US$ 10,000 to 75,000 to implement, and US$ 2,000 to 25,000 for training and consulting.
+One third-party guide puts Simio at US$ 500 to 3,000 or more per user per month (US$ 6,000 to 36,000 a year), without saying where the range comes from. A FlexSim reseller compares its own price with "Simio's $11,244/year". The same guide estimates the one-time costs of a deployment: US$ 10,000 to 75,000 to implement, and US$ 2,000 to 25,000 for training and consulting.
 
 For an order of magnitude, here is what comparable tools cost where a price is known:
 
@@ -71,14 +71,14 @@ The training figure is AnyLogic's published price for a public course, used as a
 | Experiments with controls and responses | Decisions on the Simulation page; key results with a precision check; warm-up check on every run |
 | Responses with bounds | Expected results in the model, checked by `simulancer test` in CI |
 | OptQuest, KN, subset selection | **Try every value** for one decision; **Find the best values** of up to six, with KN (every combination of two, a local search beyond) |
-| Pivot grid, exports | JSON, CSV and Parquet, open in a spreadsheet, pandas, R or DuckDB |
+| Pivot grid, exports | An Excel workbook, or JSON, CSV and Parquet for pandas, R or DuckDB |
 | Student and trial models don't carry over | Everyone uses the same free program, and models are plain files |
 
 ## What you give up
 
 - **3D**, Gantt charts and planning. SimuLancer animates in 2D and is for design decisions, not daily schedules.
 - **Processes** and add-on process triggers. SimuLancer's logic is attributes, variables, formulas, routing rules and held queues; there's no process language, and the model language grows a step at a time as real models need it ([#103](https://github.com/SimuLancer/simulancer/issues/103)).
-- **Data tables written during a run**, and binding them to spreadsheets or databases. SimuLancer reads CSV files kept with the project, as columns of observed data and as [tables](../definitions/data-files.md#tables-tables) looked up by part type or attribute, but doesn't write during a run.
+- **Data tables written during a run**, and binding them to spreadsheets or databases. SimuLancer reads CSV files and Excel workbooks kept with the project, as columns of observed data and as [tables](../definitions/data-files.md#tables-tables) looked up by part type or attribute, but doesn't write during a run.
 - **Your own objects:** there's no way to build a new kind of object.
 - **Task sequences** on a server, and workers that carry parts. Workers [walk](../definitions/resources.md#units-that-walk) between the servers that need them.
 - **Input parameters**, and which input contributes most to the uncertainty. SimuLancer [tells how much the observed data adds](../methods/input-uncertainty.md) in all, by resampling it.
@@ -122,7 +122,7 @@ The biggest difference is where parts wait:
 | Server: changeover logic | `changeover` | One setup time for any change of part type, or one per change (`standard->premium: "8 min"`), like a changeover matrix |
 | Server: reliability logic | `failures` | Calendar-time-based is `counts: clock_time`; processing-time-based is `counts: busy_time`; count-based is `counts: parts` |
 | Server: task sequences | Not yet | |
-| **Combiner** | Assembly (`assembles`, `makes`) | A kit of given types becomes one new part. The parts in it are gone: there's no batch to split again, and no matching members by attribute |
+| **Combiner** | Assembly (`assembles`, `makes`) | A kit of given types becomes one new part. The parts in it are gone: there's no batch to split again. To match members by attribute, a queue's `hold: { match, by }` lets parts on together ([Holding parts](../objects/queues.md#holding-parts-hold)) |
 | **Combiner** + **Separator** (split batch) | `batch` | Processed together, then leave one by one |
 | **Separator** (make copies) | `splits_into` | Each finished part becomes N parts of another type |
 | **Sink** | Sink | Throughput and time in system per sink, and per part type |
@@ -179,7 +179,7 @@ The biggest difference is where parts wait:
 | Warm-up period | `warmup`; the **Warm-up check** says whether it's long enough and suggests one |
 | **SMORE** plots | Each result's 95% interval in the report, and comparisons that say in words what changed. No box-and-percentile plot per scenario |
 | **Subset selection**, the KN add-in, **OptQuest** | **Try every value** on the Simulation page runs every value of one decision (up to 12) on common random numbers and says which does best, with intervals adjusted for the multiple comparisons ([Decisions on the Simulation page](../scenarios.md#making-one)). **Find the best values…** runs every combination of two decisions and selects the best with KN, as Simio's add-in does, adding replications in stages only to the combinations still in the running ([Finding the best values](../methods/comparisons.md#finding-the-best-values)), and searches three to six decisions locally, one step of one decision at a time. Optionally from the best of combinations spread over the ranges, and keeping another key result within a target |
-| **Pivot grid** | `summary.json` (every measure with its interval) and `replications.csv` or `replications.parquet` (one row per replication and measure), for a spreadsheet, pandas, R or DuckDB |
+| **Pivot grid** | The run's Excel workbook (every measure with its interval, and every replication), or `summary.json` and `replications.csv` or `replications.parquet` (one row per replication and measure), for pandas, R or DuckDB |
 | Logs and the trace | The event log (`outputs.event_log: jsonl` or `parquet`, replication 1); the animation replays the JSON Lines one |
 | Reports and dashboards | The run's report and the Simulation page |
 | 3D animation | 2D animation of the event log |
@@ -194,10 +194,10 @@ Rebuild the model object by object with the tables above, starting from the temp
 
 ## Sources
 
-Checked on 2026-11-28. Prices change: if one here is out of date, [open an issue](https://github.com/SimuLancer/simulancer/issues).
+Checked on 2026-12-12. Prices change: if one here is out of date, [open an issue](https://github.com/SimuLancer/simulancer/issues).
 
 - Simio: [academic licensing](https://www.simio.com/academic-licensing/) (free, equivalent to RPS, non-commercial), [commercial download](https://www.simio.com/commercial-download-simio) (Trial, Academic and Student models don't open in commercial versions), [trial edition](https://www.simio.com/trial-edition-download) (30 days, models tied to the machine), [installing on a Mac](https://myaccount.simio.com/articles/KB_SoftwareBestPractices/How-to-Install-Simio-on-a-Mac-26-6-2024) (checked on 2026-11-25).
-- Simio price and deployment estimates: [Software Finder](https://softwarefinder.com/manufacturing-software/simio) (October 2026), which bases them on "publicly available third-party information and industry benchmarks".
+- Simio price and deployment estimates: [Software Finder](https://softwarefinder.com/manufacturing-software/simio) (October 2026), which bases them on "publicly available third-party information and industry benchmarks"; US$ 11,244 a year: [NexGen Solutions](https://nexgensolutions.com/software/flexsim/), a FlexSim reseller.
 - ExtendSim: [pricing](https://extendsim.com/products/purchase/pricing).
 - SIMUL8, ProModel and AnyLogic Professional: [Checkthat.ai's AnyLogic pricing comparison](https://checkthat.ai/brands/anylogic/pricing) (July 2026), which gives no source for them.
 - AnyLogic training: [a public course with its price](https://www.anylogic.com/resources/training-events/anylogic-training-simwell-apac-december-2026).

@@ -1,0 +1,175 @@
+# Bank branch: a complete model of a branch on weekdays. Customers come in
+# for five services. Most withdrawals go to the ATMs in the lobby; everyone
+# else takes a ticket at the kiosk and waits for a teller (withdrawals,
+# deposits, bill payments) or an account advisor (account openings, loans).
+# Advisors also see customers with an appointment, whose arrival times come
+# from a file. Preferential customers (seniors, pregnant women, people with
+# disabilities) have a preferential counter, whose teller serves other
+# customers when it's free; in the common line they go first. Tellers take
+# turns at lunch, the ATMs run out of cash and wait for a refill, and after
+# closing the staff serve everyone still inside.
+#
+#   door ── atm_line ──> atms ──> exit
+#   door ── entrance ──> kiosk ── teller_tickets ──> display ── teller_line ──> tellers ──> exit
+#                                                    display ── pref_call ──> pref_ticket
+#                                                    pref_ticket ── pref_line ──> preferential ──> exit
+#                        kiosk ── advisor_line ──> advisors ──> exit
+#   appointments ── appointment_line ──> advisors
+#
+#   lunch_bell ── to_lunch ──> break_room ── from_lunch ──> back_to_work
+#
+# The pages in docs/ explain each part and the numbers.
+
+format: simulancer/0.1
+name: bank-branch
+description: A bank branch on weekdays, with five services, a preferential counter, account advisors with appointments, ATMs that run out of cash and staff lunch breaks.
+
+parts: { one: customer, many: customers }
+
+entities:
+  withdrawal: {}
+  deposit: {}
+  bill_payment: {}
+  account_opening: {}
+  loan: {}
+  lunch_break: {}      # not a customer: a teller's hour away from the counter
+
+attributes:
+  priority: { default: 0 }       # 1 for seniors, pregnant women, people with disabilities
+  ticket: { default: "0 s" }     # when the customer joined a line
+
+variables:
+  pref_on: 1           # 1: one teller works the preferential counter; 0: no preferential counter
+  at_pref: 0           # customers at the preferential counter, waiting or being served
+
+schedules:
+  doors_open:
+    shifts: ["10:00-16:00"]
+    days: [mon, tue, wed, thu, fri]
+  staff_hours:
+    shifts: ["09:45-16:00"]
+    days: [mon, tue, wed, thu, fri]
+    finish_work: true                        # after closing, serve everyone inside, then go home
+  advisor_hours:                             # advisors do paperwork after closing, until 18:00
+    shifts: ["09:45-18:00"]
+    days: [mon, tue, wed, thu, fri]
+  lunch_rota:                                # one teller away at a time, an hour each
+    shifts: ["11:00-15:00"]
+    days: [mon, tue, wed, thu, fri]
+
+resources:
+  teller: { capacity: 3, schedule: staff_hours, order: [break_room, tellers] }   # lunch first: they go when the customer in hand is done
+  advisor: { capacity: 2, schedule: advisor_hours }
+
+sources:
+  door:
+    creates: { withdrawal: 0.35, deposit: 0.215, bill_payment: 0.40, account_opening: 0.015, loan: 0.02 }
+    arrivals_per_hour:                       # busier at lunchtime
+      "10:00-12:00": 40
+      "12:00-14:00": 70
+      "14:00-16:00": 45
+    sets: { priority: "discrete(1: 12%, 0: 88%)" }
+    when_blocked: drop                       # the line at the kiosk or the ATMs is full: they leave
+    schedule: doors_open
+    output:
+      rule: by_condition
+      routes:
+        - { when: "type == withdrawal and uniform(0, 1) < 0.7", to: atm_line }   # 70% of withdrawals use an ATM
+        - { to: entrance }
+  appointments:
+    creates: { account_opening: 0.4, loan: 0.6 }
+    arrival_times: { file: data/appointments.csv, column: arrival_minute, unit: min }
+    sets: { ticket: now }
+  lunch_bell:
+    creates: lunch_break
+    interarrival: "1 h"                      # one teller goes every hour while the rota runs
+    schedule: lunch_rota
+
+servers:
+  kiosk:
+    process_time: "uniform(10 s, 25 s)"
+    schedule: staff_hours
+    sets: { ticket: now }
+    output:
+      rule: by_type
+      routes: { withdrawal: teller_tickets, deposit: teller_tickets, bill_payment: teller_tickets, account_opening: advisor_line, loan: advisor_line }
+  display:                                   # the call display: which line a teller ticket joins
+    process_time: "0 s"
+    output:
+      rule: by_condition
+      routes:
+        - { when: "pref_on == 1 and (priority == 1 or at_pref == 0)", to: pref_call }   # a free preferential counter calls the next ticket
+        - { to: teller_line }
+  pref_ticket:                               # counts who is at the preferential counter
+    process_time: "0 s"
+    sets: { at_pref: "at_pref + 1" }
+  tellers:
+    capacity: 5                              # counters; open ones depend on tellers on duty
+    process_time:
+      withdrawal: "empirical(file: data/teller_times.csv, column: withdrawal, unit: min)"
+      deposit: "empirical(file: data/teller_times.csv, column: deposit, unit: min)"
+      bill_payment: "empirical(file: data/teller_times.csv, column: bill_payment, unit: min)"
+    needs: { teller: 1 }
+    schedule: staff_hours
+  preferential:                              # the preferential counter, with a teller of its own
+    process_time:                            # the same times as at the tellers
+      withdrawal: "empirical(file: data/teller_times.csv, column: withdrawal, unit: min)"
+      deposit: "empirical(file: data/teller_times.csv, column: deposit, unit: min)"
+      bill_payment: "empirical(file: data/teller_times.csv, column: bill_payment, unit: min)"
+    schedule: staff_hours
+    sets: { at_pref: "at_pref - 1" }
+  advisors:
+    capacity: 3                              # desks
+    process_time:
+      account_opening: "empirical(file: data/advisor_times.csv, column: account_opening, unit: min)"
+      loan: "empirical(file: data/advisor_times.csv, column: loan, unit: min)"
+    needs: { advisor: 1 }
+    schedule: advisor_hours
+    input: { rule: priority, order: [appointment_line, advisor_line] }   # booked customers first
+  atms:
+    capacity: 3                              # machines in the lobby
+    process_time: "lognormal(mean: 1.5 min, sd: 0.6 min)"
+    schedule: staff_hours
+    failures:
+      - name: out_of_cash                    # the lobby's machines are loaded and refilled together
+        counts: parts
+        uptime: 300                          # withdrawals until the cash runs out (100 per machine)
+        downtime: "uniform(1 h, 4 h)"        # until the cash company comes
+  break_room:
+    capacity: 2
+    process_time: "1 h"
+    needs: { teller: 1 }
+
+queues:
+  entrance:         { from: door,         to: kiosk,        capacity: 5 }
+  atm_line:         { from: door,         to: atms,         capacity: 12, target_wait: "3 min", patience: "exponential(10 min)" }
+  teller_tickets:   { from: kiosk,        to: display,      capacity: 1 }      # straight to a line: no waiting here
+  teller_line:      { from: display,      to: tellers,      capacity: 15, target_wait: "5 min", patience: "exponential(20 min)", order: { highest: priority } }
+  pref_call:        { from: display,      to: pref_ticket }
+  pref_line:        { from: pref_ticket,  to: preferential, target_wait: "5 min", order: { highest: priority } }
+  advisor_line:     { from: kiosk,        to: advisors,     capacity: 7, target_wait: "20 min", patience: "exponential(45 min)" }
+  appointment_line: { from: appointments, to: advisors,     target_wait: "5 min" }
+  teller_out:       { from: tellers,      to: exit }
+  pref_out:         { from: preferential, to: exit }
+  advisor_out:      { from: advisors,     to: exit }
+  atm_out:          { from: atms,         to: exit }
+  to_lunch:         { from: lunch_bell,   to: break_room }
+  from_lunch:       { from: break_room,   to: back_to_work }
+
+sinks:
+  exit: {}
+  back_to_work: {}
+
+measures:
+  wait_preferential: { record: "now - ticket", at: pref_line, when: "priority == 1" }
+  wait_preferential_common: { record: "now - ticket", at: teller_line, when: "priority == 1" }
+  wait_others_at_counter: { record: "now - ticket", at: pref_line, when: "priority == 0" }
+  pref_free_line_waiting: { track: "pref_on == 1 and preferential.parts == 0 and teller_line.parts > 0" }
+
+experiment:
+  replications: 100
+  run_length: "28 d"
+  seed: 20261021
+
+outputs:
+  event_log: jsonl
