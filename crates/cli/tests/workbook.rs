@@ -99,3 +99,37 @@ fn a_missing_sheet_or_a_bad_path_says_so() {
     );
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn fit_reads_a_workbook_sheet() {
+    let dir = folder("fit");
+    let fit = |file: &str| {
+        let out = Command::new(BIN)
+            .args(["fit", file, "--column", "minutes"])
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        (
+            out.status.success(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    for file in ["data/plant.xlsx#Times", "data/plant.xlsx"] {
+        let (ok, text) = fit(file);
+        assert!(ok, "{file}: {text}");
+        assert!(text.contains("40 values"), "{file}: {text}");
+    }
+    let (ok, text) = fit("data/plant.xlsx#Tiems");
+    assert!(!ok);
+    assert!(text.contains("no sheet `Tiems`"), "{text}");
+    // A binary file that isn't a workbook by name says what fit reads.
+    fs::copy(dir.join("data/plant.xlsx"), dir.join("data/plant.bin")).unwrap();
+    let (ok, text) = fit("data/plant.bin");
+    assert!(!ok);
+    assert!(text.contains("isn't text"), "{text}");
+    fs::remove_dir_all(dir).unwrap();
+}

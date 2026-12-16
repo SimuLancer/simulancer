@@ -135,12 +135,12 @@ Options:
 ## `fit`
 
 ```text
-Suggest a distribution for observed durations: a column of a CSV file, or a plain list with one value per line
+Suggest a distribution for observed durations: a column of a CSV file or an Excel sheet, or a plain list with one value per line
 
 Usage: simulancer fit [OPTIONS] <FILE>
 
 Arguments:
-  <FILE>  The CSV file (or plain list) with the observed durations
+  <FILE>  The CSV file (or plain list) with the observed durations, or an Excel workbook: `times.xlsx` reads its first sheet, `times.xlsx#Sheet` the sheet named Sheet
 
 Options:
   -c, --column <COLUMN>  The column to fit, by header name or position (1 is the first). Needed when the file has more than one column
