@@ -160,6 +160,7 @@
   - the full table.
 - Every chart has hover/keyboard tooltips with CIs; values are also in the table, so nothing depends on hovering.
 - Colors follow the dataviz reference palette. Server states use its first three categorical slots (busy blue, blocked orange, failed aqua), which are published as validated all-pairs for colour-vision deficiency in both modes, and idle is a neutral gray. The palette validator wasn't run locally (no Node.js); rerun it if the colors change. Dark mode uses its own color steps, not an inverted light theme. Labels inside bars use ink or white, whichever has more contrast against the fill.
+- Text and fields meet WCAG AA in every theme, light and dark (#258): text 4.5:1 against what's behind it (3:1 when large), a field's edge 3:1. Light mode's secondary grey `--muted` is `#6b6963` (5.2:1 on the page; dark mode keeps `#898781`), fields have their own `--field-edge`, and grey text on a selected or hovered item turns `--ink-2`. Buttons keep the light ring, since their text tells them apart. `tests/ui/test_contrast.py` checks every page in every theme, so a new color can't slip under it.
 
 ## Viewer (implemented 2026-10-09)
 

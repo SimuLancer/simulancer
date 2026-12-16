@@ -10,10 +10,12 @@
     --surface: #fcfcfb;
     --ink: #0b0b0b;
     --ink-2: #52514e;
-    --muted: #898781;
+    --muted: #6b6963;
     --grid: #e1e0d9;
     --axis: #c3c2b7;
     --ring: rgba(11, 11, 11, 0.10);
+    /* A field's edge: 3:1 against the page and panels, as WCAG asks of a control's bounds. */
+    --field-edge: #8f8d86;
     --brand: #c62828;
     --stripe: #c62828;
     --accent: #2a78d6;
@@ -45,7 +47,7 @@
     :root:not([data-mode]) {
       color-scheme: dark;
       --page: #0d0d0d; --surface: #1a1a19; --ink: #ffffff; --ink-2: #c3c2b7; --muted: #898781;
-      --grid: #2c2c2a; --axis: #383835; --ring: rgba(255, 255, 255, 0.10);
+      --grid: #2c2c2a; --axis: #383835; --ring: rgba(255, 255, 255, 0.10); --field-edge: #6b6a66;
       --brand: #ee7b72; --accent: #3987e5; --accent-ink: #0b0b0b; --accent-wash: rgba(57, 135, 229, 0.16);
       --danger: #e66767; --danger-wash: rgba(230, 103, 103, 0.12); --changed: #c98500;
       --good: #3dbb84; --good-wash: rgba(61, 187, 132, 0.14);
@@ -59,7 +61,7 @@
   :root[data-mode="dark"] {
     color-scheme: dark;
     --page: #0d0d0d; --surface: #1a1a19; --ink: #ffffff; --ink-2: #c3c2b7; --muted: #898781;
-    --grid: #2c2c2a; --axis: #383835; --ring: rgba(255, 255, 255, 0.10);
+    --grid: #2c2c2a; --axis: #383835; --ring: rgba(255, 255, 255, 0.10); --field-edge: #6b6a66;
     --brand: #ee7b72; --accent: #3987e5; --accent-ink: #0b0b0b; --accent-wash: rgba(57, 135, 229, 0.16);
     --danger: #e66767; --danger-wash: rgba(230, 103, 103, 0.12); --changed: #c98500;
     --good: #3dbb84; --good-wash: rgba(61, 187, 132, 0.14);
@@ -134,7 +136,7 @@
   button:disabled { opacity: 0.5; cursor: default; }
   input, select, textarea {
     width: 100%; padding: 6px 8px; border-radius: 6px; border: 0;
-    background: var(--page); box-shadow: inset 0 0 0 1px var(--ring);
+    background: var(--page); box-shadow: inset 0 0 0 1px var(--field-edge);
   }
   textarea { resize: vertical; }
   /* The page's own list of a <select>'s options (common.js, "option lists"). */
@@ -175,6 +177,7 @@
   }
   .list button:hover { background: var(--accent-wash); }
   .list button.current { background: var(--accent-wash); font-weight: 600; }
+  .list button.current .sub, .list button:hover .sub { color: var(--ink-2); }
   .run-item { display: flex; align-items: center; }
   .run-item button:first-child { flex: 1; min-width: 0; }
   .list .run-item button.trash { width: auto; flex: none; padding: 6px; color: var(--muted); }
@@ -219,6 +222,8 @@
   .help-link .icon .dot { fill: currentColor; stroke: none; }
   h3 > .help-link { margin-left: 6px; }
   button.component.current { background: var(--accent-wash); }
+  /* On the wash, grey text needs the darker grey (lighter, in dark mode) to keep 4.5:1. */
+  button.component.current span, button.component:hover:not(:disabled) span { color: var(--ink-2); }
   .definition > .group > .group-title { display: none; }
   button.component.on, button.component.on:hover { background: var(--accent); color: var(--accent-ink); }
   button.component.on span { color: var(--accent-ink); opacity: 0.85; }
@@ -412,7 +417,8 @@
   .versions { font-size: 13px; }
   .versions .item { padding: 6px 8px; border-radius: 6px; }
   .versions .item .sub { display: block; color: var(--muted); font-size: 12px; }
-  .pill { font-size: 11px; padding: 1px 7px; border-radius: 99px; background: var(--accent-wash); color: var(--accent); font-weight: 600; white-space: nowrap; }
+  /* Text a quarter of the way to the ink: 4.5:1 on the wash in every theme. */
+  .pill { font-size: 11px; padding: 1px 7px; border-radius: 99px; background: var(--accent-wash); color: color-mix(in srgb, var(--accent) 75%, var(--ink)); font-weight: 600; white-space: nowrap; }
   .stack { display: grid; gap: 14px; }
 
 
