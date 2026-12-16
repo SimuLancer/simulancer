@@ -1,0 +1,72 @@
+# The project file of the queue-behavior template: which file is the model,
+# and what the Simulation page lets people change and read.
+
+format: simulancer-project/0.1
+name: Queues that behave like people
+description: A walk-in clinic where patients turn away from a full waiting room, give up after a while and urgent ones go first; at the taxi rank, a patient and a taxi leave together.
+model: model.yaml
+
+# What can be changed on the Simulation page. Each decision is either a set of options (the
+# first one is the current setup) or a number within bounds.
+decisions:
+  chairs:
+    label: Chairs in the waiting room
+    description: Patients who find every chair taken turn around and leave.
+    path: queues.waiting_room.capacity
+    min: 2
+    max: 20
+  patience:
+    label: How long routine patients wait before giving up
+    description: The mean of each patient's patience; it varies from one to the next. Urgent patients wait about 2 hours.
+    choices:
+      thirty_minutes:
+        label: About 30 minutes
+      fifteen_minutes:
+        label: About 15 minutes
+        changes:
+          queues.waiting_room.patience:
+            urgent: "lognormal(mean: 2 h, sd: 1 h)"
+            routine: "lognormal(mean: 15 min, sd: 7.5 min)"
+      an_hour:
+        label: About an hour
+        changes:
+          queues.waiting_room.patience:
+            urgent: "lognormal(mean: 2 h, sd: 1 h)"
+            routine: "lognormal(mean: 1 h, sd: 30 min)"
+      never:
+        label: Nobody gives up
+        changes: { queues.waiting_room.patience: null }
+  priority:
+    label: Who is seen first
+    choices:
+      urgent_first:
+        label: Urgent patients first
+      first_come:
+        label: First come, first served
+        changes: { queues.waiting_room.order: first_in }
+  doctors:
+    label: Doctors on duty
+    path: servers.doctors.capacity
+    min: 1
+    max: 4
+  taxis:
+    label: Taxis
+    choices:
+      wait_at_rank:
+        label: Wait at the rank for a passenger (three at most)
+      drive_on:
+        label: Take whoever is waiting, or drive on
+        changes:
+          queues.taxi_rank.hold: { signal: taxi_in, releases: 1 }
+          sources.taxis.signals: taxi_in
+
+# What the Simulation page shows, and which way is better.
+results:
+  - { label: Turned away (waiting room full), object: door, measure: lost, better: lower }
+  - { label: Gave up waiting, object: waiting_room, measure: gave up, better: lower }
+  - { label: Wait for a doctor (patients seen), object: waiting_room, measure: waiting time, better: lower }
+  - { label: Wait for a doctor (urgent), object: waiting_room, measure: waiting time of urgent, better: lower }
+  - { label: Wait for a doctor (routine), object: waiting_room, measure: waiting time of routine, better: lower }
+  - { label: Seen within 15 minutes, object: waiting_room, measure: within target wait, better: higher }
+  - { label: Doctors busy, object: doctors, measure: busy }
+  - { label: Wait for a taxi, object: taxi_rank, measure: waiting time, better: lower }

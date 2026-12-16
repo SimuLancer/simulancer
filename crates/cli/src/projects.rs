@@ -735,66 +735,89 @@ pub fn blank(id: &str, name: &str) -> Vec<(String, String)> {
     ]
 }
 
-/// A model shipped with the program that new projects can start from. The
-/// template itself never changes: a project gets a copy.
+mod built {
+    include!(concat!(env!("OUT_DIR"), "/template_files.rs"));
+}
+
+/// What a template is for (#267).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TemplateKind {
+    /// The smallest model that explains one idea.
+    Concept,
+    /// A system as real and detailed as we can make it.
+    Complete,
+}
+
+/// A project shipped with the program that new projects can start from: a
+/// folder of `examples/templates/`, built in. The template itself never
+/// changes: a project gets a copy of every file.
 pub struct Template {
     pub id: &'static str,
-    pub project: &'static str,
-    pub model: &'static str,
-    pub layout: &'static str,
-    /// Its documentation: what it assumes and leaves out.
-    pub readme: &'static str,
+    pub kind: TemplateKind,
+    tags: &'static [String],
+    files: &'static [(&'static str, &'static [u8])],
 }
 
-macro_rules! template {
-    ($id:literal) => {
-        Template {
-            id: $id,
-            project: include_str!(concat!("../../../examples/projects/", $id, ".yaml")),
-            model: include_str!(concat!("../../../examples/", $id, ".yaml")),
-            layout: include_str!(concat!("../../../examples/", $id, ".layout.yaml")),
-            readme: include_str!(concat!("../../../examples/projects/", $id, ".md")),
-        }
-    };
-}
-
-/// The templates, in the gallery's order. Their tags are in `examples/templates.yaml`.
-pub const TEMPLATES: &[Template] = &[
-    template!("assembly-line"),
-    template!("bank-branch"),
-    template!("warehouse"),
-    template!("bike-assembly"),
-    template!("kanban-line"),
-    template!("conveyor-line"),
-    template!("two-cells"),
-];
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Catalog {
-    templates: std::collections::BTreeMap<String, CatalogEntry>,
-}
+/// `template.yaml`: where the gallery shows the template. Not copied into
+/// the project.
+const CATALOG_FILE: &str = "template.yaml";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CatalogEntry {
+    kind: TemplateKind,
     tags: Vec<String>,
 }
 
-static CATALOG: std::sync::LazyLock<Catalog> = std::sync::LazyLock::new(|| {
-    serde_saphyr::from_str(include_str!("../../../examples/templates.yaml"))
-        .expect("examples/templates.yaml is valid")
+/// The templates, in the gallery's order: concepts, then complete projects,
+/// each by name.
+pub static TEMPLATES: std::sync::LazyLock<Vec<Template>> = std::sync::LazyLock::new(|| {
+    let mut templates: Vec<Template> = built::TEMPLATE_FILES
+        .iter()
+        .map(|(id, files)| {
+            let text = files
+                .iter()
+                .find(|(p, _)| *p == CATALOG_FILE)
+                .and_then(|(_, bytes)| std::str::from_utf8(bytes).ok())
+                .unwrap_or_else(|| panic!("examples/templates/{id} has a {CATALOG_FILE}"));
+            let entry: CatalogEntry = serde_saphyr::from_str(text)
+                .unwrap_or_else(|e| panic!("examples/templates/{id}/{CATALOG_FILE}: {e}"));
+            Template {
+                id,
+                kind: entry.kind,
+                tags: Box::leak(entry.tags.into_boxed_slice()),
+                files,
+            }
+        })
+        .collect();
+    templates.sort_by_cached_key(|t| (t.kind, t.project_file().name));
+    templates
 });
 
 impl Template {
     /// Its `project.yaml`, as written.
     pub fn project_file(&self) -> ProjectFile {
-        parse_project_file(self.id, self.project).expect("the shipped templates are valid")
+        parse_project_file(self.id, self.text(PROJECT_FILE).unwrap_or_default())
+            .expect("the shipped templates are valid")
     }
 
     /// What it's about and what it shows, for searching the gallery.
     pub fn tags(&self) -> &'static [String] {
-        CATALOG.templates.get(self.id).map_or(&[], |e| &e.tags)
+        self.tags
+    }
+
+    /// The files a project made from it gets: paths inside the project,
+    /// and contents.
+    pub fn files(&self) -> impl Iterator<Item = &'static (&'static str, &'static [u8])> {
+        self.files.iter().filter(|(p, _)| *p != CATALOG_FILE)
+    }
+
+    /// One of its text files.
+    pub fn text(&self, path: &str) -> Option<&'static str> {
+        self.files()
+            .find(|(p, _)| *p == path)
+            .and_then(|(_, bytes)| std::str::from_utf8(bytes).ok())
     }
 }
 
@@ -812,26 +835,17 @@ pub fn create_from_template(
         .ok_or_else(|| format!("no template `{template}`"))?;
     let mut file = template.project_file();
     let message = format!("Started from the {} template", file.name);
-    let project = match name {
-        Some(name) => {
-            file.name = name.to_string();
-            file.to_text()
-        }
-        None => template.project.to_string(),
-    };
-    let layout = template
-        .layout
-        .replace(&format!("model: {}.yaml", template.id), "model: model.yaml");
-    projects.create(
-        id,
-        &[
-            (PROJECT_FILE.into(), project),
-            ("model.yaml".into(), template.model.into()),
-            ("model.layout.yaml".into(), layout),
-            (DOCUMENTATION_FILE.into(), template.readme.into()),
-        ],
-        &message,
-    )?;
+    let files: Vec<(String, Vec<u8>)> = template
+        .files()
+        .map(|(path, bytes)| match (*path, name) {
+            (PROJECT_FILE, Some(name)) => {
+                file.name = name.to_string();
+                (path.to_string(), file.to_text().into_bytes())
+            }
+            _ => (path.to_string(), bytes.to_vec()),
+        })
+        .collect();
+    projects.create(id, &files, &message)?;
     projects.publish(id, "First version")?;
     Ok(())
 }
@@ -850,17 +864,111 @@ mod tests {
 
     #[test]
     fn every_template_is_in_the_catalog_with_tags() {
-        let ids: Vec<&str> = TEMPLATES.iter().map(|t| t.id).collect();
-        let catalog: Vec<&str> = CATALOG.templates.keys().map(String::as_str).collect();
-        let mut sorted = ids.clone();
-        sorted.sort();
-        assert_eq!(
-            sorted, catalog,
-            "examples/templates.yaml and TEMPLATES list the same ids"
-        );
-        for t in TEMPLATES {
+        assert_eq!(TEMPLATES.len(), built::TEMPLATE_FILES.len());
+        for t in TEMPLATES.iter() {
             assert!(!t.tags().is_empty(), "{} has tags", t.id);
             t.project_file();
+            for needed in [
+                PROJECT_FILE,
+                "model.yaml",
+                "model.layout.yaml",
+                DOCUMENTATION_FILE,
+            ] {
+                assert!(t.text(needed).is_some(), "{} has {needed}", t.id);
+            }
+            for (path, _) in t.files() {
+                assert!(
+                    [
+                        PROJECT_FILE,
+                        "model.yaml",
+                        "model.layout.yaml",
+                        DOCUMENTATION_FILE
+                    ]
+                    .contains(path)
+                        || path.starts_with("docs/") && path.ends_with(".md")
+                        || path.starts_with("docs/images/")
+                        || path.starts_with("data/"),
+                    "{}: `{path}` has no place in a template (#267)",
+                    t.id
+                );
+            }
+        }
+    }
+
+    /// Every page of every template's documentation (#267): its links go to
+    /// pages that exist and to objects the model has, its images are there,
+    /// and every image and page is used.
+    #[test]
+    fn template_documentation_holds_together() {
+        use pulldown_cmark::{Event, Parser, Tag};
+        for t in TEMPLATES.iter() {
+            let model: serde_json::Value =
+                serde_saphyr::from_str(t.text("model.yaml").unwrap()).unwrap();
+            let pages: Vec<&str> = t
+                .files()
+                .map(|(p, _)| *p)
+                .filter(|p| page_of_file(p).is_some())
+                .collect();
+            let mut linked = std::collections::BTreeSet::new();
+            let mut shown = std::collections::BTreeSet::new();
+            for from in &pages {
+                let text = t.text(from).unwrap();
+                assert!(
+                    crate::markdown::title(text).is_some(),
+                    "{}/{from} starts with a title",
+                    t.id
+                );
+                let rendered = crate::markdown::render(text, from, Some(&|n: &str| n.to_string()));
+                for page in rendered.links {
+                    assert!(
+                        t.text(&page_file(&page)).is_some(),
+                        "{}/{from} links to a page that isn't there: `{page}`",
+                        t.id
+                    );
+                    linked.insert(page_file(&page));
+                }
+                for image in rendered.images {
+                    let path = format!("{IMAGES_DIR}/{image}");
+                    assert!(
+                        t.files().any(|(p, _)| *p == path),
+                        "{}/{from} shows an image that isn't there: `{path}`",
+                        t.id
+                    );
+                    shown.insert(path);
+                }
+                for event in Parser::new(text) {
+                    if let Event::Start(Tag::Link { dest_url, .. }) = event
+                        && let Some((section, name)) = crate::markdown::model_link(&dest_url)
+                    {
+                        let found = if section == "decisions" {
+                            t.project_file().decisions.contains_key(name)
+                        } else {
+                            !model[section][name].is_null()
+                        };
+                        assert!(
+                            found,
+                            "{}/{from} links to `{section}.{name}`, which the model doesn't have",
+                            t.id
+                        );
+                    }
+                }
+            }
+            for (path, _) in t.files() {
+                if path.starts_with("docs/images/") {
+                    assert!(
+                        shown.contains(*path),
+                        "{}: `{path}` is shown on no page",
+                        t.id
+                    );
+                }
+                if path.starts_with("docs/") && path.ends_with(".md") {
+                    assert!(
+                        linked.contains(*path),
+                        "{}: no page links to `{path}`",
+                        t.id
+                    );
+                }
+            }
         }
     }
 
@@ -1000,9 +1108,9 @@ mod tests {
     #[test]
     fn project_files_round_trip() {
         for text in [
-            include_str!("../../../examples/projects/two-cells.yaml"),
-            include_str!("../../../examples/projects/conveyor-line.yaml"),
-            include_str!("../../../examples/projects/bike-assembly.yaml"),
+            include_str!("../../../examples/templates/two-cells/project.yaml"),
+            include_str!("../../../examples/templates/conveyor-line/project.yaml"),
+            include_str!("../../../examples/templates/bike-assembly/project.yaml"),
         ] {
             let file: ProjectFile = serde_saphyr::from_str(text).unwrap();
             let again: ProjectFile = serde_saphyr::from_str(&file.to_text()).unwrap();

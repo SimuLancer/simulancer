@@ -1,0 +1,158 @@
+# Bottling plant: three flavors of soft drink in 500 ml bottles, run in lots
+# from a weekly production plan, on one line of seven machines with
+# accumulating conveyors between them. The filler is the key machine; the
+# machines after it get faster the farther they are from it (a V).
+#
+#   plan_lemon ─┐
+#   plan_orange ┼─> depalletizer ─> rinser ─> filler ─> capper ─> labeler ─> packer ─> palletizer ═> warehouse
+#   plan_cola ──┘                                                                    (forklifts)
+#
+# One part is one case: 12 bottles that go down the line together.
+
+format: simulancer/0.1
+name: bottling-plant
+description: Three flavors from a production plan on a seven-machine bottling line, with changeovers, cleaning in place, failures, forklifts, energy and costs.
+parts: { one: case, many: cases }
+
+entities:
+  lemon: {}
+  orange: {}
+  cola: {}
+
+attributes:
+  released: { default: "0 s" }     # when the case's lot was released by the plan
+
+schedules:
+  production:                      # Sunday is for the weekly full clean and maintenance
+    shifts: ["00:00-24:00"]
+    days: [mon, tue, wed, thu, fri, sat]
+
+# The plan: each flavor's lots, released at the planned start times in
+# data/ (hours from Monday 00:00). A lot is a group of cases, a whole number
+# of pallets. A lot that can't start yet waits at its source; the next lot of
+# the same flavor is released only once it has all started.
+sources:
+  plan_lemon:
+    creates: lemon
+    arrival_times: { file: data/plan-twice-weekly.csv, column: lemon, unit: h }
+    group: 9720                    # 162 pallets
+    sets: { released: "now" }
+  plan_orange:
+    creates: orange
+    arrival_times: { file: data/plan-twice-weekly.csv, column: orange, unit: h }
+    group: 9720                    # 162 pallets
+    sets: { released: "now" }
+  plan_cola:
+    creates: cola
+    arrival_times: { file: data/plan-twice-weekly.csv, column: cola, unit: h }
+    group: 19440                   # 324 pallets
+    sets: { released: "now" }
+
+servers:
+  depalletizer:                    # empty bottles off their pallets, lot after lot
+    process_time: "4.2 s"
+    input: { rule: lowest, by: released }   # the plan's order: the earliest lot first
+    failures:
+      - { name: jam, uptime: "exponential(2 h)", downtime: "exponential(8 min)" }
+    schedule: production
+    cost: { per_hour: 20 }
+    energy: { working: 5, idle: 1, failed: 1 }
+  rinser:
+    process_time: "5 s"
+    failures:
+      - { name: jam, uptime: "exponential(40 min)", downtime: "exponential(3 min)" }
+    schedule: production
+    cost: { per_hour: 15 }
+    energy: { working: 8, idle: 3, failed: 3 }
+  filler:                          # the key machine: the tip of the V
+    process_time: "6 s"            # 600 cases (7,200 bottles) an hour
+    changeover:                    # a rinse of the product side; light to dark is quick
+      lemon->orange: "30 min"
+      orange->cola: "20 min"
+      lemon->cola: "20 min"
+      orange->lemon: "30 min"
+      cola->lemon: "60 min"
+      cola->orange: "60 min"
+    failures:
+      - { name: valve, uptime: "exponential(2 h)", downtime: "exponential(5 min)" }
+      - { name: cip, uptime: "48 h", downtime: "2 h" }   # cleaning in place every 48 h of filling
+    schedule: production
+    cost: { per_hour: 60 }
+    energy: { working: 25, idle: 10, failed: 6 }
+  capper:
+    process_time: "5.5 s"
+    changeover: "10 min"           # caps of the flavor's color
+    failures:
+      - { name: jam, uptime: "exponential(30 min)", downtime: "exponential(2 min)" }
+    schedule: production
+    cost: { per_hour: 15 }
+    energy: { working: 5, idle: 1.5, failed: 1.5 }
+  labeler:
+    process_time: "5.2 s"
+    changeover: "15 min"           # the flavor's labels
+    failures:
+      - { name: glue, uptime: "exponential(45 min)", downtime: "exponential(4 min)" }
+      - { name: reel, counts: parts, uptime: 2500, downtime: "uniform(2 min, 4 min)" }   # 30,000 labels a reel
+    schedule: production
+    cost: { per_hour: 25 }
+    energy: { working: 6, idle: 2, failed: 2 }
+  packer:                          # shrink-wraps 12 bottles into a case
+    process_time: "4.8 s"
+    changeover: "5 min"            # the flavor's printed film
+    failures:
+      - { name: jam, uptime: "exponential(1 h)", downtime: "exponential(6 min)" }
+      - { name: film, counts: parts, uptime: 1000, downtime: "uniform(3 min, 5 min)" }   # a film roll
+    schedule: production
+    cost: { per_hour: 30 }
+    energy: { working: 55, idle: 35, failed: 35 }   # the shrink tunnel stays hot
+  palletizer:
+    batch: 60                      # a pallet: 60 cases
+    process_time: "4 min"          # layers and stretch wrap
+    failures:
+      - { name: jam, uptime: "exponential(3 h)", downtime: "exponential(10 min)" }
+    schedule: production
+    cost: { per_hour: 20 }
+    energy: { working: 12, idle: 3, failed: 3 }
+
+# The plan's lots wait at their source until the depalletizer takes them:
+# one case at a time steps into each of these queues.
+queues:
+  q_lemon:  { from: plan_lemon,  to: depalletizer, capacity: 1 }
+  q_orange: { from: plan_orange, to: depalletizer, capacity: 1 }
+  q_cola:   { from: plan_cola,   to: depalletizer, capacity: 1 }
+
+conveyors:                         # one case of bottles every 0.5 m
+  c_dep:  { from: depalletizer, to: rinser,     length: "20 m", speed: "0.5 m/s", spacing: "0.5 m" }   # 40 cases
+  c_rin:  { from: rinser,       to: filler,     length: "15 m", speed: "0.5 m/s", spacing: "0.5 m" }   # 30
+  c_fill: { from: filler,       to: capper,     length: "3 m",  speed: "0.5 m/s", spacing: "0.5 m" }   # 6
+  c_cap:  { from: capper,       to: labeler,    length: "15 m", speed: "0.5 m/s", spacing: "0.5 m" }   # 30
+  c_lab:  { from: labeler,      to: packer,     length: "20 m", speed: "0.5 m/s", spacing: "0.5 m" }   # 40
+  c_pack: { from: packer,       to: palletizer, length: "15 m", speed: "0.5 m/s", spacing: "0.4 m" }   # 37 cases
+
+vehicles:
+  forklifts:
+    count: 1
+    speed: "2 m/s"
+    load_time: "0.5 s"             # per case: 30 s for a pallet
+    unload_time: "0.5 s"
+    carries: 60                    # one pallet
+    home: palletizer
+    schedule: production
+    cost: { per_hour: 35 }
+    energy: { working: 6, idle: 0.3 }
+
+transports:
+  to_warehouse: { from: palletizer, to: warehouse, by: forklifts, distance: "150 m", capacity: 120 }   # two pallets wait at most
+
+sinks:
+  warehouse: {}
+
+energy_price: 0.15                 # per kWh
+
+experiment:
+  replications: 12
+  run_length: "7 d"                # one production week, from a clean, empty line on Monday
+  seed: 20261213
+
+outputs:
+  throughput_per: week

@@ -1,0 +1,69 @@
+# The project file of the failures template: which file is the model, and what the
+# Simulation page lets people change and read.
+
+format: simulancer-project/0.1
+name: Failures
+description: A press that breaks down at random and a trimmer that changes its tool every 250 parts. Availability, MTBF and MTTR, and why the shape of the stops matters.
+model: model.yaml
+
+# What can be changed on the Simulation page. Each decision is either a set of options (the
+# first one is the current setup) or a number within bounds.
+decisions:
+  mtbf:
+    label: Press, mean time between breakdowns (MTBF)
+    description: Hours of work between breakdowns, on average (exponential). Pick the MTTR in the same row of the Experiments page to keep the availability at 90.9%.
+    choices:
+      every_2h:
+        label: 2 hours of work
+      every_20min:
+        label: 20 minutes of work
+        changes: { servers.press.failures.0.uptime: "exponential(20 min)" }
+      every_6h:
+        label: 6 hours of work
+        changes: { servers.press.failures.0.uptime: "exponential(6 h)" }
+      every_12h:
+        label: 12 hours of work
+        changes: { servers.press.failures.0.uptime: "exponential(12 h)" }
+  mttr:
+    label: Press, mean time to repair (MTTR)
+    description: From the stop to the restart, waiting for the technician included (lognormal, its spread half the mean).
+    choices:
+      repair_12min:
+        label: 12 minutes
+      repair_2min:
+        label: 2 minutes
+        changes: { servers.press.failures.0.downtime: "lognormal(mean: 2 min, sd: 1 min)" }
+      repair_36min:
+        label: 36 minutes
+        changes: { servers.press.failures.0.downtime: "lognormal(mean: 36 min, sd: 18 min)" }
+      repair_72min:
+        label: 72 minutes
+        changes: { servers.press.failures.0.downtime: "lognormal(mean: 72 min, sd: 36 min)" }
+  part_in_hand:
+    label: The part in the press when it breaks down
+    choices:
+      resume:
+        label: Carries on where it stopped
+      restart:
+        label: Starts again from the beginning
+        changes: { servers.press.failures.0.on_failure: restart }
+  tool_changes:
+    label: Trimmer tool changes (8 to 12 minutes each)
+    choices:
+      every_250:
+        label: Every 250 parts
+      every_100:
+        label: Every 100 parts
+        changes: { servers.trim.failures.0.uptime: 100 }
+      none:
+        label: None (a tool that never wears)
+        changes: { servers.trim.failures: [] }
+
+# What the Simulation page shows, and which way is better.
+results:
+  - { label: Parts shipped per hour, object: shipping, measure: throughput, better: higher }
+  - { label: Lead time, object: shipping, measure: time in system, better: lower }
+  - { label: "Wait for the press, 90th percentile", object: waiting, measure: waiting time (90th percentile), better: lower }
+  - { label: Press down, object: press, measure: failed, better: lower }
+  - { label: Press breakdowns, object: press, measure: failures }
+  - { label: Trimmer tool changes, object: trim, measure: failures }

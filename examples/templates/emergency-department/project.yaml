@@ -1,0 +1,78 @@
+# The project file of the emergency-department template, as `simulancer
+# serve` creates it: which file is the model, and what the Simulation page
+# lets people change and read.
+
+format: simulancer-project/0.1
+name: Emergency department
+description: Walk-in and ambulance patients triaged by the Manchester scale, seen by doctors by priority, tested, then sent home, admitted or transferred.
+model: model.yaml
+
+# What can be changed on the Simulation page.
+decisions:
+  doctors:
+    label: Doctors on duty
+    description: Day shift 07:00 to 19:00, night shift 19:00 to 07:00.
+    choices:
+      d4_3:
+        label: 4 by day, 3 by night
+      d3_3:
+        label: 3 by day, 3 by night
+        changes: { servers.doctor.capacity: { "07:00-19:00": 3, "19:00-07:00": 3 } }
+      d4_2:
+        label: 4 by day, 2 by night
+        changes: { servers.doctor.capacity: { "07:00-19:00": 4, "19:00-07:00": 2 } }
+      d3_2:
+        label: 3 by day, 2 by night
+        changes: { servers.doctor.capacity: { "07:00-19:00": 3, "19:00-07:00": 2 } }
+      d5_3:
+        label: 5 by day, 3 by night
+        changes: { servers.doctor.capacity: { "07:00-19:00": 5, "19:00-07:00": 3 } }
+      d4_4:
+        label: 4 by day, 4 by night
+        changes: { servers.doctor.capacity: { "07:00-19:00": 4, "19:00-07:00": 4 } }
+      d5_4:
+        label: 5 by day, 4 by night
+        changes: { servers.doctor.capacity: { "07:00-19:00": 5, "19:00-07:00": 4 } }
+  beds:
+    label: Beds in the department
+    description: Treatment beds and trolleys. A patient keeps one from treatment until they leave, including while admitted patients wait for a ward bed.
+    path: resources.bed.capacity
+    min: 8
+    max: 30
+    step: 2
+  fast_track:
+    label: Fast track
+    description: A separate line and clinicians (2 from 10:00 to 22:00, 1 at night) for green and blue patients. Opening it adds staff; take doctors off to compare at the same hours.
+    choices:
+      closed:
+        label: No fast track, everyone waits for the doctors
+      open:
+        label: Green and blue patients go to the fast track
+        changes: { variables.fast_track: 1 }
+  ward_admissions:
+    label: Wait for a ward bed
+    choices:
+      as_now:
+        label: As in the data (mean about 4.7 h)
+      faster:
+        label: Faster ward admissions (mean 2.5 h)
+        changes: { servers.boarding.process_time: "lognormal(mean: 2.5 h, sd: 2 h)" }
+
+# What the Simulation page shows, and which way is better.
+results:
+  - { label: "Red, time to doctor", object: red_to_doctor, measure: time, better: lower }
+  - { label: "Orange, seen within 10 minutes", object: wait_orange, measure: within target wait, better: higher }
+  - { label: "Yellow, seen within 60 minutes", object: wait_yellow, measure: within target wait, better: higher }
+  - { label: "Green, seen within 120 minutes", object: wait_green, measure: within target wait, better: higher }
+  - { label: "Blue, seen within 240 minutes", object: wait_blue, measure: within target wait, better: higher }
+  - { label: "Fast track, seen within 120 minutes", object: fast_track_line, measure: within target wait, better: higher }
+  - { label: "Yellow, time to doctor", object: wait_yellow, measure: waiting time, better: lower }
+  - { label: "Green, left without being seen", object: wait_green, measure: gave up, better: lower }
+  - { label: "Blue, left without being seen", object: wait_blue, measure: gave up, better: lower }
+  - { label: "Fast track, left without being seen", object: fast_track_line, measure: gave up, better: lower }
+  - { label: "Wait for a bed after the doctor", object: wait_bed, measure: waiting time, better: lower }
+  - { label: "Length of stay, sent home", object: home, measure: time in system, better: lower }
+  - { label: "Length of stay, admitted", object: ward, measure: time in system, better: lower }
+  - { label: "Beds occupied", object: bed, measure: busy }
+  - { label: "Beds held by patients waiting for a ward bed", object: boarders, measure: mean parts }
+  - { label: "Doctors busy", object: doctor, measure: busy }

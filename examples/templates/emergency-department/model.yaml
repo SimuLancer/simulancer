@@ -1,0 +1,219 @@
+# Emergency department: patients walk in or come by ambulance, around the
+# clock and busiest in the evening. A nurse triages them with the
+# Manchester scale (five priorities, drawn at triage), and they wait for a
+# doctor in one line per priority; red patients take a doctor from a less
+# urgent one. With the fast track open, green and blue patients go to it
+# instead. Patients who need tests get a bed, go to the lab and imaging,
+# and come back to the doctor, who sends them home, admits them to a ward
+# (they keep their bed until a ward bed is free) or transfers them to
+# another hospital. Patients who wait too long leave without being seen.
+#
+#  walk_ins ─ reception ─> triage ──┐              ┌─ wait_red ─────┐
+#                                   ├─> streaming ─┼─ wait_orange ──┤
+#  ambulances ─ bay ─> handover ────┘              ├─ wait_yellow ──┼─> doctor ─┬─> discharge ─> home
+#                                                  ├─ wait_green ───┤           ├─> boarding ──> ward
+#                                                  ├─ wait_blue ────┘           └─> transfer ──> other_hospital
+#                                                  └─ fast_track_line ─> fast_track ─> discharge
+#
+#  doctor, fast_track ─> treatment (takes a bed) ─> lab ─> imaging ─> back to the doctor
+#
+# All numbers are illustrative: they don't come from a real hospital.
+
+format: simulancer/0.1
+name: emergency-department
+description: Walk-in and ambulance patients triaged by the Manchester scale, seen by doctors by priority, tested, then sent home, admitted or transferred.
+
+parts: { one: patient, many: patients }
+
+entities:
+  walk_in: {}
+  ambulance: {}
+
+attributes:
+  priority: { default: 0 }   # Manchester: 1 red, 2 orange, 3 yellow, 4 green, 5 blue
+  visits: { default: 0 }     # times seen by a doctor or the fast track
+  outcome: { default: 0 }    # the doctor's draw: tests or not, tests again or not
+  disposition: { default: 0 } # the doctor's draw: home, ward or transfer
+  tests: { default: 0 }      # 1 lab, 2 lab and imaging, 3 imaging only
+
+# Shares by priority: who needs a bed and tests, and of those, who is
+# admitted or transferred (the rest go home).
+tables:
+  priorities: { file: data/priorities.csv, key: priority, by: priority }
+
+variables:
+  fast_track: 0              # 1: green and blue patients go to the fast track
+
+resources:
+  nurse:
+    capacity: { "07:00-19:00": 5, "19:00-07:00": 4 }
+    order: [handover, triage, treatment, discharge]   # ambulances first
+  bed: { capacity: 12 }      # held from the first nurse in the bed to leaving
+
+sources:
+  walk_ins:
+    creates: walk_in
+    arrivals_per_hour:       # 130 a day, busiest in the evening
+      "00:00-01:00": 3.5
+      "01:00-02:00": 2.5
+      "02:00-03:00": 2
+      "03:00-04:00": 1.5
+      "04:00-05:00": 1.5
+      "05:00-06:00": 1.5
+      "06:00-07:00": 2
+      "07:00-08:00": 3.5
+      "08:00-09:00": 5
+      "09:00-10:00": 6.5
+      "10:00-11:00": 7
+      "11:00-12:00": 7
+      "12:00-13:00": 6.5
+      "13:00-14:00": 6.5
+      "14:00-15:00": 6.5
+      "15:00-16:00": 6.5
+      "16:00-17:00": 7
+      "17:00-18:00": 8
+      "18:00-19:00": 9
+      "19:00-20:00": 9.5
+      "20:00-21:00": 9
+      "21:00-22:00": 7.5
+      "22:00-23:00": 6
+      "23:00-24:00": 4.5
+  ambulances:
+    creates: ambulance
+    arrivals_per_hour:       # 25 a day
+      "00:00-07:00": 0.6
+      "07:00-12:00": 1.2
+      "12:00-18:00": 1.3
+      "18:00-24:00": 1.2
+
+servers:
+  triage:
+    capacity: 2              # triage rooms
+    process_time: "triangular(3 min, 5 min, 10 min)"
+    needs: { nurse: 1 }
+    sets: { priority: "discrete(1: 0.5%, 2: 6%, 3: 30%, 4: 55%, 5: 8.5%)" }
+  handover:
+    capacity: 2              # ambulance crews handing over at once
+    process_time: "triangular(5 min, 10 min, 20 min)"
+    needs: { nurse: 1 }
+    sets: { priority: "discrete(1: 6%, 2: 24%, 3: 50%, 4: 18%, 5: 2%)" }
+  streaming:                 # sends each patient to the line for their priority
+    capacity: 10
+    process_time: "0 s"
+    input: { rule: first_come }
+    output:
+      rule: by_condition
+      routes:
+        - { when: "priority == 1", to: wait_red }
+        - { when: "priority == 2", to: wait_orange }
+        - { when: "priority == 3", to: wait_yellow }
+        - { when: "priority >= 4 and fast_track == 1", to: fast_track_line }
+        - { when: "priority == 4", to: wait_green }
+        - { to: wait_blue }
+  doctor:
+    capacity: { "07:00-19:00": 4, "19:00-07:00": 3 }   # doctors on duty
+    process_time: "lognormal(mean: 18 min, sd: 10 min)"
+    input: { rule: lowest, by: priority }              # most urgent first, then first come
+    sets: { visits: "visits + 1", outcome: "uniform(0, 1)", disposition: "uniform(0, 1)" }
+    output:
+      rule: by_condition
+      routes:
+        - { when: "visits == 1 and outcome < priorities.workup", to: wait_bed }
+        - { when: "visits == 1", to: to_discharge }
+        - { when: "visits == 2 and outcome < 0.15", to: repeat_tests }
+        - { when: "disposition < priorities.admit", to: to_ward }
+        - { when: "disposition < priorities.admit + priorities.transfer", to: to_transfer }
+        - { to: to_discharge }
+  fast_track:
+    capacity: { "10:00-22:00": 2, "22:00-10:00": 1 }   # clinicians, when the fast track is open
+    process_time: "lognormal(mean: 15 min, sd: 8 min)"
+    sets: { visits: "visits + 1", outcome: "uniform(0, 1)" }
+    output:
+      rule: by_condition
+      routes:
+        - { when: "outcome < priorities.workup", to: ft_to_bed }   # needs tests: to the main area
+        - { to: ft_out }
+  treatment:                 # a nurse settles the patient in a bed, takes bloods, starts treatment
+    capacity: 40
+    process_time: "lognormal(mean: 20 min, sd: 10 min)"
+    needs: { nurse: 1 }
+    takes: { bed: 1 }
+    input: { rule: lowest, by: priority }
+    sets: { tests: "discrete(1: 55%, 2: 25%, 3: 20%)" }
+    output:
+      rule: by_condition
+      routes:
+        - { when: "tests == 3", to: to_imaging }
+        - { to: to_lab }
+  lab:                       # samples in the analyzers: as many at once as come
+    capacity: 60
+    process_time: "lognormal(mean: 55 min, sd: 20 min)"
+    input: { rule: first_come }
+    output:
+      rule: by_condition
+      routes:
+        - { when: "tests == 2 and visits == 1", to: lab_to_imaging }
+        - { to: lab_back }
+  imaging:                   # X-ray and CT rooms, exam and report
+    capacity: 2
+    process_time: "lognormal(mean: 25 min, sd: 10 min)"
+    input: { rule: lowest, by: priority }
+  discharge:                 # prescriptions and instructions, then home; the bed is free
+    capacity: 40
+    process_time: "uniform(5 min, 15 min)"
+    needs: { nurse: 1 }
+    gives_back: [bed]
+    input: { rule: first_come }
+  boarding:                  # admitted, waiting in the ED bed for a ward bed
+    capacity: 60
+    process_time: "empirical(file: data/ward_bed_wait.csv, column: hours, unit: h)"
+    gives_back: [bed]
+  transfer:                  # waiting for the other hospital to accept, and for transport
+    capacity: 60
+    process_time: "uniform(1 h, 4 h)"
+    gives_back: [bed]
+
+queues:
+  reception:      { from: walk_ins, to: triage }
+  bay:            { from: ambulances, to: handover }
+  triaged:        { from: triage, to: streaming }
+  handed_over:    { from: handover, to: streaming }
+  wait_red:       { from: streaming, to: doctor, order: { lowest: priority }, preempts: true }
+  wait_orange:    { from: streaming, to: doctor, target_wait: "10 min", patience: "lognormal(mean: 10 h, sd: 4 h)" }
+  wait_yellow:    { from: streaming, to: doctor, target_wait: "60 min", patience: "lognormal(mean: 6 h, sd: 3 h)" }
+  wait_green:     { from: streaming, to: doctor, target_wait: "120 min", patience: "lognormal(mean: 3 h, sd: 1.5 h)" }
+  wait_blue:      { from: streaming, to: doctor, target_wait: "240 min", patience: "lognormal(mean: 2.5 h, sd: 1.5 h)" }
+  fast_track_line: { from: streaming, to: fast_track, order: { lowest: priority }, target_wait: "120 min", patience: "lognormal(mean: 3 h, sd: 1.5 h)" }
+  wait_bed:       { from: doctor, to: treatment, order: { lowest: priority } }
+  ft_to_bed:      { from: fast_track, to: treatment }
+  to_lab:         { from: treatment, to: lab }
+  to_imaging:     { from: treatment, to: imaging }
+  repeat_tests:   { from: doctor, to: lab }
+  lab_to_imaging: { from: lab, to: imaging }
+  lab_back:       { from: lab, to: doctor }
+  imaging_back:   { from: imaging, to: doctor }
+  to_discharge:   { from: doctor, to: discharge }
+  ft_out:         { from: fast_track, to: discharge }
+  to_ward:        { from: doctor, to: boarding }
+  to_transfer:    { from: doctor, to: transfer }
+  home_out:       { from: discharge, to: home }
+  ward_out:       { from: boarding, to: ward }
+  transfer_out:   { from: transfer, to: other_hospital }
+
+sinks:
+  home: {}
+  ward: {}
+  other_hospital: {}
+
+measures:
+  red_to_doctor: { from: wait_red, to: wait_red, when: "priority == 1" }   # leaves out patients put back by a red
+  boarders: { level: boarding }   # beds held by admitted patients waiting for a ward bed
+
+experiment:
+  replications: 30
+  warmup: "7 d"
+  run_length: "28 d"
+  seed: 20261214
+
+outputs:
+  event_log: jsonl

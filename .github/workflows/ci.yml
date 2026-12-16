@@ -23,15 +23,15 @@ jobs:
       - run: cargo test --workspace
       - name: Validate example models
         run: |
-          for model in examples/*.yaml; do
-            case "$model" in *.layout.yaml|*/templates.yaml) continue ;; esac
+          for model in examples/*.yaml examples/templates/*/model.yaml; do
+            case "$model" in *.layout.yaml) continue ;; esac
             cargo run -q -- validate "$model"
           done
       - name: Test example models (their expected results)
         run: |
           models=()
-          for model in examples/*.yaml; do
-            case "$model" in *.layout.yaml|*/templates.yaml) continue ;; esac
+          for model in examples/*.yaml examples/templates/*/model.yaml; do
+            case "$model" in *.layout.yaml) continue ;; esac
             models+=("$model")
           done
           cargo run -q --release -- test "${models[@]}" --output-dir "$RUNNER_TEMP/test-results"

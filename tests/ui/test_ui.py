@@ -32,6 +32,21 @@ def from_template(template, id=None):
         data=json.dumps({"id": id or template, "template": template}).encode(), headers={"content-type": "application/json"})
     urllib.request.urlopen(request).close()
 
+def from_fixture(fixture, id=None):
+    """Creates a project from tests/ui/fixtures/<fixture>.json through the API: a blank
+    project, then one saved version with the fixture's model, layout, decisions,
+    results and pages, published. The sessions that edit a model use these, so
+    the templates can change without changing the sessions."""
+    fx = json.load(open(os.path.join(os.path.dirname(__file__), "fixtures", fixture + ".json")))
+    def post(path, body):
+        request = urllib.request.Request(url + path, method="POST", data=json.dumps(body).encode(), headers={"content-type": "application/json"})
+        urllib.request.urlopen(request).close()
+    id = id or fixture
+    post("/api/v1/projects", {"id": id, "name": fx["name"]})
+    post(f"/api/v1/projects/{id}/save", {"changes": fx["changes"], "layout": fx["layout"], "decisions": fx["decisions"],
+        "results": fx["results"], "pages": fx["pages"], "message": "Started from a fixture"})
+    post(f"/api/v1/projects/{id}/publish", {})
+
 def leaving_asks():
     """Whether leaving the page now would ask first (the page cancels beforeunload)."""
     return b.js("const e = new Event('beforeunload', {cancelable: true}); window.dispatchEvent(e); return e.defaultPrevented")
@@ -53,10 +68,12 @@ b.wait("return document.querySelectorAll('.choice').length === 2")
 check(choices() == ["Blank", "Bank branch"], f"search: {choices()}")
 check(b.js("return document.activeElement.id") == "template-search", "typing keeps the focus")
 set_value("template-search", "", "input")
-b.js("document.querySelector('[data-tag=manufacturing]').click()")
-b.js("document.querySelector('[data-tag=rework]').click()")
+b.js("document.querySelector('[data-tag=failures]').click()")
+b.js("document.querySelector('[data-tag=attributes]').click()")
 b.wait("return document.querySelectorAll('.choice').length === 3")
-check(choices() == ["Blank", "Washing machine assembly line", "Two cells"], f"tags: {choices()}")
+check(choices() == ["Blank", "Two cells", "Washing machine assembly line"], f"tags: {choices()}")
+kinds = b.js("return [...document.querySelectorAll('.choices .kind h4')].map(x => x.textContent)")
+check(kinds == ["Learn a concept", "Complete projects"], f"two kinds of template: {kinds}")
 b.screenshot(f"{out}/0-first-run.png")
 
 # The sessions below use two of the templates.
@@ -654,7 +671,7 @@ b.wait("return document.querySelector('.notice')?.textContent.includes('Packing 
 check(b.js(f"return {card('packing-line')}") is None, "deleted")
 
 # --- New project from a template: published right away, a free address. ---------
-from_template("bank-branch")
+from_fixture("bank-branch")
 b.go(url + "/")
 b.wait("return document.getElementById('new-project') !== null")
 b.js("document.getElementById('new-project').click()")
@@ -1256,7 +1273,7 @@ check(("exit", "value-added share") in names, f"value-added results offered: {[n
 # With costs too, each part's cost is split the same way (issue #187): on a fresh copy of the
 # bank, serving adds value, staff cost by the hour and a customer's wait has a cost.
 check(("exit", "value-added time") in names, "value-added rows")
-from_template("bank-branch", "bank-costs")
+from_fixture("bank-branch", "bank-costs")
 b.go(url + "/modeling?project=bank-costs")
 b.wait("return document.querySelector('.diagram > svg') !== null", 10)
 b.js("""batch(() => {
@@ -1420,7 +1437,7 @@ tree = json.load(urllib.request.urlopen(url + "/api/v1/projects/tables-line"))["
 check(tree["tables"] == {"machines": {"file": "data/machines.csv", "key": "type"}}, f"table saved: {tree.get('tables')}")
 check(tree["servers"]["lathe"]["process_time"] == "machines.lathe", f"process time: {tree['servers']['lathe']['process_time']}")
 # --- Walking units (issue #189): a teller also staffs the kiosk, and walks between them.
-from_template("bank-branch", "walk-bank")
+from_fixture("bank-branch", "walk-bank")
 b.go(url + "/modeling?project=walk-bank")
 b.wait("return document.querySelector('.diagram > svg') !== null", 10)
 b.js("setChange('servers.kiosk.needs', { teller: 1 })")
@@ -1444,7 +1461,7 @@ detail = json.load(urllib.request.urlopen(url + "/api/v1/projects/walk-bank"))
 offered = [m["measure"] for m in detail.get("measures", []) if m["object"] == "teller"]
 check("walking" in offered and "meters walked" in offered, f"walking results: {offered}")
 # --- Preemption (issue #191): priority customers take a counter from a quick one.
-from_template("bank-branch", "preempt-bank")
+from_fixture("bank-branch", "preempt-bank")
 b.go(url + "/modeling?project=preempt-bank")
 b.wait("return document.querySelector('[data-connection=teller_line]') !== null", 10)
 b.js("setChange('queues.teller_line.patience', null)")
@@ -1461,7 +1478,7 @@ detail = json.load(urllib.request.urlopen(url + "/api/v1/projects/preempt-bank")
 check(detail["tree"]["queues"]["teller_line"].get("preempts") is True, f"saved: {detail['tree']['queues']['teller_line']}")
 check(("tellers", "preempted") in [(m["object"], m["measure"]) for m in detail.get("measures", [])], "preemptions offered as a result")
 # --- Match and Search (issue #223): two queues held until matched, and an order by a formula.
-from_template("bank-branch", "match-bank")
+from_fixture("bank-branch", "match-bank")
 b.go(url + "/modeling?project=match-bank")
 b.wait("return document.querySelector('[data-connection=teller_line]') !== null", 10)
 b.js("document.querySelector('[data-connection=teller_line]').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
@@ -1660,7 +1677,7 @@ check(b.js("return document.querySelector('.definition h3 .help-link')?.href") =
 b.screenshot(f"{out}/44-definitions-help.png")
 # --- The animation skips quiet time (#229): the branch opens at 10:00, so at 60×
 # it would show an empty branch for ten minutes.
-from_template("bank-branch", "quiet-bank")
+from_fixture("bank-branch", "quiet-bank")
 b.go(url + "/modeling?project=quiet-bank")
 b.wait("return document.getElementById('run') !== null && typeof setChange === 'function'", 10)
 b.js("setChange('experiment.replications', 2)")

@@ -1,0 +1,18 @@
+# Visual layout for model.yaml (meters, Y up). The mills side by side, the
+# source splitting the flow on the left and inspection merging it on the right.
+model: model.yaml
+units: m
+
+objects:
+  arrivals: { position: [0, 0, 0], model: dock }
+  mill_a:   { position: [8, 0, -3], model: mill }
+  mill_b:   { position: [8, 0, 3], model: mill }
+  inspect:  { position: [16, 0, 0], model: workstation }
+  shipping: { position: [24, 0, 0], model: dock }
+
+conveyors:
+  c_a:      { path: [[0.7, 0, -0.3], [0.7, 0, -3], [7.3, 0, -3]] }          # 2.7 + 6.6
+  c_b:      { path: [[0.7, 0, 0.3], [0.7, 0, 3], [7.3, 0, 3]] }             # 2.7 + 6.6
+  c_a_out:  { path: [[8.7, 0, -3], [15.3, 0, -3], [15.3, 0, -0.7]] }        # 6.6 + 2.3
+  c_b_out:  { path: [[8.7, 0, 3], [15.3, 0, 3], [15.3, 0, 0.7]] }           # 6.6 + 2.3
+  c_ship:   { path: [[16.7, 0, 0], [23.3, 0, 0]] }                          # 6.6

@@ -1,0 +1,80 @@
+# The project file of the supermarket template, as `simulancer serve`
+# creates it: which file is the model, and what the Simulation page lets
+# people change and read.
+
+format: simulancer-project/0.1
+name: Supermarket
+description: Checkouts of a supermarket, with express, regular and self-checkout lanes, customers who join the shortest line they may use, lanes that open by period, and an extra lane opened when lines get long.
+model: model.yaml
+
+# What can be changed on the Simulation page.
+decisions:
+  lanes_morning:
+    label: Regular lanes open, 08:00 to 12:00
+    description: One fewer from 10:00 to 11:00, while the morning shift takes its breaks.
+    path: variables.lanes_morning
+    min: 1
+    max: 5
+  lanes_midday:
+    label: Regular lanes open, 12:00 to 15:00
+    path: variables.lanes_midday
+    min: 1
+    max: 5
+  lanes_afternoon:
+    label: Regular lanes open, 15:00 to 17:00
+    description: One fewer from 16:00 to 17:00, while the evening shift takes its breaks.
+    path: variables.lanes_afternoon
+    min: 1
+    max: 5
+  lanes_evening:
+    label: Regular lanes open, 17:00 to 21:00
+    path: variables.lanes_evening
+    min: 1
+    max: 5
+  lanes_late:
+    label: Regular lanes open, 21:00 to 22:00
+    path: variables.lanes_late
+    min: 1
+    max: 5
+  express:
+    label: Express lane (10 items or fewer)
+    choices:
+      open:
+        label: Open all day
+      closed:
+        label: Closed
+        changes: { variables.express_on: 0 }
+  self_checkout:
+    label: Self-checkouts (20 items or fewer)
+    choices:
+      four_one:
+        label: 4 stations, 1 attendant
+      six_one:
+        label: 6 stations, 1 attendant
+        changes: { servers.self_checkout.capacity: 6, variables.self_stations: 6, servers.help.capacity: 6 }
+      six_two:
+        label: 6 stations, 2 attendants
+        changes: { servers.self_checkout.capacity: 6, variables.self_stations: 6, servers.help.capacity: 6, resources.attendant.capacity: 2, variables.attendants: 2 }
+      closed:
+        label: Closed (no attendant)
+        changes: { variables.self_on: 0, variables.attendants: 0 }
+  extra_at:
+    label: Open the extra lane when every regular line has this many customers
+    description: Counting the customer being served. 10 is about never.
+    path: variables.extra_at
+    min: 2
+    max: 10
+
+# What the Simulation page shows, and which way is better.
+results:
+  - { label: Wait for a regular lane (lane 1), object: line_lane_1, measure: waiting time, better: lower }
+  - { label: Served within 5 minutes (lane 1), object: line_lane_1, measure: within target wait, better: higher }
+  - { label: Wait at the extra lane, object: line_lane_6, measure: waiting time, better: lower }
+  - { label: Wait for the express lane, object: line_express, measure: waiting time, better: lower }
+  - { label: Wait for a self-checkout, object: line_self, measure: waiting time, better: lower }
+  - { label: Customers who walked out (per week), object: walked_out, measure: throughput, better: lower }
+  - { label: Customers served at the extra lane (per week), object: lane_6_done, measure: throughput }
+  - { label: Cashier busy (lane 1), object: lane_1, measure: busy }
+  - { label: Tills serving at once, object: checkouts_busy, measure: mean }
+  - { label: Attendant busy, object: attendant, measure: busy }
+  - { label: Staff cost per week (R$), object: staff_cost, measure: mean, better: lower }

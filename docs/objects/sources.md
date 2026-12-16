@@ -10,7 +10,7 @@ Where parts come into the model: orders, raw material, trucks at a dock, custome
     2. In its *Arrivals* section: what it *Creates* (one part type, or shares of several), *How parts arrive* (a time between arrivals, arrivals per hour by time of day, arrival times from a data file, or restocking a queue), *Parts per arrival*, and a schedule for when *Parts arrive*.
     3. *Flow* says what happens *When the conveyor is full* and, with several ways out, how parts are sent. *Attributes* (or *Sets and signals*) and *Cost* are there when needed.
 
-    [![The bank template's door: customers of three types, arriving by time of day](../images/objects/sources.webp)](../images/objects/sources.webp)
+    [![The bank template's door: customers for five services, arriving by time of day](../images/objects/sources.webp)](../images/objects/sources.webp)
 
 === "YAML"
 
