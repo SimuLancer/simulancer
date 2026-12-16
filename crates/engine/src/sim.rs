@@ -409,6 +409,12 @@ impl ConveyorState {
         if self.occupancy() >= c.capacity as usize {
             return false;
         }
+        // Queues and transports have no length: every part is at the end,
+        // and there's always room behind the last one (issue #307: walking a
+        // long line on every event made a run's time grow with its square).
+        if no_length(c) {
+            return true;
+        }
         match self.positions(c, now).last() {
             None => true,
             Some(last) => last >= c.spacing - EPS,
@@ -431,6 +437,12 @@ impl ConveyorState {
             .next()
             .is_some_and(|head| head >= c.length - EPS)
     }
+}
+
+/// A connection without a length (a queue or a transport): its parts are
+/// all at its end, one behind the other, and never move.
+fn no_length(c: &Conveyor) -> bool {
+    c.length == 0.0 && c.spacing == 0.0
 }
 
 /// The earliest time at which something moving at `speed` has covered `meters`.
@@ -2213,10 +2225,13 @@ impl<'a, O: Observer> Sim<'a, O> {
         // as `positions`, done in place.
         let now = self.now;
         let state = &mut self.conveyors[conveyor];
-        let positions: Vec<f64> = state.positions(c, now).collect();
-        for (p, pos) in state.belt.iter_mut().zip(positions) {
-            p.pos = pos;
-            p.since = now;
+        // Without a length, everyone is at the end already: nothing to move.
+        if !no_length(c) {
+            let positions: Vec<f64> = state.positions(c, now).collect();
+            for (p, pos) in state.belt.iter_mut().zip(positions) {
+                p.pos = pos;
+                p.since = now;
+            }
         }
         // A non-accumulating belt moves again.
         state.stopped_at = None;
