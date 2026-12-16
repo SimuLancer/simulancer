@@ -37,11 +37,12 @@ pub const IMAGES_DIR: &str = "docs/images";
 
 /// An image's content type, if `name` is one the documentation can show: a
 /// PNG, JPEG, GIF or WebP file named like `line-3.png` (lowercase letters,
-/// digits, `-` and `_`). SVG isn't one: it can carry scripts.
+/// digits, `-` and `_`), the extension in any case (`.PNG` as a camera
+/// writes it). SVG isn't one: it can carry scripts.
 pub fn image_type(name: &str) -> Option<&'static str> {
     let (stem, ext) = name.rsplit_once('.')?;
     let stem_ok = valid_id(stem);
-    let kind = match ext {
+    let kind = match ext.to_ascii_lowercase().as_str() {
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
         "gif" => "image/gif",
@@ -860,6 +861,15 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         Projects::new(root)
+    }
+
+    #[test]
+    fn image_names_take_the_extension_in_any_case() {
+        assert_eq!(image_type("plan.png"), Some("image/png"));
+        assert_eq!(image_type("plan.PNG"), Some("image/png"));
+        assert_eq!(image_type("photo.JpG"), Some("image/jpeg"));
+        assert_eq!(image_type("Plan.png"), None);
+        assert_eq!(image_type("plan.SVG"), None);
     }
 
     #[test]

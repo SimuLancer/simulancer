@@ -381,6 +381,9 @@ impl Parser<'_> {
             self.pos += ".parts".len();
             return Ok((Expr::Variable(self.names.variables.len() + i), Kind::Number));
         }
+        if self.rest().starts_with(".parts") {
+            return Err(self.no_such_object(&word));
+        }
         let known: Vec<String> = self
             .names
             .attributes
@@ -407,6 +410,27 @@ impl Parser<'_> {
                 known.join(", ")
             }
         ))
+    }
+
+    /// `word.parts` where `word` isn't an object a formula can read.
+    fn no_such_object(&self, word: &str) -> String {
+        let counts = self.names.counts;
+        if counts.is_empty() {
+            return format!(
+                "`{word}.parts` in `{}`: the parts in an object can be read only in a measure followed over time (`track`)",
+                self.whole()
+            );
+        }
+        let hint = crate::messages::did_you_mean(word, counts)
+            .map(|c| format!(": did you mean `{c}`?"))
+            .unwrap_or_else(|| {
+                let known: Vec<String> = counts.iter().map(|n| format!("`{n}`")).collect();
+                format!(" (servers and connections: {})", known.join(", "))
+            });
+        format!(
+            "no server or connection is called `{word}` in `{}`{hint}",
+            self.whole()
+        )
     }
 
     /// After a table's name: `.column`, the column's value for the part.

@@ -1283,7 +1283,9 @@ fn costs_take_only_their_objects_rates() {
     );
     let unknown = errors(&with("{ per_hour: 1, hourly: 2 }"));
     assert!(
-        unknown[0].1.contains("unknown field `hourly`"),
+        unknown[0]
+            .1
+            .contains("`hourly` isn't a setting here: it takes `per_hour`"),
         "{unknown:?}"
     );
     // A source takes `per_order` only when it restocks.

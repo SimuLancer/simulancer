@@ -379,6 +379,8 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         let hold = match (&q.hold, matched.get(name.value.as_str())) {
             (_, Some(&m)) => Some(Some(Hold::Match(m))),
             (None, None) => Some(None),
+            // A match with errors: they were reported with the match.
+            (Some(h), None) if h.value.matches.is_some() => None,
             (Some(h), None) => b.hold(name, h, &signal_names, &variable_names).map(|hold| {
                 if let Hold::Signal { signal, .. } = hold {
                     awaited[signal] = true;
@@ -2988,7 +2990,20 @@ impl Builder<'_> {
             }
             let by = match &h.by {
                 None => Some(None),
-                Some(b) => self.attribute(b, names).map(Some),
+                Some(b) => match self.attribute(b, names) {
+                    // Two parts almost never get somewhere at the same microsecond.
+                    Some(a) if names.attributes[a].1 == FormulaKind::Time => {
+                        self.error(
+                            b,
+                            format!(
+                                "queue `{}` can't match by `{}`: it holds a time, and two parts almost never have the same time to the microsecond, so none would ever go on. Match by a number they share, like an order number",
+                                name.value, b.value
+                            ),
+                        );
+                        None
+                    }
+                    a => a.map(Some),
+                },
             };
             let (true, Some(by)) = (ok, by) else { continue };
             let m = matches.len();

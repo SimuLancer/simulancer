@@ -60,6 +60,8 @@ pub struct RunOutcome {
     pub logged_replication: Option<u32>,
     /// How much the observed data adds to the uncertainty, when asked for.
     pub uncertainty: Option<InputUncertainty>,
+    /// Mistakes in the model the results show ([`crate::after_run`]).
+    pub warnings: Vec<String>,
 }
 
 pub fn execute(model: &Model, options: &RunOptions, out_dir: &Path) -> Result<RunOutcome, String> {
@@ -144,6 +146,7 @@ pub fn execute(model: &Model, options: &RunOptions, out_dir: &Path) -> Result<Ru
     }
     let (results, series): (Vec<_>, Vec<_>) = results.into_iter().unzip();
     let warmup = warmup::check(&spec, &series);
+    let warnings = crate::after_run::warnings(&spec, &results, crate::duration);
     let elapsed = started.elapsed();
 
     let measures: Vec<_> = measures::collect(&spec, &model.outputs, &results)
@@ -182,6 +185,7 @@ pub fn execute(model: &Model, options: &RunOptions, out_dir: &Path) -> Result<Ru
         observations: &observations,
         line: line.as_ref(),
         uncertainty: uncertainty.as_ref(),
+        warnings: &warnings,
     };
     let mut files = vec![
         write("report.html", &|p| {
@@ -218,6 +222,7 @@ pub fn execute(model: &Model, options: &RunOptions, out_dir: &Path) -> Result<Ru
         files,
         logged_replication: log_events.then_some(options.log_replication),
         uncertainty,
+        warnings,
     })
 }
 

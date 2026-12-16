@@ -254,4 +254,17 @@ fn match_errors() {
         err(m.replace("match: [orders_in]", "match: [orders_in], signal: x"))
             .contains("give one of them")
     );
+    // One error each, not a second one about signals and conditions.
+    for wrong in ["match: [nowhere]", "match: [orders_in], signal: x"] {
+        let e = err(m.replace("match: [orders_in]", wrong));
+        assert_eq!(e.lines().count(), 1, "{e}");
+    }
+    // A time never matches to the microsecond.
+    let by_time = m
+        .replace(
+            "  size: { default: 0 }",
+            "  size: { default: 0 }\n  due: { default: \"0 s\" }",
+        )
+        .replace("match: [orders_in]", "match: [orders_in], by: due");
+    assert!(err(by_time).contains("can't match by `due`: it holds a time"));
 }

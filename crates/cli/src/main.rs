@@ -1,3 +1,4 @@
+mod after_run;
 mod calibrate;
 mod columnar;
 mod compare;
@@ -706,6 +707,9 @@ fn run(args: &RunArgs) -> Result<(), String> {
     }
     for o in overload::check(&model.spec) {
         println!("\nwarning: {}", o.text(duration));
+    }
+    for w in &outcome.warnings {
+        println!("\nwarning: {w}");
     }
     if !outcome.expectations.is_empty() {
         print!("\n{}", expectations_text(&outcome.expectations));
