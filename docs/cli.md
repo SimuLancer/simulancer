@@ -123,6 +123,7 @@ Usage: simulancer serve [OPTIONS]
 Options:
       --data <DATA>                Data folder: `projects/` (one git repository per project), `scenarios/` (managers' scenarios) and `runs/`. Created if missing. A new one starts with no projects [default: data]
       --host <HOST>                Address to listen on. The default only accepts connections from this machine; use 0.0.0.0 to serve other machines (behind IT's proxy) [default: 127.0.0.1]
+      --allowed-host <NAME>        A name people reach the server by, such as the proxy's public name (repeat it, or separate names with commas). The server answers only requests for its IP address, `localhost` and these names, so a page on another site can't reach it by pointing a name of its own at it
       --port <PORT>                [default: 8080]
   -t, --threads <THREADS>          Threads per run [default: all CPU cores]
       --role-header <ROLE_HEADER>  Turns roles on: the header the reverse proxy sets with the user's groups (e.g. `X-Forwarded-Groups`). Users in a modeler group can build and publish models; everyone else only builds and compares scenarios. Without it, everyone can do everything

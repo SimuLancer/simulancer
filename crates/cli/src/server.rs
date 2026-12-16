@@ -36,6 +36,7 @@ use crate::compare::compare_pair;
 use crate::decisions::{self, Better, Exposed, Target};
 use crate::docs_site;
 use crate::fit;
+use crate::guard::{self, Hosts};
 use crate::markdown;
 use crate::measures::{self, Measure};
 use crate::output::layout_json;
@@ -61,6 +62,12 @@ pub struct ServeArgs {
     /// machine; use 0.0.0.0 to serve other machines (behind IT's proxy).
     #[arg(long, default_value = "127.0.0.1")]
     host: IpAddr,
+    /// A name people reach the server by, such as the proxy's public name
+    /// (repeat it, or separate names with commas). The server answers only
+    /// requests for its IP address, `localhost` and these names, so a page on
+    /// another site can't reach it by pointing a name of its own at it.
+    #[arg(long, value_name = "NAME", value_delimiter = ',')]
+    allowed_host: Vec<String>,
     #[arg(long, default_value_t = 8080)]
     port: u16,
     /// Threads per run [default: all CPU cores].
@@ -293,8 +300,13 @@ pub fn serve(args: &ServeArgs) -> Result<(), String> {
             r.header
         );
     }
+    let hosts = Hosts::new(&args.allowed_host)?;
+    if !hosts.names().is_empty() {
+        println!("also answering to {}", hosts.names().join(", "));
+    }
     let state = AppState::start(projects, scenarios, runs_dir, thread_count(args.threads))
         .with_roles(roles)
+        .with_hosts(hosts)
         .with_limits(Limits {
             replications: args.max_replications,
             simulated_days: args.max_simulated_days,
@@ -419,8 +431,42 @@ pub fn router(state: Arc<AppState>) -> Router {
             Arc::clone(&state),
             enforce_roles,
         ))
+        .layer(axum::middleware::from_fn_with_state(
+            Arc::clone(&state),
+            keep_other_sites_out,
+        ))
         .layer(CompressionLayer::new())
         .with_state(state)
+}
+
+/// Answers only requests for a name the server knows, takes changes only
+/// from its own pages, and lets no other site frame them (see `guard`).
+async fn keep_other_sites_out(
+    State(state): State<Arc<AppState>>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let authority = request
+        .headers()
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .map(str::to_string)
+        .or_else(|| request.uri().authority().map(|a| a.to_string()));
+    let refused = {
+        let hosts = state.hosts.lock().expect("hosts lock");
+        guard::refusal(
+            &hosts,
+            request.method(),
+            authority.as_deref(),
+            request.headers(),
+        )
+    };
+    let mut response = match refused {
+        Some(message) => error(StatusCode::FORBIDDEN, message),
+        None => next.run(request).await,
+    };
+    guard::protect(response.headers_mut());
+    response
 }
 
 /// With roles on, keeps deciders to what they may do, and tells handlers
@@ -589,6 +635,8 @@ pub struct AppState {
     /// The built documentation next to the binary, served at `/docs/`.
     docs: Mutex<Option<PathBuf>>,
     limits: Mutex<Limits>,
+    /// The names it answers to besides addresses and `localhost`.
+    hosts: Mutex<Hosts>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -701,6 +749,7 @@ impl AppState {
             roles: Mutex::new(None),
             docs: Mutex::new(docs_site::beside_executable()),
             limits: Mutex::new(Limits::default()),
+            hosts: Mutex::new(Hosts::default()),
         });
         let worker = Arc::clone(&state);
         thread::spawn(move || {
@@ -804,6 +853,11 @@ impl AppState {
     }
 
     /// Turns roles on (or off, with None).
+    pub fn with_hosts(self: Arc<Self>, hosts: Hosts) -> Arc<Self> {
+        *self.hosts.lock().expect("hosts lock") = hosts;
+        self
+    }
+
     pub fn with_roles(self: Arc<Self>, roles: Option<Roles>) -> Arc<Self> {
         *self.roles.lock().expect("roles lock") = roles;
         self
@@ -4496,6 +4550,106 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A request with the headers a browser sends.
+    async fn from_browser(
+        app: &Router,
+        method: &str,
+        uri: &str,
+        headers: &[(&str, &str)],
+    ) -> (StatusCode, axum::http::HeaderMap, String) {
+        let mut request = Request::builder().method(method).uri(uri);
+        for (k, v) in headers {
+            request = request.header(*k, *v);
+        }
+        let response = app
+            .clone()
+            .oneshot(request.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let (status, headers) = (response.status(), response.headers().clone());
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, headers, String::from_utf8_lossy(&bytes).into())
+    }
+
+    #[tokio::test]
+    async fn keeps_other_websites_out() {
+        let (app, root) = app("other-sites");
+        let local = ("host", "localhost:8080");
+        // A name pointed at the server by another site (DNS rebinding).
+        let (status, _, body) = from_browser(
+            &app,
+            "GET",
+            "/api/v1/projects",
+            &[("host", "evil.example:8080")],
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert!(body.contains("--allowed-host evil.example"), "{body}");
+        let (status, _, _) = from_browser(&app, "GET", "/", &[("host", "192.168.0.60:8095")]).await;
+        assert_eq!(status, StatusCode::OK);
+        // A form on another site, posting without asking first.
+        let archive = "/api/v1/projects/two-cells/archive";
+        let (status, _, body) = from_browser(
+            &app,
+            "POST",
+            archive,
+            &[
+                local,
+                ("origin", "https://evil.example"),
+                ("sec-fetch-site", "cross-site"),
+            ],
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        let (_, list) = call(&app, "GET", "/api/v1/projects", None).await;
+        assert!(
+            list.to_string().contains("two-cells"),
+            "archived anyway: {list}"
+        );
+        // The server's own page, and a script.
+        let (status, _, body) = from_browser(
+            &app,
+            "POST",
+            archive,
+            &[
+                local,
+                ("origin", "http://localhost:8080"),
+                ("sec-fetch-site", "same-origin"),
+            ],
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, _, body) =
+            from_browser(&app, "POST", "/api/v1/projects/two-cells/restore", &[]).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        // No other site may frame the pages; the report frame is the server's own.
+        let (_, headers, _) = from_browser(&app, "GET", "/modeling", &[local]).await;
+        assert_eq!(headers[header::X_FRAME_OPTIONS], "SAMEORIGIN");
+        assert_eq!(
+            headers[header::CONTENT_SECURITY_POLICY],
+            "frame-ancestors 'self'"
+        );
+        assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+        // Behind a proxy that passes its public name.
+        let proxied = router(
+            AppState::start(
+                Projects::new(root.join("projects")),
+                Scenarios::new(root.join("scenarios")),
+                root.join("runs"),
+                1,
+            )
+            .with_hosts(Hosts::new(&["simulator.example.com".into()]).unwrap()),
+        );
+        let (status, _, body) = from_browser(
+            &proxied,
+            "GET",
+            "/api/v1/projects",
+            &[("host", "simulator.example.com")],
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
     }
 
     #[tokio::test]

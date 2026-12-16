@@ -22,6 +22,7 @@ Group=simulancer
 # Creates /var/lib/simulancer, owned by the user above.
 StateDirectory=simulancer
 Environment=HOME=/var/lib/simulancer
+# Behind deploy/nginx.conf, add the name people use: --allowed-host simulator.example.com
 ExecStart=/usr/local/bin/simulancer serve --data /var/lib/simulancer --host 127.0.0.1 --port 8080
 Restart=on-failure
 
