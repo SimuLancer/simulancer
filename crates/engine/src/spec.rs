@@ -645,7 +645,8 @@ pub struct Server {
 
 /// Which part types can get to each object (indexed by object, then by
 /// [`Spec::entities`]): what sources create, followed through `by_type`
-/// routes and assemblies (which send out what they make).
+/// routes, `by_condition` routes that test the type (`type == loan`) and
+/// assemblies (which send out what they make).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TypesAt {
     pub sources: Vec<Vec<bool>>,
@@ -656,6 +657,32 @@ pub struct TypesAt {
 }
 
 impl Spec {
+    /// Where a part of type `e` at `node` can go next: the type it leaves
+    /// as (an assembly sends out what it makes, a split what it splits
+    /// into) and the conveyors it may take, following `by_type` routes and
+    /// `by_condition` routes that test the type. `None` at a sink.
+    pub fn ways_out(&self, node: Node, e: usize) -> Option<(usize, Vec<usize>)> {
+        let (outputs, routing, e) = match node {
+            Node::Source(i) => (&self.sources[i].outputs, &self.sources[i].routing, e),
+            Node::Server(i) => {
+                let s = &self.servers[i];
+                let out = match (&s.splits_into, &s.kind) {
+                    (Some((into, _)), _) => *into,
+                    (None, ServerKind::Assembly { makes, .. }) => *makes,
+                    _ => e,
+                };
+                (&s.outputs, &s.routing, out)
+            }
+            Node::Sink(_) => return None,
+        };
+        let next = match routing {
+            Routing::ByType(routes) => routes.get(e).copied().flatten().into_iter().collect(),
+            Routing::ByCondition(routes) => routes_for_type(routes, e),
+            _ => outputs.clone(),
+        };
+        Some((e, next))
+    }
+
     pub fn types_at(&self) -> TypesAt {
         let n = self.entities.len();
         let mut at = TypesAt {
@@ -672,24 +699,8 @@ impl Spec {
             }
         }
         while let Some((node, e)) = stack.pop() {
-            let (outputs, routing, e) = match node {
-                Node::Source(i) => (&self.sources[i].outputs, &self.sources[i].routing, e),
-                Node::Server(i) => {
-                    let s = &self.servers[i];
-                    // An assembly sends out what it makes, whatever came in;
-                    // a split, what it splits into.
-                    let out = match (&s.splits_into, &s.kind) {
-                        (Some((into, _)), _) => *into,
-                        (None, ServerKind::Assembly { makes, .. }) => *makes,
-                        _ => e,
-                    };
-                    (&s.outputs, &s.routing, out)
-                }
-                Node::Sink(_) => continue,
-            };
-            let next: Vec<usize> = match routing {
-                Routing::ByType(routes) => routes.get(e).copied().flatten().into_iter().collect(),
-                _ => outputs.clone(),
+            let Some((e, next)) = self.ways_out(node, e) else {
+                continue;
             };
             for c in next {
                 at.conveyors[c][e] = true;
@@ -705,6 +716,51 @@ impl Spec {
             }
         }
         at
+    }
+}
+
+/// The routes of a `by_condition` routing a part of type `e` may take: in
+/// order, up to the first whose condition surely holds for it. A condition
+/// that only tests the type (`type == loan`) decides; one that tests
+/// anything else might go either way, so its route is kept and the search
+/// goes on.
+fn routes_for_type(routes: &[(Option<Expr>, usize)], e: usize) -> Vec<usize> {
+    let mut taken = Vec::new();
+    for (condition, c) in routes {
+        match condition
+            .as_ref()
+            .map_or(Some(true), |x| x.holds_for_type(e))
+        {
+            Some(false) => {}
+            Some(true) => {
+                taken.push(*c);
+                break;
+            }
+            None => taken.push(*c),
+        }
+    }
+    taken
+}
+
+impl Expr {
+    /// Whether a truth formula holds for every part of type `e` (`Some(true)`),
+    /// for none (`Some(false)`), or depends on more than the type (`None`).
+    fn holds_for_type(&self, e: usize) -> Option<bool> {
+        match self {
+            Expr::IsType(t) => Some(*t == e),
+            Expr::Not(x) => x.holds_for_type(e).map(|b| !b),
+            Expr::Binary(BinaryOp::And, a, b) => match (a.holds_for_type(e), b.holds_for_type(e)) {
+                (Some(false), _) | (_, Some(false)) => Some(false),
+                (Some(true), Some(true)) => Some(true),
+                _ => None,
+            },
+            Expr::Binary(BinaryOp::Or, a, b) => match (a.holds_for_type(e), b.holds_for_type(e)) {
+                (Some(true), _) | (_, Some(true)) => Some(true),
+                (Some(false), Some(false)) => Some(false),
+                _ => None,
+            },
+            _ => None,
+        }
     }
 }
 

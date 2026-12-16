@@ -1658,3 +1658,91 @@ fn resampling_the_observed_data() {
         other => panic!("{other:?}"),
     }
 }
+
+/// Two part types split by a type test or by type, each with its own way
+/// to the end (issue #320).
+const TWO_WAYS: &str = r#"
+format: simulancer/0.1
+name: bank
+entities: { cash: {}, loan: {} }
+resources: { ticket: { capacity: 3 } }
+sources:
+  door: { creates: { cash: 0.7, loan: 0.3 }, interarrival: "exponential(2 min)" }
+servers:
+  greeter:
+    process_time: "10 s"
+    TAKES
+    output:
+      ROUTING
+  teller: { process_time: { cash: "3 min" }, GIVES_TELLER }
+  advisor: { process_time: { loan: "20 min" }, GIVES_ADVISOR }
+queues:
+  line: { from: door, to: greeter }
+  to_teller: { from: greeter, to: teller }
+  to_advisor: { from: greeter, to: advisor }
+  out_teller: { from: teller, to: done }
+  out_advisor: { from: advisor, to: done }
+sinks: { done: {} }
+experiment: { replications: 2, run_length: "1 d", seed: 1 }
+"#;
+
+fn two_ways(takes: &str, routing: &str, gives_teller: &str) -> String {
+    TWO_WAYS
+        .replace("TAKES", takes)
+        .replace("ROUTING", routing)
+        .replace("GIVES_TELLER", gives_teller)
+        .replace(
+            "GIVES_ADVISOR",
+            if takes.is_empty() {
+                "gives_back: []"
+            } else {
+                "gives_back: [ticket]"
+            },
+        )
+}
+
+#[test]
+fn a_type_test_in_a_condition_narrows_the_part_types() {
+    let by_condition = "rule: by_condition\n      routes:\n        - { when: \"type == loan\", to: to_advisor }\n        - { to: to_teller }";
+    // The teller only sees cash, the advisor only loans: one process time each is enough.
+    load_str(&two_ways("", by_condition, "gives_back: []")).unwrap();
+    // Not equal, and the other way round.
+    let not_cash = "rule: by_condition\n      routes:\n        - { when: \"type != cash\", to: to_advisor }\n        - { to: to_teller }";
+    load_str(&two_ways("", not_cash, "gives_back: []")).unwrap();
+    // A condition on more than the type may send cash either way (loans
+    // always meet it).
+    let mixed = "rule: by_condition\n      routes:\n        - { when: \"type == loan or now > 1 h\", to: to_advisor }\n        - { to: to_teller }";
+    let found: Vec<String> = errors(&two_ways("", mixed, "gives_back: []"))
+        .into_iter()
+        .map(|e| e.1)
+        .collect();
+    assert_eq!(
+        found,
+        ["server `advisor` gets parts of type `cash`, but `process_time` has no time for them"]
+    );
+}
+
+#[test]
+fn a_carried_resource_is_followed_by_part_type() {
+    // Every part takes a ticket at the greeter, and each type has its own
+    // way out: the teller never sees a loan, so it gives the ticket back for
+    // cash and the advisor for loans, and neither needs the other's.
+    let by_type = "rule: by_type\n      routes: { cash: to_teller, loan: to_advisor }";
+    load_str(&two_ways(
+        "takes: { ticket: 1 }",
+        by_type,
+        "gives_back: [ticket]",
+    ))
+    .unwrap();
+    // Without the teller giving it back, cash leaves carrying it.
+    let found: Vec<String> = errors(&two_ways("takes: { ticket: 1 }", by_type, "gives_back: []"))
+        .into_iter()
+        .map(|e| e.1)
+        .collect();
+    assert!(
+        found
+            .iter()
+            .any(|m| m.contains("can reach `done` still carrying it")),
+        "{found:?}"
+    );
+}

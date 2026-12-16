@@ -60,6 +60,8 @@ How parts choose a way out of an object with several, and how a server chooses a
 
     Conditions are [formulas](../definitions/attributes.md) that compare (`<`, `<=`, `>`, `>=`, `==`, `!=`) and combine (`and`, `or`, `not`, parentheses), and can test the part's type: `type == frame`. They're checked when the part is ready to leave, after the server's `sets`. A draw in a condition (`uniform(0, 1) < 0.1`) is new for each part; to use one draw in several routes, set it into an attribute first, as the assembly-line template does.
 
+    A condition that tests only the type (`type == loan`, `type != cash`, or such tests joined by `and`/`or`) also tells the model which types go where: with `- { when: "type == loan", to: c_advisor }` and then `- { to: c_teller }`, the teller never sees a loan, so it needs a process time only for the other types. A condition that tests anything else might send any type either way.
+
 ## Input rules
 
 | `input` rule | The server takes |

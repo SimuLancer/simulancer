@@ -1446,6 +1446,7 @@ fn check_carried(spec: &Spec, raw: &RawModel) -> Result<(), Vec<Diagnostic>> {
             .iter()
             .any(|s| s.takes.iter().any(|t| t.0 == r))
     };
+    let types_at = spec.types_at();
     let mut carried = 0;
     for (r, (name, _)) in raw.resources.0.iter().enumerate() {
         if !taken(r) {
@@ -1525,18 +1526,30 @@ fn check_carried(spec: &Spec, raw: &RawModel) -> Result<(), Vec<Diagnostic>> {
             if server.gives_back.contains(&r) {
                 continue;
             }
-            // Every way out must pass a server that gives it back.
-            let mut stack = vec![i];
-            let mut seen = vec![false; spec.servers.len()];
-            seen[i] = true;
+            // Every way out must pass a server that gives it back, following
+            // each part type along the routes it can take.
+            let n = spec.entities.len();
+            let mut stack: Vec<(usize, usize)> = (0..n)
+                .filter(|&e| types_at.servers[i][e])
+                .map(|e| (i, e))
+                .collect();
+            let mut seen = vec![vec![false; n]; spec.servers.len()];
+            for &(_, e) in &stack {
+                seen[i][e] = true;
+            }
             let mut leak = None;
-            while let Some(s) = stack.pop() {
-                for &c in &spec.servers[s].outputs {
+            while let Some((s, e)) = stack.pop() {
+                let Some((e, next)) = spec.ways_out(Node::Server(s), e) else {
+                    continue;
+                };
+                for c in next {
                     match spec.conveyors[c].to {
                         Node::Sink(k) => leak = leak.or(Some(k)),
-                        Node::Server(t) if !seen[t] && !spec.servers[t].gives_back.contains(&r) => {
-                            seen[t] = true;
-                            stack.push(t);
+                        Node::Server(t)
+                            if !seen[t][e] && !spec.servers[t].gives_back.contains(&r) =>
+                        {
+                            seen[t][e] = true;
+                            stack.push((t, e));
                         }
                         _ => {}
                     }

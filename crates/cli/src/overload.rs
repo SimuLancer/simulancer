@@ -5,7 +5,11 @@
 //! arrivals (or a rate by time of day) and no schedule; routing that splits
 //! by fixed shares (one output, probabilities, in turn); servers that pass on
 //! what they take. A server's rate is its capacity over its mean process
-//! time, times its availability between failures. Where a rate can't be known
+//! time, times its availability between failures, and it passes on no more
+//! than that. A server where parts take a carried resource (`takes`) passes on
+//! no more than the resource's units can go round: each part holds them at
+//! least for the process times up to the server that gives them back. Where a
+//! rate can't be known
 //! (schedules, routing by room or by condition, assembly, loops), nothing is
 //! said rather than something wrong. Only a server fed by connections without
 //! a limit is checked: a limit makes the excess block or lose parts upstream,
@@ -114,6 +118,53 @@ fn server_rate(spec: &Spec, i: usize) -> Option<(f64, f64, f64)> {
     ))
 }
 
+/// A server's mean process time, for the carried-resource bound: zero when
+/// it differs by part type (a bound that's never too low).
+fn mean_time(spec: &Spec, i: usize) -> f64 {
+    match &spec.servers[i].process_time {
+        PerType::Same(d) => d.mean().max(0.0),
+        PerType::ByType(_) => 0.0,
+    }
+}
+
+/// Parts per hour that can go through server `i` while carrying the
+/// resources it takes (`takes`): each part holds the units from here to the
+/// server that gives them back, so at most units ÷ that time per hour. The
+/// time is the shortest way there, travel left out, so the bound is never
+/// too low. `None` when it takes nothing.
+fn carried_rate(spec: &Spec, i: usize) -> Option<f64> {
+    let n = spec.servers.len();
+    spec.servers[i]
+        .takes
+        .iter()
+        .filter_map(|&(r, units)| {
+            let holders = spec.resources[r].capacity / units.max(1);
+            // Shortest total process time from `i` to a server giving `r` back.
+            let mut best = vec![f64::INFINITY; n];
+            best[i] = mean_time(spec, i);
+            let mut done = vec![false; n];
+            let mut hold = None;
+            while let Some(s) = (0..n)
+                .filter(|&s| !done[s] && best[s].is_finite())
+                .min_by(|&a, &b| best[a].total_cmp(&best[b]))
+            {
+                done[s] = true;
+                if spec.servers[s].gives_back.contains(&r) {
+                    hold = Some(best[s]);
+                    break;
+                }
+                for &c in &spec.servers[s].outputs {
+                    if let Node::Server(t) = spec.conveyors[c].to {
+                        best[t] = best[t].min(best[s] + mean_time(spec, t));
+                    }
+                }
+            }
+            let hold = hold?;
+            (hold > 0.0).then(|| f64::from(holders) * 3600.0 / hold)
+        })
+        .reduce(f64::min)
+}
+
 /// The servers more parts reach than they can take, as far as the model says.
 pub fn check(spec: &Spec) -> Vec<Overload> {
     let mut flow: Vec<Option<f64>> = vec![None; spec.conveyors.len()];
@@ -147,7 +198,12 @@ pub fn check(spec: &Spec) -> Vec<Overload> {
             let passes_on = matches!(s.kind, ServerKind::Single | ServerKind::Batch(_))
                 && s.splits_into.is_none();
             if passes_on {
-                send(&mut flow, &s.outputs, &s.routing, total);
+                // No more than it can take, nor than its carried resources allow.
+                let out = [server_rate(spec, i).map(|r| r.0), carried_rate(spec, i)]
+                    .into_iter()
+                    .flatten()
+                    .fold(total, f64::min);
+                send(&mut flow, &s.outputs, &s.routing, out);
             }
         }
         if !changed {
@@ -262,6 +318,52 @@ sinks: { done: {} }
 experiment: { replications: 2, run_length: "1 d", seed: 1 }
 "#;
         assert!(overloads(two).is_empty());
+
+        // A machine carried from loading to unloading: one part at a time
+        // between them, so stock arriving every second piles up only in
+        // front of the loading, which a queue of 1 holds back.
+        let carried = r#"
+format: simulancer/0.1
+name: t
+entities: { part: {} }
+resources: { machine_a: { capacity: 1 } }
+sources:
+  stock: { creates: part, interarrival: "1 s" }
+servers:
+  load_a: { process_time: "1 min", takes: { machine_a: 1 } }
+  run_a: { process_time: "4 min" }
+  unload_a: { process_time: "1 min", gives_back: [machine_a] }
+queues:
+  q0: { from: stock, to: load_a, capacity: 1 }
+  q1: { from: load_a, to: run_a }
+  q2: { from: run_a, to: unload_a }
+  q3: { from: unload_a, to: done }
+sinks: { done: {} }
+experiment: { replications: 2, run_length: "1 d", seed: 1 }
+"#;
+        assert_eq!(
+            overloads(carried),
+            vec![],
+            "a carried machine paces its parts"
+        );
+        // A server passes on no more than it takes: after a machine that
+        // takes 50/h of the 60/h, a second one that takes 51/h keeps up.
+        let chain = model("72 s", "")
+            .replace("to: done }", "to: second }")
+            .replace(
+                "servers:\n",
+                "servers:\n  second: { process_time: \"70 s\" }\n",
+            )
+            .replace(
+                "sinks: { done: {} }",
+                "  last: { from: second, to: done }\nsinks: { done: {} }",
+            );
+        let found = overloads(&chain);
+        assert_eq!(
+            found.iter().map(|o| o.server.as_str()).collect::<Vec<_>>(),
+            ["machine"],
+            "{found:?}"
+        );
         // The first with room: shares unknown, so nothing is said.
         assert!(
             overloads(
