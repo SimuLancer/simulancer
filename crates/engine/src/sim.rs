@@ -165,6 +165,9 @@ struct SourceState {
     arrival_generation: u64,
     /// Replayed arrivals (`Arrivals::Trace`): the next one's index.
     trace_next: usize,
+    /// Replayed arrivals: when the pending one comes; `None` once the data
+    /// has no more.
+    trace_due: Option<SimTime>,
     created: u64,
     /// Created over the whole run (not reset after the warm-up): restocking
     /// counts it in the stock position.
@@ -722,6 +725,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 off_shift: false,
                 arrival_generation: 0,
                 trace_next: 0,
+                trace_due: None,
                 created: 0,
                 created_total: 0,
                 lost: 0,
@@ -1595,10 +1599,13 @@ impl<'a, O: Observer> Sim<'a, O> {
             Arrivals::Trace(times) => {
                 let s = &mut self.sources[source];
                 let Some(&t) = times.get(s.trace_next) else {
+                    s.trace_due = None;
                     return;
                 };
                 s.trace_next += 1;
-                duration(t).max(self.now)
+                let at = duration(t).max(self.now);
+                s.trace_due = Some(at);
+                at
             }
             Arrivals::Profile(periods) => {
                 // Thinning: candidates at the highest rate, each kept with
@@ -1840,7 +1847,15 @@ impl<'a, O: Observer> Sim<'a, O> {
                 match self.spec.conveyors[c].from {
                     Node::Source(src) => {
                         let source = &self.sources[src];
-                        if !source.off_shift || !source.held.is_empty() {
+                        // A source replaying arrival times has no shift: it
+                        // counts as still sending only for a part due now,
+                        // so its next arrival (after hours, or none left)
+                        // doesn't keep the server working.
+                        let sending = match &self.spec.sources[src].arrivals {
+                            Arrivals::Trace(_) => source.trace_due.is_some_and(|t| t <= self.now),
+                            _ => !source.off_shift,
+                        };
+                        if sending || !source.held.is_empty() {
                             return true;
                         }
                     }
