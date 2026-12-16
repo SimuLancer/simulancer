@@ -1,0 +1,56 @@
+# Failures: two machines in a row, each stopping in a different way.
+#
+#   orders ─> waiting ─> press ─> buffer (10) ─> trim ─> done ─> shipping
+#                          │                       │
+#              breaks down at random      changes its tool every 250 parts
+#              (MTBF 2 h of work,          (10 min)
+#               MTTR 12 min)
+#
+# The press runs at 60 parts per hour and gets 48: it is 80% busy before it
+# fails. Its availability is MTBF / (MTBF + MTTR) = 120 / 132 = 90.9%, so it can
+# make about 54.5 parts per hour, just above what arrives. Every number is
+# illustrative.
+
+format: simulancer/0.1
+name: failures
+description: A press that breaks down at random and a trimmer that changes its tool every 250 parts, with a small buffer between them.
+
+entities:
+  part: {}
+
+sources:
+  orders:
+    creates: part
+    interarrival: "exponential(1.25 min)"     # 48 parts per hour
+
+servers:
+  press:
+    process_time: "triangular(0.8 min, 1 min, 1.2 min)"   # 60 parts per hour while it works
+    failures:
+      - name: breakdown
+        uptime: "exponential(2 h)"                    # MTBF: hours of work between breakdowns
+        downtime: "lognormal(mean: 12 min, sd: 6 min)"  # MTTR: from the stop to the restart
+        counts: busy_time                             # wears only while pressing
+        on_failure: resume                            # the part in hand carries on after the repair
+
+  trim:
+    process_time: "0.9 min"                           # 66.7 parts per hour while it works
+    failures:
+      - name: tool_change
+        uptime: 250                                   # parts between tool changes
+        downtime: "uniform(8 min, 12 min)"
+        counts: parts
+
+queues:
+  waiting: { from: orders, to: press }                # no limit: orders pile up here
+  buffer:  { from: press, to: trim, capacity: 10 }    # the press is blocked when it's full
+  done:    { from: trim, to: shipping }
+
+sinks:
+  shipping: {}
+
+experiment:
+  replications: 40
+  warmup: "1 d"
+  run_length: "28 d"                                  # measured after the warm-up
+  seed: 20261213

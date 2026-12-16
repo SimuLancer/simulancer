@@ -444,12 +444,18 @@ fn place(node: Node) -> Place {
 }
 
 fn after(now: SimTime, meters: f64, speed: f64) -> SimTime {
-    let micros = (meters.max(0.0) / speed * 1e6).ceil();
+    // Cut like a drawn time: a trip past `SimTime::LONGEST` ends after any run.
+    let micros = (meters.max(0.0) / speed * 1e6)
+        .ceil()
+        .min(SimTime::LONGEST.as_micros() as f64);
     now + SimTime::from_micros(micros as i64)
 }
 
+/// A drawn time. A draw longer than `SimTime::LONGEST` (a typo like `1e14 min`, or
+/// a distribution's far tail) ends after any run, so it's cut there: the results are
+/// the same, and the clock can't overflow.
 fn duration(seconds: f64) -> SimTime {
-    SimTime::from_secs_f64(seconds.max(0.0))
+    SimTime::from_secs_f64(seconds.max(0.0).min(SimTime::LONGEST.as_secs_f64()))
 }
 
 /// The uptime until a failure's next occurrence: a time, or a number of parts.

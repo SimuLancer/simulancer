@@ -11,7 +11,7 @@
     --surface: #fcfcfb;
     --ink: #0b0b0b;
     --ink-2: #52514e;
-    --muted: #898781;
+    --muted: #6b6963;
     --grid: #e1e0d9;
     --axis: #c3c2b7;
     --ring: rgba(11, 11, 11, 0.10);
@@ -84,6 +84,9 @@
     box-shadow: 0 0 0 1px var(--ring);
     padding: 20px;
   }
+  .warnings { margin: 0; padding-left: 20px; }
+  .warnings li + li { margin-top: 8px; }
+  .warnings code { font-size: 13px; }
 
   .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
   .tile .label { color: var(--ink-2); font-size: 13px; }
@@ -313,6 +316,17 @@ function tileValue(text) {
   const at = text.indexOf(" ");
   return at < 0 ? el("div", { class: "value" }, text)
     : el("div", { class: "value" }, text.slice(0, at), el("span", { class: "unit" }, text.slice(at + 1)));
+}
+
+/** Mistakes in the model its results show: a queue in a match that never got
+ *  a part, a measure that was undefined (summary.json's `warnings`). */
+function warnings() {
+  const list = data.warnings || [];
+  if (!list.length) return;
+  app.append(el("section", {},
+    el("h2", {}, list.length === 1 ? "Warning" : "Warnings"),
+    el("div", { class: "card" }, el("ul", { class: "warnings" },
+      ...list.map(w => el("li", {}, ...w.split("`").map((t, i) => i % 2 ? el("code", {}, t) : t)))))));
 }
 
 function expectations() {
@@ -1125,6 +1139,7 @@ function footer() {
 
 header();
 headlineTiles();
+warnings();
 expectations();
 observations();
 ownMeasures(app);

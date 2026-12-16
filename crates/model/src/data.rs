@@ -375,8 +375,14 @@ pub fn parse_column(
             .ok()
             .filter(|v| v.is_finite())
             .ok_or_else(|| {
+                // A long cell is cut, so the message stays readable.
+                let shown = if field.chars().count() > 40 {
+                    format!("{}…", field.chars().take(40).collect::<String>())
+                } else {
+                    field.clone()
+                };
                 format!(
-                    "{}: row {} has `{field}`, not a number",
+                    "{}: row {} has `{shown}`, not a number",
                     name,
                     i + 1 + usize::from(header)
                 )

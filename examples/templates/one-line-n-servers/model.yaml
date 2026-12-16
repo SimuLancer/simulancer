@@ -1,0 +1,48 @@
+# One line, N servers: the textbook queue. Customers arrive at random, wait in
+# one line, first come first served, and go to the first of c servers that is
+# free. With exponential service times this is the M/M/c queue (M/M/1 with one
+# server), whose results have exact formulas: the pages compare them.
+#
+#   arrivals ──> line ──> server (c of them) ──> out ──> done
+#
+# Nothing else on purpose: no travel time (queues, not conveyors), no failures,
+# shifts or breaks, so the formulas apply as they are. The line holds 100: the
+# formulas assume no limit, but 100 waiting is so unlikely below 90% busy that
+# it changes nothing there, and it keeps an overloaded line (more arrivals
+# than the servers can take) from growing without end.
+
+format: simulancer/0.1
+name: one-line-n-servers
+description: Customers wait in one line for c identical servers; the textbook M/M/1 and M/M/c queue, checked against its formulas.
+
+parts: { one: customer, many: customers }
+
+entities:
+  customer: {}
+
+sources:
+  arrivals:
+    creates: customer
+    arrivals_per_hour: { "00:00-24:00": 12 }   # λ: a Poisson process, the same all day
+    when_blocked: drop                         # the line is full: the customer leaves (lost)
+
+servers:
+  server:
+    capacity: 1                                # c: servers working side by side, one customer each
+    process_time: "exponential(4 min)"         # 1/μ: 15 customers an hour per server
+
+queues:
+  line: { from: arrivals, to: server, capacity: 100, target_wait: "5 min" }   # 100 is far more than ever wait below 90% busy
+  out:  { from: server, to: done }
+
+sinks:
+  done: {}
+
+measures:
+  in_system: { level: [line, server] }         # L: waiting plus being served
+
+experiment:
+  replications: 50
+  warmup: "24 h"
+  run_length: "1000 h"                         # measured after the warm-up
+  seed: 20261213

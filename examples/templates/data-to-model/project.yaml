@@ -1,0 +1,43 @@
+# The project file of the data-to-model template, as `simulancer serve`
+# creates it: which file is the model, and what the Simulation page lets
+# people change and read.
+
+format: simulancer-project/0.1
+name: From data to a model
+description: A service desk whose times come from measured data, checked against what the real desk did, with a time nobody measured calibrated.
+model: model.yaml
+
+# What can be changed on the Simulation page. Each decision is either a set of options (the
+# first one is the current setup) or a number within bounds.
+decisions:
+  service_time:
+    label: The desk's service time
+    description: Where the time a clerk takes with a customer comes from. The fitted ones are the best fits Fit from data… finds for each data set.
+    choices:
+      logged_as_is:
+        label: The 300 logged times, as they are (empirical)
+      logged_fitted:
+        label: A lognormal fitted to the 300 logged times
+        changes: { servers.desk.process_time: "lognormal(mean: 8.08 min, sd: 4.375 min)" }
+      study_as_is:
+        label: The 30 stopwatch times, as they are (empirical)
+        changes: { servers.desk.process_time: "empirical(file: data/time-study.xlsx#Stopwatch, column: minutes, unit: min)" }
+      study_fitted:
+        label: A lognormal fitted to the 30 stopwatch times
+        changes: { servers.desk.process_time: "lognormal(mean: 8.722 min, sd: 4.156 min)" }
+  cashier_time:
+    label: The cashier's time per customer
+    description: Never measured. 1 min is a guess; calibrating against the observed values gives 2.55 min.
+    path: servers.cashier.process_time
+    unit: min
+    min: 0.5
+    max: 4
+    step: 0.05
+
+# What the Simulation page shows, and which way is better.
+results:
+  - { label: Wait at the desk, object: desk_line, measure: waiting time, better: lower }
+  - { label: Wait at the desk (90th percentile), object: desk_line, measure: waiting time (90th percentile), better: lower }
+  - { label: Time from ticket to receipt, object: exit, measure: time in system, better: lower }
+  - { label: Clerks busy, object: desk, measure: busy }
+  - { label: Cashier busy, object: cashier, measure: busy }

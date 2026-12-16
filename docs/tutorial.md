@@ -49,6 +49,9 @@ Finally, click *packer* and set its **Process time** to *Exponential* with a mea
 !!! tip "Undo"
     Every edit, moves included, can be undone and redone with the arrows above the diagram (or Ctrl+Z and Ctrl+Shift+Z).
 
+!!! tip "Without a mouse"
+    Tab reaches the diagram, and the arrow keys go from object to object and along the connections. Enter (or Space) selects what has the focus, and Escape comes back to it from the properties panel. Delete deletes it, and Shift with an arrow key moves an object half a meter. To connect, pick a kind under *Components › Connect*, then press Enter on an object and on the next one.
+
 ## 3. Save a version and run it
 
 Write what changed in the box next to **Save version** ("Packer after the machine") and click it. Each version is a git commit in the project's own repository, listed under *Versions*. You never need to know git.

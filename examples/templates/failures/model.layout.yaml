@@ -1,0 +1,10 @@
+# Visual layout for the failures template (meters, Y up). One straight line,
+# left to right; the queues are drawn straight between the objects.
+model: model.yaml
+units: m
+
+objects:
+  orders:   { position: [0, 0, 0], model: dock }
+  press:    { position: [7, 0, 0], model: machine }
+  trim:     { position: [15, 0, 0], model: lathe }
+  shipping: { position: [22, 0, 0], model: dock }

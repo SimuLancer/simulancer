@@ -156,8 +156,11 @@ fn looks_match_what_the_pages_draw() {
 
 #[test]
 fn fleets_say_what_their_vehicles_look_like() {
-    let model = load_str(include_str!("../../../examples/warehouse.yaml")).unwrap();
-    let layout = include_str!("../../../examples/warehouse.layout.yaml");
+    let model = load_str(include_str!(
+        "../../../examples/templates/warehouse/model.yaml"
+    ))
+    .unwrap();
+    let layout = include_str!("../../../examples/templates/warehouse/model.layout.yaml");
     let (placed, warnings) = load_layout(layout, &model).unwrap();
     assert!(warnings.is_empty(), "{warnings:?}");
     assert_eq!(placed.vehicles.len(), 1);
@@ -188,10 +191,29 @@ fn fleets_say_what_their_vehicles_look_like() {
     assert_eq!(placed.vehicles.len(), 1, "the unknown fleet is left out");
 }
 
+/// The bank template's model, which reads data files from its folder.
+fn bank() -> Model {
+    struct Folder;
+    impl simulancer_model::DataFiles for Folder {
+        fn read(&self, path: &str) -> Result<String, String> {
+            let dir = concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../examples/templates/bank-branch/"
+            );
+            std::fs::read_to_string(format!("{dir}{path}")).map_err(|e| e.to_string())
+        }
+    }
+    simulancer_model::load_with_data(
+        include_str!("../../../examples/templates/bank-branch/model.yaml"),
+        &Folder,
+    )
+    .unwrap()
+}
+
 #[test]
 fn part_types_say_what_their_parts_look_like() {
-    let model = load_str(include_str!("../../../examples/bank-branch.yaml")).unwrap();
-    let layout = include_str!("../../../examples/bank-branch.layout.yaml");
+    let model = bank();
+    let layout = include_str!("../../../examples/templates/bank-branch/model.layout.yaml");
     let (placed, warnings) = load_layout(layout, &model).unwrap();
     assert!(warnings.is_empty(), "{warnings:?}");
     let looks: Vec<(&str, &str)> = placed
@@ -202,24 +224,27 @@ fn part_types_say_what_their_parts_look_like() {
     assert_eq!(
         looks,
         [
-            ("quick", "person"),
-            ("priority", "person"),
-            ("advice", "person")
+            ("withdrawal", "person"),
+            ("deposit", "person"),
+            ("bill_payment", "person"),
+            ("account_opening", "person"),
+            ("loan", "person"),
+            ("lunch_break", "person")
         ]
     );
 
     // A look parts can't have, and a part type the model doesn't have: warnings.
     let layout = replace(
         layout,
-        "advice:   { model: person }",
-        "advice:   { model: forklift }\n  walk_in: { model: person }",
+        "loan:            { model: person }",
+        "loan:            { model: forklift }\n  walk_in: { model: person }",
     );
     let (placed, warnings) = load_layout(&layout, &model).unwrap();
     let messages: Vec<&str> = warnings.iter().map(|w| w.message.as_str()).collect();
     assert_eq!(messages.len(), 2, "{messages:?}");
     assert!(
         messages.iter().any(|m| m.starts_with(
-            "`advice` can't be drawn as `forklift`; its parts will look like a box. A part type can be drawn as: box, pallet, person"
+            "`loan` can't be drawn as `forklift`; its parts will look like a box. A part type can be drawn as: box, pallet, person"
         )),
         "{messages:?}"
     );
@@ -229,13 +254,13 @@ fn part_types_say_what_their_parts_look_like() {
             .any(|m| m.starts_with("`walk_in` isn't a part type in the model")),
         "{messages:?}"
     );
-    assert_eq!(placed.entities.len(), 3, "the unknown type is left out");
+    assert_eq!(placed.entities.len(), 6, "the unknown type is left out");
 }
 
 #[test]
 fn resources_drawn_as_people_wait_where_the_layout_says() {
-    let model = load_str(include_str!("../../../examples/bank-branch.yaml")).unwrap();
-    let layout = include_str!("../../../examples/bank-branch.layout.yaml");
+    let model = bank();
+    let layout = include_str!("../../../examples/templates/bank-branch/model.layout.yaml");
     let (placed, warnings) = load_layout(layout, &model).unwrap();
     assert!(warnings.is_empty(), "{warnings:?}");
     let crews: Vec<(&str, [f64; 3], Option<&str>)> = placed
@@ -246,8 +271,8 @@ fn resources_drawn_as_people_wait_where_the_layout_says() {
     assert_eq!(
         crews,
         [
-            ("teller", [12.0, 0.0, -10.0], Some("clerk")),
-            ("advisor", [6.0, 0.0, 6.5], Some("clerk"))
+            ("teller", [19.0, 0.0, -8.0], Some("clerk")),
+            ("advisor", [15.0, 0.0, 11.0], Some("clerk"))
         ]
     );
 
@@ -255,8 +280,8 @@ fn resources_drawn_as_people_wait_where_the_layout_says() {
     // warnings. A position that isn't three numbers: an error.
     let layout = replace(
         layout,
-        "advisor: { position: [6, 0, 6.5], model: clerk }",
-        "advisor: { position: [6, 0, 6.5], model: forklift }\n  guard: { position: [0, 0, 0] }",
+        "advisor: { position: [15, 0, 11], model: clerk }",
+        "advisor: { position: [15, 0, 11], model: forklift }\n  guard: { position: [0, 0, 0] }",
     );
     let (placed, warnings) = load_layout(&layout, &model).unwrap();
     let messages: Vec<&str> = warnings.iter().map(|w| w.message.as_str()).collect();
@@ -273,7 +298,7 @@ fn resources_drawn_as_people_wait_where_the_layout_says() {
         2,
         "the unknown resource is left out"
     );
-    let layout = replace(&layout, "[12, 0, -10]", "[12, -10]");
+    let layout = replace(&layout, "[19, 0, -8]", "[19, -8]");
     assert!(load_layout(&layout, &model).is_err());
 }
 

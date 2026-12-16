@@ -39,7 +39,7 @@ name        = (letter | "_"), {letter | digit | "_" | "-"} ;
 ```
 
 - A bare number is in the model's default unit (`units: { time: min, length: m }`); without a default, it's an error.
-- Times are rounded to the microsecond when converted.
+- Times are rounded to the microsecond when converted. A time the model fixes (a run length, a takt, a wait) can be at most about 36,000 years; a drawn time longer than that, which ends after any run, is cut there.
 
 ### Distributions
 

@@ -54,6 +54,7 @@ function render() {
 
 function noticeBar() {
   const n = state.notice;
+  announceMessage(n);
   return el("div", { class: "status ok notice" }, n.text,
     n.undo ? el("button", { class: "link", id: "undo", onclick: n.undo }, "Undo") : null,
     el("button", { class: "link close", title: "Dismiss", onclick: () => { state.notice = null; render(); } }, "×"));
@@ -99,7 +100,7 @@ function editForm(p) {
     el("div", { class: "field" }, el("label", { for: "edit-description" }, "Description"),
       el("textarea", { id: "edit-description", rows: 3, placeholder: "What this model is about, in a sentence or two",
         oninput: ev => { e.description = ev.target.value; }, onkeydown: ev => { if (ev.key === "Escape") cancel(); } }, e.description)),
-    e.error ? el("div", { class: "status" }, e.error) : null,
+    e.error ? el("div", { class: "status", role: "alert" }, e.error) : null,
     el("p", { class: "hint", style: "margin: 0 0 12px" }, "Saved as a new version of the model. Its address stays the same."),
     el("div", { class: "actions" },
       el("button", { class: "primary", id: "save-details", onclick: saveDetails }, "Save"),
@@ -199,6 +200,12 @@ function offeredTags(found) {
 
 const FEW_TAGS = 10;
 
+/** The gallery's two sections (#267): templates that explain one idea, and complete projects. */
+const KINDS = [
+  ["concept", "Learn a concept", "The smallest model that explains one idea, with pages on how it works."],
+  ["complete", "Complete projects", "A system modeled in detail, as a real study would: data, assumptions, decisions and results."],
+];
+
 const templateNamed = from => from.startsWith("template:") ? state.templates.find(t => `template:${t.id}` === from) : null;
 
 function newProjectView() {
@@ -227,14 +234,20 @@ function newProjectView() {
       tagButtons(found)),
     el("div", { class: "choices" },
       choice("", el("b", {}, "Blank"), el("span", {}, "One source, one machine and an exit, to build on.")),
-      ...found.map(t => choice(`template:${t.id}`, el("b", {}, t.name), el("span", {}, t.description || ""),
-        el("span", { class: "chips" }, ...t.tags.map(tag => el("i", {}, tag))))),
+      ...KINDS.flatMap(([kind, title, about]) => {
+        const these = found.filter(t => t.kind === kind);
+        return these.length ? [
+          el("div", { class: "kind", "data-kind": kind }, el("h4", {}, title), el("span", {}, about)),
+          ...these.map(t => choice(`template:${t.id}`, el("b", {}, t.name), el("span", {}, t.description || ""),
+            el("span", { class: "chips" }, ...t.tags.map(tag => el("i", {}, tag))))),
+        ] : [];
+      }),
       found.length ? null : el("p", { class: "hint none" }, "No template matches. Try fewer words or tags.")),
     state.projects.length ? el("div", { class: "field copy" }, el("label", { for: "copy-from" }, "Or copy one of your projects"),
       el("select", { id: "copy-from", onchange: e => { c.from = e.target.value; render(); } },
         el("option", { value: "", selected: state.projects.some(p => p.id === c.from) ? null : true }, "—"),
         ...state.projects.map(p => el("option", { value: p.id, selected: c.from === p.id ? true : null }, p.name)))) : null,
-    c.error ? el("div", { class: "status" }, c.error) : null,
+    c.error ? el("div", { class: "status", role: "alert" }, c.error) : null,
     el("div", { class: "actions" },
       el("button", { class: "primary", id: "create-project", onclick: createProject }, "Create"),
       first ? null : el("button", { onclick: cancel }, "Cancel")));

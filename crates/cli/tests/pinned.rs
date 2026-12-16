@@ -23,7 +23,7 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// Every model and scenario in `examples/`, sorted.
+/// Every model and scenario in `examples/`, and every template's model, sorted.
 fn examples() -> Vec<PathBuf> {
     let mut files: Vec<PathBuf> = fs::read_dir(repo().join("examples"))
         .unwrap()
@@ -31,11 +31,30 @@ fn examples() -> Vec<PathBuf> {
         .map(|e| e.path())
         .filter(|p| {
             let name = p.file_name().unwrap().to_str().unwrap();
-            name.ends_with(".yaml") && !name.ends_with(".layout.yaml") && name != "templates.yaml"
+            name.ends_with(".yaml") && !name.ends_with(".layout.yaml")
         })
         .collect();
+    // The templates' models (#267): examples/templates/<id>/model.yaml.
+    for entry in fs::read_dir(repo().join("examples/templates"))
+        .unwrap()
+        .flatten()
+    {
+        let model = entry.path().join("model.yaml");
+        if model.is_file() {
+            files.push(model);
+        }
+    }
     files.sort();
     files
+}
+
+/// The name its pinned copy goes by: the file's stem, or `template-<id>`.
+fn pinned_name(model: &Path) -> String {
+    let stem = model.file_stem().unwrap().to_str().unwrap();
+    match model.parent().and_then(|dir| dir.file_name()) {
+        Some(id) if stem == "model" => format!("template-{}", id.to_str().unwrap()),
+        _ => stem.to_string(),
+    }
 }
 
 fn without_version(summary: &str) -> String {
@@ -83,7 +102,7 @@ fn examples_give_their_pinned_results() {
     let mut failures = Vec::new();
     let mut names = Vec::new();
     for model in examples() {
-        let name = model.file_stem().unwrap().to_str().unwrap().to_string();
+        let name = pinned_name(&model);
         let dir = out.join(&name);
         let output = Command::new(BIN)
             .args(["run", model.to_str().unwrap(), "--output-dir"])

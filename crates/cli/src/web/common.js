@@ -114,6 +114,36 @@ function helpLink(page, what) {
 }
 
 
+/** Says what just happened to screen readers (#259): politely for news, at once
+ *  (`urgent`) for a failure. The two regions sit outside what the pages redraw,
+ *  so they stay put; the text is set a moment after clearing, so the same news
+ *  twice is said twice. */
+function announce(text, urgent = false) {
+  if (!text) return;
+  const id = urgent ? "announce-alert" : "announce-status";
+  let region = document.getElementById(id);
+  if (!region) {
+    region = el("div", urgent ? { id, role: "alert", class: "sr-only" } : { id, role: "status", "aria-live": "polite", class: "sr-only" });
+    document.body.append(region);
+  }
+  region.textContent = "";
+  setTimeout(() => { region.textContent = text; }, 100);
+}
+
+/** Announces a page's message (`state.message`) once: a progress message only
+ *  when the progress starts, not at each step. */
+let announcedMessage = null;
+function announceMessage(m) {
+  if (!m || m === announcedMessage) return;
+  const before = announcedMessage;
+  announcedMessage = m;
+  if (m.progress !== undefined) {
+    if (before?.progress === undefined) announce(m.text);
+    return;
+  }
+  announce([m.text, ...(m.list || [])].join(" "), m.kind !== "ok");
+}
+
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -612,7 +642,7 @@ function runResults(container, run, view, onView) {
     return;
   }
   const tab = (name, label, title) => el("button", {
-    class: view === name ? "primary" : null, title,
+    class: view === name ? "primary" : null, title, "aria-pressed": String(view === name),
     onclick: () => { stopAnimation(); onView(name); },
   }, label);
   const downloads = ["summary.json", "replications.csv", "replications.parquet", "events.jsonl", "events.parquet", "layout.json", "model.yaml"]

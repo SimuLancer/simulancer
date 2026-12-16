@@ -123,11 +123,11 @@ Creates a project from another one's working copy, with a fresh history. With `"
 ### `GET /api/v1/templates`
 
 ```json
-{ "templates": [ { "id": "bank-branch", "name": "Bank branch", "description": "...",
+{ "templates": [ { "id": "bank-branch", "kind": "complete", "name": "Bank branch", "description": "...",
                    "tags": ["services", "bank", "customers", "queues"] } ] }
 ```
 
-The built-in templates, to pass as `template` when creating a project. Tags say the kind of system first (manufacturing, services, logistics), then what the model shows; they come from `examples/templates.yaml`.
+The built-in templates, to pass as `template` when creating a project. Tags say the kind of system first (manufacturing, services, logistics), then what the model shows; they come from each template's `examples/templates/<id>/template.yaml`, with its `kind`: `concept` (the smallest model that explains one idea) or `complete` (a system as real as we can make it).
 
 ### `GET /api/v1/projects/{id}[?version=latest|vN]`
 
@@ -249,7 +249,7 @@ The data files in the working copy's `data/` folder, which the model can read (`
 { "name": "service.csv", "text": "teller;minutes\nana;2.0\n..." }
 ```
 
-Adds a file to `data/` (or replaces one with the same name) and saves a version at once ("Added data/service.csv"). The name has no folder and ends in `.csv`, `.tsv` or `.txt`; up to 32 MB. An Excel workbook goes as `{ "name": "plant.xlsx", "base64": "..." }` and is saved as a CSV file per sheet with data: `plant.csv` for one sheet, `plant-times.csv`, `plant-loads.csv` for several ("Added data/plant-times.csv, data/plant-loads.csv (from plant.xlsx)"). A workbook sent under a CSV file's name replaces it with its first sheet. `DELETE` removes one and saves a version too, unless the saved model reads it (`409`). Both answer `{ "ok": true, "saved": <commit>, "files": [...] }` with the new list. Modelers only.
+Adds a file to `data/` (or replaces one with the same name) and saves a version at once ("Added data/service.csv"). The name has no folder and ends in `.csv`, `.tsv` or `.txt`; up to 32 MB. An Excel workbook goes as `{ "name": "plant.xlsx", "base64": "..." }` and is saved as a CSV file per sheet with data: `plant.csv` for one sheet, `plant-times.csv`, `plant-loads.csv` for several ("Added data/plant-times.csv, data/plant-loads.csv (from plant.xlsx)"). A workbook sent under a CSV file's name replaces it with its first sheet. A workbook with more than 50 sheets, that unpacks to more than 128 MB, or with a sheet of more than 2 million filled cells or 32 MB as CSV is refused (`422`, with the limit). `DELETE` removes one and saves a version too, unless the saved model reads it (`409`). Both answer `{ "ok": true, "saved": <commit>, "files": [...] }` with the new list. Modelers only.
 
 ### `GET /api/v1/projects/{id}/scenarios[?version=vN]`
 

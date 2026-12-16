@@ -1,0 +1,44 @@
+# The project file of the vehicles-on-roads template, as `simulancer serve`
+# creates it: which file is the model, and what the Simulation page lets
+# people change and read.
+
+format: simulancer-project/0.1
+name: Vehicles on roads
+description: A store and two assembly lines joined by roads; a fleet of tugger trains carries bins of parts from the store to the lines.
+model: model.yaml
+
+# What can be changed on the Simulation page.
+decisions:
+  tuggers:
+    label: Tuggers
+    description: How many tugger trains the fleet has.
+    path: vehicles.tuggers.count
+    min: 1
+    max: 6
+  bins_per_trip:
+    label: Bins per trip
+    description: The most bins one tugger takes on a trip. It waits up to 2 minutes at the store for more before it leaves.
+    path: vehicles.tuggers.carries
+    min: 2
+    max: 8
+  speed:
+    label: Tugger speed
+    description: Driving speed, loaded or empty. Indoor tuggers drive about 1.5 m/s; on site roads, faster.
+    path: vehicles.tuggers.speed
+    unit: m/s
+    min: 0.5
+    max: 3
+    step: 0.25
+
+# What the Simulation page shows, and which way is better.
+results:
+  - { label: Wait for a tugger (bins for line A), object: road_a, measure: waiting for pickup, better: lower }
+  - { label: Wait for a tugger (bins for line B), object: road_b, measure: waiting for pickup, better: lower }
+  - { label: Call to delivery at line A, object: line_a, measure: time in system, better: lower }
+  - { label: Call to delivery at line B, object: line_b, measure: time in system, better: lower }
+  - { label: Tuggers busy, object: tuggers, measure: busy }
+  - { label: Tuggers driving empty, object: tuggers, measure: empty travel, better: lower }
+  - { label: Tuggers charging or broken down, object: tuggers, measure: failed, better: lower }
+  - { label: Bins per trip, object: tuggers, measure: parts per trip }
+  - { label: Trips, object: tuggers, measure: trips }
+  - { label: Store held back by full lanes, object: store, measure: blocked, better: lower }

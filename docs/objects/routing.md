@@ -10,7 +10,7 @@ How parts choose a way out of an object with several, and how a server chooses a
     - *Sends parts to* (the `output` rule) appears with two or more ways out, with the weights, routes or conditions the rule needs;
     - *Takes parts from* (the `input` rule) appears on a server with two or more ways in.
 
-    [![The two-cells template's inspection: takes parts first come, first served, and sends 10% to rework](../images/objects/routing.webp)](../images/objects/routing.webp)
+    [![The two-cells template's inspection: takes parts from both mills first come, first served](../images/objects/routing.webp)](../images/objects/routing.webp)
 
 === "YAML"
 

@@ -51,7 +51,7 @@
 ## Units and time
 
 - Units exist only at the edges. Model files carry units, and a model may declare default units (`units: { time: min, length: m }`) so plain numbers are allowed. The loader checks units and converts everything to standard units once, at load time. The engine core never sees a unit: time is in seconds and length in meters. Choosing display units is up to the front ends and reports.
-- The engine stores time as 64-bit integer microseconds, not floating point. Simultaneous events are then exactly simultaneous, tie-breaking follows an explicit, documented rule, and results are identical on every platform. Values drawn from distributions are rounded to the nearest µs.
+- The engine stores time as 64-bit integer microseconds, not floating point. Simultaneous events are then exactly simultaneous, tie-breaking follows an explicit, documented rule, and results are identical on every platform. Values drawn from distributions are rounded to the nearest µs. A drawn time past `SimTime::LONGEST` (an eighth of the clock's range, about 36,000 years) is cut there rather than stopping the run: it ends after any run either way, so the results are exact, and a typo like `1e14 min` or a distribution's far tail can't overflow the clock (#252). A time the model fixes is refused past it instead.
 
 ## Format conventions (from examples/conveyor-line.yaml)
 
@@ -160,6 +160,7 @@
   - the full table.
 - Every chart has hover/keyboard tooltips with CIs; values are also in the table, so nothing depends on hovering.
 - Colors follow the dataviz reference palette. Server states use its first three categorical slots (busy blue, blocked orange, failed aqua), which are published as validated all-pairs for colour-vision deficiency in both modes, and idle is a neutral gray. The palette validator wasn't run locally (no Node.js); rerun it if the colors change. Dark mode uses its own color steps, not an inverted light theme. Labels inside bars use ink or white, whichever has more contrast against the fill.
+- Text and fields meet WCAG AA in every theme, light and dark (#258): text 4.5:1 against what's behind it (3:1 when large), a field's edge 3:1. Light mode's secondary grey `--muted` is `#6b6963` (5.2:1 on the page; dark mode keeps `#898781`), fields have their own `--field-edge`, and grey text on a selected or hovered item turns `--ink-2`. Buttons keep the light ring, since their text tells them apart. `tests/ui/test_contrast.py` checks every page in every theme, so a new color can't slip under it.
 
 ## Viewer (implemented 2026-10-09)
 
@@ -281,7 +282,7 @@ The target deployment: IT hosts the simulator on a server, and users open it in 
 - **One binary:** `simulancer serve --models <dir> --port <n>`. It serves the web UI and runs simulations on the server, natively, on all cores. Why the server and not WebAssembly in the browser: full performance, models and scenarios shared by the team, and thin clients (tablets work).
 - **No build step:** the web UI is plain HTML/JS compiled into the binary, like `report.html`. No npm, no CDN, works on intranets without internet.
 - **HTTP library: `axum`/`tokio`.** It's build-time weight only; the shipped binary is still a single static file with no runtime dependencies.
-- **Job queue:** concurrent runs wait their turn instead of fighting over cores; progress is streamed to the browser.
+- **Job queue:** concurrent runs wait their turn instead of fighting over cores; progress is streamed to the browser. A bug a run hits (a panic) fails that run, with a message asking for a report, and the queue goes on: one model can't stop everyone's runs on a shared server (#252).
 - **Storage:** no database. Models and scenarios are YAML files in a folder, which IT can back up or put in git.
 - **Security:** HTTPS and authentication come from IT's reverse proxy, not built in for v1.
 - **The web UI uses only the public, documented HTTP API**, so anything a user can click, a programmer can script (Python, R, curl). An OpenAPI description will be published. The CLI and its file formats stay the batch/CI interface. A Python package wrapping the engine in-process is a later option.
@@ -325,6 +326,10 @@ The target deployment: IT hosts the simulator on a server, and users open it in 
 - Every run checks them (stdout, report section after the headline tiles, `summary.json` `expectations`); `simulancer test MODEL...` exits 1 when one isn't met. CI runs it on every example; conveyor-line has three expectations (its scenario inherits them).
 - Not done: editing expectations on the Modeling page (YAML only for now); see the issue.
 
+## Screen readers hear what happens (2026-12-13, issue #259)
+
+- Screen readers hear what happens after a click (#259) through two live regions outside what the pages redraw (`announce()` in common.js): a polite `role="status"` for news (saved, published, a run started and done, the model's problem count after an edit, a comparison's or a search's result) and `role="alert"` for failures. They say the page's own words, once: progress only when it starts. Report/Animation carry `aria-pressed`, and the project's name in the top bar is each page's `h1`.
+
 ## Observed values: validating a model against the real system (2026-11-27, issue #97)
 
 - `observed:` in the model file, next to `expect:` (same reasons: CLI, CI, versioned with the model): `object`, `measure`, `value` or `values` (one per period), `source`, `close_within`. Values are read per the measure's unit like expectation limits (`expect::read_value`).
@@ -333,6 +338,15 @@ The target deployment: IT hosts the simulator on a server, and users open it in 
 - Shown in `run`'s output, the report ("Compared with the real system", after expected results) and `summary.json` `observations`. Docs: Methods → Validating your model (face validity, historical data, why one month isn't a CI, what counts as validated).
 - two-cells carries made-up example observations, labeled as such in `source`, to show the format.
 - Both confirmed by the user on 2026-11-28: the 10% (2 points) default stays independent of `experiment.precision`, and two-cells keeps its labeled example data.
+
+## Keeping other websites out (2026-12-13, issue #265)
+
+The server has no logins, so whatever a browser can send to it, it does. An audit of the HTTP API found three ways a page on another site could use the browser of someone who has SimuLancer open:
+
+- **DNS rebinding:** the server answered any `Host`. A page whose name is made to resolve to 127.0.0.1 counts as the same site as the server, so it could read and change every project. Now the server answers only IP addresses, `localhost` and the names given with `--allowed-host` (as Vite and Jupyter do). An IP address can't be rebound, so a server reached by its address needs nothing; one behind a proxy that passes the public name needs the option, and the `403` says so.
+- **Cross-site POSTs:** endpoints with a JSON body were already safe (a browser must ask before sending `application/json` to another site), as were PUT and DELETE. But archive and restore take no body, so a plain form could send them. Every request that changes something is now refused when `Sec-Fetch-Site` is `cross-site` or `Origin` names another host. Ports aren't compared, since a proxy may pass the name without one. No header means a script or a program, which is allowed: the API stays scriptable.
+- **Framing:** every response says `X-Frame-Options: SAMEORIGIN` and `frame-ancestors 'self'` (the report is shown in a frame of the server's own page), plus `nosniff`.
+- **Left as is:** no CSRF tokens (the Origin check covers browsers from 2020 on, and tokens would make the API harder to script), no CORS headers (other sites can't read answers, which is the point), no full Content Security Policy (the pages have inline scripts and styles; a later change).
 
 ## Roles: modelers and deciders (2026-11-27, issue #92)
 
@@ -848,6 +862,10 @@ Run results piled up without limit: on the LAN server, 19 runs took 140 MB, 98.5
 - **The server removed earlier results on start,** since they couldn't be listed after a restart. Replaced on 2026-11-24: runs are now kept across restarts (see Runs and comparisons survive restarts).
 - **Not done (kept lean):** automatic limits ("keep the last N").
 
+## The diagram from the keyboard (2026-12-13, issue #257)
+
+- The diagram works from the keyboard (#257). Objects and connections are buttons with names ("server mill_a", "conveyor c_a: arrivals → mill_a"), but only one is in the Tab order at a time (the last focused, else the selection, else the first in reading order): the arrow keys go to the nearest one that way, so a large model doesn't take dozens of Tabs and Tab leaves the diagram. Enter or Space does what a click does (connecting included), Delete deletes, Shift with an arrow key moves an object one drag grid step (0.5 m), and Escape in the properties panel goes back to the selection. The focus is a dashed ring in the ink, apart from the selection's accent ring, and stays on the same item when the page redraws.
+
 ## Side panels on the Modeling page (implemented 2026-10-22)
 
 "Recent runs" took a fixed column of the screen while modeling, and the buttons to add and connect objects sat in a row above the diagram with Delete, Undo and Redo.
@@ -872,7 +890,7 @@ A model says what happens, not why. Saving from the Modeling page rewrites the m
 - **A Documentation tab on the Modeling page,** next to Model and Decisions. It shows the README rendered, with an Edit (pencil) button; empty, it suggests what to write (the question, modeling assumptions, business rules, data, what's left out). Editing puts a text box beside a live preview. **Since 2026-12-04 (#169) a page of its own,** `/documentation`, a third door on the projects page and in the top bar: it opens on the published version, so the people who decide read the assumptions behind what the Simulation page runs, and engineers edit the working copy there.
 - **Saved like any other edit:** the text is a pending change (`documentation` in `check` and `save`), so it goes into the next version with its message, and each version keeps the documentation of the model it describes. Saving an empty text removes the file. Since #169 the Documentation page saves it alone, as a version with only the documentation changed; Modeling's *Save version* no longer carries it.
 - **Rendered on the server** with `pulldown-cmark` (tables, strikethrough, task lists), so every client shows the same thing and the pages load no Markdown library. The documentation is shared with everyone who opens the project, so the output is made safe: HTML written in the Markdown is shown as text, links go only to `http`, `https`, `mailto` or within the page, and images become links (the pages load nothing they don't ship). Links open in a new tab.
-- **Templates come with one** (`examples/projects/<id>.md`) explaining their assumptions, data and what they leave out. Copying a project copies its README.
+- **Templates come with one** (`examples/templates/<id>/README.md`, since #267 with more pages in `docs/`) explaining their assumptions, data and what they leave out. Copying a project copies its README.
 - **Not done (on purpose, for now):** notes on individual objects. (Showing it to the people who decide is done by #169's page, not on the Simulation page, which stays about decisions and results.)
 - **Several pages (2026-12-06, #177).** The user: now that the documentation has a page of its own, let it be a small wiki. The backend was already a git repository, so pages are more Markdown files in it, versioned and published with the model:
   - **`README.md` stays the home page; the others are `docs/<page>.md`,** in a flat folder (the file name, written like a project id, is the page's address: `?page=shifts`). A clone still reads as a normal repository, on GitHub or in an editor.
@@ -1009,10 +1027,18 @@ They ship as **templates**, not as projects:
 
 - **A new data folder has no projects.** The page opens on "Start your first project". Example projects in the list were clutter, and people could overwrite them by mistake; a template is built into the program and never changes, and a project gets a copy.
 - **New project: Blank or a template, or a copy of one of your projects.** Blank is the smallest valid model (a source, a machine, an exit): an empty model isn't valid, and an empty canvas is a harder start.
-- **Templates are searched, so the list can grow.** A search box matches names, descriptions and tags; tag buttons narrow it down. Only tags that would still narrow the results are offered, the ten most used first ("N more tags" shows the rest). Tags say the kind of system first (manufacturing, services, logistics), then what the model shows (shifts, rework, kits…). They live in `examples/templates.yaml`; a test checks every template is listed there with tags.
+- **Templates are searched, so the list can grow.** A search box matches names, descriptions and tags; tag buttons narrow it down. Only tags that would still narrow the results are offered, the ten most used first ("N more tags" shows the rest). Tags say the kind of system first (manufacturing, services, logistics), then what the model shows (shifts, rework, kits…). They live in each template's `template.yaml` (since #267; before, one `examples/templates.yaml`); a test checks every template has them.
 - **A project made from a template starts saved and published as v1** ("Started from the Bank branch template"), so its Simulation page works right away. Two projects may share a name but not an id: the form picks `bank-branch-2` when `bank-branch` is taken.
 - **A test checks every template:** it loads, has a layout, and its decisions and results can be published.
 - Existing data folders keep the example projects they were given; they can be archived and deleted like any project.
+- **Two kinds, and a folder each (2026-12-13, #267).** The user wants two kinds of template: **concepts**, the minimum needed to explain one idea (only sources, sinks and connections to explain connections; a few roads to explain vehicles), and **complete projects**, as real and detailed as we can make them (a supermarket with carts of different sizes and checkout types, a bank with preferential tellers and services of different lengths), so people see what a finished study looks like. Both use the documentation wiki (#177-#179) to go into the logic behind the model.
+  - **A template is a folder,** `examples/templates/<id>/`: `project.yaml`, `model.yaml`, `model.layout.yaml`, `README.md`, and optionally `docs/*.md`, `docs/images/*` and `data/*`. A project made from it gets every file in its first version. `crates/cli/build.rs` builds the folders into the program, so adding a page or a data file needs no code; a test refuses files with no place in a project.
+  - **Each folder's `template.yaml` gives its `kind`** (`concept` or `complete`) and tags, and isn't copied into the project. One file per template, not one list, so templates written at the same time don't collide. The New project gallery shows two sections, *Learn a concept* first, then *Complete projects*, each by name; the search and tags work across both.
+  - **The documentation is checked:** every page has a title, links only to pages and model objects (or decisions) that exist, and shows only images the template has; every page is linked from another and every image shown.
+  - **conveyor-line and two-cells stay in `examples/` too,** as the command line's examples (the docs, the engine's tests and the scenario examples use them); their templates are copies that can change on their own. The other templates moved. Templates are pinned as `tests/pinned/template-<id>.summary.json`.
+  - **Page outlines.** Concept: the home page (the idea, the diagram, what to try first), *The concept*, *In SimuLancer*, *Experiments*, *Where it shows up*. Complete: the home page (the system and the question), *How it's modeled*, *Data and assumptions*, *Results and how to read them*, *Try this*, *Not modeled*.
+  - **The set (2026-12-14, #268-#284):** twelve concepts (arrivals and connections, one line with N servers, buffers and blocking, failures, two cells, queues that behave like people, workers, logic without code, from data to a model, kanban line, bike assembly, vehicles on roads) and seven complete projects (supermarket, bank branch, emergency department, airport security checkpoint, bottling plant, washing machine assembly line, distribution warehouse). Several older templates were rewritten: bike assembly lost its shifts, fitters and curing carts; the bank's part types are now its five services, and *priority* is an attribute. The sections above and below describe the templates as they were when written. What each one couldn't model is commented on its issue.
+  - **The browser tests don't edit templates.** The sessions that edit a model (attributes, measures, routes, costs, walking, preemption, Match) start from `tests/ui/fixtures/bank-branch.json`, the bank as it was before the rewrite, loaded through the API; a template can change without rewriting them. Template-specific checks (the gallery, starting from a template, labels in the diagram) still use the templates.
 
 What building them showed is missing, in the order I'd add it:
 
@@ -1334,6 +1360,7 @@ Data files were CSV only, and most of the data a model reads lives in Excel work
 
 - **In a model:** `file: data/plant.xlsx` reads the first sheet and `data/plant.xlsx#Times` the sheet named Times, wherever a CSV file goes (observed data, `empirical`/`discrete`, arrival times, tables). `#` because it works the same in every place that takes a path, with no new key in each. The sheet is turned into the CSV text the rest already reads (`crates/cli/src/workbook.rs`), so nothing downstream changed; a run keeps that text as its input, at the sheet's path.
 - **Read with `calamine`** (pure Rust, no default features): the binary stays static. Formulas give the values Excel saved; a date or time cell gives Excel's number of days, said in the docs rather than guessed at (a time-formatted cell could be a clock time or a duration). An error cell stops with its address.
+- **Limits, so a small file can't take the server down (#253):** an `.xlsx` file is a zip archive, and a 3.4 MB upload that unpacked to 1.4 GB made the server allocate 2.7 GB and abort. Before reading, the archive is unpacked into nothing, counting bytes, and refused past 128 MB: counted, not taken from the sizes the archive declares, which can lie. A sheet is read a cell at a time (`worksheet_cells_reader`) and only filled cells are kept, since `worksheet_range` allocates the box between the first and last cell (two cells in A1 and XFD1048576 are 17 billion); a sheet may have 2 million filled cells and make 32 MB of CSV, as much as a CSV upload. At most 50 sheets, so one upload can't become thousands of files in a version. Constants rather than `serve` options: they sit far above real data, which would rather be CSV past them.
 - **On the Modeling page, a workbook added to the Data tab becomes a CSV file per sheet with data**, not a binary in the project: the history then shows what changed, a file can be removed on its own, and the rest of the page (columns, previews, tables) is unchanged. A workbook already in a project's `data/` (put there with git) is listed a sheet at a time. *Fit from data…* takes a workbook too and asks which sheet when there are several.
 
 ## Capacity by time of day (2026-11-29, issue #134)

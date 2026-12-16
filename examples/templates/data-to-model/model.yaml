@@ -1,0 +1,65 @@
+# From data to a model: a service desk whose times come from measured data.
+# Customers take a ticket, wait for one of two clerks at the desk, then pay
+# at the cashier and leave.
+#
+#   door ── desk_line ──> desk (2 clerks) ── cashier_line ──> cashier ── out ──> exit
+#
+# The desk's service time is read from data/service-times.csv, 300 times the
+# ticket system logged. data/time-study.xlsx has an earlier stopwatch study of
+# 30 times; the project's decisions switch between the two, as they are or
+# fitted. The cashier's time was never measured: 1 min is a guess, and the
+# observed values below show it's wrong. `simulancer calibrate` finds it.
+#
+# All the data is synthetic, generated with a fixed seed: see the pages.
+
+format: simulancer/0.1
+name: data-to-model
+description: A service desk whose times come from measured data, checked against what the real desk did, with a time nobody measured calibrated.
+
+parts: { one: customer, many: customers }
+
+entities:
+  customer: {}
+
+sources:
+  door:
+    creates: customer
+    interarrival: "exponential(5 min)"      # 12 customers an hour, counted at the door
+
+servers:
+  desk:
+    capacity: 2                             # two clerks
+    process_time: "empirical(file: data/service-times.csv, column: minutes, unit: min)"
+  cashier:
+    capacity: 1
+    process_time: "1 min"                   # a guess: nobody has timed it
+
+queues:
+  desk_line:    { from: door, to: desk }
+  cashier_line: { from: desk, to: cashier }
+  out:          { from: cashier, to: exit }
+
+sinks:
+  exit: {}
+
+experiment:
+  replications: 120
+  warmup: "16 h"                            # the queue settles after about two days
+  run_length: "40 h"                        # one week of opening hours
+  seed: 20261213
+  input_uncertainty: { resamples: 20 }      # how much the 300 logged times add
+
+# What the real desk did over six weeks (synthetic, see the pages). Every
+# run compares the model with them: consistent, close or off.
+observed:
+  - label: Wait at the desk
+    object: desk_line
+    measure: waiting time
+    values: [9.6 min, 12.5 min, 13.0 min, 9.8 min, 13.4 min, 11.8 min]
+    source: "Ticket system, weekly means from ticket to call, weeks 1-6 (synthetic)"
+  - label: Time from ticket to receipt
+    object: exit
+    measure: time in system
+    values: [20.4 min, 23.8 min, 24.2 min, 20.9 min, 24.7 min, 23.1 min]
+    source: "Ticket system and till, weekly means, weeks 1-6 (synthetic)"
+  - { label: Cashier busy, object: cashier, measure: busy, value: 50%, source: "Work sampling, one week (synthetic)" }

@@ -10,10 +10,12 @@
     --surface: #fcfcfb;
     --ink: #0b0b0b;
     --ink-2: #52514e;
-    --muted: #898781;
+    --muted: #6b6963;
     --grid: #e1e0d9;
     --axis: #c3c2b7;
     --ring: rgba(11, 11, 11, 0.10);
+    /* A field's edge: 3:1 against the page and panels, as WCAG asks of a control's bounds. */
+    --field-edge: #8f8d86;
     --brand: #c62828;
     --stripe: #c62828;
     --accent: #2a78d6;
@@ -45,7 +47,7 @@
     :root:not([data-mode]) {
       color-scheme: dark;
       --page: #0d0d0d; --surface: #1a1a19; --ink: #ffffff; --ink-2: #c3c2b7; --muted: #898781;
-      --grid: #2c2c2a; --axis: #383835; --ring: rgba(255, 255, 255, 0.10);
+      --grid: #2c2c2a; --axis: #383835; --ring: rgba(255, 255, 255, 0.10); --field-edge: #6b6a66;
       --brand: #ee7b72; --accent: #3987e5; --accent-ink: #0b0b0b; --accent-wash: rgba(57, 135, 229, 0.16);
       --danger: #e66767; --danger-wash: rgba(230, 103, 103, 0.12); --changed: #c98500;
       --good: #3dbb84; --good-wash: rgba(61, 187, 132, 0.14);
@@ -59,7 +61,7 @@
   :root[data-mode="dark"] {
     color-scheme: dark;
     --page: #0d0d0d; --surface: #1a1a19; --ink: #ffffff; --ink-2: #c3c2b7; --muted: #898781;
-    --grid: #2c2c2a; --axis: #383835; --ring: rgba(255, 255, 255, 0.10);
+    --grid: #2c2c2a; --axis: #383835; --ring: rgba(255, 255, 255, 0.10); --field-edge: #6b6a66;
     --brand: #ee7b72; --accent: #3987e5; --accent-ink: #0b0b0b; --accent-wash: rgba(57, 135, 229, 0.16);
     --danger: #e66767; --danger-wash: rgba(230, 103, 103, 0.12); --changed: #c98500;
     --good: #3dbb84; --good-wash: rgba(61, 187, 132, 0.14);
@@ -118,6 +120,8 @@
   /* Native controls and scrollbars take the theme's accent and mode. */
   :root { accent-color: var(--accent); scrollbar-color: var(--axis) transparent; }
   html, body { height: 100%; }
+  /* Read by screen readers, not shown (the live regions of announce()). */
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   body {
     margin: 0; background: var(--page); color: var(--ink);
     font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -134,7 +138,7 @@
   button:disabled { opacity: 0.5; cursor: default; }
   input, select, textarea {
     width: 100%; padding: 6px 8px; border-radius: 6px; border: 0;
-    background: var(--page); box-shadow: inset 0 0 0 1px var(--ring);
+    background: var(--page); box-shadow: inset 0 0 0 1px var(--field-edge);
   }
   textarea { resize: vertical; }
   /* The page's own list of a <select>'s options (common.js, "option lists"). */
@@ -157,7 +161,7 @@
   .topbar .back { display: inline-flex; align-items: center; margin-left: -6px; padding: 6px 12px 6px 6px; border-radius: 8px; color: var(--ink-2); text-decoration: none; font-size: 13px; }
   .topbar .back:hover { background: var(--accent-wash); color: var(--ink); }
   .topbar .back svg.icon { margin-right: 4px; vertical-align: 0; }
-  .topbar #project-name { font-size: 16px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 16px; box-shadow: inset 1px 0 0 var(--ring); }
+  .topbar #project-name { margin: 0; font-weight: 700; font-size: 16px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 16px; box-shadow: inset 1px 0 0 var(--ring); }
   .topbar .pages { display: flex; gap: 4px; }
   .topbar .pages a { text-decoration: none; color: var(--ink-2); padding: 6px 12px; border-radius: 8px; font-size: 13px; }
   .topbar .pages a:hover { background: var(--accent-wash); }
@@ -175,6 +179,7 @@
   }
   .list button:hover { background: var(--accent-wash); }
   .list button.current { background: var(--accent-wash); font-weight: 600; }
+  .list button.current .sub, .list button:hover .sub { color: var(--ink-2); }
   .run-item { display: flex; align-items: center; }
   .run-item button:first-child { flex: 1; min-width: 0; }
   .list .run-item button.trash { width: auto; flex: none; padding: 6px; color: var(--muted); }
@@ -219,6 +224,8 @@
   .help-link .icon .dot { fill: currentColor; stroke: none; }
   h3 > .help-link { margin-left: 6px; }
   button.component.current { background: var(--accent-wash); }
+  /* On the wash, grey text needs the darker grey (lighter, in dark mode) to keep 4.5:1. */
+  button.component.current span, button.component:hover:not(:disabled) span { color: var(--ink-2); }
   .definition > .group > .group-title { display: none; }
   button.component.on, button.component.on:hover { background: var(--accent); color: var(--accent-ink); }
   button.component.on span { color: var(--accent-ink); opacity: 0.85; }
@@ -245,6 +252,11 @@
   .diagram .node.selected .halo, .diagram .node.target .halo { stroke: var(--accent); stroke-width: 2; }
   .diagram .node.target .halo { stroke-dasharray: 4 3; }
   .diagram .node.invalid .halo { stroke: var(--danger); stroke-width: 2; }
+  /* The keyboard's place in the diagram (#257): a dashed ring in the ink, apart from the
+     selection's accent; a connection's whole click band, faintly. */
+  .diagram .hit:focus { outline: none; }
+  .diagram .node:has(.hit:focus-visible) .halo { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 5 3; }
+  .diagram polyline.hit:focus-visible { stroke: var(--ink); stroke-opacity: 0.22; }
   .hint { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
 
   .panel h3 { margin: 0 0 2px; font-size: 16px; }
@@ -400,6 +412,9 @@
   .choice .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
   .choice .chips i { font-style: normal; font-size: 11px; color: var(--muted); background: var(--page); padding: 1px 7px; border-radius: 99px; box-shadow: 0 0 0 1px var(--ring); }
   .choices .none { grid-column: 1 / -1; margin: 4px 0; }
+  .choices .kind { grid-column: 1 / -1; margin: 10px 0 0; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .choices .kind h4 { margin: 0; font-size: 14px; }
+  .choices .kind span { color: var(--ink-2); font-size: 13px; }
   .creating .field.copy { max-width: 420px; margin-top: 16px; }
   .creating .status { margin: 12px 0; max-width: 560px; }
   .creating > .actions { margin-top: 16px; }
@@ -409,7 +424,8 @@
   .versions { font-size: 13px; }
   .versions .item { padding: 6px 8px; border-radius: 6px; }
   .versions .item .sub { display: block; color: var(--muted); font-size: 12px; }
-  .pill { font-size: 11px; padding: 1px 7px; border-radius: 99px; background: var(--accent-wash); color: var(--accent); font-weight: 600; white-space: nowrap; }
+  /* Text a quarter of the way to the ink: 4.5:1 on the wash in every theme. */
+  .pill { font-size: 11px; padding: 1px 7px; border-radius: 99px; background: var(--accent-wash); color: color-mix(in srgb, var(--accent) 75%, var(--ink)); font-weight: 600; white-space: nowrap; }
   .stack { display: grid; gap: 14px; }
 
 

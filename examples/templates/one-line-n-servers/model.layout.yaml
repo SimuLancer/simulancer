@@ -1,0 +1,16 @@
+# Visual layout for one-line-n-servers (meters, Y up). Used only by the diagram
+# and the animation; the engine never reads it. The queues are drawn straight
+# between their objects: the line in front of the servers, people standing in it.
+model: model.yaml
+units: m
+
+objects:
+  arrivals: { position: [0, 0, 0], model: door }
+  server:   { position: [10, 0, 0], model: counter }   # one desk per server, side by side
+  done:     { position: [16, 0, 0], model: door }
+
+connections:
+  line: { model: floor_area }
+
+entities:
+  customer: { model: person }

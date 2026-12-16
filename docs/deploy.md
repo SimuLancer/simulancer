@@ -46,6 +46,8 @@ docker run -d --name simulancer --restart unless-stopped \
 The simulator has **no built-in authentication**. Put it behind the reverse proxy you already run, and let that handle HTTPS and logins (SSO, LDAP, or basic auth). `deploy/nginx.conf` is a working example; `nginx -t` accepts it.
 
 - **Listening address:** the server listens on `127.0.0.1` by default. Only use `--host 0.0.0.0` when a proxy on another machine must reach it, and firewall the port so nothing else can.
+- **Names it answers to:** the server answers requests for its IP address and `localhost`. If people reach it by a name (`https://simulator.example.com`, through a proxy that passes that name on, as `deploy/nginx.conf` does), start it with `--allowed-host simulator.example.com`; repeat the option for more names. Requests for any other name get a `403` that says which option to add. This keeps a page on another website from reaching the server through the browser by pointing a name of its own at it (DNS rebinding).
+- **Other websites:** requests that change something are refused when the browser says they come from another site (its `Origin` or `Sec-Fetch-Site` headers), and no other site may show the pages in a frame. Scripts and programs send neither header, so they aren't affected.
 - **Sub-paths:** the web interface uses relative URLs, so it can live under a sub-path (`https://intranet/simulator/`).
 - **Health checks:** `GET /api/v1/health` returns `200` with the version and queue size, for load balancers and monitoring.
 
