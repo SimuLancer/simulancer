@@ -165,6 +165,8 @@ struct SourceState {
     arrival_generation: u64,
     /// Replayed arrivals (`Arrivals::Trace`): the next one's index.
     trace_next: usize,
+    /// The replayed row whose parts are being made (#316).
+    replay_row: Option<usize>,
     /// Replayed arrivals: when the pending one comes; `None` once the data
     /// has no more.
     trace_due: Option<SimTime>,
@@ -800,6 +802,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 off_shift: false,
                 arrival_generation: 0,
                 trace_next: 0,
+                replay_row: None,
                 trace_due: None,
                 created: 0,
                 created_total: 0,
@@ -1367,10 +1370,18 @@ impl<'a, O: Observer> Sim<'a, O> {
     // --- Sources ---
 
     fn arrival(&mut self, source: usize) {
-        let n = match &self.spec.sources[source].group {
-            None => 1,
-            Some(count) => self.sources[source].group_rng.count(count),
+        let spec = &self.spec.sources[source];
+        // A replayed row (#316): the one just due, scheduled last.
+        let row = spec
+            .replay
+            .as_ref()
+            .map(|_| self.sources[source].trace_next - 1);
+        let n = match (&spec.replay, row, &spec.group) {
+            (Some(r), Some(row), _) if !r.quantities.is_empty() => r.quantities[row],
+            (_, _, None) => 1,
+            (_, _, Some(count)) => self.sources[source].group_rng.count(count),
         };
+        self.sources[source].replay_row = row;
         self.deliver(source, n);
     }
 
@@ -1514,7 +1525,13 @@ impl<'a, O: Observer> Sim<'a, O> {
     /// A new part at a source, its type drawn from the source's mix.
     fn create_part(&mut self, source: usize) -> Part {
         let creates = &self.spec.sources[source].creates;
-        let entity = if creates.len() == 1 {
+        let replay = self.spec.sources[source]
+            .replay
+            .as_deref()
+            .zip(self.sources[source].replay_row);
+        let entity = if let Some((r, row)) = replay.filter(|(r, _)| !r.types.is_empty()) {
+            r.types[row]
+        } else if creates.len() == 1 {
             creates[0].0
         } else {
             // Drawn from the source's own stream, so adding a type elsewhere
@@ -1552,6 +1569,12 @@ impl<'a, O: Observer> Sim<'a, O> {
                 entity,
             },
         );
+        // The file's attributes first, so the source's `sets` can read them.
+        if let Some((r, row)) = replay {
+            for (attribute, values) in &r.attributes {
+                part.attributes[*attribute] = values[row];
+            }
+        }
         self.passed(&mut part, None, Some(Place::Source(source)));
         self.set_attributes(&mut part, Node::Source(source));
         part

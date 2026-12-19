@@ -524,6 +524,21 @@ pub struct Source {
     pub sets: Vec<(SetTarget, Expr)>,
     /// Signals sent as each part is created (indices into [`Spec::signals`]).
     pub signals: Vec<usize>,
+    /// With replayed arrivals, what else each row of the file says, row by
+    /// row like the times.
+    pub replay: Option<Arc<ReplayRows>>,
+}
+
+/// The columns of a replayed arrivals file besides the times (#316). An
+/// empty list means the file doesn't say it.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ReplayRows {
+    /// Each row's part type (index into [`Spec::entities`]).
+    pub types: Vec<usize>,
+    /// Each row's number of parts.
+    pub quantities: Vec<u32>,
+    /// (attribute, each row's value) for the attributes the file sets.
+    pub attributes: Vec<(usize, Vec<f64>)>,
 }
 
 /// Time to set a station up for another part type.

@@ -2021,6 +2021,25 @@ function dataFileControls(id, args, onchange, withDraw = false) {
     files.length ? null : el("p", { class: "hint" }, "Add the file under Definitions, in Data files, first."));
 }
 
+/** What else each row of a replayed arrivals file says (#316): its part
+ *  type, its number of parts, and attributes, each from a column. */
+function replayColumns(tree, path, replay) {
+  const columns = state.data.find(f => f.path === replay.file)?.columns || [];
+  if (columns.length < 2) return null;
+  const others = columns.filter(c => c !== replay.column);
+  const write = (key, value) => setChange(path, Object.fromEntries(Object.entries({ ...replay, [key]: value }).filter(([, v]) => v != null && v !== "" && !(typeof v === "object" && !Object.keys(v).length))));
+  const pick = (id, label, value, onchange) => el("label", { class: "param" }, label,
+    el("select", { id, onchange: e => onchange(e.target.value || null) },
+      el("option", { value: "", selected: !value || null }, "—"),
+      ...others.map(c => el("option", { value: c, selected: c === value || null }, c))));
+  const attributes = attributesOf(tree);
+  return el("div", { class: "params", style: "margin-top: 6px" },
+    pick("f-arrival-times-type", say("Part type, from"), replay.type, v => write("type", v)),
+    pick("f-arrival-times-quantity", say("Parts in the row, from"), replay.quantity, v => write("quantity", v)),
+    ...attributes.map(a => pick(`f-arrival-times-attr-${a}`, `${a}, from`, replay.attributes?.[a],
+      v => write("attributes", Object.fromEntries(Object.entries({ ...(replay.attributes || {}), [a]: v }).filter(([, c]) => c))))));
+}
+
 /** Where the model reads each data file: path -> ["desk: process time", ...]. */
 function dataUsers(tree) {
   const users = {};
@@ -2370,8 +2389,9 @@ function arrivalsField(tree, p) {
     return el("div", {}, mode,
       el("div", { class: `field dist${isChanged(path) ? " changed" : ""}${error ? " error" : ""}` },
         el("label", {}, "Arrival times"),
-        dataFileControls("f-arrival-times", replay, ({ file, column, unit }) => setChange(path, column ? { file, column, unit } : { file, unit })),
+        dataFileControls("f-arrival-times", replay, next => setChange(path, Object.fromEntries(Object.entries(next).filter(([, v]) => v != null && v !== "")))),
         el("div", { class: "hint" }, say("Times from the start of the run (00:00 of the first day). Every replication sees the same arrivals, and none come after the last time in the file. A part that can't get on delays the next.")),
+        replayColumns(tree, path, replay),
         error ? el("div", { class: "message" }, error.message) : null));
   }
   if (!profile) return el("div", {}, mode, distField("Time between arrivals", `${p}.interarrival`));
@@ -3175,6 +3195,7 @@ function renamePartType(oldName, newName) {
     }
     for (const [name, src] of Object.entries(tree.sources || {})) {
       if (src.creates === oldName) setChange(`sources.${name}.creates`, newName);
+      else if (Array.isArray(src.creates) && src.creates.includes(oldName)) setChange(`sources.${name}.creates`, src.creates.map(t => t === oldName ? newName : t));
       else if (src.creates && typeof src.creates === "object" && oldName in src.creates) setChange(`sources.${name}.creates`, renameKey(src.creates));
       if (src.output?.routes && oldName in src.output.routes) setChange(`sources.${name}.output`, { ...src.output, routes: renameKey(src.output.routes) });
     }
@@ -3389,6 +3410,13 @@ function renameAttribute(oldName, newName) {
     }
     for (const [s, server] of Object.entries(tree.servers || {})) {
       if (server.input?.by === oldName) setChange(`servers.${s}.input`, { ...server.input, by: newName });
+    }
+    // Replayed arrival files that set it from a column.
+    for (const [s, source] of Object.entries(tree.sources || {})) {
+      const columns = source.arrival_times?.attributes;
+      if (columns && oldName in columns) {
+        setChange(`sources.${s}.arrival_times.attributes`, Object.fromEntries(Object.entries(columns).map(([k, v]) => [k === oldName ? newName : k, v])));
+      }
     }
     renameInDraft(`attributes.${oldName}`, `attributes.${newName}`, oldName, newName);
   });
@@ -3754,7 +3782,8 @@ function holdField(tree, p) {
   return el("div", { class: `field dist${isChanged(path) ? " changed" : ""}${error ? " error" : ""}` }, ...parts);
 }
 
-/** What a source creates: one type, or a mix with shares. */
+/** What a source creates: one type, a list (equally likely, or the types a
+ *  plan file names), or a mix with shares. */
 function createsField(tree, p) {
   const types = typesOf(tree);
   const path = `${p}.creates`;
@@ -3762,7 +3791,18 @@ function createsField(tree, p) {
   const error = errorFor(path);
   const mixed = value && typeof value === "object";
   let body;
-  if (!mixed) {
+  if (Array.isArray(value)) {
+    body = [
+      ...types.map(t => el("label", { class: "check" },
+        el("input", { type: "checkbox", "data-creates": t, checked: value.includes(t) || null,
+          onchange: e => {
+            const next = e.target.checked ? types.filter(x => x === t || value.includes(x)) : value.filter(x => x !== t);
+            setChange(path, next.length === 1 ? next[0] : next);
+          } }), t)),
+      el("div", { class: "hint", style: "margin: 0" }, say("Equally likely; when the arrival file has a type column, the types it may name.")),
+      el("button", { class: "link", style: "padding: 2px 0", onclick: () => setChange(path, Object.fromEntries(value.map(t => [t, +(1 / value.length).toFixed(4)]))) }, "Shares instead…"),
+    ];
+  } else if (!mixed) {
     body = [
       el("select", { id: "f-creates", onchange: e => setChange(path, e.target.value) },
         types.map(t => el("option", { value: t, selected: t === value }, t))),
