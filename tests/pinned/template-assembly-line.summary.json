@@ -141,6 +141,18 @@
     },
     {
       "object_type": "server",
+      "object": "drum",
+      "measure": "mean stop",
+      "unit": "s",
+      "n": 20,
+      "mean": 885.7163919170073,
+      "half_width": 18.71519732586156,
+      "sd": 39.98850691162184,
+      "min": 811.4121044843748,
+      "max": 957.7171059750004
+    },
+    {
+      "object_type": "server",
       "object": "wiring",
       "measure": "idle",
       "unit": "fraction",

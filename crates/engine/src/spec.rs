@@ -1097,6 +1097,10 @@ pub struct Failure {
     pub downtime: Distribution,
     pub clock: FailureClock,
     pub on_failure: OnFailure,
+    /// Resource units (indices into [`Spec::resources`], units) the repair
+    /// holds, like a technician. The server is down while it waits for them;
+    /// a waiting repair goes before parts.
+    pub needs: Vec<(usize, u32)>,
 }
 
 /// What counts toward the next failure.
@@ -1127,6 +1131,9 @@ pub enum OnFailure {
     Resume,
     /// Processing starts over after repair.
     Restart,
+    /// The parts in hand are scrapped: they leave the model, lost (failures
+    /// only, not preemption).
+    Scrap,
 }
 
 /// A connection between two objects: an accumulating conveyor (parts queue

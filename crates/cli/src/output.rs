@@ -554,6 +554,11 @@ impl<'a, W: Write> EventLog<'a, W> {
                 r#"{{"t":{t},"type":"vehicle_repaired","fleet":"{}","vehicle":{vehicle},"failure":"{}"}}"#,
                 s.vehicles[fleet].name, s.vehicles[fleet].failures[failure].name
             ),
+            TraceEvent::Scrapped { part, server } => writeln!(
+                self.out,
+                r#"{{"t":{t},"type":"scrapped","part":{part},"server":"{}"}}"#,
+                s.servers[server].name
+            ),
             TraceEvent::Preempted {
                 part,
                 server,

@@ -41,13 +41,13 @@ experiment:
 
 - **One failure per cause.** Jams, tool changes and power cuts have different clocks and different repair times. One failure with the average of all of them gets the variation wrong, and variation is what makes queues.
 - **`counts: busy_time`, `clock_time` or `parts`.** Wear-out happens while working: tool wear, jams, a belt that stretches. Power cuts, a supplier's shortage or a sensor that drifts happen with the clock. A machine that's idle half the time fails half as often with `busy_time`. Stops planned by a count (a die change every 400 parts, a cleaning every 200 batches) are `parts`: the press stops once the 400th part is done, before taking the next, so when its speed changes, the number of stops per hour changes with it.
-- **`on_failure: resume` or `restart`.** `resume` (the default) continues the part where it stopped, like a machine that's paused. `restart` starts it again from the beginning, like a heat treatment that has to begin again.
-- **Uptime from records.** Maintenance records usually give a *mean time between failures* (MTBF) and a *mean time to repair* (MTTR). Use MTBF as the uptime's mean if it was measured over working time; if it's calendar time, use `clock_time` or convert it. Downtime is everything from the stop to the restart: waiting for the technician and the spare part, not only the repair itself.
+- **`on_failure: resume`, `restart` or `scrap`.** `resume` (the default) continues the part where it stopped, like a machine that's paused. `restart` starts it again from the beginning, like a heat treatment that has to begin again. `scrap` throws it away, like a casting ruined by a power cut.
+- **Uptime from records.** Maintenance records usually give a *mean time between failures* (MTBF) and a *mean time to repair* (MTTR). Use MTBF as the uptime's mean if it was measured over working time; if it's calendar time, use `clock_time` or convert it. Downtime is everything from the stop to the restart: waiting for the technician and the spare part, not only the repair itself. When the wait for a technician matters (several machines, few technicians), give the failure `needs: { technician: 1 }` and the repair's own length as downtime: the model makes the wait, longest when several machines are down at once, and the number of technicians becomes a decision.
 - **Shapes.** Exponential uptime says failures don't depend on age. Wear-out, where an old tool fails sooner, is a Weibull with a shape above 1. Repairs are rarely exponential: most are short, a few are long, which a lognormal or a gamma captures. See [Choosing distributions](distributions.md).
 
 ## In the results
 
-- Each server reports *failed* (share of its time down), *busy*, *blocked* and *idle*, and *failures* (how many).
+- Each server reports *failed* (share of its time down), *busy*, *blocked* and *idle*, *failures* (how many) and *mean stop* (from the failure to the restart, the wait for a technician included: compare it with the downtime you gave).
 - **Availability** is 1 − *failed*. Check it against what the plant reports: a mismatch usually means the downtimes or the clocks are off.
 - A failure also stops the stations around it: upstream ones get *blocked* when the buffer between them fills, downstream ones *idle* when it empties. Bigger buffers between stations absorb short failures; try them as a scenario.
 

@@ -272,6 +272,12 @@ struct ServerState {
     failure_count: u64,
     /// Parts taken out of service for a more urgent one.
     preempted: u64,
+    /// Parts in hand scrapped by a failure (`on_failure: scrap`).
+    scrapped: u64,
+    /// When the current stop began, and the length of each stop, from the
+    /// failure to the end of its repair (waiting for a technician included).
+    down_since: SimTime,
+    stops: Tally,
     busy: TimeAverage,
     blocked: TimeAverage,
     failed: TimeAverage,
@@ -709,6 +715,9 @@ struct Sim<'a, O: Observer> {
     resources: Vec<ResourceState>,
     /// Servers waiting for resource units, in the order they started waiting.
     resource_queue: VecDeque<usize>,
+    /// Repairs (server, failure) waiting for resource units, in the order
+    /// they started waiting. They go before the servers waiting for parts.
+    repair_queue: VecDeque<(usize, usize)>,
     /// Per server and slot: the walking units (resource, unit) it holds.
     walkers: Vec<Vec<Vec<(usize, usize)>>>,
     /// Per conveyor: restocking sources that check after each part leaves it.
@@ -853,6 +862,9 @@ impl<'a, O: Observer> Sim<'a, O> {
                     processed: 0,
                     failure_count: 0,
                     preempted: 0,
+                    scrapped: 0,
+                    down_since: SimTime::ZERO,
+                    stops: Tally::default(),
                     busy: TimeAverage::default(),
                     blocked: TimeAverage::default(),
                     failed: TimeAverage::default(),
@@ -963,6 +975,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 .map(|s| vec![Vec::new(); s.capacity as usize])
                 .collect(),
             resource_queue: VecDeque::new(),
+            repair_queue: VecDeque::new(),
             closing: false,
             lines: spec
                 .lines
@@ -2113,6 +2126,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 let remaining = match how {
                     OnFailure::Resume => finish - now,
                     OnFailure::Restart => total,
+                    OnFailure::Scrap => unreachable!("scrapped before suspending"),
                 };
                 *slot = Slot::Suspended {
                     part,
@@ -3251,6 +3265,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         part.left = Some(match how {
             OnFailure::Resume => (finish - self.now).min(total),
             OnFailure::Restart => total,
+            OnFailure::Scrap => unreachable!("validated: `on_preempt` doesn't scrap"),
         });
         if holds {
             for (r, unit) in std::mem::take(&mut self.walkers[server][slot]) {
@@ -3629,8 +3644,18 @@ impl<'a, O: Observer> Sim<'a, O> {
             let takes: u32 = s.takes.iter().filter(|x| x.0 == r).map(|x| x.1).sum();
             needs + takes * per_start
         };
+        // A repair waiting for a resource goes first: parts don't take it meanwhile.
+        let repair_waits = |r: usize| {
+            self.repair_queue.iter().any(|&(server, mode)| {
+                self.spec.servers[server].failures[mode]
+                    .needs
+                    .iter()
+                    .any(|&(x, _)| x == r)
+            })
+        };
         s.needs.iter().chain(&s.takes).all(|&(r, _)| {
             !self.resources[r].off_shift
+                && !repair_waits(r)
                 && self.resources[r].in_use + units(r) <= self.resources[r].capacity
         })
     }
@@ -3675,6 +3700,15 @@ impl<'a, O: Observer> Sim<'a, O> {
     /// started waiting. Those that still can't start queue up again, in the
     /// same order.
     fn serve_resource_queue(&mut self) {
+        // Repairs first, in the order they started waiting.
+        if !self.repair_queue.is_empty() {
+            let repairs = std::mem::take(&mut self.repair_queue);
+            for (server, mode) in repairs {
+                if !self.start_repair(server, mode) {
+                    self.repair_queue.push_back((server, mode));
+                }
+            }
+        }
         let mut waiting = std::mem::take(&mut self.resource_queue);
         if self.spec.resources.iter().any(|r| !r.order.is_empty()) {
             let spec = self.spec;
@@ -4104,14 +4138,8 @@ impl<'a, O: Observer> Sim<'a, O> {
         state.running_since = None;
         state.generation += 1;
         s.down_for = Some(mode);
+        s.down_since = now;
         s.failure_count += 1;
-        self.suspend_slots(server, on_failure);
-        let s = &mut self.servers[server];
-        let downtime = s.failures[mode]
-            .downtime_rng
-            .sample(&self.spec.servers[server].failures[mode].downtime);
-        self.events
-            .schedule(now + duration(downtime), Event::Repair { server, mode });
         self.observer.record(
             now,
             TraceEvent::Failed {
@@ -4119,13 +4147,101 @@ impl<'a, O: Observer> Sim<'a, O> {
                 failure: mode,
             },
         );
+        if on_failure == OnFailure::Scrap {
+            self.scrap_in_hand(server);
+        } else {
+            self.suspend_slots(server, on_failure);
+        }
+        if !self.start_repair(server, mode) {
+            self.repair_queue.push_back((server, mode));
+        }
         self.update_failure_clocks(server);
+    }
+
+    /// Starts a failure's repair if the units it needs are free (it holds
+    /// them until it's done); false if it has to wait for them.
+    fn start_repair(&mut self, server: usize, mode: usize) -> bool {
+        let needs = &self.spec.servers[server].failures[mode].needs;
+        if !needs.iter().all(|&(r, units)| {
+            !self.resources[r].off_shift
+                && self.resources[r].in_use + units <= self.resources[r].capacity
+        }) {
+            return false;
+        }
+        for &(r, units) in needs {
+            self.resources[r].in_use += units;
+        }
+        let s = &mut self.servers[server];
+        let downtime = s.failures[mode]
+            .downtime_rng
+            .sample(&self.spec.servers[server].failures[mode].downtime);
+        self.events.schedule(
+            self.now + duration(downtime),
+            Event::Repair { server, mode },
+        );
+        true
+    }
+
+    /// A failure scraps the parts in hand: each leaves the model, lost, and
+    /// gives back the units it held or carried.
+    fn scrap_in_hand(&mut self, server: usize) {
+        let spec = &self.spec.servers[server];
+        let mut freed = false;
+        for slot in 0..self.servers[server].slots.len() {
+            let (mut part, holds) = match self.servers[server].slots[slot] {
+                Slot::Busy { part, holds, .. } | Slot::Suspended { part, holds, .. } => {
+                    (part, holds)
+                }
+                _ => continue,
+            };
+            if holds {
+                for (r, unit) in std::mem::take(&mut self.walkers[server][slot]) {
+                    self.resources[r].units[unit].free = true;
+                }
+                for &(r, units) in &spec.needs {
+                    self.resources[r].in_use -= units;
+                    self.observer.record(
+                        self.now,
+                        TraceEvent::ResourceReturned {
+                            resource: r,
+                            units,
+                            server,
+                            part: part.id,
+                        },
+                    );
+                    freed = true;
+                }
+            }
+            let st = &mut self.servers[server];
+            st.slots[slot] = Slot::Idle;
+            st.slot_generation[slot] += 1; // cancel its ProcessDone
+            st.scrapped += 1;
+            self.totals.lost += 1;
+            self.observer.record(
+                self.now,
+                TraceEvent::Scrapped {
+                    part: part.id,
+                    server,
+                },
+            );
+            // What it carried comes back too (waiting servers try again).
+            self.give_back(&mut part, None);
+        }
+        if freed {
+            self.serve_resource_queue();
+        }
     }
 
     fn repair(&mut self, server: usize, mode: usize) {
         self.mark_server(server);
+        let needs = &self.spec.servers[server].failures[mode].needs;
+        for &(r, units) in needs {
+            self.resources[r].in_use -= units;
+        }
         let s = &mut self.servers[server];
         s.down_for = None;
+        let stop = (self.now - s.down_since).as_secs_f64();
+        s.stops.add(stop);
         let state = &mut s.failures[mode];
         (state.remaining, state.parts_left) = draw_uptime(
             &mut state.uptime_rng,
@@ -4144,6 +4260,9 @@ impl<'a, O: Observer> Sim<'a, O> {
         }
         self.update_failure_clocks(server);
         self.release_blocked(server);
+        if !needs.is_empty() {
+            self.serve_resource_queue();
+        }
     }
 
     // --- Sinks ---
@@ -4419,6 +4538,8 @@ impl<'a, O: Observer> Sim<'a, O> {
             s.processed = 0;
             s.failure_count = 0;
             s.preempted = 0;
+            s.scrapped = 0;
+            s.stops = Tally::default();
             s.changeovers = 0;
             s.setup_time = 0.0;
             s.busy.reset(now);
@@ -4556,6 +4677,8 @@ impl<'a, O: Observer> Sim<'a, O> {
                         processed: s.processed,
                         failures: s.failure_count,
                         preempted: s.preempted,
+                        scrapped: s.scrapped,
+                        mean_stop: (s.stops.count > 0).then(|| s.stops.mean()),
                         waiting_for_resources: s.waiting.mean() / on,
                         overtime: s.overtime.mean(),
                         overtime_on_duty: s.overtime_units.mean() / capacity,

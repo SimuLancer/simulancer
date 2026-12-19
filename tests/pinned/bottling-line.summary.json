@@ -81,6 +81,18 @@
     },
     {
       "object_type": "server",
+      "object": "rinser",
+      "measure": "mean stop",
+      "unit": "s",
+      "n": 30,
+      "mean": 245.0372096429036,
+      "half_width": 10.9099878380427,
+      "sd": 29.217484031630736,
+      "min": 200.98232616551726,
+      "max": 326.96117183076944
+    },
+    {
+      "object_type": "server",
       "object": "filler",
       "measure": "idle",
       "unit": "fraction",
@@ -138,6 +150,18 @@
       "sd": 7.385602645470551,
       "min": 58.0,
       "max": 84.0
+    },
+    {
+      "object_type": "server",
+      "object": "filler",
+      "measure": "mean stop",
+      "unit": "s",
+      "n": 30,
+      "mean": 347.11789332001183,
+      "half_width": 17.24964741923231,
+      "sd": 46.19540420249439,
+      "min": 260.0542957931034,
+      "max": 462.562102357143
     },
     {
       "object_type": "server",
@@ -201,6 +225,18 @@
     },
     {
       "object_type": "server",
+      "object": "capper",
+      "measure": "mean stop",
+      "unit": "s",
+      "n": 30,
+      "mean": 178.508315008175,
+      "half_width": 4.113667698112085,
+      "sd": 11.016604423876958,
+      "min": 156.73624341011234,
+      "max": 199.8563747256098
+    },
+    {
+      "object_type": "server",
       "object": "labeler",
       "measure": "idle",
       "unit": "fraction",
@@ -261,6 +297,18 @@
     },
     {
       "object_type": "server",
+      "object": "labeler",
+      "measure": "mean stop",
+      "unit": "s",
+      "n": 30,
+      "mean": 299.5691033375677,
+      "half_width": 7.146398632667306,
+      "sd": 19.138407029707956,
+      "min": 267.8221902673269,
+      "max": 345.2858278153153
+    },
+    {
+      "object_type": "server",
       "object": "packer",
       "measure": "idle",
       "unit": "fraction",
@@ -318,6 +366,18 @@
       "sd": 10.0915920391709,
       "min": 59.0,
       "max": 97.0
+    },
+    {
+      "object_type": "server",
+      "object": "packer",
+      "measure": "mean stop",
+      "unit": "s",
+      "n": 30,
+      "mean": 483.5420015847515,
+      "half_width": 18.606746338462365,
+      "sd": 49.82978185630679,
+      "min": 351.0747552,
+      "max": 561.8884449189187
     },
     {
       "object_type": "queue",

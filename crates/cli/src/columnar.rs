@@ -427,6 +427,11 @@ impl<W: Write + Send> ParquetEventLog<W> {
                 row[CONVEYOR] = n.conveyors[conveyor].clone();
                 "preempted"
             }
+            E::Scrapped { part: p, server } => {
+                row[PART] = part(p);
+                row[SERVER] = n.servers[server].clone();
+                "scrapped"
+            }
             E::Delivered { part: p, conveyor } => {
                 row[PART] = part(p);
                 row[CONVEYOR] = n.conveyors[conveyor].clone();

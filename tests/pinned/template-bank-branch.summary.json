@@ -453,6 +453,18 @@
     },
     {
       "object_type": "server",
+      "object": "atms",
+      "measure": "mean stop",
+      "unit": "s",
+      "n": 100,
+      "mean": 9275.074072864,
+      "half_width": 299.3176713202028,
+      "sd": 1508.492662966588,
+      "min": 6292.01189,
+      "max": 12994.32920625
+    },
+    {
+      "object_type": "server",
       "object": "break_room",
       "measure": "idle",
       "unit": "fraction",

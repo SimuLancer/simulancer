@@ -81,6 +81,18 @@
     },
     {
       "object_type": "server",
+      "object": "press",
+      "measure": "mean stop",
+      "unit": "s",
+      "n": 40,
+      "mean": 723.8481346195751,
+      "half_width": 6.216573013260116,
+      "sd": 19.437996945456025,
+      "min": 666.4057805724913,
+      "max": 757.418652902834
+    },
+    {
+      "object_type": "server",
       "object": "trim",
       "measure": "idle",
       "unit": "fraction",
@@ -138,6 +150,18 @@
       "sd": 0.8469401940560454,
       "min": 128.0,
       "max": 131.0
+    },
+    {
+      "object_type": "server",
+      "object": "trim",
+      "measure": "mean stop",
+      "unit": "s",
+      "n": 40,
+      "mean": 599.8220405282761,
+      "half_width": 1.7507685389356573,
+      "sd": 5.47430769966698,
+      "min": 590.4138713720932,
+      "max": 613.9387820846157
     },
     {
       "object_type": "queue",
