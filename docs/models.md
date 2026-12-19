@@ -205,7 +205,7 @@ Pick limits from what the real system must do, or from a validated run with some
 
 ## Observed values (`observed`)
 
-What the real system did, to validate the model against: one value (`value`) or one per period (`values`), in the measure's terms, with an optional `source` and `close_within` (`10%` by default).
+What the real system did, to validate the model against: one value (`value`) or one per period (`values`), in the measure's terms, with an optional `source`, `close_within` (`10%` by default) and `holdout: true` (kept out of calibration).
 
 ```yaml
 observed:

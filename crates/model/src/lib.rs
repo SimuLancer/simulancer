@@ -7,6 +7,7 @@ mod build;
 mod data;
 mod diagnostic;
 mod expr;
+pub mod fitting;
 mod formula;
 mod layout;
 mod messages;
@@ -62,6 +63,9 @@ pub struct Observation {
     pub source: Option<String>,
     /// How far from the model (a share of its mean) still counts as close.
     pub close_within: Option<f64>,
+    /// Kept out of calibration (`holdout: true`): a period to check the
+    /// calibrated model on.
+    pub holdout: bool,
     pub line: Option<u64>,
 }
 

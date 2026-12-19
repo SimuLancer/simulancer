@@ -137,6 +137,9 @@ pub struct RawObservation {
     pub source: Option<String>,
     /// A percentage: how far from the model still counts as close.
     pub close_within: Option<String>,
+    /// Kept out of calibration, to check the calibrated model on (#324).
+    #[serde(default)]
+    pub holdout: bool,
 }
 
 /// `{ object: shipping, measure: throughput, at_least: 55, check: interval }`.

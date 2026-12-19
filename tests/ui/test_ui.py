@@ -1285,6 +1285,14 @@ b.wait("return document.querySelector('.field.error .message')?.textContent.incl
 set_value(f"{field}-column", "minutes")
 b.wait(f"return document.getElementById('{field}')?.textContent === 'empirical(file: data/service.csv, column: minutes, unit: min)'", 10)
 check(b.js(f"return document.getElementById('{field}-fit') === null"), "no fit for values from a file")
+# Or a distribution fitted to the file when the model loads (#324).
+set_value(f"{field}-draw", "gamma")
+b.wait(f"return document.getElementById('{field}')?.textContent === 'gamma(fit: data/service.csv, column: minutes, unit: min)'", 10)
+time.sleep(1.5)  # the model's check
+b.wait("return document.querySelector('.field.error') === null", 10)
+check(b.js(f"return document.getElementById('{field}-draw').value") == "gamma", "a fitted distribution reads back")
+set_value(f"{field}-draw", "empirical")
+b.wait(f"return document.getElementById('{field}')?.textContent === 'empirical(file: data/service.csv, column: minutes, unit: min)'", 10)
 b.wait("return document.getElementById('pending')?.textContent === '1 unsaved change' && document.querySelector('.field.error') === null", 10)
 b.screenshot(f"{out}/19-time-from-data.png")
 click_obj("door")

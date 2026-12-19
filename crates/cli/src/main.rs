@@ -572,12 +572,33 @@ fn calibrate_command(args: &CalibrateArgs) -> Result<(), String> {
         println!("  {:<40} {} -> {}", p.path, p.text(*start), p.text(*value));
     }
     println!("\ncompared with the real system, before and after:");
-    for o in &c.observed {
+    for o in c.observed.iter().filter(|o| !o.before.holdout) {
         println!("  {}\n    -> {}", o.before.text, o.after.text);
     }
-    println!(
-        "\nA calibrated model matches the periods it was tuned to: check it against periods it wasn't calibrated on before trusting it."
-    );
+    let held: Vec<_> = c.observed.iter().filter(|o| o.before.holdout).collect();
+    if held.is_empty() {
+        println!(
+            "\nA calibrated model matches the periods it was tuned to: check it against periods it wasn't calibrated on before trusting it (mark some `observed:` values `holdout: true`)."
+        );
+    } else {
+        println!("\nheld out (not calibrated on), before and after:");
+        for o in &held {
+            println!("  {}\n    -> {}", o.before.text, o.after.text);
+        }
+        let off = held.iter().filter(|o| o.after.verdict == "off").count();
+        println!(
+            "\nThe held-out values check the calibrated model on periods it wasn't tuned to: {}.",
+            if off == 0 {
+                "none is off".to_string()
+            } else {
+                format!(
+                    "{off} of {} {} off",
+                    held.len(),
+                    if off == 1 { "is" } else { "are" }
+                )
+            }
+        );
+    }
     if let Some(dir) = &args.output_dir {
         fs::create_dir_all(dir).map_err(|e| format!("can't create {}: {e}", dir.display()))?;
         let parameters: Vec<_> = params

@@ -23,6 +23,7 @@ observed:
 - Values are in the measure's terms, as for expected results: a time with its unit, a percentage for shares of time, a plain number otherwise.
 - **`source`** says where the numbers come from, so the next person can check them.
 - **`close_within`** (optional, `10%` by default) sets how far from the model's mean still counts as *close*.
+- **`holdout: true`** keeps a value out of [calibration](#calibrating): `calibrate` doesn't tune to it and reports it apart, and after a run it's marked *held out*.
 
 After every run, `run` prints a *compared with the real system* list, the report has a section with the same name, and `summary.json` has `observations`. Each gets a verdict:
 
@@ -52,12 +53,18 @@ Some inputs are never measured: a repair time nobody logs, the share of parts re
 $ simulancer calibrate model.yaml --vary "servers.mill.failures.0.downtime=4 min..20 min" --vary "resources.operator.capacity=1..4"
 ```
 
-- **Which numbers:** any plain number in the model, or a number with a unit (`"8 m"`, `"10 min"`), by its path as scenarios write it, with a lower and upper limit. A distribution is calibrated through a number that stands for it (a constant time, a capacity, a length).
+- **Which numbers:** any plain number in the model, or a number with a unit (`"8 m"`, `"10 min"`), by its path as scenarios write it, with a lower and upper limit. A distribution's parameter is calibrated through a [variable](../definitions/variables.md) it reads: with `variables: { cashier_mean: 2 }` and `process_time: "lognormal(mean: cashier_mean min, sd: 0.5 min)"`, vary `variables.cashier_mean=1..5`.
 - **How close:** the sum, over the observed results, of the squared relative error of the model's mean. Every candidate runs on the same random numbers, so a difference between two candidates comes from the values, not from noise.
 - **The search:** from the current values, each number one step up and down (a quarter of its range), moving to the first that's closer; when none is, the steps halve, until they're a 64th of the range or 80 runs are spent. It finds a good nearby fit, not always the best one.
 - **The answer:** the values before and after, every observed result before and after with its verdict, and with `--write`, a scenario with the calibrated values.
 
-**Calibrating is fitting.** A model tuned to these weeks will agree with these weeks, whatever is wrong with it. Keep some periods out of `observed:` while calibrating, then add them back and check the calibrated model against them: if it's *consistent* there too, the calibration found something real. Calibrate only what's genuinely unknown: an input that was measured should keep its measured value.
+**Calibrating is fitting.** A model tuned to these weeks will agree with these weeks, whatever is wrong with it. Mark some periods `holdout: true`: `calibrate` leaves them out of the search and shows them apart, before and after. If the calibrated model is *consistent* with them too, the calibration found something real.
+
+```yaml
+observed:
+  - { object: checkout, measure: waiting time, values: ["4.1 min", "3.8 min", "4.6 min"], source: "Weeks 1-3" }
+  - { object: checkout, measure: waiting time, values: ["4.4 min", "3.9 min"], source: "Weeks 4-5", holdout: true }
+``` Calibrate only what's genuinely unknown: an input that was measured should keep its measured value.
 
 ## What counts as validated
 

@@ -34,6 +34,7 @@ pub struct Resolved {
     pub values: Vec<f64>,
     pub source: Option<String>,
     pub close_within: f64,
+    pub holdout: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -60,6 +61,9 @@ pub struct Outcome {
     pub observed_text: String,
     pub model_text: Option<String>,
     pub text: String,
+    /// Kept out of calibration (`holdout: true`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub holdout: bool,
 }
 
 /// The model's observations, read for each measure's unit, or what's wrong.
@@ -113,6 +117,7 @@ pub fn resolve(model: &Model) -> Result<Vec<Resolved>, Vec<String>> {
                 values,
                 source: o.source.clone(),
                 close_within: o.close_within.unwrap_or(CLOSE_WITHIN),
+                holdout: o.holdout,
             });
         }
     }
@@ -144,6 +149,11 @@ pub fn compare(observed: &[Resolved], measures: &[(Measure, Summary)]) -> Vec<Ou
                 .map(|(_, s)| s)
                 .filter(|s| s.mean.is_finite());
             let format = Format::for_measure(r.unit, summary.map_or(observed_mean, |s| s.mean));
+            let label = if r.holdout {
+                format!("{} (held out)", r.label)
+            } else {
+                r.label.clone()
+            };
             let observed_text = format!(
                 "{}{}",
                 format.value(observed_mean),
@@ -169,12 +179,10 @@ pub fn compare(observed: &[Resolved], measures: &[(Measure, Summary)]) -> Vec<Ou
                     low: None,
                     high: None,
                     verdict: "unknown",
-                    text: format!(
-                        "{}: observed {observed_text}; the model has no value",
-                        r.label
-                    ),
+                    text: format!("{label}: observed {observed_text}; the model has no value"),
                     observed_text,
                     model_text: None,
+                    holdout: r.holdout,
                 };
             };
             let n = s.n as f64;
@@ -238,12 +246,10 @@ pub fn compare(observed: &[Resolved], measures: &[(Measure, Summary)]) -> Vec<Ou
                 low: Some(low),
                 high: Some(high),
                 verdict,
-                text: format!(
-                    "{}: observed {observed_text}, model {model_text} · {how}",
-                    r.label
-                ),
+                text: format!("{label}: observed {observed_text}, model {model_text} · {how}"),
                 observed_text,
                 model_text: Some(model_text),
+                holdout: r.holdout,
             }
         })
         .collect()
@@ -263,6 +269,7 @@ mod tests {
             values: values.to_vec(),
             source: None,
             close_within: CLOSE_WITHIN,
+            holdout: false,
         }
     }
 

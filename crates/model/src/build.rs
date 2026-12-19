@@ -5928,6 +5928,7 @@ fn observations(
             values,
             source: o.source.clone(),
             close_within,
+            holdout: o.holdout,
             line: Position::from_location(&item.referenced).map(|p| p.line),
         });
     }
