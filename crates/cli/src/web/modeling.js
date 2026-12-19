@@ -3666,6 +3666,8 @@ function kindField(tree, p) {
     const time = typeof node.process_time === "object" ? Object.values(node.process_time)[0] : node.process_time;
     batch(() => {
       setChange(`${p}.batch`, k === "batch" ? 4 : null);
+      if (k !== "batch" && node.max_wait) setChange(`${p}.max_wait`, null);
+      if (k !== "batch" && node.min_batch) setChange(`${p}.min_batch`, null);
       setChange(`${p}.assembles`, k === "assembly" ? Object.fromEntries(types.slice(0, 2).map(t => [t, 1])) : null);
       setChange(`${p}.makes`, k === "assembly" ? (types[types.length - 1] || null) : null);
       if (k !== "single") setChange(`${p}.process_time`, time);
@@ -3678,6 +3680,8 @@ function kindField(tree, p) {
   const parts = [el("div", { class: "field" }, el("label", { for: "f-kind" }, "Works on"), select)];
   if (kind === "batch") {
     parts.push(field(say("Batch size (parts processed together)"), `${p}.batch`, "int"));
+    parts.push(field(say("Starts anyway after (the first part's longest wait)"), `${p}.max_wait`, "text", [], "waits for a full batch"));
+    if (node.max_wait) parts.push(field(say("With at least (parts)"), `${p}.min_batch`, "int", [], "1"));
   }
   if (kind === "assembly") {
     const path = `${p}.assembles`;

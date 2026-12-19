@@ -956,6 +956,14 @@ fn describe(path: &Path, model: &Model) -> String {
             ServerKind::Single => {}
             ServerKind::Batch(n) => {
                 out += &format!("  {:<12}   processes batches of {n}\n", "");
+                if let Some(w) = s.batch_wait {
+                    out += &format!(
+                        "  {:<12}   or of at least {} once the first has waited {}\n",
+                        "",
+                        w.min,
+                        duration(w.max_wait.as_secs_f64())
+                    );
+                }
             }
             ServerKind::Assembly {
                 recipe,

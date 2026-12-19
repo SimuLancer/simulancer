@@ -592,6 +592,10 @@ pub struct RawServer {
     pub schedule: Option<Spanned<String>>,
     /// Process this many parts together.
     pub batch: Option<Spanned<u32>>,
+    /// A batch starts with what it has once its first part has waited this long.
+    pub max_wait: Option<Spanned<Scalar>>,
+    /// The fewest parts a batch starts with after `max_wait` (default 1).
+    pub min_batch: Option<Spanned<u32>>,
     /// Part type -> count: the kit an assembly server collects.
     pub assembles: Option<OrderedMap<Spanned<u32>>>,
     /// The part type an assembly makes.

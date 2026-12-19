@@ -18,6 +18,7 @@ Two kinds of [server](servers.md) that don't take parts one by one. A **batch** 
     servers:
       oven:
         batch: 8                            # processes 8 parts together
+        max_wait: "30 min"                  # or starts with what it has after 30 min
         process_time: "20 min"
       assembly:
         assembles: { frame: 1, wheel: 2 }   # a kit
@@ -42,6 +43,8 @@ Two kinds of [server](servers.md) that don't take parts one by one. A **batch** 
 | Property | Value | Default | |
 |---|---|---|---|
 | `batch` | a whole number | | Parts processed together. |
+| `max_wait` | a time | | A batch that isn't full starts anyway once its first part has waited this long. Without it, a batch waits until it's full. |
+| `min_batch` | a whole number, 1 to `batch` | 1 | With `max_wait`, the fewest parts a batch starts with: after the longest wait it starts as soon as it has these many. |
 | `assembles` | part type → count | | The kit an assembly collects. |
 | `makes` | a [part type](../definitions/part-types.md) | required with `assembles` | What a complete kit becomes. |
 | `keeps_clock_of` | a part type in the kit | the earliest component | Whose arrival the new part's time in system counts from. |
@@ -55,7 +58,8 @@ Everything else a server takes (failures, schedules, resources, costs) works the
 - **Batches:**
     - A batch server collects parts from its inputs until the batch is full, then processes them all at once, with one process time and one set of resource units.
     - The parts then leave one by one.
-    - A partial batch waits until it's full.
+    - A partial batch waits until it's full, or, with `max_wait`, until its first part has waited that long (and it has `min_batch` parts), whichever comes first: an oven that leaves every 30 minutes with what it has, or sooner when it's full. If the server is still busy with the last batch then, the new one starts as soon as there's room, with whatever has come in meanwhile, up to a full batch.
+    - A batch that starts with fewer parts takes the same process time, and the `takes` units of only the parts it has.
 - **Kits:**
     - An assembly server collects one kit at a time. It takes a waiting part only if the kit still needs its type; other parts wait on their way in.
     - A complete kit becomes one new part of the `makes` type and is processed like any part.
@@ -92,7 +96,7 @@ servers:
 
 ## Notes and limits
 
-- **A partial batch never leaves on a timer:** there's no "leave after 30 minutes with what's there".
+- **The longest wait counts from the first part collected,** not from a clock: "every hour on the hour" is still a [held queue](queues.md) released by a timer, as the bike template's timetable does.
 - **One kit per assembly:** a server makes one part type. Different products need a server each, or [routing by type](routing.md) to them.
 
 **In other tools:**

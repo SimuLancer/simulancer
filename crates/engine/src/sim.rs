@@ -248,6 +248,10 @@ struct ServerState {
     waiting_for_resources: bool,
     /// The batch or kit being collected.
     staging: Vec<Part>,
+    /// When the batch being collected got its first part.
+    staged_at: Option<SimTime>,
+    /// The batch has waited its longest: it starts with what it has.
+    batch_due: bool,
     waiting: TimeAverage,
     /// Parts it holds: in its slots, collected for a batch or kit, or the
     /// rest of a split (for the model's level measures).
@@ -830,6 +834,8 @@ impl<'a, O: Observer> Sim<'a, O> {
                     sets_rng: stream(format!("server/{}/sets", s.name)),
                     waiting_for_resources: false,
                     staging: Vec::new(),
+                    staged_at: None,
+                    batch_due: false,
                     waiting: TimeAverage::default(),
                     parts: TimeAverage::default(),
                     failures,
@@ -1233,6 +1239,12 @@ impl<'a, O: Observer> Sim<'a, O> {
                     }
                 }
                 Event::EntryCheck { conveyor } => self.entry_check(conveyor),
+                Event::BatchDue { server, since } => {
+                    if self.servers[server].staged_at == Some(since) {
+                        self.servers[server].batch_due = true;
+                        self.request_pull(server);
+                    }
+                }
                 Event::HoldCheck { conveyor } => {
                     self.conveyors[conveyor].clock_check_due = false;
                     self.kick(conveyor);
@@ -3411,7 +3423,20 @@ impl<'a, O: Observer> Sim<'a, O> {
                     break;
                 };
                 let part = self.take_head(conveyor);
-                self.servers[server].staging.push(part);
+                let s = &mut self.servers[server];
+                s.staging.push(part);
+                if s.staged_at.is_none() {
+                    s.staged_at = Some(self.now);
+                    if let Some(wait) = spec.batch_wait {
+                        self.events.schedule(
+                            self.now + wait.max_wait,
+                            Event::BatchDue {
+                                server,
+                                since: self.now,
+                            },
+                        );
+                    }
+                }
                 self.observer.record(
                     self.now,
                     TraceEvent::Collected {
@@ -3423,7 +3448,14 @@ impl<'a, O: Observer> Sim<'a, O> {
             }
             let s = &self.servers[server];
             let (complete, slots) = match &spec.kind {
-                ServerKind::Batch(n) => (s.staging.len() == *n as usize, *n as usize),
+                ServerKind::Batch(n) => {
+                    // Full, or it has waited its longest with enough parts.
+                    let enough = s.batch_due
+                        && spec
+                            .batch_wait
+                            .is_some_and(|w| s.staging.len() >= w.min as usize);
+                    (s.staging.len() == *n as usize || enough, s.staging.len())
+                }
                 ServerKind::Assembly { recipe, .. } => {
                     let total: u32 = recipe.iter().map(|&(_, count)| count).sum();
                     (s.staging.len() == total as usize, 1)
@@ -3441,6 +3473,8 @@ impl<'a, O: Observer> Sim<'a, O> {
                 return;
             }
             let staged = std::mem::take(&mut self.servers[server].staging);
+            self.servers[server].staged_at = None;
+            self.servers[server].batch_due = false;
             match &spec.kind {
                 ServerKind::Batch(_) => self.start_batch(server, staged),
                 ServerKind::Assembly {
@@ -3582,7 +3616,11 @@ impl<'a, O: Observer> Sim<'a, O> {
     fn resources_available(&self, server: usize) -> bool {
         let s = &self.spec.servers[server];
         let per_start = if let ServerKind::Batch(n) = s.kind {
-            n
+            // The batch about to start: a partial one, after its longest wait, takes less.
+            match self.servers[server].staging.len() {
+                0 => n,
+                staged => staged as u32,
+            }
         } else {
             1
         };
