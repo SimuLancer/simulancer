@@ -1,10 +1,10 @@
 # Data and assumptions
 
-The inputs of a checkout study, as a store would collect them, in the folder `data/`. Four of the files are tables the model reads; two are the data the model's numbers were worked out from. All the numbers are illustrative: typical of a mid-sized store, not taken from any real one. Replace them with your own and the model follows (see the last section for what needs a change in the model too).
+The inputs of a checkout study, as a store would collect them, in the folder `data/`. Five of the files are read by the model; one is the data its checkout times were worked out from. All the numbers are illustrative: typical of a mid-sized store, not taken from any real one. Replace them with your own and the model follows (see the last section for what needs a change in the model too).
 
 | File | What it holds | Read by the model |
 |---|---|---|
-| `arrivals_by_hour.csv` | Customers reaching the checkouts per hour, by kind of day | No: copied into the sources |
+| `arrivals_by_hour.csv` | Customers reaching the checkouts per hour, by kind of day | Yes, by both sources |
 | `items_per_customer.csv` | How many items customers bring, by kind | Yes, table `items_per_customer` |
 | `customer_types.csv` | Each kind's row in the item table, and how they behave | Yes, table `customers` |
 | `checkout_times.csv` | The lookup table: start, scan per item, payment by method | No: worked into the process times |
@@ -22,7 +22,7 @@ Customers who come to pay, per hour, from 08:00 to 22:00. In a store, these come
 
 Weekdays have a lunch peak and a bigger evening peak, after work. Saturday is busy from 10:00 to 14:00 and stays busy all afternoon; Sunday is a morning day. About 8,850 customers a week.
 
-The four sources, [mon_thu](model:sources.mon_thu), [fri](model:sources.fri), [sat](model:sources.sat) and [sun](model:sources.sun), have these numbers in their `arrivals_per_hour`. Within each hour, arrivals are random (a Poisson process), so each replication sees a different day with the same averages.
+The sources read these numbers from the file itself: [shoppers](model:sources.shoppers) takes the `mon_thu` column from Monday to Thursday, `fri` on Friday and `sun` on Sunday, and [saturday](model:sources.saturday) takes `sat`. A new count of customers is a new file, with no change to the model. Within each hour, arrivals are random (a Poisson process), so each replication sees a different day with the same averages.
 
 **The kinds of customer:** 45% with a basket, 35% with a small cart and 20% with a big cart, except on Saturday (35%, 35%, 30%), when families do the week's shopping.
 
@@ -120,5 +120,5 @@ Rows of `hours_from_start` and `day_starts_at`, both 0, 24, 48... for 371 days. 
 
 - **A new item distribution, wages or walk-out shares:** edit the files; the model reads them.
 - **New checkout times:** work out the lognormal for each kind and lane again, as above, and change the process times.
-- **New arrival rates:** change `arrivals_per_hour` in the four sources as well as the file.
+- **New arrival rates:** edit `arrivals_by_hour.csv`; the sources read it. A new kind of day is a new column, named in the sources' `days`.
 - **A new day plan:** edit `day_plan.csv`; if the periods change, change the variables and the `staff_cost` measure's hours to match.

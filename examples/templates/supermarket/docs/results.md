@@ -7,12 +7,12 @@ The numbers on this page come from the template's own runs: four weeks, 20 repli
 | Result | Value |
 |---|---|
 | Wait for a regular lane (lane 1) | 102 s ± 3 |
-| Served within 5 minutes (lane 1) | 91.1% |
-| Wait at the extra lane | 589 s ± 33 |
+| Served within 5 minutes (lane 1) | 90.9% |
+| Wait at the extra lane | 587 s ± 31 |
 | Wait for the express lane | 1 s |
 | Wait for a self-checkout | 1 s |
-| Customers who walked out | 14.8 a week ± 1.0 |
-| Customers served at the extra lane | 160 a week |
+| Customers who walked out | 14.5 a week ± 1.2 |
+| Customers served at the extra lane | 161 a week |
 | Cashier busy (lane 1) | 75% |
 | Tills serving at once | 1.4 on average over the week, 6.9 at most |
 | Attendant busy | 5% |
@@ -25,11 +25,11 @@ Of about 8,850 customers a week:
 | Lane | Customers a week | Mean wait | Within 5 minutes |
 |---|---|---|---|
 | Self-checkouts | 2,395 | 1 s | 100% |
-| Express | 1,942 | 1 s | 100% |
-| Lane 1 | 1,645 | 102 s | 91% |
+| Express | 1,940 | 1 s | 100% |
+| Lane 1 | 1,647 | 102 s | 91% |
 | Lane 2 | 1,277 | 62 s | 95% |
-| Lanes 3 to 5 | 1,420 | 1 to 20 s | |
-| Lane 6 (extra) | 160 | 589 s | 46% |
+| Lanes 3 to 5 | 1,426 | 1 to 21 s | |
+| Lane 6 (extra) | 161 | 587 s | 45% |
 | Walked out | 15 | | |
 
 **Half the customers never meet a cashier.** Customers with a basket have the express lane and the self-checkouts as well as the regular lanes, and those are almost never busy, so baskets hardly wait anywhere: half a second on average even at lane 1. **The waiting is for the carts:** at lane 1, big carts wait 140 s on average. That's the first thing to read in a checkout study: the average wait hides who waits.
@@ -53,7 +53,7 @@ The mean waits are averages over a week of very different hours. The event log o
 - **Weekend mornings.** The plan is the same every day, made for weekdays. On Saturday and Sunday the morning is the busiest time of the week, with 2 lanes (1 during the breaks).
 - **Weekday evenings are fine.** With 5 lanes from 17:00, waits stay under half a minute even at the 18:00 peak: the evening has more lanes than it needs.
 
-The extra lane opens almost only at those times: Saturday from 10:00 to 13:00 and at 16:00, Sunday from 10:00 to 12:00, and at 10:00 on weekdays. That's also why its wait is long (589 s, and 10% wait more than 26 minutes): it opens only when every line is already long, and big carts, which can't go anywhere else, fill it.
+The extra lane opens almost only at those times: Saturday from 10:00 to 13:00 and at 16:00, Sunday from 10:00 to 12:00, and at 10:00 on weekdays. That's also why its wait is long (587 s, and 10% wait more than 26 minutes): it opens only when every line is already long, and big carts, which can't go anywhere else, fill it.
 
 ## Cost and use of the staff
 
@@ -66,7 +66,7 @@ The extra lane opens almost only at those times: Saturday from 10:00 to 13:00 an
 ## Reading the confidence intervals
 
 - With 20 replications the waits are known to a few percent (lane 1: ± 3 s), and the cost to a few reais: it barely varies, since it's the plan's hours.
-- **Walk-outs are rare,** about 15 a week, and most come on Saturday mornings; their ± 1.0 is 7%. The report's replications check asks for 36 replications for ± 5%. For decisions that change walk-outs a lot, 20 are enough to see the difference; for a small one, compare the scenarios on the Simulation page, which uses the same random numbers for both.
+- **Walk-outs are rare,** about 15 a week, and most come on Saturday mornings; their ± 1.2 is 9%. The report's replications check asks for 58 replications for ± 5%. For decisions that change walk-outs a lot, 20 are enough to see the difference; for a small one, compare the scenarios on the Simulation page, which uses the same random numbers for both.
 - The run's warm-up check suggests a week. The store starts each day empty, so no warm-up is needed: see [Data and assumptions](data-and-assumptions.md).
 
 ## The answer, in short

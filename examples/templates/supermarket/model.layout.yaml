@@ -7,10 +7,8 @@ units: m
 floor: { model: tiles }
 
 objects:
-  mon_thu:       { position: [0, 0, -6], model: door }
-  fri:           { position: [0, 0, -2], model: door }
-  sat:           { position: [0, 0, 2], model: door }
-  sun:           { position: [0, 0, 6], model: door }
+  shoppers:      { position: [0, 0, -3], model: door }
+  saturday:      { position: [0, 0, 3], model: door }
   choose_line:   { position: [6, 0, 0], model: kiosk }
   join_lane_6:   { position: [12, 0, -16], model: kiosk }
   join_express:  { position: [12, 0, -12], model: kiosk }

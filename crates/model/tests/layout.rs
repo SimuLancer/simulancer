@@ -7,6 +7,27 @@ fn model() -> Model {
     load_str(MODEL).unwrap()
 }
 
+/// The warehouse template, with the data file it reads.
+fn warehouse() -> Model {
+    struct OrderSizes;
+    impl simulancer_model::DataFiles for OrderSizes {
+        fn read(&self, path: &str) -> Result<String, String> {
+            match path {
+                "data/order_sizes.csv" => Ok(include_str!(
+                    "../../../examples/templates/warehouse/data/order_sizes.csv"
+                )
+                .to_string()),
+                _ => Err(format!("no data file `{path}`")),
+            }
+        }
+    }
+    simulancer_model::load_with_data(
+        include_str!("../../../examples/templates/warehouse/model.yaml"),
+        &OrderSizes,
+    )
+    .unwrap()
+}
+
 fn errors(layout: &str) -> Vec<String> {
     match load_layout(layout, &model()) {
         Ok(_) => panic!("expected the layout to be rejected"),
@@ -181,10 +202,7 @@ fn looks_match_what_the_pages_draw() {
 
 #[test]
 fn fleets_say_what_their_vehicles_look_like() {
-    let model = load_str(include_str!(
-        "../../../examples/templates/warehouse/model.yaml"
-    ))
-    .unwrap();
+    let model = warehouse();
     let layout = include_str!("../../../examples/templates/warehouse/model.layout.yaml");
     let (placed, warnings) = load_layout(layout, &model).unwrap();
     assert!(warnings.is_empty(), "{warnings:?}");
@@ -448,10 +466,7 @@ fn a_floor_plan_image_behind_the_drawing() {
 fn roads_bend_and_connections_lie_side_by_side() {
     // (#323) The warehouse's forklift road through two bends: a detour as
     // long as the model's 60 m (the objects are 11 m apart).
-    let model = load_str(include_str!(
-        "../../../examples/templates/warehouse/model.yaml"
-    ))
-    .unwrap();
+    let model = warehouse();
     let base = include_str!("../../../examples/templates/warehouse/model.layout.yaml");
     let with = |connections: &str| format!("{base}connections:\n{connections}");
     let (placed, warnings) = load_layout(

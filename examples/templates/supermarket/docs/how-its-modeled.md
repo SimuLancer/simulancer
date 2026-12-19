@@ -4,10 +4,11 @@ Object by object, in the order a customer meets them. The diagram on the home pa
 
 ## Customers reaching the checkouts
 
-- **Four sources, one per kind of day:** [Monday to Thursday](model:sources.mon_thu), [Friday](model:sources.fri), [Saturday](model:sources.sat) and [Sunday](model:sources.sun). Each follows a schedule for its days (08:00 to 22:00) and has its own customers per hour, so the rate changes by the hour and by the day of the week. A source's rate can change within the day but not between days, which is why there are four.
+- **Customers per hour, from the data file:** [shoppers](model:sources.shoppers) reads `data/arrivals_by_hour.csv`, a row per hour and a column per kind of day, with `arrivals_per_hour: { file, periods: hour, days: { mon: mon_thu, ..., sun: sun } }`. Each weekday takes its column, so the rate changes by the hour and by the day of the week in one source. Outside 08:00 to 22:00 the file has no rows, so nobody comes.
+- **A second source for Saturday:** [saturday](model:sources.saturday) reads the file's `sat` column, and only that day (`days: { sat: sat }`). It's apart because Saturday's customers bring bigger carts: a source has one mix of customers.
 - **What they create is a customer reaching the checkouts,** after shopping. The time in the aisles isn't modeled: the store's day starts, for the model, when the first customer comes to pay.
 - **Three kinds of customer:** `basket`, `small_cart` and `big_cart`. On weekdays and Sundays 45% come with a basket, 35% with a small cart and 20% with a big cart; on Saturday, the week's big shop, 35%, 35% and 30%.
-- All four sources feed [choose_line](model:servers.choose_line) through short queues. Nobody waits in them: `choose_line` takes no time.
+- Both sources feed [choose_line](model:servers.choose_line) through short queues. Nobody waits in them: `choose_line` takes no time.
 
 ## Choosing a line
 
