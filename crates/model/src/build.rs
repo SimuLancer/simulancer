@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use serde_saphyr::Spanned;
 use simulancer_engine::SimTime;
 use simulancer_engine::spec::{
-    Arrivals, Attribute, CapacityProfile, Changeover, ConnectionKind, Conveyor, Count,
+    Arrivals, Attribute, BatchWait, CapacityProfile, Changeover, ConnectionKind, Conveyor, Count,
     Distribution, Experiment, Expr, Failure, FailureClock, Fleet, Hold, InputRule, LookupKey,
     MAX_ATTRIBUTES, MAX_CARRIED, MAX_TIMED, Match, Measure, MeasureKind, Node, OnFailure,
     OrderQuantity, PacedLine, PartCosts, PartFilter, PerType, Place, QueueOrder, Resource, Restock,
@@ -800,6 +800,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
     let mut servers = Vec::new();
     for (i, (name, s)) in raw.servers.0.iter().enumerate() {
         let kind = b.server_kind(name, s, &types);
+        let batch_wait = b.batch_wait(name, s);
         let mut capacity_by_time = None;
         let capacity = match &s.capacity {
             Some(c) => match b.capacity(&format!("server `{}`", name.value), c) {
@@ -940,6 +941,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             Some(splits_into),
             Some(changeover),
             Some(sets),
+            Some(batch_wait),
         ) = (
             capacity,
             process_time,
@@ -952,6 +954,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             splits_into,
             changeover,
             sets,
+            batch_wait,
         ) {
             servers.push(Server {
                 name: name.value.clone(),
@@ -966,6 +969,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                 value_added: s.value_added,
                 schedule,
                 kind,
+                batch_wait,
                 failures,
                 inputs,
                 input_rule,
@@ -3124,6 +3128,50 @@ impl Builder<'_> {
     }
 
     /// What a server does with its parts: one at a time, batches or kits.
+    /// `max_wait` and `min_batch`: `Some(None)` when there are none, `None` on an error.
+    fn batch_wait(
+        &mut self,
+        name: &Spanned<String>,
+        s: &raw::RawServer,
+    ) -> Option<Option<BatchWait>> {
+        let Some(max_wait) = &s.max_wait else {
+            if let Some(min) = &s.min_batch {
+                self.error(
+                    min,
+                    "`min_batch` goes with `max_wait`: the fewest parts a batch starts with once it has waited that long".to_string(),
+                );
+                return None;
+            }
+            return Some(None);
+        };
+        let Some(batch) = &s.batch else {
+            self.error(
+                max_wait,
+                format!(
+                    "`max_wait` goes with `batch`: server `{}` doesn't collect batches",
+                    name.value
+                ),
+            );
+            return None;
+        };
+        let max_wait = self.duration(max_wait, true, "`max_wait`")?;
+        let min = match &s.min_batch {
+            None => 1,
+            Some(min) if min.value == 0 || min.value > batch.value => {
+                self.error(
+                    min,
+                    format!(
+                        "`min_batch` is from 1 to the batch ({}): the fewest parts it starts with",
+                        batch.value
+                    ),
+                );
+                return None;
+            }
+            Some(min) => min.value,
+        };
+        Some(Some(BatchWait { max_wait, min }))
+    }
+
     fn server_kind(
         &mut self,
         name: &Spanned<String>,

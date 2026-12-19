@@ -606,6 +606,15 @@ The templates kept counts of their own (a variable per line, +1 at a zero-time s
 - **Names:** the object's own name, so renaming an object on the Modeling page rewrites `old.parts` and the like in every formula (measures, held queues, `sets`, and now routes' conditions, which renaming an attribute or a variable didn't rewrite before either).
 - **Results don't change** for models without these readings: every pinned result is the same, `track` ones included.
 
+## Batches that start after a longest wait (2026-12-16, issue #313)
+
+The kits template (#279) needed an oven that leaves with what it has; it used a timetable (a timer source and a held queue), which can't start a full batch early and ties batch size and timetable into one decision.
+
+- **`max_wait` and `min_batch` on a batch server,** next to `batch`, not inside it: `batch` stays a number, so `servers.oven.batch` and existing decisions keep working, and `servers.oven.max_wait` is a decision of its own.
+- **The clock starts at the first part collected,** the batch's own first part. Collecting goes on while the server is busy with the last batch, so that's when the part reached the server. One event per batch (`BatchDue`, dropped as stale if the batch started meanwhile), none per part.
+- **After the longest wait,** the batch starts as soon as it has `min_batch` parts (default 1) and room; if the server is busy, it starts when room frees, with what came in meanwhile, up to a full batch. Same process time as a full batch; `takes` counts the parts it has.
+- **Not changed:** the bike template keeps its timetable; it shows the held-queue way and its decision, and a template change moves pinned results.
+
 ## The shortest line among some, and closed servers skipped (2026-12-16, issue #311)
 
 The supermarket, bank, emergency and airport templates needed "the shortest line among the lanes this customer may use"; the supermarket wrote it as 4.8 KB of generated `by_condition` routes.

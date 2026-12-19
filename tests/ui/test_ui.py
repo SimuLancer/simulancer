@@ -471,6 +471,7 @@ check(b.js("return document.querySelector('[data-kit=wheel]').value") == "2", "t
 check(b.js("return document.getElementById('f-kind').value") == "assembly", "assembly kind")
 click_obj("oven")
 b.wait("return document.getElementById('f-servers-oven-batch')?.value === '8'")
+check(b.js("return document.getElementById('f-servers-oven-max_wait')?.placeholder") == "waits for a full batch", "a batch can start after a longest wait")
 b.screenshot(f"{out}/2c-bikes.png")
 b.go(url + "/")
 b.wait("return document.querySelector('[data-project=two-cells]') !== null")

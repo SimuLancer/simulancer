@@ -679,6 +679,9 @@ pub struct Server {
     pub schedule: Option<usize>,
     /// One part at a time, batches, or assembly.
     pub kind: ServerKind,
+    /// A batch server's start with fewer parts than its batch: once the
+    /// first part collected has waited this long.
+    pub batch_wait: Option<BatchWait>,
     /// After processing, each part becomes this many parts of this type
     /// (an index into [`Spec::entities`]); they leave one by one.
     pub splits_into: Option<(usize, Count)>,
@@ -902,6 +905,15 @@ pub enum ServerKind {
         /// earliest of that type); `None` keeps the earliest of all.
         clock_of: Option<usize>,
     },
+}
+
+/// When a batch server starts a batch that isn't full.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BatchWait {
+    /// How long the first part collected waits, at most, for the rest.
+    pub max_wait: SimTime,
+    /// The fewest parts it starts with (at least 1).
+    pub min: u32,
 }
 
 /// A time each part gets: drawn from a distribution, or worked out by a

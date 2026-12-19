@@ -38,6 +38,13 @@ pub(crate) enum Event {
     HoldCheck {
         conveyor: usize,
     },
+    /// A batch server's first collected part has waited its longest: the
+    /// batch may start as it is. Stale if the batch started since (the
+    /// server's `staged_at` no longer matches `since`).
+    BatchDue {
+        server: usize,
+        since: SimTime,
+    },
     /// Re-check whether a waiting upstream object can put a part on the conveyor.
     EntryCheck {
         conveyor: usize,
