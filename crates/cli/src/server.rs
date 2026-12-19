@@ -5656,7 +5656,8 @@ mod tests {
                 .any(|p| p.as_str().unwrap().contains("decision `mill`")),
             "{checked}"
         );
-        // Without the new layout, the saved one no longer fits.
+        // Without the new layout, the saved one still fits: its mill and c3
+        // are left out (#314).
         let (_, checked) = call(
             &app,
             "POST",
@@ -5664,8 +5665,7 @@ mod tests {
             Some(json!({ "changes": changes })),
         )
         .await;
-        assert_eq!(checked["ok"], false);
-        assert_eq!(checked["errors"][0]["file"], "model.layout.yaml");
+        assert_eq!(checked["ok"], true, "{checked}");
 
         let mut save = check;
         save["message"] = json!("No mill");

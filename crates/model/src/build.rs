@@ -34,6 +34,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         data,
         named: HashMap::new(),
         tables: Vec::new(),
+        constants: HashMap::new(),
     };
 
     if raw.format.value != FORMAT {
@@ -49,6 +50,31 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
     if let Some(units) = &raw.units {
         b.defaults.time = b.default_unit(&units.time, Dimension::Time);
         b.defaults.length = b.default_unit(&units.length, Dimension::Length);
+    }
+
+    // Variables a distribution may read (#314): their starting values, or
+    // where `sets` changes them (a distribution's numbers are fixed when the
+    // model loads, so it can't follow a variable that changes).
+    for (name, value) in &raw.variables.0 {
+        if let Scalar::Number(n) = value.value {
+            b.constants.insert(name.value.clone(), Ok(n));
+        }
+    }
+    let setters = raw
+        .sources
+        .0
+        .iter()
+        .map(|(n, s)| (n, &s.sets))
+        .chain(raw.servers.0.iter().map(|(n, s)| (n, &s.sets)))
+        .chain(raw.sinks.0.iter().map(|(n, s)| (n, &s.sets)));
+    for (object, sets) in setters {
+        for (key, _) in &sets.0 {
+            if let Some(v) = b.constants.get_mut(&key.value)
+                && v.is_ok()
+            {
+                *v = Err(object.value.clone());
+            }
+        }
     }
 
     // Named distributions, before anything uses them. Each is read where it's
@@ -2159,6 +2185,9 @@ struct Builder<'a> {
     named: HashMap<String, Option<Distribution>>,
     /// The model's tables (`tables:`), for times read from a column.
     tables: Vec<formula::Table>,
+    /// Variables, for distributions (#314): the starting value of each, or
+    /// the object whose `sets` changes it.
+    constants: HashMap<String, Result<f64, String>>,
 }
 
 impl Builder<'_> {
@@ -3465,6 +3494,10 @@ impl Builder<'_> {
             Scalar::Text(t) if is_name(t.trim()) => match self.named.get(t.trim()) {
                 Some(Some(d)) => Ok(d.clone()),
                 Some(None) => return None,
+                // A variable alone: its starting value, a constant time.
+                None if self.constants.contains_key(t.trim()) => self
+                    .with_variables(t)
+                    .and_then(|t| parse_time_distribution_with(&t, &self.defaults, self.data)),
                 None => Err(if self.named.is_empty() {
                     format!(
                         "`{}` isn't a distribution: write one such as \"exponential(4 min)\", or define `{}` under `distributions:`",
@@ -3481,11 +3514,61 @@ impl Builder<'_> {
                     )
                 }),
             },
-            Scalar::Text(t) => parse_time_distribution_with(t, &self.defaults, self.data),
+            Scalar::Text(t) => self
+                .with_variables(t)
+                .and_then(|t| parse_time_distribution_with(&t, &self.defaults, self.data)),
         };
         result
             .map_err(|message| self.error(at, format!("{what}{message}")))
             .ok()
+    }
+
+    /// A distribution's text with the variables written where a number goes
+    /// replaced by their starting values (#314): `exponential(gap min)` with
+    /// `gap: 4` is `exponential(4 min)`. Only at the start of the text or of
+    /// an argument, so units and the distribution's name are never read as
+    /// variables.
+    fn with_variables(&self, text: &str) -> Result<String, String> {
+        // Lists (`empirical`, `discrete`) name files and columns: left as written.
+        let lists = ["empirical", "discrete"];
+        let name = text.trim().split('(').next().unwrap_or("").trim();
+        if self.constants.is_empty() || lists.contains(&name) {
+            return Ok(text.to_string());
+        }
+        let chars: Vec<char> = text.chars().collect();
+        let mut out = String::with_capacity(text.len());
+        let mut i = 0;
+        let mut value_starts = true;
+        while i < chars.len() {
+            let c = chars[i];
+            if value_starts && (c.is_ascii_alphabetic() || c == '_') {
+                let start = i;
+                while i < chars.len() && (chars[i].is_ascii_alphanumeric() || chars[i] == '_') {
+                    i += 1;
+                }
+                let word: String = chars[start..i].iter().collect();
+                let next = chars[i..].iter().find(|c| !c.is_whitespace());
+                // A distribution's name or a parameter's: not a value.
+                let is_value = !matches!(next, Some('(' | ':'));
+                match self.constants.get(&word) {
+                    Some(Ok(v)) if is_value => out.push_str(&format!("{v}")),
+                    Some(Err(object)) if is_value => {
+                        return Err(format!(
+                            "`{word}` is changed by the `sets` of `{object}`, so a distribution can't read it: a distribution's numbers are fixed when the model loads, from the variables' starting values"
+                        ));
+                    }
+                    _ => out.push_str(&word),
+                }
+                value_starts = false;
+                continue;
+            }
+            if !c.is_whitespace() {
+                value_starts = matches!(c, '(' | ',' | ':');
+            }
+            out.push(c);
+            i += 1;
+        }
+        Ok(out)
     }
 
     /// What a server does with its parts: one at a time, batches or kits.

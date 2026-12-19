@@ -238,6 +238,7 @@ resources:
 ```
 
 - `position` is `[x, y, z]` with Y up: the floor is the X-Z plane.
+- Every source, server and sink needs a position, and every belt a `path`. An object or conveyor the model doesn't have is left out with a warning, so a [scenario](scenarios.md) that removes one (a change to `null`) still draws with the base model's layout.
 - `floor` (optional) says what the floor under the drawing looks like, on the Modeling page and in the animation: `floor: { model: concrete }`. It can be `plain` (the default: the page's background), `concrete` (with a faint 1 m grid), `tiles` (60 cm) or `epoxy` (a painted floor, with a line every 5 m). Each has a light and a dark version that follow the theme, and stays quiet enough for the servers' state colors to stand out. It covers the whole view, however far it's panned or zoomed; the grid fades out when zoomed far out. On the Modeling page it's **Appearance › Floor**, in the bar on the left. Another look is a warning, and draws plain.
 
   ![The animation on a concrete floor](images/floor-concrete.webp)

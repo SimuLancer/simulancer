@@ -606,6 +606,15 @@ The templates kept counts of their own (a variable per line, +1 at a zero-time s
 - **Names:** the object's own name, so renaming an object on the Modeling page rewrites `old.parts` and the like in every formula (measures, held queues, `sets`, and now routes' conditions, which renaming an attribute or a variable didn't rewrite before either).
 - **Results don't change** for models without these readings: every pinned result is the same, `track` ones included.
 
+## Variables inside distributions (2026-12-18, issue #314)
+
+A number inside a distribution, like the mean of `exponential(1 min)`, couldn't be a number decision (#268, #270). Of the issue's four proposals, this one first, as it pays the most.
+
+- **A variable where a number goes:** at the start of a distribution's text or of an argument, a variable's name is its starting value, followed by a unit or not (`exponential(gap min)`). Names before `(` or `:` are a distribution's or a parameter's, and units come after the number, so neither is ever read as a variable. Lists (`empirical`, `discrete`) name files and columns and are left alone.
+- **Its starting value, when the model loads,** not its value at each draw: distributions are numbers in the engine, and sampling from a formula at every draw would slow every model to serve a few. So a variable some `sets` changes is refused in a distribution, naming the object that changes it. A process time that must follow a changing variable is a formula (#308).
+- **Decisions combine through it:** a decision on `variables.gap` reaches every distribution that reads `gap`, which is most of what "decisions that combine" asked for (one choice moving several values). Several decisions on one path and table cells as decision paths stay open on the issue.
+- **A layout with objects the model lacks** loads, leaving them out with a warning (a conveyor under `objects` stays an error, being a mistake rather than a removal). A scenario that removes an object (`servers.fast_track: null`) used to fail on the base model's layout, which had to list exactly the model's objects; the emergency template kept its fast track for that reason. An object the model has and the layout doesn't is still an error: there's nowhere to draw it.
+
 ## A source that replays a plan (2026-12-17, issue #316)
 
 The bottling plant needed one source per flavor to replay its plan, and the airport counted arrivals to look each passenger's data up by number.

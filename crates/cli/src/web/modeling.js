@@ -3335,8 +3335,34 @@ function renameVariable(oldName, newName) {
   batch(() => {
     setChange("variables", Object.fromEntries(Object.entries(tree.variables).map(([k, v]) => [k === oldName ? newName : k, v])));
     rewriteFormulas(tree, text => text.replace(word, newName), k => k === oldName ? newName : k);
+    renameInDistributions(tree, oldName, newName);
     renameInDraft(`variables.${oldName}`, `variables.${newName}`, oldName, newName);
   });
+}
+
+/** A variable read where a number goes in a distribution (#314), like
+ *  `exponential(gap min)`, follows its rename: at the start of the text or
+ *  of an argument, never a distribution's or a parameter's name. */
+function renameInDistributions(tree, oldName, newName) {
+  const at = new RegExp(`(^\\s*|[(,:]\\s*)${oldName}\\b(?!\\s*[(:])`, "g");
+  const sections = ["distributions", "sources", "servers", "conveyors", "queues", "transports", "resources", "vehicles"];
+  const TIME_KEYS = ["interarrival", "process_time", "patience", "setup", "uptime", "downtime", "load_time", "unload_time", "lead_time", "travel_time", "max_wait", "waits", "target_wait", "review_every"];
+  const walk = (value, path) => {
+    if (typeof value === "string") {
+      if (/^\s*(empirical|discrete)\s*\(/.test(value)) return;
+      // Only times: a distribution call, or a value under a time's key.
+      const key = path.split(".").pop();
+      if (!value.includes("(") && !path.startsWith("distributions.") && !TIME_KEYS.includes(key) && !path.split(".").some(k => TIME_KEYS.includes(k))) return;
+      const next = value.replace(at, `$1${newName}`);
+      if (next !== value) setChange(path, next);
+    } else if (value && typeof value === "object" && !Array.isArray(value)) {
+      // Formulas are renamed by rewriteFormulas.
+      for (const [k, v] of Object.entries(value)) if (!["sets", "hold", "output", "when"].includes(k)) walk(v, `${path}.${k}`);
+    }
+  };
+  for (const section of sections) {
+    for (const [name, node] of Object.entries(tree[section] || {})) walk(node, `${section}.${name}`);
+  }
 }
 
 /** Removes a variable and stops setting it; formulas still reading it show an error. */
