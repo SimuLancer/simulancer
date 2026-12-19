@@ -416,8 +416,14 @@
   .choices .kind h4 { margin: 0; font-size: 14px; }
   .choices .kind span { color: var(--ink-2); font-size: 13px; }
   .creating .field.copy { max-width: 420px; margin-top: 16px; }
-  .creating .status { margin: 12px 0; max-width: 560px; }
-  .creating > .actions { margin-top: 16px; }
+  /* Create and Cancel stay at the bottom of the window over a long gallery (#352). */
+  main.doors { overflow: visible; }
+  .creating > .actions.create-bar {
+    position: sticky; bottom: 0; z-index: 2; margin-top: 16px; padding: 12px 0 16px;
+    background: var(--page); box-shadow: 0 -1px 0 var(--ring);
+  }
+  .create-bar .status { flex-basis: 100%; margin: 0 0 4px; max-width: 560px; }
+  .create-bar #create-project { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .empty a { color: var(--accent); }
   svg.icon { width: 18px; height: 18px; vertical-align: -4px; margin-right: 6px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   svg.icon .dot { fill: currentColor; stroke: none; }

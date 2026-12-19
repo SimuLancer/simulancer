@@ -247,10 +247,21 @@ function newProjectView() {
       el("select", { id: "copy-from", onchange: e => { c.from = e.target.value; render(); } },
         el("option", { value: "", selected: state.projects.some(p => p.id === c.from) ? null : true }, "—"),
         ...state.projects.map(p => el("option", { value: p.id, selected: c.from === p.id ? true : null }, p.name)))) : null,
-    c.error ? el("div", { class: "status", role: "alert" }, c.error) : null,
-    el("div", { class: "actions" },
-      el("button", { class: "primary", id: "create-project", onclick: createProject }, "Create"),
+    // The gallery grows with every template: the buttons stay at the bottom of the window
+    // while the form is open (#352), and say what will be created.
+    el("div", { class: "actions create-bar" },
+      c.error ? el("div", { class: "status", role: "alert" }, c.error) : null,
+      el("button", { class: "primary", id: "create-project", onclick: createProject }, createLabel()),
       first ? null : el("button", { onclick: cancel }, "Cancel")));
+}
+
+/** What the Create button makes: from the template or project chosen, or blank. */
+function createLabel() {
+  const from = state.creating.from;
+  const template = templateNamed(from);
+  if (template) return `Create from ${template.name}`;
+  const project = from && state.projects.find(p => p.id === from);
+  return project ? `Create a copy of ${project.name}` : "Create a blank project";
 }
 
 function tagButtons(found) {
