@@ -23,7 +23,7 @@ How to read it:
 
 - **Red patients wait about 2 seconds** ([red_to_doctor](model:measures.red_to_doctor)): only when every doctor is already with a red patient, which almost never happens.
 - **The doctors were interrupted 36 times in four weeks** (± 3; the doctor's *preempted*). About 60 red patients come in over four weeks, so more than half of them find every doctor busy and take one from someone else.
-- **The red line's own waiting time is 10 minutes,** not 2 seconds: the patients put back by a red one wait in the red line until a doctor is free (walk-ins put back wait 18 minutes there on average). That's why the red result is a measure, which counts only red patients.
+- **The patients put back by a red one** wait in the red line until a doctor is free: the line reports that apart, as its *wait after preemption*, so its *waiting time* is the red patients' own (about 2 seconds, the same as the measure [red_to_doctor](model:measures.red_to_doctor)).
 
 ## Beds and boarding
 

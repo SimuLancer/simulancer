@@ -108,6 +108,118 @@ fn preemption_errors() {
         ", order: first_in",
     );
     assert!(errors(&first_in).contains("ranks parts"));
-    assert!(errors(&clinic(", preempts: true, patience: \"1 h\"")).contains("patience"));
+    // Patience goes with preemption since #317.
+    assert!(simulancer_model::load_str(&clinic(", preempts: true, patience: \"1 h\"")).is_ok());
     assert!(errors(&clinic(", on_preempt: restart")).contains("doesn't preempt"));
+}
+
+mod with_patience {
+    use simulancer_engine::{SimTime, Spec, TraceEvent, simulate};
+
+    fn spec(yaml: &str) -> Spec {
+        match simulancer_model::load_str(yaml) {
+            Ok(model) => model.spec,
+            Err(err) => panic!("{}", err.render("test.yaml", yaml)),
+        }
+    }
+
+    /// A doctor; routine patients every 10 min (15 min each), urgent ones
+    /// every hour (5 min each) who take the doctor. Everyone waits 30 min at
+    /// most, then goes to the walk-in clinic instead.
+    const CLINIC: &str = r#"
+format: simulancer/0.1
+name: clinic
+entities:
+  routine: {}
+  urgent: {}
+sources:
+  routine_in: { creates: routine, interarrival: "10 min" }
+  urgent_in: { creates: urgent, interarrival: "1 h" }
+servers:
+  triage: { process_time: "0 s", input: { rule: first_come }, output: { rule: first_available } }
+  doctor: { process_time: { routine: "15 min", urgent: "5 min" } }
+  clinic: { process_time: "1 min", capacity: 10 }
+queues:
+  in_routine: { from: routine_in, to: triage }
+  in_urgent: { from: urgent_in, to: triage }
+  line:
+    from: triage
+    to: doctor
+    order: { highest: "type == urgent" }
+    preempts: true
+    patience: "30 min"
+    on_give_up: elsewhere
+  elsewhere: { from: triage, to: clinic }
+  out: { from: doctor, to: done }
+  out_clinic: { from: clinic, to: done }
+sinks:
+  done: {}
+experiment:
+  replications: 1
+  run_length: "48 h"
+  seed: 1
+"#;
+
+    #[test]
+    fn a_preempting_queue_can_have_patience_and_send_those_who_give_up_elsewhere() {
+        let s = spec(CLINIC);
+        let mut trace: Vec<(SimTime, TraceEvent)> = Vec::new();
+        let r = simulate(&s, 1, &mut trace);
+        let line = s.conveyors.iter().position(|c| c.name == "line").unwrap();
+        let elsewhere = s
+            .conveyors
+            .iter()
+            .position(|c| c.name == "elsewhere")
+            .unwrap();
+        let mut gave_up = 0;
+        let mut preempted = std::collections::HashSet::new();
+        for (_, e) in &trace {
+            match e {
+                TraceEvent::Preempted { part, .. } => {
+                    preempted.insert(*part);
+                }
+                TraceEvent::GaveUp { part, conveyor, to } => {
+                    assert_eq!(*conveyor, line);
+                    assert_eq!(*to, Some(elsewhere), "the clinic always has room");
+                    assert!(!preempted.contains(part), "a part put back doesn't give up");
+                    gave_up += 1;
+                }
+                _ => {}
+            }
+        }
+        // Too many routine patients for one doctor: many give up, none is lost.
+        assert!(gave_up > 20, "{gave_up}");
+        assert_eq!(r.conveyors[line].gave_up, gave_up);
+        assert_eq!(r.totals.lost, 0);
+        assert!(r.conveyors[elsewhere].entered >= gave_up);
+        // Preempted parts wait again, reported apart; the line's waits are
+        // those before service, so none is over the patience.
+        assert!(!preempted.is_empty());
+        assert!(r.conveyors[line].requeued.count > 0);
+        assert!(
+            r.conveyors[line].time.max <= 1800.0 + 1e-6,
+            "{}",
+            r.conveyors[line].time.max
+        );
+    }
+
+    #[test]
+    fn on_give_up_is_checked() {
+        let error = |from: &str, to: &str| {
+            assert!(CLINIC.contains(from), "test bug: {from}");
+            match simulancer_model::load_str(&CLINIC.replacen(from, to, 1)) {
+                Ok(_) => panic!("expected an error for {to}"),
+                Err(e) => e.diagnostics()[0].message.clone(),
+            }
+        };
+        assert!(
+            error("on_give_up: elsewhere", "on_give_up: line").contains("names another connection")
+        );
+        assert!(error("on_give_up: elsewhere", "on_give_up: out").contains(
+            "another connection from `triage`, where the part goes back to choose: `elsewhere`"
+        ));
+        assert!(
+            error("    patience: \"30 min\"\n", "").contains("`on_give_up` goes with `patience`")
+        );
+    }
 }

@@ -31,7 +31,7 @@ The model follows a patient from the door to the way out, object by object. The 
 - **The fast track, when it's open,** takes green and blue patients instead, in [its own line](model:queues.fast_track_line). Streaming checks the variable `fast_track` (0 closed, 1 open): `priority >= 4 and fast_track == 1` goes to the fast track. The [Fast track](model:decisions.fast_track) decision sets the variable.
 - **The doctors take the most urgent patient first:** their input rule is `{ rule: lowest, by: priority }`, which compares the patients at the front of every line coming in, the new patients and those back from tests. Ties go to whoever got there first.
 - **Red patients take a doctor.** The red line has `preempts: true`: when a red patient arrives and every doctor is busy, the doctor seeing the least urgent patient (the one started last, among equals) leaves them for the red one. The patient put back waits at the front of the line, behind the red one, and later carries on where they stopped (`on_preempt: resume`).
-- **Patience:** a patient in the orange, yellow, green or blue line draws how long they'll wait as they join it, and leaves without being seen if no one has called them by then. Means of 10 h for orange, 6 h for yellow, 3 h for green and 2.5 h for blue (lognormal). The fast track's line uses green's. Red patients don't leave, and the format doesn't allow patience on a line that preempts anyway.
+- **Patience:** a patient in the orange, yellow, green or blue line draws how long they'll wait as they join it, and leaves without being seen if no one has called them by then. Means of 10 h for orange, 6 h for yellow, 3 h for green and 2.5 h for blue (lognormal). The fast track's line uses green's. Red patients don't leave: the red line has no patience.
 - **Targets** are the Manchester times to the doctor, as each line's `target_wait`: 10 minutes for orange, 60 for yellow, 120 for green and 240 for blue. The fast track's line has 120 minutes, green's, for green and blue alike. Red is immediate, measured by [a measure](model:measures.red_to_doctor) instead (below).
 
 ## The doctors and the fast track
@@ -58,7 +58,7 @@ The model follows a patient from the door to the way out, object by object. The 
 
 ## Measures
 
-- **[red_to_doctor](model:measures.red_to_doctor)** is the time red patients spend in the red line. The line's own waiting time would mix in the patients a red one put back there, who wait for the next free doctor.
+- **[red_to_doctor](model:measures.red_to_doctor)** is the time red patients spend in the red line: the same as the line's own waiting time, since the patients a red one put back there are reported apart (*wait after preemption*).
 - **[boarders](model:measures.boarders)** is the number of beds held, on average, by admitted patients waiting for a ward bed.
 
 ## The run

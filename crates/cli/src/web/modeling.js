@@ -655,6 +655,9 @@ function deleteConveyor(tree, name) {
       setChange(fromPath, next);
     }
   }
+  for (const [q, queue] of Object.entries(tree.queues || {})) {
+    if (q !== name && queue?.on_give_up === name) setChange(`queues.${q}.on_give_up`, null);
+  }
   const toPath = `${sectionOf(tree, c.to)}.${c.to}.input`;
   const input = getAt(tree, toPath);
   if (input) {
@@ -774,6 +777,10 @@ function rename(section, oldName, newName) {
       if (output?.weights && oldName in output.weights) {
         const weights = Object.fromEntries(Object.entries(output.weights).map(([k, v]) => [k === oldName ? newName : k, v]));
         setChange(`${sectionOf(tree, c.from)}.${c.from}.output`, { ...output, weights });
+      }
+      // Queues send parts that give up to it.
+      for (const [q, queue] of Object.entries(tree.queues || {})) {
+        if (queue?.on_give_up === oldName) setChange(`queues.${q === oldName ? newName : q}.on_give_up`, newName);
       }
       // Routes name it as where they go: a list of `{ to }`, or part type -> connection.
       const routes = output?.routes;
@@ -2501,7 +2508,24 @@ function patienceField(tree, p) {
     return el("div", { class: "field" }, el("label", {}, label),
       el("p", { class: "hint", style: "margin: 0" }, Object.entries(value).map(([k, v]) => `${k}: ${v}`).join(" · ")));
   }
-  return field(label, path, "text", [], "never, e.g. exponential(20 min)");
+  return el("div", {}, field(label, path, "text", [], "never, e.g. exponential(20 min)"), giveUpField(tree, p));
+}
+
+/** Where a part that gives up goes (#317): lost, or another connection from the same object. */
+function giveUpField(tree, p) {
+  const node = getAt(tree, p);
+  const name = p.split(".")[1];
+  const siblings = CONNECTIONS.flatMap(s => Object.entries(tree[s] || {}))
+    .filter(([n, c]) => n !== name && c?.from === node.from).map(([n]) => n);
+  if (!node.patience || (!siblings.length && !node.on_give_up)) return null;
+  const path = `${p}.on_give_up`;
+  const error = errorFor(path);
+  return el("div", { class: `field${isChanged(path) ? " changed" : ""}${error ? " error" : ""}` },
+    el("label", { for: "f-on-give-up" }, say("A part that gives up")),
+    el("select", { id: "f-on-give-up", onchange: e => setChange(path, e.target.value || null) },
+      el("option", { value: "", selected: !node.on_give_up || null }, say("leaves the model (lost)")),
+      ...siblings.map(n => el("option", { value: n, selected: n === node.on_give_up || null }, `goes on to ${n}`))),
+    error ? el("div", { class: "message" }, error.message) : null);
 }
 
 /** What each finished part becomes: a part type and how many (or nothing). */

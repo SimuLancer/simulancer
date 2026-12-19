@@ -477,7 +477,16 @@ impl<'a, W: Write> EventLog<'a, W> {
                 r#"{{"t":{t},"type":"created","part":{part},"source":"{}","entity":"{}"}}"#,
                 s.sources[source].name, s.entities[entity]
             ),
-            TraceEvent::GaveUp { part, conveyor } => writeln!(
+            TraceEvent::GaveUp {
+                part,
+                conveyor,
+                to: Some(to),
+            } => writeln!(
+                self.out,
+                r#"{{"t":{t},"type":"gave_up","part":{part},"conveyor":"{}","to":"{}"}}"#,
+                s.conveyors[conveyor].name, s.conveyors[to].name
+            ),
+            TraceEvent::GaveUp { part, conveyor, .. } => writeln!(
                 self.out,
                 r#"{{"t":{t},"type":"gave_up","part":{part},"conveyor":"{}"}}"#,
                 s.conveyors[conveyor].name

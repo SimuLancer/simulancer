@@ -281,6 +281,14 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
     let mut server_inputs: Vec<Vec<usize>> = vec![Vec::new(); raw.servers.0.len()];
     let mut server_outputs: Vec<Vec<usize>> = vec![Vec::new(); raw.servers.0.len()];
     let mut sink_inputs: Vec<Vec<usize>> = vec![Vec::new(); raw.sinks.0.len()];
+    let conveyor_names: Vec<&str> = raw
+        .conveyors
+        .0
+        .iter()
+        .map(|(n, _)| n.value.as_str())
+        .chain(raw.queues.0.iter().map(|(n, _)| n.value.as_str()))
+        .chain(raw.transports.0.iter().map(|(n, _)| n.value.as_str()))
+        .collect();
     let mut conveyors = Vec::new();
     // A conveyor pointing at a misspelled name would also leave its intended
     // target "unconnected"; skip those follow-on errors and report only the cause.
@@ -338,6 +346,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                 starts_with: None,
                 order: QueueOrder::FirstIn,
                 patience: None,
+                on_give_up: None,
                 hold: None,
                 preempts: None,
             });
@@ -398,6 +407,60 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                 )
                 .map(Some),
         };
+        // Where a part that gives up goes: another connection from the same object.
+        let on_give_up = match &q.on_give_up {
+            None => Some(None),
+            Some(g) if q.patience.is_none() => {
+                b.error(g, format!("`on_give_up` goes with `patience`: queue `{}` has none, so no part gives up", name.value));
+                None
+            }
+            Some(g) => {
+                let from_of = |n: &str| {
+                    raw.conveyors
+                        .0
+                        .iter()
+                        .find(|(c, _)| c.value == n)
+                        .map(|(_, c)| c.from.value.as_str())
+                        .or_else(|| {
+                            raw.queues
+                                .0
+                                .iter()
+                                .find(|(c, _)| c.value == n)
+                                .map(|(_, c)| c.from.value.as_str())
+                        })
+                        .or_else(|| {
+                            raw.transports
+                                .0
+                                .iter()
+                                .find(|(c, _)| c.value == n)
+                                .map(|(_, c)| c.from.value.as_str())
+                        })
+                };
+                let siblings: Vec<String> = conveyor_names
+                    .iter()
+                    .filter(|&&n| n != name.value && from_of(n) == Some(q.from.value.as_str()))
+                    .map(|n| format!("`{n}`"))
+                    .collect();
+                match conveyor_names.iter().position(|&n| n == g.value) {
+                    Some(_) if g.value == name.value => {
+                        b.error(g, "`on_give_up` names another connection: a part that gives up leaves this one".to_string());
+                        None
+                    }
+                    Some(i) if from_of(&g.value) == Some(q.from.value.as_str()) => Some(Some(i)),
+                    _ => {
+                        b.error(
+                            g,
+                            format!(
+                                "`on_give_up` names another connection from `{}`, where the part goes back to choose: {}",
+                                q.from.value,
+                                if siblings.is_empty() { "it has none".to_string() } else { siblings.join(", ") }
+                            ),
+                        );
+                        None
+                    }
+                }
+            }
+        };
         let hold = match (&q.hold, matched.get(name.value.as_str())) {
             (_, Some(&m)) => Some(Some(Hold::Match(m))),
             (None, None) => Some(None),
@@ -444,11 +507,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                 .0
                 .iter()
                 .any(|(_, l)| l.stations.value.contains(&q.to.value));
-            let problem = if q.patience.is_some() {
-                Some(
-                    "doesn't go with `patience`: a part taken out of service comes back to it, and doesn't give up",
-                )
-            } else if !ranks && order.is_some() {
+            let problem = if !ranks && order.is_some() {
                 Some("ranks parts: give it an `order` by an attribute or by type")
             } else if server.is_none() {
                 Some("takes a server from a part: it has to feed a server")
@@ -490,6 +549,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             Some(target_wait),
             Some(order),
             Some(patience),
+            Some(on_give_up),
             Some(hold),
             Some(preempts),
         ) = (
@@ -499,12 +559,14 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             target_wait,
             order,
             patience,
+            on_give_up,
             hold,
             preempts,
         ) {
             conveyors.push(Conveyor {
                 order,
                 patience,
+                on_give_up,
                 hold,
                 preempts,
                 ..Conveyor::queue(name.value.clone(), from, to, capacity, target_wait)
@@ -677,15 +739,6 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             ));
         }
     }
-
-    let conveyor_names: Vec<&str> = raw
-        .conveyors
-        .0
-        .iter()
-        .map(|(n, _)| n.value.as_str())
-        .chain(raw.queues.0.iter().map(|(n, _)| n.value.as_str()))
-        .chain(raw.transports.0.iter().map(|(n, _)| n.value.as_str()))
-        .collect();
 
     let mut sources = Vec::new();
     for (i, (name, s)) in raw.sources.0.iter().enumerate() {

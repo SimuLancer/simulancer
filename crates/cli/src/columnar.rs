@@ -447,9 +447,16 @@ impl<W: Write + Send> ParquetEventLog<W> {
                 row[ENTITY] = n.entities[entity].clone();
                 "created"
             }
-            E::GaveUp { part: p, conveyor } => {
+            E::GaveUp {
+                part: p,
+                conveyor,
+                to,
+            } => {
                 row[PART] = part(p);
                 row[CONVEYOR] = n.conveyors[conveyor].clone();
+                if let Some(to) = to {
+                    row[TO] = n.conveyors[to].clone();
+                }
                 "gave_up"
             }
             E::Lost { part: p, source } => {
