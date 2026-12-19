@@ -50,7 +50,7 @@ Machines, stations, desks and people that work on parts: a mill, a packing stati
 | `schedule` | a [schedule](../definitions/schedules.md) | always on | When it works. |
 | `needs`, `takes`, `gives_back` | resource units | | [Resources](../definitions/resources.md) it holds while working, or that parts take here and carry on. |
 | `changeover` | a time, or one per change (`standard->premium: "8 min"`) | none | A setup when it starts a part of another type than the last. |
-| `splits_into` | `{ carton: 10 }`, `{ carton: { min: 8, max: 12 } }` or a discrete count | | What each finished part becomes, like a pallet broken into cartons. |
+| `splits_into` | `{ carton: 10 }`, `{ carton: { min: 8, max: 12 } }` or a discrete count; several types, like `{ passenger: 1, bag: 2 }` | | What each finished part becomes, like a pallet broken into cartons. |
 | `value_added` | `true` or `false` | `false` | Its processing adds value to the part (for the value-added results). |
 | `batch`, `assembles`, `makes`, `keeps_clock_of` | | | See [Batches and assembly](batches.md). |
 | `input`, `output` | [routing rules](routing.md) | | Needed with several ways in or out. |
@@ -62,7 +62,7 @@ Machines, stations, desks and people that work on parts: a mill, a packing stati
 - **Processing:** a server takes a part when it's up and has a free slot. Its slots can open and close with the time of day: see [Capacity by time of day](../definitions/schedules.md#capacity-by-time-of-day).
 - **Blocking:** a finished part stays in its slot until its way out has room. The server shows as *blocked* meanwhile.
 - **Changeovers:** `changeover: "8 min"` adds a setup whenever a slot starts a part of another type than the last it started. `{ standard->premium: "8 min", premium->standard: "5 min" }` gives a time per change, and changes not listed take none. Each slot remembers its own last type. The setup is part of the processing time, and of *busy*.
-- **Splitting:** each part the server finishes becomes `splits_into` parts of another type. They leave one by one and keep the time the original part arrived, so time in system counts from then.
+- **Splitting:** each part the server finishes becomes `splits_into` parts of another type. They leave one by one and keep the time the original part arrived, so time in system counts from then. With several types (`{ passenger: 1, bag: "0-2" }`) they leave in that order, and only the first type needs at least one. The parts of one split are a group, which an assembly with [`assembles: group`](batches.md#how-it-works) can bring back together.
 - **Value added:** once a server in the model has `value_added: true`, each sink also reports where its parts' time went: *value-added time* (processing at such servers), *other processing time* (processing elsewhere, setups included), *travel time* and *waiting time*, plus the *value-added share* of the time in system. An assembled part keeps the times of the component whose clock it keeps; split parts inherit the original's.
 
 ### Failures

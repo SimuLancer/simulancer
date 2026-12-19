@@ -606,6 +606,18 @@ The templates kept counts of their own (a variable per line, +1 at a zero-time s
 - **Names:** the object's own name, so renaming an object on the Modeling page rewrites `old.parts` and the like in every formula (measures, held queues, `sets`, and now routes' conditions, which renaming an attribute or a variable didn't rewrite before either).
 - **Results don't change** for models without these readings: every pinned result is the same, `track` ones included.
 
+## Splitting into several types and back together (2026-12-18, issue #321)
+
+A passenger and their bags go through security side by side and meet at reclaim; the airport template had to put them in series.
+
+- **`splits_into` with several types** makes one group: the parts leave in the file's order, share the split part's cost, and carry the group (its id and size). Only the first type needs at least one, so "0 to 2 bags" works.
+- **`assembles: group`** rather than a new object or a Match option: rejoining makes one part out of several, which is what an assembly does, with `makes` and `keeps_clock_of` as before. Match lets parts on together but separately, and needs one from each queue, so a passenger with two bags isn't a match.
+- **The group that came in first, complete, goes first,** brought to the front of its queues (as Match does with `by`). Collecting the parts as they come, like a recipe kit, would block: a bag of the second passenger at the front of the X-ray belt would hold up the first. So a group kit looks at every part waiting, and is woken by any arrival into its queues, not only by a new front part. Belts and held queues are refused as its inputs: a belt's order is physical and a hold's count of parts let go would break.
+- **A part not split is a group of one,** so it goes through alone, and a group missing a part waits for good: scrapping, giving up or routing a group's part elsewhere leaves the rest waiting (documented).
+- **One level:** a part keeps only the last split's group; a nested split (pallet to boxes to items, back to the pallet) isn't followed. A real model asking for it would make the group a stack.
+- Found while doing this: a split server's `by_type` routes were checked against the types arriving rather than those it makes, and renaming a part type on the Modeling page didn't rename it in `splits_into`, `assembles`, `makes` or `keeps_clock_of`. Both fixed.
+- **The airport template** still puts passenger and bags in series: changing it moves its results, the user's call.
+
 ## Variables inside distributions (2026-12-18, issue #314)
 
 A number inside a distribution, like the mean of `exponential(1 min)`, couldn't be a number decision (#268, #270). Of the issue's four proposals, this one first, as it pays the most.

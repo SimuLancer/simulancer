@@ -469,6 +469,12 @@ click_obj("assembly")
 b.wait("return document.querySelector('[data-kit=wheel]') !== null")
 check(b.js("return document.querySelector('[data-kit=wheel]').value") == "2", "two wheels per kit")
 check(b.js("return document.getElementById('f-kind').value") == "assembly", "assembly kind")
+# A kit can be the parts one split made (#321): no recipe then, any type keeps the clock.
+b.js("document.getElementById('f-assembles-group').click()")
+b.wait("return document.querySelector('[data-kit=wheel]') === null && document.getElementById('f-assembles-group').checked")
+check(b.js("return [...document.getElementById('f-keeps-clock').options].length") > 2, "a group kit's clock can be any type")
+b.js("document.getElementById('undo').click()")
+b.wait("return document.querySelector('[data-kit=wheel]')?.value === '2'", 10)
 click_obj("oven")
 b.wait("return document.getElementById('f-servers-oven-batch')?.value === '8'")
 check(b.js("return document.getElementById('f-servers-oven-max_wait')?.placeholder") == "waits for a full batch", "a batch can start after a longest wait")
@@ -693,6 +699,8 @@ check(len(lead) == 2 and all("between" in s or "no clear change" in s for s in l
 # Two scenarios: "Which does best" ranks them, in place of the per-result headline.
 headline = b.js("return document.querySelector('.ranking')?.textContent")
 check(headline and "Lead time: Faster repairs does best, clearly better than each of the other 2" in headline, f"ranking: {headline}")
+# announce() sets the text 100 ms after clearing it.
+b.wait("return document.getElementById('announce-status')?.textContent.startsWith('Comparison done. ')", 5)
 said = b.js("return document.getElementById('announce-status').textContent")
 check(said.startswith("Comparison done. ") and "Faster repairs does best" in said, f"the comparison's result is announced: {said}")
 b.screenshot(f"{out}/9-comparison.png")
@@ -829,6 +837,16 @@ for _ in range(3):
 b.wait("return document.getElementById('f-vehicles-forklifts-waits') === null", 10)
 click_obj("break_pallet")
 b.wait("return document.getElementById('f-split-type')?.value === 'carton' && document.getElementById('f-split-count').value === '10'")
+# Into another type too: one group (#321); the second may be none.
+b.js("document.getElementById('f-split-add').click()")
+b.wait("return document.getElementById('f-split-type-1') !== null && document.getElementById('f-split-count-1').value === '1'", 10)
+b.js("const i = document.getElementById('f-split-count-1'); i.value = '0'; i.dispatchEvent(new Event('change'))")
+b.wait("return document.getElementById('f-split-count-1')?.value === '0' && document.querySelector('.field.error') === null && !document.querySelector('.status:not(.ok)')", 10)
+b.js("[...document.querySelectorAll('#properties button')].find(x => x.title.startsWith('Not into')).click()")
+b.wait("return document.getElementById('f-split-type-1') === null", 10)
+for _ in range(3):
+    b.js("document.getElementById('undo').click()")
+b.wait("return document.getElementById('f-split-add') !== null && document.getElementById('f-split-type-1') === null", 10)
 
 # --- Queues: a capacity, no length; dragging redraws them without changing the model.
 b.go(url + "/modeling?project=bank-branch")

@@ -697,9 +697,11 @@ pub struct Server {
     /// A batch server's start with fewer parts than its batch: once the
     /// first part collected has waited this long.
     pub batch_wait: Option<BatchWait>,
-    /// After processing, each part becomes this many parts of this type
-    /// (an index into [`Spec::entities`]); they leave one by one.
-    pub splits_into: Option<(usize, Count)>,
+    /// After processing, each part becomes this many parts of each type
+    /// (an index into [`Spec::entities`]), in this order; they leave one by
+    /// one, as one group (#321). Empty: no split. Only the first count is
+    /// at least 1; the others may be 0.
+    pub splits_into: Vec<(usize, Count)>,
     /// Setup time when a slot starts a part of another type than its last.
     pub changeover: Option<Changeover>,
     pub failures: Vec<Failure>,
@@ -736,37 +738,48 @@ impl Spec {
     /// as (an assembly sends out what it makes, a split what it splits
     /// into) and the conveyors it may take, following `by_type` routes and
     /// `by_condition` routes that test the type. `None` at a sink.
-    pub fn ways_out(&self, node: Node, e: usize) -> Option<(usize, Vec<usize>)> {
-        let (outputs, routing, e) = match node {
-            Node::Source(i) => (&self.sources[i].outputs, &self.sources[i].routing, e),
+    pub fn ways_out(&self, node: Node, e: usize) -> Option<Vec<(usize, Vec<usize>)>> {
+        let (outputs, routing, out) = match node {
+            Node::Source(i) => (&self.sources[i].outputs, &self.sources[i].routing, vec![e]),
             Node::Server(i) => {
                 let s = &self.servers[i];
-                let out = match (&s.splits_into, &s.kind) {
-                    (Some((into, _)), _) => *into,
-                    (None, ServerKind::Assembly { makes, .. }) => *makes,
-                    _ => e,
+                let out = match (s.splits_into.as_slice(), &s.kind) {
+                    ([], ServerKind::Assembly { makes, .. }) => vec![*makes],
+                    ([], _) => vec![e],
+                    (into, _) => into.iter().map(|&(t, _)| t).collect(),
                 };
                 (&s.outputs, &s.routing, out)
             }
             Node::Sink(_) => return None,
         };
-        let next = match routing {
-            Routing::ByType(routes) => routes.get(e).copied().flatten().into_iter().collect(),
-            Routing::ByCondition(routes) => routes_for_type(routes, e),
-            // Every route open to the type: a type test that fails closes one.
-            Routing::Among { routes, .. } => routes
-                .iter()
-                .filter(|(when, _)| {
-                    when.as_ref()
-                        .is_none_or(|w| w.holds_for_type(e) != Some(false))
-                })
-                .map(|&(_, c)| c)
+        Some(
+            out.into_iter()
+                .map(|e| (e, next_ways(outputs, routing, e)))
                 .collect(),
-            _ => outputs.clone(),
-        };
-        Some((e, next))
+        )
     }
+}
 
+/// The conveyors a part of type `e` may take out of an object with these
+/// outputs and routing.
+fn next_ways(outputs: &[usize], routing: &Routing, e: usize) -> Vec<usize> {
+    match routing {
+        Routing::ByType(routes) => routes.get(e).copied().flatten().into_iter().collect(),
+        Routing::ByCondition(routes) => routes_for_type(routes, e),
+        // Every route open to the type: a type test that fails closes one.
+        Routing::Among { routes, .. } => routes
+            .iter()
+            .filter(|(when, _)| {
+                when.as_ref()
+                    .is_none_or(|w| w.holds_for_type(e) != Some(false))
+            })
+            .map(|&(_, c)| c)
+            .collect(),
+        _ => outputs.to_vec(),
+    }
+}
+
+impl Spec {
     pub fn types_at(&self) -> TypesAt {
         let n = self.entities.len();
         let mut at = TypesAt {
@@ -783,30 +796,29 @@ impl Spec {
             }
         }
         while let Some((node, e)) = stack.pop() {
-            let Some((e, next)) = self.ways_out(node, e) else {
-                continue;
-            };
-            // A part that gives up waiting in one queue may go on by its `on_give_up`.
-            let mut next = next;
-            let mut k = 0;
-            while k < next.len() {
-                if let Some(g) = self.conveyors[next[k]].on_give_up
-                    && !next.contains(&g)
-                {
-                    next.push(g);
+            for (e, next) in self.ways_out(node, e).into_iter().flatten() {
+                // A part that gives up waiting in one queue may go on by its `on_give_up`.
+                let mut next = next;
+                let mut k = 0;
+                while k < next.len() {
+                    if let Some(g) = self.conveyors[next[k]].on_give_up
+                        && !next.contains(&g)
+                    {
+                        next.push(g);
+                    }
+                    k += 1;
                 }
-                k += 1;
-            }
-            for c in next {
-                at.conveyors[c][e] = true;
-                let seen = match self.conveyors[c].to {
-                    Node::Server(s) => &mut at.servers[s][e],
-                    Node::Sink(s) => &mut at.sinks[s][e],
-                    Node::Source(_) => continue,
-                };
-                if !*seen {
-                    *seen = true;
-                    stack.push((self.conveyors[c].to, e));
+                for c in next {
+                    at.conveyors[c][e] = true;
+                    let seen = match self.conveyors[c].to {
+                        Node::Server(s) => &mut at.servers[s][e],
+                        Node::Sink(s) => &mut at.sinks[s][e],
+                        Node::Source(_) => continue,
+                    };
+                    if !*seen {
+                        *seen = true;
+                        stack.push((self.conveyors[c].to, e));
+                    }
                 }
             }
         }
@@ -930,6 +942,10 @@ pub enum ServerKind {
         /// The component type whose arrival time the new part keeps (the
         /// earliest of that type); `None` keeps the earliest of all.
         clock_of: Option<usize>,
+        /// The kit is a group, not the recipe (`assembles: group`, #321):
+        /// every part one split made, back together, whatever their types
+        /// and number. `recipe` is then empty.
+        by_group: bool,
     },
 }
 

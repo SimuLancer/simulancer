@@ -2575,26 +2575,51 @@ function giveUpField(tree, p) {
     error ? el("div", { class: "message" }, error.message) : null);
 }
 
-/** What each finished part becomes: a part type and how many (or nothing). */
+/** What each finished part becomes: part types and how many of each (or
+ *  nothing). Several types make one group, which `assembles: group` brings
+ *  back together (#321); only the first can't be none. */
 function splitField(tree, p) {
   const path = `${p}.splits_into`;
   const split = getAt(tree, path);
-  const [type, count] = split ? Object.entries(split)[0] || [] : [];
+  const entries = split && typeof split === "object" ? Object.entries(split) : [];
   const types = typesOf(tree);
   const error = errorFor(path);
+  const countText = count => count && typeof count === "object" ? `${count.min}-${count.max}` : count ?? "";
+  // The entries with one changed (or removed, with `type` null), in order.
+  const replace = (i, type, count) => {
+    const next = entries.map((entry, k) => k === i ? [type, count] : entry).filter(([t]) => t);
+    setChange(path, next.length ? Object.fromEntries(next) : null);
+  };
+  const row = ([type, count], i) => {
+    const suffix = i === 0 ? "" : `-${i}`;
+    const others = entries.filter((_, k) => k !== i).map(([t]) => t);
+    return el("div", { class: "row", style: i ? "margin-top: 6px" : null },
+      el("select", {
+        id: `f-split-type${suffix}`, "aria-label": i ? "and into" : null,
+        onchange: e => i === 0 && !e.target.value ? setChange(path, null) : replace(i, e.target.value, count),
+      },
+        i === 0 ? el("option", { value: "", selected: split ? null : true }, "— (no split)") : null,
+        ...types.filter(t => t === type || !others.includes(t)).map(t => el("option", { value: t, selected: t === type ? true : null }, t))),
+      el("input", {
+        id: `f-split-count${suffix}`, style: "max-width: 110px", inputmode: "numeric",
+        value: countText(count), "aria-label": `How many ${type}`,
+        onchange: e => replace(i, type, parseCount(e.target.value) ?? (i === 0 ? 1 : 0)),
+      }),
+      i > 0 ? el("button", { style: "flex: 0", title: `Not into ${type}`, "aria-label": `Not into ${type}`, onclick: () => replace(i, null) }, "×") : null);
+  };
+  const free = types.filter(t => !entries.some(([u]) => u === t));
   return el("div", { class: `field${isChanged(path) ? " changed" : ""}${error ? " error" : ""}` },
     el("label", { for: "f-split-type" }, say("Splits each finished part into"),
       isChanged(path) ? el("button", { class: "reset", onclick: () => resetChange(path), title: "Back to the base model's value" }, "reset") : null),
-    el("div", { class: "row" },
-      el("select", { id: "f-split-type", onchange: e => setChange(path, e.target.value ? { [e.target.value]: count ?? 2 } : null) },
-        el("option", { value: "", selected: split ? null : true }, "— (no split)"),
-        ...types.map(t => el("option", { value: t, selected: t === type ? true : null }, t))),
-      split ? el("input", {
-        id: "f-split-count", style: "max-width: 110px", inputmode: "numeric",
-        value: count && typeof count === "object" ? `${count.min}-${count.max}` : count ?? "",
-        "aria-label": "How many",
-        onchange: e => setChange(path, { [type]: parseCount(e.target.value) ?? 1 }),
-      }) : null),
+    ...(entries.length ? entries.map(row) : [el("div", { class: "row" },
+      el("select", { id: "f-split-type", onchange: e => e.target.value && setChange(path, { [e.target.value]: 2 }) },
+        el("option", { value: "", selected: true }, "— (no split)"),
+        ...types.map(t => el("option", { value: t }, t))))]),
+    entries.length && free.length ? el("button", {
+      class: "link", id: "f-split-add", style: "padding: 4px 0 0",
+      onclick: () => setChange(path, { ...split, [free[0]]: 1 }),
+    }, say("+ and into another type (one group)")) : null,
+    entries.length > 1 ? el("div", { class: "hint" }, say("The parts of one split are a group: an assembly can bring them back together.")) : null,
     error ? el("div", { class: "message" }, error.message) : null);
 }
 
@@ -3202,6 +3227,11 @@ function renamePartType(oldName, newName) {
     for (const [name, srv] of Object.entries(tree.servers || {})) {
       if (srv.process_time && typeof srv.process_time === "object" && oldName in srv.process_time) setChange(`servers.${name}.process_time`, renameKey(srv.process_time));
       if (srv.output?.routes && oldName in srv.output.routes) setChange(`servers.${name}.output`, { ...srv.output, routes: renameKey(srv.output.routes) });
+      // Splits and kits (`assembles: group` names no type).
+      if (srv.splits_into && typeof srv.splits_into === "object" && oldName in srv.splits_into) setChange(`servers.${name}.splits_into`, renameKey(srv.splits_into));
+      if (srv.assembles && typeof srv.assembles === "object" && oldName in srv.assembles) setChange(`servers.${name}.assembles`, renameKey(srv.assembles));
+      if (srv.makes === oldName) setChange(`servers.${name}.makes`, newName);
+      if (srv.keeps_clock_of === oldName) setChange(`servers.${name}.keeps_clock_of`, newName);
     }
     for (const [q, queue] of Object.entries(tree.queues || {})) {
       if (queue.order?.by_type?.includes(oldName)) setChange(`queues.${q}.order`, { by_type: queue.order.by_type.map(t => t === oldName ? newName : t) });
@@ -3890,15 +3920,27 @@ function kindField(tree, p) {
   if (kind === "assembly") {
     const path = `${p}.assembles`;
     const error = errorFor(path);
+    // `assembles: group`: the parts one split made, back together (#321).
+    const group = node.assembles === "group";
+    const recipe = group || typeof node.assembles !== "object" ? {} : node.assembles;
     parts.push(el("div", { class: `group field${error ? " error" : ""}` },
       el("div", { class: "group-title" }, say("Kit: parts it takes")),
-      ...types.map(t => el("div", { class: "row", style: "margin-bottom: 6px; align-items: center" },
+      el("label", { class: "check", style: "margin-bottom: 6px" },
+        el("input", {
+          type: "checkbox", id: "f-assembles-group", checked: group || null,
+          onchange: e => batch(() => {
+            setChange(path, e.target.checked ? "group" : Object.fromEntries(types.slice(0, 2).map(t => [t, 1])));
+            if (node.keeps_clock_of && !e.target.checked) setChange(`${p}.keeps_clock_of`, null);
+          }),
+        }),
+        say(" The parts one split made, back together")),
+      ...(group ? [] : types).map(t => el("div", { class: "row", style: "margin-bottom: 6px; align-items: center" },
         el("span", {}, t),
         el("input", {
-          value: node.assembles[t] ?? "", inputmode: "numeric", placeholder: "0", "aria-label": `${t} per kit`, "data-kit": t,
+          value: recipe[t] ?? "", inputmode: "numeric", placeholder: "0", "aria-label": `${t} per kit`, "data-kit": t,
           onchange: e => {
             const n = Number(e.target.value);
-            const next = { ...node.assembles };
+            const next = { ...recipe };
             if (!e.target.value.trim() || !n) delete next[t]; else next[t] = n;
             setChange(path, next);
           },
@@ -3909,7 +3951,7 @@ function kindField(tree, p) {
         el("label", { for: "f-keeps-clock" }, say("Time the new part from")),
         el("select", { id: "f-keeps-clock", onchange: e => setChange(`${p}.keeps_clock_of`, e.target.value || null) },
           el("option", { value: "", selected: node.keeps_clock_of ? null : true }, "Its earliest component"),
-          ...Object.keys(node.assembles || {}).map(t => el("option", { value: t, selected: node.keeps_clock_of === t ? true : null }, `Its ${t} (e.g. the order)`)))));
+          ...(group ? types : Object.keys(recipe)).map(t => el("option", { value: t, selected: node.keeps_clock_of === t ? true : null }, `Its ${t} (e.g. the order)`)))));
   }
   return el("div", {}, ...parts);
 }

@@ -139,7 +139,7 @@ fn chain(spec: &Spec) -> Option<(Vec<usize>, Vec<usize>, Vec<usize>)> {
             Node::Server(i) => {
                 let s = &spec.servers[i];
                 let simple = matches!(s.kind, ServerKind::Single | ServerKind::Batch(_))
-                    && s.splits_into.is_none();
+                    && s.splits_into.is_empty();
                 let way_in = if machines.is_empty() {
                     true
                 } else {

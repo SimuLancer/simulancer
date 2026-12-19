@@ -196,7 +196,7 @@ pub fn check(spec: &Spec) -> Vec<Overload> {
             inflow[i] = Some(total);
             changed = true;
             let passes_on = matches!(s.kind, ServerKind::Single | ServerKind::Batch(_))
-                && s.splits_into.is_none();
+                && s.splits_into.is_empty();
             if passes_on {
                 // No more than it can take, nor than its carried resources allow.
                 let out = [server_rate(spec, i).map(|r| r.0), carried_rate(spec, i)]
