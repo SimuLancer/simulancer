@@ -269,7 +269,7 @@ fn part_types_say_what_their_parts_look_like() {
     assert_eq!(messages.len(), 2, "{messages:?}");
     assert!(
         messages.iter().any(|m| m.starts_with(
-            "`loan` can't be drawn as `forklift`; its parts will look like a box. A part type can be drawn as: box, pallet, person"
+            "`loan` can't be drawn as `forklift`; its parts will look like a box. A part type can be drawn as: box, pallet, person, car"
         )),
         "{messages:?}"
     );
@@ -442,4 +442,82 @@ fn a_floor_plan_image_behind_the_drawing() {
             "{bad}: {messages:?}"
         );
     }
+}
+
+#[test]
+fn roads_bend_and_connections_lie_side_by_side() {
+    // (#323) The warehouse's forklift road through two bends: a detour as
+    // long as the model's 60 m (the objects are 11 m apart).
+    let model = load_str(include_str!(
+        "../../../examples/templates/warehouse/model.yaml"
+    ))
+    .unwrap();
+    let base = include_str!("../../../examples/templates/warehouse/model.layout.yaml");
+    let with = |connections: &str| format!("{base}connections:\n{connections}");
+    let (placed, warnings) = load_layout(
+        &with("  to_racks: { model: road, via: [[9.75, 0, 20], [21, 0, 20]] }\n"),
+        &model,
+    )
+    .unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let road = placed
+        .conveyors
+        .iter()
+        .find(|c| c.name == "to_racks")
+        .unwrap();
+    assert_eq!(road.path.len(), 4);
+    assert_eq!(road.path[1], [9.75, 0.0, 20.0]);
+    // Far longer than the model's 60 m: drawn, with a warning.
+    let (_, warnings_far) =
+        load_layout(&with("  to_racks: { via: [[300, 0, 200]] }\n"), &model).unwrap();
+    assert!(
+        warnings_far
+            .iter()
+            .any(|w| w.message.contains("transport `to_racks` is drawn about")),
+        "{warnings_far:?}"
+    );
+    // Only a transport's road bends.
+    let (_, warnings) = load_layout(&with("  racks: { via: [[1, 0, 1]] }\n"), &model).unwrap();
+    assert!(
+        warnings.iter().any(|w| w
+            .message
+            .contains("only a transport's road bends: queue `racks`")),
+        "{warnings:?}"
+    );
+    assert!(load_layout(&with("  to_racks: { via: [[1, 1]] }\n"), &model).is_err());
+}
+
+#[test]
+fn several_queues_between_two_objects_lie_side_by_side() {
+    let yaml = r#"
+format: simulancer/0.1
+name: lines
+entities: { p: {} }
+sources: { door: { creates: p, interarrival: "1 min", output: { rule: round_robin } } }
+servers: { desk: { process_time: "30 s", input: { rule: priority, order: [red, yellow, green] } } }
+queues:
+  red: { from: door, to: desk }
+  yellow: { from: door, to: desk }
+  green: { from: door, to: desk }
+  out: { from: desk, to: gone }
+sinks: { gone: {} }
+experiment: { replications: 1, run_length: "1 h" }
+"#;
+    let model = load_str(yaml).unwrap();
+    let layout = "units: m\nobjects:\n  door: { position: [0, 0, 0] }\n  desk: { position: [10, 0, 0] }\n  gone: { position: [20, 0, 0] }\n";
+    let (placed, warnings) = load_layout(layout, &model).unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let z = |name: &str| {
+        placed
+            .conveyors
+            .iter()
+            .find(|c| c.name == name)
+            .unwrap()
+            .path[0][2]
+    };
+    // Half a meter apart, around the middle; the one alone in the middle.
+    assert_eq!(
+        (z("red"), z("yellow"), z("green"), z("out")),
+        (-0.5, 0.0, 0.5, 0.0)
+    );
 }

@@ -254,24 +254,37 @@ function unitsOf(capacity, batch) {
   return Number.isFinite(c) ? Math.max(1, Math.floor(c / b)) : 1;
 }
 
-/** A queue's path: straight between its objects' edges, moved 0.5 m to the
- *  right of the way parts go when a queue runs the other way (same as the
- *  server's layout). */
-function queuePath(a, b, reverse) {
+/** How far to the right of the way its parts go a connection is drawn, so
+ *  those between the same two objects lie side by side (#323), `gap` apart:
+ *  one alone in the middle, several the same way spread around it; when
+ *  some run the other way, each way keeps to its right, the first a gap
+ *  from the middle. `kind` picks the connections drawn together (queues,
+ *  or transports). Same as the server's layout. */
+function sideOffset(graph, c, kind, gap) {
+  const same = graph.conveyors.filter(o => kind(o) && o.from === c.from && o.to === c.to);
+  const back = graph.conveyors.some(o => kind(o) && o.from === c.to && o.to === c.from);
+  const k = Math.max(0, same.findIndex(o => o.name === c.name));
+  return back ? gap * (k + 1) : (k - (same.length - 1) / 2) * gap;
+}
+
+/** A queue's path: straight between its objects' edges, `offset` meters to
+ *  the right of the way parts go (same as the server's layout). */
+function queuePath(a, b, offset) {
   const edge = OBJECT_SIZE / 2 + 0.1;
   const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
   const len = Math.hypot(dx, dz);
   if (len <= 2 * edge) return [a, [a[0] + 0.01, a[1]]];
   const [ux, uz] = [dx / len, dz / len];
-  const [ox, oz] = reverse ? [-uz * 0.5, ux * 0.5] : [0, 0];
+  const [ox, oz] = [-uz * offset, ux * offset];
   return [[a[0] + ux * edge + ox, a[1] + uz * edge + oz], [b[0] - ux * edge + ox, b[1] - uz * edge + oz]];
 }
 
 /** Draws every queue between its objects' current positions. */
 function placeQueues(graph, positions, paths) {
   for (const c of graph.conveyors.filter(c => c.queue)) {
-    const reverse = graph.conveyors.some(o => o.queue && o.from === c.to && o.to === c.from);
-    if (positions[c.from] && positions[c.to]) paths[c.name] = queuePath(positions[c.from], positions[c.to], reverse);
+    // Queues side by side with queues, transports with transports.
+    const offset = sideOffset(graph, c, o => o.queue && o.transport === c.transport, 0.5);
+    if (positions[c.from] && positions[c.to]) paths[c.name] = queuePath(positions[c.from], positions[c.to], offset);
   }
 }
 
@@ -279,9 +292,13 @@ function placeQueues(graph, positions, paths) {
  *  part types look like (`drawn`, `fleets`, `types`: name -> the layout's
  *  `model`), from layout.json or computed. */
 function layoutOf(graph, layout) {
-  const drawn = {}, fleets = {}, types = {}, crews = {}, lines = {};
-  // How connections are drawn (#220): a road, an aisle, a roller table.
-  for (const [name, c] of Object.entries(layout?.connections || {})) if (c.model) lines[name] = c.model;
+  const drawn = {}, fleets = {}, types = {}, crews = {}, lines = {}, vias = {};
+  // How connections are drawn (#220): a road, an aisle, a roller table; and
+  // where a transport's road bends (#323).
+  for (const [name, c] of Object.entries(layout?.connections || {})) {
+    if (c.model) lines[name] = c.model;
+    if (Array.isArray(c.via) && c.via.length) vias[name] = c.via.map(p => [p[0], p[2]]);
+  }
   // What the floor under the drawing looks like (#219); none is plain.
   const floor = layout?.floor?.model || null;
   // A floor plan image behind the drawing (#221): one of the project's images, in meters.
@@ -299,9 +316,9 @@ function layoutOf(graph, layout) {
     const paths = {};
     for (const [name, c] of Object.entries(layout.conveyors)) paths[name] = c.path.map(p => [p[0], p[2]]);
     placeQueues(graph, positions, paths);
-    return { positions, paths, drawn, fleets, types, crews, lines, floor, background };
+    return { positions, paths, drawn, fleets, types, crews, lines, vias, floor, background };
   }
-  return { ...autoLayout(graph), drawn, fleets, types, crews, lines, floor, background };
+  return { ...autoLayout(graph), drawn, fleets, types, crews, lines, vias, floor, background };
 }
 
 // --- links from the documentation to the model (#178) ------------------------------------------
@@ -478,16 +495,43 @@ function parkOffset(look, i, n) {
   return [(col - (cols - 1) / 2) * (look.art.w + 0.3), row * (look.art.d + 1.2)];
 }
 
-/** A transport's route: straight between where vehicles stop at its objects,
- *  moved 0.6 m to the right of the way parts go when another transport runs the
- *  other way. */
+/** A transport's route: between where vehicles stop at its objects, through
+ *  the bends the layout gives it (`via`, #323), or else straight, 0.6 m apart
+ *  from others between the same objects (see `sideOffset`). */
 function transportPath(graph, layout, c) {
   const [a, b] = [stopAt(graph, layout, c.from), stopAt(graph, layout, c.to)];
+  const via = layout.vias?.[c.name];
+  if (via?.length) return [a, ...via, b];
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
   if (len < 0.01) return [a, [a[0] + 0.01, a[1]]];
-  const reverse = graph.conveyors.some(o => o.transport && o.from === c.to && o.to === c.from);
-  const [ox, oz] = reverse ? [-(b[1] - a[1]) / len * 0.6, (b[0] - a[0]) / len * 0.6] : [0, 0];
+  const offset = sideOffset(graph, c, o => o.transport, 0.6);
+  const [ox, oz] = [-(b[1] - a[1]) / len * offset, (b[0] - a[0]) / len * offset];
   return [[a[0] + ox, a[1] + oz], [b[0] + ox, b[1] + oz]];
+}
+
+/** The way a vehicle drives from one object to another: along the
+ *  transport that joins them (either way), with its bends; else straight. */
+function routeBetween(graph, layout, from, to) {
+  const c = graph.conveyors.find(o => o.transport && o.from === from && o.to === to);
+  if (c) return transportPath(graph, layout, c);
+  const back = graph.conveyors.find(o => o.transport && o.from === to && o.to === from);
+  if (back) return [...transportPath(graph, layout, back)].reverse();
+  return [stopAt(graph, layout, from), stopAt(graph, layout, to)];
+}
+
+/** The point a share `f` of the way along `path`, and which way (x) it heads there. */
+function alongPath(path, f) {
+  const lengths = path.slice(1).map((p, i) => Math.hypot(p[0] - path[i][0], p[1] - path[i][1]));
+  let left = f * lengths.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < lengths.length; i++) {
+    const [p, q] = [path[i], path[i + 1]];
+    if (left <= lengths[i] || i === lengths.length - 1) {
+      const t = lengths[i] > 0 ? Math.min(1, left / lengths[i]) : 1;
+      return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, q[0] - p[0]];
+    }
+    left -= lengths[i];
+  }
+  return [path[0][0], path[0][1], 0];
 }
 
 /** The path from where it leaves the rectangle `r` it starts in (unchanged if it
@@ -1231,18 +1275,19 @@ async function startAnimation(container, run) {
       const look = artFor("vehicles", layout.fleets?.[fleet]);
       vehicles.forEach((v, i) => {
         if (!layout.positions[v.from] || !layout.positions[v.to]) return;
-        const [a, b] = [stopAt(graph, layout, v.from), stopAt(graph, layout, v.to)];
         const f = v.until > v.start ? Math.max(0, Math.min(1, (replay.time - v.start) / (v.until - v.start))) : 1;
+        // Along its road and its bends (#323), facing the way it heads.
+        const [rx, rz, heading] = v.from === v.to ? [...stopAt(graph, layout, v.from), 0] : alongPath(routeBetween(graph, layout, v.from, v.to), f);
         const key = `${fleet}/${i}`;
-        if (Math.abs(b[0] - a[0]) > 0.01) facing.set(key, b[0] < a[0]);
+        if (Math.abs(heading) > 0.01) facing.set(key, heading < 0);
         const left = facing.get(key) ?? false;
         // Parked side by side, up to three abreast, more rows in front. On a
         // trip it pulls out of its spot onto the route over the first quarter
         // and into its spot at the other end over the last.
         const [px, pz] = parkOffset(look, i, vehicles.length);
         const parked = v.from === v.to || f >= 1 ? 1 : Math.max(0, 1 - 4 * f, 4 * f - 3);
-        const x = a[0] + (b[0] - a[0]) * f + parked * px;
-        const z = a[1] + (b[1] - a[1]) * f + parked * pz;
+        const x = rx + parked * px;
+        const z = rz + parked * pz;
         things.push([z, () => {
           const turned = { ...look, mirror: left };
           // A failed vehicle is drawn faded until its repair.
