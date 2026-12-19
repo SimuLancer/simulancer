@@ -72,8 +72,9 @@ fn source_rate(spec: &Spec, i: usize) -> Option<f64> {
             let mean = d.mean();
             (mean > 0.0).then(|| 3600.0 / mean)?
         }
-        Arrivals::Profile(periods) => {
-            periods.iter().map(|(a, b, r)| (b - a) * r).sum::<f64>() / 24.0
+        Arrivals::Profile { periods, weekly } => {
+            let hours = if *weekly { 7.0 * 24.0 } else { 24.0 };
+            periods.iter().map(|(a, b, r)| (b - a) * r).sum::<f64>() / hours
         }
         Arrivals::Restock(_) | Arrivals::Trace(_) => return None,
     };

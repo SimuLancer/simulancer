@@ -7,9 +7,9 @@ use serde_saphyr::Spanned;
 use simulancer_engine::SimTime;
 use simulancer_engine::spec::{
     Arrivals, Attribute, BatchWait, CapacityProfile, Changeover, ConnectionKind, Conveyor, Count,
-    Distribution, Experiment, Expr, Failure, FailureClock, Fleet, Hold, InputRule, LookupKey,
-    MAX_ATTRIBUTES, MAX_CARRIED, MAX_TIMED, Match, Measure, MeasureKind, Node, OnFailure,
-    OrderQuantity, PacedLine, PartCosts, PartFilter, PerType, PickUp, Place, QueueOrder,
+    Distribution, Experiment, Expr, Failure, FailureClock, Fleet, Hold, InputRule, KitCount,
+    LookupKey, MAX_ATTRIBUTES, MAX_CARRIED, MAX_TIMED, Match, Measure, MeasureKind, Node,
+    OnFailure, OrderQuantity, PacedLine, PartCosts, PartFilter, PerType, PickUp, Place, QueueOrder,
     ReplayRows, Resource, Restock, Routing, Schedule, Server, ServerKind, SetTarget, Sink, Source,
     Spec, Timing, Uptime, Variable, Walks, WhenBlocked,
 };
@@ -26,6 +26,8 @@ use crate::{Costs, FORMAT, Model, Outputs, PartCost, TimeCost, Words};
 /// Periods of the day as (start, end, value, where it's written), in
 /// seconds from midnight.
 type DayPeriods<'a> = Vec<(f64, f64, f64, &'a Spanned<String>)>;
+/// Arrival rates by period (start, end, parts per second), and whether they repeat weekly.
+type RateProfile = (Vec<(f64, f64, f64)>, bool);
 
 pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Diagnostic>> {
     let mut b = Builder {
@@ -889,7 +891,9 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                     Arrivals::Trace(times)
                 }),
             (Some(gap), None) => b.distribution(gap).map(Arrivals::Interarrival),
-            (None, Some(profile)) => b.arrival_profile(name, profile).map(Arrivals::Profile),
+            (None, Some(profile)) => b
+                .arrival_profile(name, profile)
+                .map(|(periods, weekly)| Arrivals::Profile { periods, weekly }),
             (Some(gap), Some(_)) => {
                 b.error(
                     gap,
@@ -1017,7 +1021,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
 
     let mut servers = Vec::new();
     for (i, (name, s)) in raw.servers.0.iter().enumerate() {
-        let kind = b.server_kind(name, s, &types);
+        let kind = b.server_kind(name, s, &types, &names);
         let batch_wait = b.batch_wait(name, s);
         let mut capacity_by_time = None;
         let capacity = match &s.capacity {
@@ -2929,30 +2933,216 @@ impl Builder<'_> {
     fn arrival_profile(
         &mut self,
         source: &Spanned<String>,
-        raw: &Spanned<raw::OrderedMap<f64>>,
-    ) -> Option<Vec<(f64, f64, f64)>> {
-        let periods =
-            self.day_periods(raw.value.0.iter().map(|(p, r)| (p, *r)), |period, rate| {
-                (!(rate.is_finite() && rate >= 0.0)).then(|| {
-                    format!("the rate for `{period}` must be zero or more arrivals per hour")
-                })
-            })?;
-        if !periods.iter().any(|p| p.2 > 0.0) {
-            self.error(
-                raw,
-                format!(
-                    "source `{}` never has any arrivals: every rate is zero",
-                    source.value
-                ),
-            );
+        raw: &Spanned<raw::OrderedMap<Spanned<raw::RawRate>>>,
+    ) -> Option<RateProfile> {
+        if raw.value.0.iter().any(|(k, _)| k.value == "file") {
+            return self.rate_file(source, raw);
+        }
+        let mut entries = Vec::new();
+        let mut ok = true;
+        for (period, rate) in &raw.value.0 {
+            match &rate.value {
+                raw::RawRate::Number(n) => entries.push((period, *n)),
+                _ => {
+                    self.error(
+                        rate,
+                        format!(
+                            "the rate for `{}` is a number of arrivals per hour, like `\"{}\": 40` (or read the rates from a file: `{{ file: data/arrivals.csv, periods: hour, column: rate }}`)",
+                            period.value, period.value
+                        ),
+                    );
+                    ok = false;
+                }
+            }
+        }
+        if !ok {
             return None;
         }
-        Some(
+        let periods = self.day_periods(entries.into_iter(), |period, rate| {
+            (!(rate.is_finite() && rate >= 0.0))
+                .then(|| format!("the rate for `{period}` must be zero or more arrivals per hour"))
+        })?;
+        self.some_arrivals(source, raw, periods.iter().map(|p| p.2))?;
+        Some((
             periods
                 .into_iter()
                 .map(|(s, e, r, _)| (s, e, r / 3600.0))
                 .collect(),
-        )
+            false,
+        ))
+    }
+
+    fn some_arrivals<T>(
+        &mut self,
+        source: &Spanned<String>,
+        at: &Spanned<T>,
+        mut rates: impl Iterator<Item = f64>,
+    ) -> Option<()> {
+        if rates.any(|r| r > 0.0) {
+            return Some(());
+        }
+        self.error(
+            at,
+            format!(
+                "source `{}` never has any arrivals: every rate is zero",
+                source.value
+            ),
+        );
+        None
+    }
+
+    /// `arrivals_per_hour: { file, periods, column | days }`: rates by
+    /// period of the day from a data file, the same every day (`column`) or
+    /// by weekday (`days: { mon: weekdays, sat: saturday }`) (#316).
+    fn rate_file(
+        &mut self,
+        source: &Spanned<String>,
+        raw: &Spanned<raw::OrderedMap<Spanned<raw::RawRate>>>,
+    ) -> Option<RateProfile> {
+        use raw::RawRate;
+        const WEEKDAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+        let (mut file, mut periods, mut column, mut days) = (None, None, None, None);
+        let mut ok = true;
+        for (key, value) in &raw.value.0 {
+            match (key.value.as_str(), &value.value) {
+                ("file", RawRate::Text(t)) => file = Some((value, t)),
+                ("periods", RawRate::Text(t)) => periods = Some((value, t)),
+                ("column", RawRate::Text(t)) => column = Some((value, t)),
+                ("days", RawRate::Map(m)) => days = Some((value, m)),
+                ("file" | "periods" | "column", _) => {
+                    let like = match key.value.as_str() {
+                        "file" => "data/arrivals.csv",
+                        "periods" => "hour",
+                        _ => "rate",
+                    };
+                    self.error(value, format!("`{}` is a name, like `{like}`", key.value));
+                    ok = false;
+                }
+                ("days", _) => {
+                    self.error(value, "`days` gives each weekday its column, like `{ mon: weekdays, sat: saturday }`".to_string());
+                    ok = false;
+                }
+                (k, _) => {
+                    self.error(key, format!("rates from a file take `file`, `periods` and `column` or `days`; `{k}` isn't one of them"));
+                    ok = false;
+                }
+            }
+        }
+        let (Some((file_at, file)), Some((periods_at, periods_column))) = (file, periods) else {
+            if ok {
+                self.error(raw, format!("source `{}` reads its rates from a file: add `periods:`, the file's column with the periods of the day (`08:00-09:00`)", source.value));
+            }
+            return None;
+        };
+        if column.is_some() == days.is_some() {
+            if ok {
+                self.error(raw, format!("source `{}` reads its rates from a file: add `column:` (the same rates every day) or `days:` (a column for each weekday, like `{{ mon: weekdays, sat: saturday }}`), one of them", source.value));
+            }
+            return None;
+        }
+        if !ok {
+            return None;
+        }
+        let text = match read_table(self.data, file) {
+            Ok(text) => text,
+            Err(message) => {
+                self.error(file_at, message);
+                return None;
+            }
+        };
+        let find = |b: &mut Self, name: &str, at: &dyn Fn(&mut Self, String)| {
+            let found = text.header.iter().position(|h| column_name(h).0 == name);
+            if found.is_none() {
+                at(
+                    b,
+                    format!(
+                        "{file} has no column `{name}` (columns: {})",
+                        text.header.join(", ")
+                    ),
+                );
+            }
+            found
+        };
+        let p = find(self, periods_column, &|b, m| b.error(periods_at, m))?;
+        // Which column each day reads: (day, column, where it's written).
+        let mut wanted: Vec<(usize, usize, Spanned<()>)> = Vec::new();
+        let here = |referenced, defined| Spanned {
+            value: (),
+            referenced,
+            defined,
+        };
+        match (column, days) {
+            (Some((at, name)), _) => {
+                let c = find(self, name, &|b, m| b.error(at, m))?;
+                wanted.push((0, c, here(at.referenced, at.defined)));
+            }
+            (_, Some((_, days))) => {
+                for (day, name) in &days.0 {
+                    let Some(d) = WEEKDAYS.iter().position(|w| *w == day.value) else {
+                        self.error(
+                            day,
+                            format!(
+                                "`{}` isn't a weekday: use mon, tue, wed, thu, fri, sat or sun",
+                                day.value
+                            ),
+                        );
+                        ok = false;
+                        continue;
+                    };
+                    match find(self, &name.value, &|b, m| b.error(name, m)) {
+                        Some(c) => wanted.push((d, c, here(name.referenced, name.defined))),
+                        None => ok = false,
+                    }
+                }
+            }
+            _ => unreachable!(),
+        }
+        if !ok {
+            return None;
+        }
+        let weekly = days.is_some();
+        // The periods, as written in the file, placed at `periods:` for messages.
+        let rows: Vec<&Vec<String>> = text
+            .rows
+            .iter()
+            .filter(|r| r.get(p).is_some_and(|f| !f.trim().is_empty()))
+            .collect();
+        let spans: Vec<Spanned<String>> = rows
+            .iter()
+            .map(|r| Spanned {
+                value: r[p].trim().to_string(),
+                referenced: periods_at.referenced,
+                defined: periods_at.defined,
+            })
+            .collect();
+        let mut out = Vec::new();
+        for (day, c, at) in wanted {
+            let mut values = Vec::with_capacity(rows.len());
+            for (n, r) in rows.iter().enumerate() {
+                let field = r.get(c).map_or("", |f| f.as_str());
+                match text.number(field) {
+                    Some(v) if v >= 0.0 => values.push(v),
+                    _ => {
+                        self.error(&at, format!("{file}, the row for `{}`: `{field}` in column `{}` isn't zero or more arrivals per hour", spans[n].value, column_name(&text.header[c]).0));
+                        return None;
+                    }
+                }
+            }
+            let periods = self.day_periods(spans.iter().zip(values), |_, _| None)?;
+            if weekly && periods.len() > spans.len() {
+                self.error(&at, format!("{file}: by weekday, a period ends by midnight: split one that runs past it, like `22:00-02:00`, into `22:00-24:00` and the next day's `00:00-02:00`"));
+                return None;
+            }
+            let offset = day as f64 * 24.0 * 3600.0;
+            out.extend(
+                periods
+                    .into_iter()
+                    .map(|(s, e, r, _)| (s + offset, e + offset, r / 3600.0)),
+            );
+        }
+        out.sort_by(|a, b| a.0.total_cmp(&b.0));
+        self.some_arrivals(source, raw, out.iter().map(|p| p.2))?;
+        Some((out, weekly))
     }
 
     /// Periods of the day (`"12:00-14:00"`) with a value each, as (start,
@@ -3739,6 +3929,55 @@ impl Builder<'_> {
 
     /// What a server does with its parts: one at a time, batches or kits.
     /// `max_wait` and `min_batch`: `Some(None)` when there are none, `None` on an error.
+    /// How many of a component a kit takes: a whole number from 1, or a
+    /// formula giving a plain number, read from the kit's timed part (#316).
+    fn kit_count(
+        &mut self,
+        server: &Spanned<String>,
+        part_type: &Spanned<String>,
+        count: &Spanned<Scalar>,
+        names: &Names,
+    ) -> Option<KitCount> {
+        match &count.value {
+            Scalar::Number(n) if n.fract() == 0.0 && *n >= 1.0 && *n <= u32::MAX as f64 => {
+                Some(KitCount::Fixed(*n as u32))
+            }
+            Scalar::Number(_) => {
+                self.error(
+                    count,
+                    format!("a kit takes a whole number of `{}`, at least 1, or a formula like `cartons`", part_type.value),
+                );
+                None
+            }
+            Scalar::Text(text) => match formula::parse(text.trim(), names) {
+                Ok((expr, FormulaKind::Number)) => Some(KitCount::Formula(expr)),
+                Ok((_, kind)) => {
+                    self.error(
+                        count,
+                        format!(
+                            "server `{}` takes `{}` of `{}`, which gives {}: a count is a plain number, like `cartons` or `items / 12` (rounded)",
+                            server.value,
+                            text.trim(),
+                            part_type.value,
+                            kind.describe()
+                        ),
+                    );
+                    None
+                }
+                Err(message) => {
+                    self.error(
+                        count,
+                        format!(
+                            "server `{}` takes of `{}`: {message}",
+                            server.value, part_type.value
+                        ),
+                    );
+                    None
+                }
+            },
+        }
+    }
+
     fn batch_wait(
         &mut self,
         name: &Spanned<String>,
@@ -3787,6 +4026,7 @@ impl Builder<'_> {
         name: &Spanned<String>,
         s: &raw::RawServer,
         types: &Types,
+        names: &Names,
     ) -> Option<ServerKind> {
         match (&s.batch, &s.assembles, &s.makes) {
             (Some(batch), Some(_), _) => {
@@ -3861,16 +4101,10 @@ impl Builder<'_> {
                 for (part_type, count) in &recipe.0 {
                     let what = format!("server `{}` assembles", name.value);
                     let e = self.part_type(part_type, &part_type.value, types, &what);
-                    if count.value == 0 {
-                        self.error(
-                            count,
-                            "a kit needs at least 1 of each component".to_string(),
-                        );
-                        ok = false;
-                    }
-                    match e {
-                        Some(e) => out.push((e, count.value)),
-                        None => ok = false,
+                    let count = self.kit_count(name, part_type, count, names);
+                    match (e, count) {
+                        (Some(e), Some(count)) => out.push((e, count)),
+                        _ => ok = false,
                     }
                 }
                 if recipe.0.is_empty() {
@@ -3895,6 +4129,38 @@ impl Builder<'_> {
                         }
                     }
                 };
+                // A count from a formula reads the part the kit is timed from,
+                // so the kit takes exactly one of those, collected first.
+                let formula = ok
+                    .then(|| {
+                        recipe
+                            .0
+                            .iter()
+                            .zip(&out)
+                            .find(|(_, (_, c))| c.fixed().is_none())
+                    })
+                    .flatten();
+                if let Some(((t, _), _)) = formula {
+                    let lead = clock_of.and_then(|e| out.iter().find(|(c, _)| *c == e));
+                    let clock = s.keeps_clock_of.as_ref().map_or("", |k| k.value.as_str());
+                    match lead {
+                        Some((_, KitCount::Fixed(1))) => {}
+                        Some(_) => {
+                            self.error(
+                                t,
+                                format!("server `{}` works out how many `{}` a kit takes from its `{clock}`, so the kit takes exactly 1 `{clock}`", name.value, t.value),
+                            );
+                            ok = false;
+                        }
+                        None => {
+                            self.error(
+                                t,
+                                format!("server `{}` works out how many `{}` a kit takes from a formula, which reads the part the kit is timed from: add `keeps_clock_of:` with that part type (the order, say)", name.value, t.value),
+                            );
+                            ok = false;
+                        }
+                    }
+                }
                 let makes = made?;
                 ok.then_some(ServerKind::Assembly {
                     recipe: out,

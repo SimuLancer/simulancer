@@ -45,7 +45,7 @@ Two kinds of [server](servers.md) that don't take parts one by one. A **batch** 
 | `batch` | a whole number | | Parts processed together. |
 | `max_wait` | a time | | A batch that isn't full starts anyway once its first part has waited this long. Without it, a batch waits until it's full. |
 | `min_batch` | a whole number, 1 to `batch` | 1 | With `max_wait`, the fewest parts a batch starts with: after the longest wait it starts as soon as it has these many. |
-| `assembles` | part type → count, or `group` | | The kit an assembly collects. `group`: the parts one split made, back together. |
+| `assembles` | part type → count, or `group` | | The kit an assembly collects. A count is a whole number, or a formula over the attributes of the part in `keeps_clock_of` (`carton: cartons`). `group`: the parts one split made, back together. |
 | `makes` | a [part type](../definitions/part-types.md) | required with `assembles` | What a complete kit becomes. |
 | `keeps_clock_of` | a part type in the kit (any type with `group`) | the earliest component | Whose arrival the new part's time in system counts from. |
 | `capacity` | a whole number | one batch, or one kit | Parts in process at once: 16 with `batch: 8` processes two batches. |
@@ -64,6 +64,7 @@ Everything else a server takes (failures, schedules, resources, costs) works the
     - An assembly server collects one kit at a time. It takes a waiting part only if the kit still needs its type; other parts wait on their way in.
     - A complete kit becomes one new part of the `makes` type and is processed like any part.
     - Its time in system counts from its earliest component, or with `keeps_clock_of: order`, from its earliest component of that type: an order picked from stock is timed from when the order came in, not from when the stock arrived.
+    - **A count from the order:** `assembles: { order: 1, carton: cartons }` takes as many cartons as the order's `cartons` attribute says. A count can be any [formula](../definitions/attributes.md) that gives a plain number (`"cartons * 2"`, a [table](../definitions/data-files.md#tables-tables) looked up by the order's attribute), and reads the part named in `keeps_clock_of`, which the kit takes exactly one of. The kit takes that part first, works its counts out then (rounded, none when below zero), and then takes the rest. An order that asks for none is a kit on its own.
 - **Groups back together (`assembles: group`):**
     - A server that [splits](servers.md#how-it-works) a part into several types (`splits_into: { passenger: 1, bag: "discrete(0: 30%, 1: 50%, 2: 20%)" }`) makes one group of them: a passenger and their bags. They can take different ways (by type, say), and an assembly with `assembles: group` brings them back together.
     - It waits until every part of one group is waiting in its inputs, then takes them all, past the parts ahead of them: the group that came in first goes first, so a passenger without bags doesn't wait behind one whose bags are still in the X-ray. The kit is however many parts the split made, of any type.
@@ -96,6 +97,22 @@ servers:
     capacity: 5
     process_time: "exponential(4 min)"
     input: { rule: first_come }        # orders and cartons come in on two ways
+```
+
+Orders of different sizes: each order says how many cartons it takes, from 1 to 5:
+
+```yaml
+attributes:
+  cartons: { default: 1 }
+sources:
+  orders: { creates: order, interarrival: "exponential(10 min)", sets: { cartons: "floor(uniform(1, 6))" } }
+servers:
+  pick:
+    assembles: { order: 1, carton: cartons }
+    makes: shipment
+    keeps_clock_of: order
+    process_time: "1 min + cartons * 30 s"
+    input: { rule: first_come }
 ```
 
 A passenger and their bags go separate ways at security and meet again at reclaim:

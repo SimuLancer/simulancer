@@ -612,11 +612,15 @@ pub enum Arrivals {
     Interarrival(Distribution),
     /// Ordered to keep a queue stocked (see [`Restock`]).
     Restock(Restock),
-    /// A rate that changes with the time of day, the same every day: a
-    /// Poisson process with this rate. Periods are (start, end, parts per
-    /// second), in seconds from midnight, sorted and not overlapping; the
-    /// rate is zero outside them.
-    Profile(Vec<(f64, f64, f64)>),
+    /// A rate that changes with the time of day, the same every day, or
+    /// with the time of the week (`weekly`, from a file of rates by weekday,
+    /// #316): a Poisson process with this rate. Periods are (start, end,
+    /// parts per second), in seconds from midnight (from Monday's midnight
+    /// when weekly), sorted and not overlapping; the rate is zero outside them.
+    Profile {
+        periods: Vec<(f64, f64, f64)>,
+        weekly: bool,
+    },
     /// Arrival times replayed from data, in seconds from the start of the
     /// run (warm-up included), sorted. Every replication sees the same
     /// arrivals; there are none after the last.
@@ -650,9 +654,9 @@ pub enum OrderQuantity {
 
 impl Arrivals {
     /// Parts per second at `t`, for a profile.
-    pub fn rate_at(periods: &[(f64, f64, f64)], t: SimTime) -> f64 {
-        let day = 24.0 * 3600.0;
-        let clock = t.as_secs_f64().rem_euclid(day);
+    pub fn rate_at(periods: &[(f64, f64, f64)], weekly: bool, t: SimTime) -> f64 {
+        let cycle = if weekly { 7.0 } else { 1.0 } * 24.0 * 3600.0;
+        let clock = t.as_secs_f64().rem_euclid(cycle);
         periods
             .iter()
             .find(|&&(s, e, _)| s <= clock && clock < e)
@@ -979,7 +983,7 @@ pub enum ServerKind {
     /// Collects a kit, (part type, count) per component, then processes it
     /// as one new part of type `makes`.
     Assembly {
-        recipe: Vec<(usize, u32)>,
+        recipe: Vec<(usize, KitCount)>,
         makes: usize,
         /// The component type whose arrival time the new part keeps (the
         /// earliest of that type); `None` keeps the earliest of all.
@@ -989,6 +993,26 @@ pub enum ServerKind {
         /// and number. `recipe` is then empty.
         by_group: bool,
     },
+}
+
+/// How many of a component a kit takes.
+#[derive(Debug, Clone, PartialEq)]
+pub enum KitCount {
+    Fixed(u32),
+    /// Worked out from the kit's timed part (`clock_of`, which the kit takes
+    /// one of) when it's collected: rounded, and 0 when below (#316).
+    Formula(Expr),
+}
+
+impl KitCount {
+    /// The count when it's fixed; a formula's isn't known before the kit's
+    /// timed part is collected.
+    pub fn fixed(&self) -> Option<u32> {
+        match self {
+            KitCount::Fixed(n) => Some(*n),
+            KitCount::Formula(_) => None,
+        }
+    }
 }
 
 /// When a batch server starts a batch that isn't full.

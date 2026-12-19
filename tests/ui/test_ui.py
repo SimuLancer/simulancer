@@ -475,6 +475,17 @@ b.wait("return document.querySelector('[data-kit=wheel]') === null && document.g
 check(b.js("return [...document.getElementById('f-keeps-clock').options].length") > 2, "a group kit's clock can be any type")
 b.js("document.getElementById('undo').click()")
 b.wait("return document.querySelector('[data-kit=wheel]')?.value === '2'", 10)
+# A count can be a formula over the part the kit is timed from (#316), a plain number, not a time.
+kit_count = "const i = document.querySelector('[data-kit=wheel]'); i.value = {!r}; i.dispatchEvent(new Event('change'))"
+b.js(kit_count.format("1 + 1"))
+b.wait("return document.querySelector('[data-kit=wheel]')?.value === '1 + 1'", 10)
+time.sleep(1)
+check(b.js("return document.querySelector('.group.field.error')") is None, "a count from a formula")
+b.js(kit_count.format("2 min"))
+b.wait("return document.querySelector('.group.field.error .message')?.textContent.includes('which gives a time')", 10)
+b.js("document.getElementById('undo').click()")
+b.js("document.getElementById('undo').click()")
+b.wait("return document.querySelector('[data-kit=wheel]')?.value === '2' && !document.querySelector('.group.field.error')", 10)
 click_obj("oven")
 b.wait("return document.getElementById('f-servers-oven-batch')?.value === '8'")
 check(b.js("return document.getElementById('f-servers-oven-max_wait')?.placeholder") == "waits for a full batch", "a batch can start after a longest wait")

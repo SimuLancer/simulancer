@@ -234,8 +234,8 @@ pub fn load_with_data(source: &str, data: &dyn DataFiles) -> Result<Model, LoadE
 
 /// The model with its observed data resampled (with replacement) for
 /// resample `b`, to see how much the data's sample size adds to the
-/// results' uncertainty: every data file but tables and arrival times, which
-/// are lookups and traces, not samples. A data file's header stays; its rows
+/// results' uncertainty: every data file but tables, arrival times and rates,
+/// which are lookups, traces and plans, not samples. A data file's header stays; its rows
 /// are drawn from its own rows, as many as it has, from a stream named after
 /// the file. Distributions written out in the model aren't resampled.
 pub fn load_resampled(source: &str, data: &dyn DataFiles, b: u32) -> Result<Model, LoadError> {
@@ -249,6 +249,14 @@ pub fn load_resampled(source: &str, data: &dyn DataFiles, b: u32) -> Result<Mode
     for (_, s) in &raw.sources.0 {
         if let Some(a) = &s.arrival_times {
             keep.push(a.value.file.clone());
+        }
+        // Rates are a plan, not a sample.
+        if let Some(r) = &s.arrivals_per_hour {
+            for (key, value) in &r.value.0 {
+                if let (true, raw::RawRate::Text(file)) = (key.value == "file", &value.value) {
+                    keep.push(file.clone());
+                }
+            }
         }
     }
     let resampled = data::Resampled {

@@ -97,8 +97,9 @@ use crate::results::{
 use crate::rng::Rng;
 use crate::spec::{
     Arrivals, CapacityProfile, Conveyor, Distribution, Expr, FailureClock, Hold, InputRule,
-    MAX_ATTRIBUTES, MAX_CARRIED, MeasureKind, Node, OnFailure, OrderQuantity, Place, QueueOrder,
-    Reading, Restock, Routing, ServerKind, SetTarget, Spec, Timing, Uptime, WhenBlocked,
+    KitCount, MAX_ATTRIBUTES, MAX_CARRIED, MeasureKind, Node, OnFailure, OrderQuantity, Place,
+    QueueOrder, Reading, Restock, Routing, ServerKind, SetTarget, Spec, Timing, Uptime,
+    WhenBlocked,
 };
 use crate::trace::{Observer, PartId, TraceEvent};
 
@@ -262,6 +263,11 @@ struct ServerState {
     staged_at: Option<SimTime>,
     /// `assembles: group`: the group being collected and its size.
     kit_group: Option<(PartId, u32)>,
+    /// The kit's counts (one per component of the recipe), once its timed
+    /// part is collected, when some come from a formula (#316).
+    kit_counts: Option<Vec<u32>>,
+    /// Draws in the formulas of kit counts.
+    kit_rng: Rng,
     /// The batch has waited its longest: it starts with what it has.
     batch_due: bool,
     waiting: TimeAverage,
@@ -872,6 +878,8 @@ impl<'a, O: Observer> Sim<'a, O> {
                     staging: Vec::new(),
                     staged_at: None,
                     kit_group: None,
+                    kit_counts: None,
+                    kit_rng: stream(format!("server/{}/kit", s.name)),
                     batch_due: false,
                     waiting: TimeAverage::default(),
                     parts: TimeAverage::default(),
@@ -1869,7 +1877,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 self.events
                     .schedule(self.now, Event::Arrival { source, generation });
             }
-            Arrivals::Profile(_) | Arrivals::Trace(_) => self.schedule_arrival(source),
+            Arrivals::Profile { .. } | Arrivals::Trace(_) => self.schedule_arrival(source),
             // Deliveries that waited for the shift come now.
             Arrivals::Restock(_) => {
                 while let Some(parts) = self.sources[source].pending.pop_front() {
@@ -1899,7 +1907,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 s.trace_due = Some(at);
                 at
             }
-            Arrivals::Profile(periods) => {
+            Arrivals::Profile { periods, weekly } => {
                 // Thinning: candidates at the highest rate, each kept with
                 // probability rate(t) / highest rate.
                 let max = periods.iter().map(|p| p.2).fold(0.0, f64::max);
@@ -1915,7 +1923,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                         return;
                     }
                     let u = 1.0 - s.thinning_rng.open01(); // [0, 1)
-                    if u * max < Arrivals::rate_at(periods, t) {
+                    if u * max < Arrivals::rate_at(periods, *weekly, t) {
                         break t;
                     }
                 }
@@ -3609,6 +3617,45 @@ impl<'a, O: Observer> Sim<'a, O> {
         Some((key, size))
     }
 
+    /// A kit whose counts come from a formula works them out from its timed
+    /// part, when that part is collected (#316).
+    fn count_kit(&mut self, server: usize, part: &Part) {
+        let ServerKind::Assembly {
+            recipe,
+            clock_of: Some(lead),
+            ..
+        } = &self.spec.servers[server].kind
+        else {
+            return;
+        };
+        if part.entity != *lead || recipe.iter().all(|(_, c)| c.fixed().is_some()) {
+            return;
+        }
+        self.refresh_readings();
+        let s = &mut self.servers[server];
+        let counts = recipe
+            .iter()
+            .map(|(_, count)| match count {
+                KitCount::Fixed(n) => *n,
+                KitCount::Formula(e) => {
+                    let v = e.eval(
+                        &part.attributes,
+                        part.entity,
+                        self.now,
+                        &self.variables,
+                        &mut s.kit_rng,
+                    );
+                    if v.is_finite() && v > 0.0 {
+                        v.round().min(u32::MAX as f64) as u32
+                    } else {
+                        0
+                    }
+                }
+            })
+            .collect();
+        s.kit_counts = Some(counts);
+    }
+
     /// Batch and assembly servers: collect parts into the batch or kit, and
     /// start it when it's complete.
     fn pull_collecting(&mut self, server: usize) {
@@ -3636,9 +3683,12 @@ impl<'a, O: Observer> Sim<'a, O> {
                     ServerKind::Batch(n) => vec![*n as usize - staging.len()],
                     ServerKind::Assembly { recipe, .. } => {
                         let mut still = vec![0; self.spec.entities.len()];
-                        for &(e, count) in recipe {
-                            still[e] =
-                                count as usize - staging.iter().filter(|p| p.entity == e).count();
+                        let counts = self.servers[server].kit_counts.as_deref();
+                        for (i, (e, count)) in recipe.iter().enumerate() {
+                            // A count from a formula is none until the timed part is in.
+                            let want = count.fixed().or(counts.map(|k| k[i])).unwrap_or(0);
+                            still[*e] = (want as usize)
+                                .saturating_sub(staging.iter().filter(|p| p.entity == *e).count());
                         }
                         still
                     }
@@ -3660,6 +3710,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                     break;
                 };
                 let part = self.take_head(conveyor);
+                self.count_kit(server, &part);
                 let s = &mut self.servers[server];
                 s.staging.push(part);
                 if s.staged_at.is_none() {
@@ -3696,9 +3747,21 @@ impl<'a, O: Observer> Sim<'a, O> {
                 ServerKind::Assembly { recipe, .. } => {
                     let total: u32 = match s.kit_group {
                         Some((_, size)) => size,
-                        None => recipe.iter().map(|&(_, count)| count).sum(),
+                        None => recipe
+                            .iter()
+                            .enumerate()
+                            .map(|(i, (_, count))| {
+                                count
+                                    .fixed()
+                                    .or(s.kit_counts.as_ref().map(|k| k[i]))
+                                    .unwrap_or(0)
+                            })
+                            .sum(),
                     };
-                    (total > 0 && s.staging.len() == total as usize, 1)
+                    // Counts from a formula are known once the timed part is in.
+                    let known = s.kit_counts.is_some()
+                        || recipe.iter().all(|(_, count)| count.fixed().is_some());
+                    (known && total > 0 && s.staging.len() == total as usize, 1)
                 }
                 ServerKind::Single => unreachable!(),
             };
@@ -3715,6 +3778,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             let staged = std::mem::take(&mut self.servers[server].staging);
             self.servers[server].staged_at = None;
             self.servers[server].kit_group = None;
+            self.servers[server].kit_counts = None;
             self.servers[server].batch_due = false;
             match &spec.kind {
                 ServerKind::Batch(_) => self.start_batch(server, staged),
