@@ -470,3 +470,60 @@ fn a_batch_counts_once_toward_a_failure_in_parts() {
     assert!(stops > 2000);
     assert_conserved(&r);
 }
+
+/// A variable where a number goes in a distribution (#314): its starting
+/// value, so a number decision on the variable reaches the distribution.
+mod variables_in_distributions {
+    fn yaml(gap: &str, sets: &str) -> String {
+        format!(
+            r#"
+format: simulancer/0.1
+name: gaps
+variables: {{ gap: {gap}, slow: 2 }}
+entities: {{ part: {{}} }}
+sources:
+  arrivals: {{ creates: part, interarrival: "exponential(gap min)" }}
+servers:
+  machine: {{ process_time: "uniform(slow s, 3 s)"{sets} }}
+queues:
+  q: {{ from: arrivals, to: machine }}
+  out: {{ from: machine, to: done }}
+sinks:
+  done: {{}}
+experiment: {{ replications: 1, run_length: "1000 h", seed: 1 }}
+"#
+        )
+    }
+
+    fn load(gap: &str, sets: &str) -> Result<simulancer_engine::Spec, String> {
+        simulancer_model::load_str(&yaml(gap, sets))
+            .map(|m| m.spec)
+            .map_err(|e| e.diagnostics()[0].message.clone())
+    }
+
+    #[test]
+    fn a_variable_is_its_starting_value() {
+        use simulancer_engine::spec::{Arrivals, Distribution};
+        let spec = load("4", "").unwrap();
+        assert_eq!(
+            spec.sources[0].arrivals,
+            Arrivals::Interarrival(Distribution::Exponential { mean: 240.0 })
+        );
+        let other = load("2", "").unwrap();
+        let rate = |spec: &simulancer_engine::Spec| {
+            let r = simulancer_engine::simulate(spec, 1, &mut simulancer_engine::NoTrace);
+            r.sinks[0].exited as f64 / 1000.0
+        };
+        // 15 an hour, then 30 an hour.
+        assert!((rate(&spec) - 15.0).abs() < 0.5 && (rate(&other) - 30.0).abs() < 0.7);
+    }
+
+    #[test]
+    fn a_variable_that_changes_is_refused() {
+        let error = load("4", r#", sets: { slow: "slow + 1" }"#).unwrap_err();
+        assert!(
+            error.contains("`slow` is changed by the `sets` of `machine`"),
+            "{error}"
+        );
+    }
+}

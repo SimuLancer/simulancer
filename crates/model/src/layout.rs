@@ -297,21 +297,29 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
             ),
         }
     }
+    // One the model doesn't have is left out with a warning, so a scenario
+    // that removes an object still runs with the base model's layout (#314);
+    // a conveyor under `objects` is a mistake, though.
     for (name, _) in &raw.objects.0 {
         if !object_names.contains(&name.value.as_str()) {
-            let hint = if spec.conveyors.iter().any(|c| c.name == name.value) {
-                " (it's a conveyor: put it under `conveyors` with a `path`)"
+            if spec.conveyors.iter().any(|c| c.name == name.value) {
+                error(
+                    &mut errors,
+                    pos(&name.referenced),
+                    format!(
+                        "`{}` isn't a source, server or sink in the model (it's a conveyor: put it under `conveyors` with a `path`)",
+                        name.value
+                    ),
+                );
             } else {
-                ""
-            };
-            error(
-                &mut errors,
-                pos(&name.referenced),
-                format!(
-                    "`{}` isn't a source, server or sink in the model{hint}",
-                    name.value
-                ),
-            );
+                warnings.push(Diagnostic {
+                    position: pos(&name.referenced),
+                    message: format!(
+                        "`{}` isn't a source, server or sink in the model; it's left out",
+                        name.value
+                    ),
+                });
+            }
         }
     }
 
@@ -403,11 +411,13 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
     }
     for (name, _) in &raw.conveyors.0 {
         if !spec.conveyors.iter().any(|c| c.name == name.value) {
-            error(
-                &mut errors,
-                pos(&name.referenced),
-                format!("`{}` isn't a conveyor in the model", name.value),
-            );
+            warnings.push(Diagnostic {
+                position: pos(&name.referenced),
+                message: format!(
+                    "`{}` isn't a conveyor in the model; it's left out",
+                    name.value
+                ),
+            });
         }
     }
 

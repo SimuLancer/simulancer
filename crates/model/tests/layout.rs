@@ -51,16 +51,41 @@ fn units_scale_positions() {
 
 #[test]
 fn missing_and_unknown_names() {
+    // The model's `mill` has no position: an error. The layout's `mil`
+    // alone would only be left out (see below).
     let errors = errors(&replace(LAYOUT, "  mill: ", "  mil: "));
-    assert!(
-        errors
-            .iter()
-            .any(|e| e.contains("`mil` isn't a source, server or sink")),
-        "{errors:?}"
-    );
     assert!(
         errors.iter().any(|e| e.contains("no position for `mill`")),
         "{errors:?}"
+    );
+}
+
+#[test]
+fn objects_the_model_lacks_are_left_out() {
+    // A scenario that removes the mill (c2 now goes to shipping, c3 is gone)
+    // still draws with the base model's layout (#314).
+    let mill = MODEL.find("  mill:\n").unwrap();
+    let conveyors = MODEL.find("conveyors:\n").unwrap();
+    let c3 = MODEL.find("  c3:\n").unwrap();
+    let sinks = MODEL.find("sinks:\n").unwrap();
+    let without = format!(
+        "{}{}{}",
+        &MODEL[..mill],
+        MODEL[conveyors..c3].replace("to: mill", "to: shipping"),
+        &MODEL[sinks..]
+    );
+    let model = load_str(&without).unwrap();
+    let (placed, warnings) = load_layout(LAYOUT, &model).unwrap();
+    let names: Vec<&str> = placed.objects.iter().map(|o| o.name.as_str()).collect();
+    assert_eq!(names, ["arrivals", "lathe", "shipping"]);
+    let said = |text: &str| warnings.iter().any(|w| w.message.contains(text));
+    assert!(
+        said("`mill` isn't a source, server or sink in the model; it's left out"),
+        "{warnings:?}"
+    );
+    assert!(
+        said("`c3` isn't a conveyor in the model; it's left out"),
+        "{warnings:?}"
     );
 }
 
