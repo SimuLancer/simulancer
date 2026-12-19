@@ -1095,7 +1095,8 @@ pub struct PartCosts {
     /// Each vehicle, from being sent for the parts to unloading them, split
     /// among the parts of the trip.
     pub vehicles: Vec<f64>,
-    /// A part waiting in a queue, indexed like [`Spec::conveyors`].
+    /// A part on a queue or a conveyor, per second, indexed like
+    /// [`Spec::conveyors`].
     pub queues: Vec<f64>,
 }
 

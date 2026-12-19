@@ -1,6 +1,6 @@
 # Conveyors
 
-A belt, roller or chain conveyor between two objects: parts travel along it at its speed, and it holds as many as fit at its spacing. Use one when the travel time and the room along the way matter. When they don't, a [queue](queues.md) is simpler; when vehicles carry the parts, use a [transport](../definitions/vehicles.md).
+A belt, roller or chain conveyor between two objects: parts travel along it at its speed, and it holds as many as fit at its spacing. Use one when the travel time and the room along the way matter. When only the time matters (a walk, a pipe, a road with room for all), give it a `travel_time` instead. When neither does, a [queue](queues.md) is simpler; when vehicles carry the parts, use a [transport](../definitions/vehicles.md).
 
 ## Declaring it
 
@@ -16,6 +16,13 @@ A belt, roller or chain conveyor between two objects: parts travel along it at i
     ```yaml
     conveyors:
       c1: { from: arrivals, to: mill, length: "12 m", speed: "0.5 m/s", spacing: "0.5 m" }
+    ```
+
+    With only a travel time, and what it costs:
+
+    ```yaml
+    conveyors:
+      walk: { from: reception, to: lab, travel_time: "3 min", cost: { per_part_hour: 12 } }
     ```
 
     The drawn path is in the [layout file](../models.md#layout-files), apart from the model.
@@ -38,15 +45,18 @@ A belt, roller or chain conveyor between two objects: parts travel along it at i
 |---|---|---|---|
 | `from` | a source or server | required | Where parts get on. |
 | `to` | a server or sink | required | Where they get off. |
-| `length` | a length (`"12 m"`) | required | How long it is. |
-| `speed` | a speed (`"0.5 m/s"`) | required | How fast parts travel. |
-| `spacing` | a length | required | The room each part takes. |
-| `type` | `accumulating` or `non_accumulating` | `accumulating` | Whether parts close up when the end is blocked, or the whole belt stops. |
+| `length` | a length (`"12 m"`) | required, or `travel_time` | How long it is. |
+| `speed` | a speed (`"0.5 m/s"`) | required, or `travel_time` | How fast parts travel. |
+| `spacing` | a length | required, or `travel_time` | The room each part takes. |
+| `travel_time` | a time (`"3 min"`) | none | Instead of the three above: parts take this long, any number at once. On the Modeling page, *Only a travel time instead*. |
+| `type` | `accumulating` or `non_accumulating` | `accumulating` | Whether parts close up when the end is blocked, or the whole belt stops. Not with `travel_time`. |
+| `cost` | `per_hour`, `per_part_hour` | none | Running it, per hour; and each part on it, per hour. See [Costs](../models.md#costs). |
 
 ## How it works
 
 - **Travel:** a part takes `length / speed` to reach the end, if nothing stops it.
 - **Capacity:** a conveyor holds `floor(length / spacing)` parts. When it's full, the object feeding it is blocked.
+- **Only a travel time** (Arena's Route, Simio's TimePath with no capacity): every part takes `travel_time`, however many are on it, and parts never block the object feeding it. Those that can't get off wait at the end, as on an accumulating belt.
 - **Accumulating** (the default): parts queue up at the end when the next object can't take them, closing the gaps between them.
 - **Non-accumulating:** the whole belt stops while the part at its end can't leave, and starts again, all parts together, when it does.
     - The gaps between parts stay while it's stopped.
@@ -61,7 +71,7 @@ A belt, roller or chain conveyor between two objects: parts travel along it at i
 | *full* | The share of time it held all it can. |
 | *throughput* | Parts that got off, per `throughput_per`. |
 
-A conveyor's travel time is part of each sink's *travel time*, once a server is marked [`value_added`](servers.md#how-it-works).
+A conveyor's travel time is part of each sink's *travel time*, once a server is marked [`value_added`](servers.md#how-it-works). With a `cost`, it has a *cost* too; its `per_part_hour` is charged to each part, as travel cost for the trip and waiting cost for the time stopped at the end.
 
 ## Examples
 

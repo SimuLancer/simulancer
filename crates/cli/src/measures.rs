@@ -285,12 +285,16 @@ fn costs(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult]) -> Vec<M
         ));
     }
     for (i, c) in conveyors.iter().enumerate() {
-        let Some(rate) = *c else { continue };
+        let Some(c) = *c else { continue };
         parts.push((
-            "queue",
+            if spec.conveyors[i].is_queue() {
+                "queue"
+            } else {
+                "conveyor"
+            },
             &spec.conveyors[i].name,
             Box::new(move |r: &ReplicationResult| {
-                rate * r.conveyors[i].mean_parts * r.measured / 3600.0
+                (c.per_hour + c.per_part_hour * r.conveyors[i].mean_parts) * r.measured / 3600.0
             }),
         ));
     }
@@ -1131,6 +1135,42 @@ experiment: { replications: 1, warmup: "1 h", run_length: "10 h", seed: 1 }
         assert!(!plain.outputs.costs.any());
         let names = collect(&plain.spec, &plain.outputs, &[]);
         assert!(names.iter().all(|m| !m.name.contains("cost")));
+    }
+
+    #[test]
+    fn a_conveyor_costs_by_the_hour_and_by_the_part() {
+        // A part a minute on a belt that takes 2 min: two on it on average.
+        let yaml = r#"
+format: simulancer/0.1
+name: belt
+entities: { part: {} }
+sources:
+  arrivals: { creates: part, interarrival: "1 min" }
+conveyors:
+  belt: { from: arrivals, to: done, travel_time: "2 min", cost: { per_hour: 10, per_part_hour: 100 } }
+sinks:
+  done: {}
+experiment: { replications: 1, run_length: "10 h", seed: 1 }
+"#;
+        let model = simulancer_model::load_str(yaml).unwrap();
+        let result = simulancer_engine::simulate(&model.spec, 1, &mut simulancer_engine::NoTrace);
+        let parts = result.conveyors[0].mean_parts;
+        assert!((parts - 2.0).abs() < 0.01, "{parts}");
+        let measures = collect(&model.spec, &model.outputs, &[result]);
+        let cost = value(&measures, "belt", "cost");
+        assert!((cost - (10.0 + 100.0 * parts)).abs() < 1e-6, "{cost}");
+        // Queues only take the rate per part.
+        let queue = yaml
+            .replace("conveyors:", "queues:")
+            .replace(r#"travel_time: "2 min", "#, "");
+        let error = match simulancer_model::load_str(&queue) {
+            Ok(_) => panic!("expected an error"),
+            Err(e) => e.diagnostics()[0].message.clone(),
+        };
+        assert!(
+            error.contains("queue `belt` has no `per_hour` cost"),
+            "{error}"
+        );
     }
 
     #[test]

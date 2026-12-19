@@ -16,10 +16,12 @@ use crate::measures::{Measure, Unit};
 
 #[derive(Debug, Serialize)]
 pub struct LineCheck {
+    /// The source's name; with several sources feeding the first machine,
+    /// their names, comma-separated.
     pub source: String,
     pub sink: String,
-    /// Parts per hour the source sends, when its arrivals have a fixed mean
-    /// rate (an interarrival time, all day).
+    /// Parts per hour the source sends (all of them together), when its
+    /// arrivals have a fixed mean rate (an interarrival time, all day).
     pub arrivals: Option<f64>,
     /// In line order.
     pub machines: Vec<Machine>,
@@ -101,10 +103,12 @@ pub struct Protection {
     pub in_time: Option<bool>,
 }
 
-/// The machines and connections of a serial line, in order; `None` when the
-/// model isn't one.
-fn chain(spec: &Spec) -> Option<(Vec<usize>, Vec<usize>)> {
-    if spec.sources.len() != 1
+/// The machines and connections of a serial line, in order, and the
+/// connections that feed the first machine (one per source); `None` when the
+/// model isn't one. Several sources count as one when each has one way out,
+/// to the first machine, and nothing else feeds it (one source per flavor).
+fn chain(spec: &Spec) -> Option<(Vec<usize>, Vec<usize>, Vec<usize>)> {
+    if spec.sources.is_empty()
         || spec.sinks.len() != 1
         || spec.servers.len() < 2
         || !spec.lines.is_empty()
@@ -112,7 +116,23 @@ fn chain(spec: &Spec) -> Option<(Vec<usize>, Vec<usize>)> {
         return None;
     }
     let one = |v: &[usize]| (v.len() == 1).then(|| v[0]);
-    let mut connections = vec![one(&spec.sources[0].outputs)?];
+    let feeders = spec
+        .sources
+        .iter()
+        .map(|s| one(&s.outputs))
+        .collect::<Option<Vec<usize>>>()?;
+    let first = match spec.conveyors[feeders[0]].to {
+        Node::Server(i) => i,
+        _ => return None,
+    };
+    let mut inputs = spec.servers[first].inputs.clone();
+    let mut fed = feeders.clone();
+    inputs.sort_unstable();
+    fed.sort_unstable();
+    if inputs != fed {
+        return None;
+    }
+    let mut connections = vec![feeders[0]];
     let mut machines = Vec::new();
     loop {
         match spec.conveyors[*connections.last()?].to {
@@ -120,7 +140,12 @@ fn chain(spec: &Spec) -> Option<(Vec<usize>, Vec<usize>)> {
                 let s = &spec.servers[i];
                 let simple = matches!(s.kind, ServerKind::Single | ServerKind::Batch(_))
                     && s.splits_into.is_none();
-                if !simple || machines.contains(&i) || one(&s.inputs).is_none() {
+                let way_in = if machines.is_empty() {
+                    true
+                } else {
+                    one(&s.inputs).is_some()
+                };
+                if !simple || machines.contains(&i) || !way_in {
                     return None;
                 }
                 machines.push(i);
@@ -130,8 +155,9 @@ fn chain(spec: &Spec) -> Option<(Vec<usize>, Vec<usize>)> {
             _ => return None,
         }
     }
-    (machines.len() == spec.servers.len() && connections.len() == spec.conveyors.len())
-        .then_some((machines, connections))
+    (machines.len() == spec.servers.len()
+        && connections.len() + feeders.len() - 1 == spec.conveyors.len())
+    .then_some((machines, connections, feeders))
 }
 
 fn measured(measures: &[(Measure, Summary)], object: &str, name: &str) -> Option<f64> {
@@ -144,7 +170,7 @@ fn measured(measures: &[(Measure, Summary)], object: &str, name: &str) -> Option
 
 /// The V-graph of the model, when it's a serial line.
 pub fn check(spec: &Spec, measures: &[(Measure, Summary)]) -> Option<LineCheck> {
-    let (order, connections) = chain(spec)?;
+    let (order, connections, feeders) = chain(spec)?;
     let machines: Vec<Machine> = order
         .iter()
         .map(|&i| {
@@ -205,10 +231,13 @@ pub fn check(spec: &Spec, measures: &[(Measure, Summary)]) -> Option<LineCheck> 
         Node::Server(i) => spec.servers[i].name.clone(),
         Node::Sink(i) => spec.sinks[i].name.clone(),
     };
-    let buffers = connections
+    // The other sources' ways in come first, before the first machine like
+    // the first source's.
+    let buffers = feeders[1..]
         .iter()
-        .enumerate()
-        .map(|(k, &c)| {
+        .map(|&c| (0, c))
+        .chain(connections.iter().copied().enumerate())
+        .map(|(k, c)| {
             let conn = &spec.conveyors[c];
             let capacity = (conn.capacity != u32::MAX).then_some(conn.capacity);
             // Between machines k-1 and k.
@@ -251,13 +280,17 @@ pub fn check(spec: &Spec, measures: &[(Measure, Summary)]) -> Option<LineCheck> 
         })
         .collect();
 
-    let source = &spec.sources[0];
-    let arrivals = match (&source.arrivals, source.schedule) {
-        (Arrivals::Interarrival(d), None) if d.mean() > 0.0 => {
-            Some(3600.0 / d.mean() * source.group.as_ref().map_or(1.0, |g| g.mean()))
-        }
-        _ => None,
-    };
+    // Every source's arrivals, added up, when each has a fixed mean rate.
+    let arrivals = spec
+        .sources
+        .iter()
+        .map(|source| match (&source.arrivals, source.schedule) {
+            (Arrivals::Interarrival(d), None) if d.mean() > 0.0 => {
+                Some(3600.0 / d.mean() * source.group.as_ref().map_or(1.0, |g| g.mean()))
+            }
+            _ => None,
+        })
+        .sum::<Option<f64>>();
     let sink = &spec.sinks[0];
     let throughput = measures
         .iter()
@@ -273,7 +306,12 @@ pub fn check(spec: &Spec, measures: &[(Measure, Summary)]) -> Option<LineCheck> 
         });
 
     Some(LineCheck {
-        source: source.name.clone(),
+        source: spec
+            .sources
+            .iter()
+            .map(|s| s.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", "),
         sink: sink.name.clone(),
         arrivals,
         bottleneck: tip.map(|b| machines[b].name.clone()),
@@ -375,6 +413,44 @@ experiment: { replications: 2, run_length: "8 h", seed: 1 }
         assert!(p.covered); // 10 min × 50/h = 8.3 parts, 10 of room
         let p1 = l.buffers[1].protects.as_ref().unwrap();
         assert_eq!((p1.side, p1.machine.as_str()), ("downstream", "press"));
+    }
+
+    #[test]
+    fn several_sources_into_the_first_machine() {
+        let flavors = LINE
+            .replace(
+                r#"  arrivals: { creates: part, interarrival: "1 min" }"#,
+                "  cola: { creates: part, interarrival: \"2 min\" }\n  lime: { creates: part, interarrival: \"2 min\" }",
+            )
+            .replace(
+                "  q0: { from: arrivals, to: cutter }",
+                "  q0: { from: cola, to: cutter }\n  q00: { from: lime, to: cutter }",
+            )
+            .replace("  cutter:\n", "  cutter:\n    input: { rule: first_come }\n");
+        let l = line(&flavors).unwrap();
+        assert_eq!(l.source, "cola, lime");
+        assert_eq!(l.arrivals, Some(60.0));
+        let names: Vec<_> = l.machines.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["cutter", "press", "packer"]);
+        let buffers: Vec<_> = l.buffers.iter().map(|b| b.name.as_str()).collect();
+        assert_eq!(buffers, ["q00", "q0", "b1", "b2", "q3"]);
+        assert!(l.buffers[0].protects.is_none() && l.buffers[2].protects.is_some());
+        // A source that feeds the second machine isn't one of the line's.
+        let side = flavors
+            .replace(
+                "q00: { from: lime, to: cutter }",
+                "q00: { from: lime, to: press }",
+            )
+            .replace(
+                "  cutter:\n    input: { rule: first_come }\n",
+                "  cutter:\n",
+            )
+            .replace(
+                r#"  press: { process_time: "50 s" }"#,
+                r#"  press: { process_time: "50 s", input: { rule: first_come } }"#,
+            );
+        assert!(simulancer_model::load_str(&side).is_ok());
+        assert!(line(&side).is_none());
     }
 
     #[test]

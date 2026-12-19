@@ -91,7 +91,7 @@ The third kind: vehicles (forklifts, tuggers, trucks) carry parts along it, a lo
 
 - **No travel time, and the time between objects doesn't matter:** a queue. It is also the natural way to model people waiting in line, and stock.
 - **The travel time matters, and so does the room along the way:** a conveyor, with its real length, speed and spacing.
-- **A travel time with no practical limit on room** (people walking, a long pipe): a conveyor whose spacing is small enough never to fill. The walkway does this: 60 places, and never more than 9 parcels on it.
+- **A travel time with no limit on room** (people walking, a long pipe): a conveyor with only a `travel_time` (`walkway: { from: by_hour, to: by_hour_out, travel_time: "2 min" }`), *Only a travel time instead* on the Modeling page. The walkway is a belt instead, so it can show the two kinds of belt: with 60 places and never more than 9 parcels on it, it gives the same results.
 
 ## How each connection is drawn
 

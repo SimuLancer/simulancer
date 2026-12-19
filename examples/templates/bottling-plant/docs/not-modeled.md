@@ -22,12 +22,11 @@ What the model leaves out, and which way each would move the answers on [Results
 ## Costs and energy
 
 - **Materials and the warehouse** aren't in the costs (see [Data and assumptions](data-and-assumptions.md#energy-and-costs)).
-- **What a longer conveyor costs to buy** isn't in the model: conveyors take no cost rates in SimuLancer's format. It's on the trade-offs on [Results](results.md#what-pays-more), from an illustrative price per metre.
+- **What a longer conveyor costs to buy** isn't in the model: a purchase is a one-off price, and a conveyor's `cost` is a rate per hour. It's on the trade-offs on [Results](results.md#what-pays-more), from an illustrative price per metre.
 - **Standby.** Machines draw their idle power whenever they wait. Switching the shrink tunnel down during a long stop would save energy that the model counts as spent.
 
 ## In SimuLancer's format
 
-Two things this plant needed that the format doesn't have yet, each modeled the closest honest way:
+One thing this plant needed that the format doesn't have yet, modeled the closest honest way:
 
-- **A V-graph for a line with several sources.** The report draws the V-graph only for a serial line with one source and one sink. Here each flavor needs its own source so the plan can set their order, so the V-graph is worked out on [How it's modeled](how-its-modeled.md#the-v-graph) from the same formulas.
 - **One source following a sequence of part types.** A source creates one type, or a random mix. A plan that says "lemon, then orange, then cola" needs one source per flavor, each reading its own column of the plan, and an input rule that takes the oldest lot first.

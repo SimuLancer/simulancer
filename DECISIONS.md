@@ -606,6 +606,14 @@ The templates kept counts of their own (a variable per line, +1 at a zero-time s
 - **Names:** the object's own name, so renaming an object on the Modeling page rewrites `old.parts` and the like in every formula (measures, held queues, `sets`, and now routes' conditions, which renaming an attribute or a variable didn't rewrite before either).
 - **Results don't change** for models without these readings: every pinned result is the same, `track` ones included.
 
+## Conveyors with a cost or only a travel time, and lines with several sources (2026-12-17, issue #322)
+
+The bottling plant and arrivals templates (#283, #268) hit three gaps.
+
+- **`travel_time` on a conveyor,** not on a queue (the issue's proposal): a queue is where parts wait for no time, a conveyor is where they take time to get somewhere, and the conveyor already has the drawing, the animation and the travel share of the sink's times. A conveyor has `length`, `speed` and `spacing`, or only `travel_time`, never both. Inside, it's a 1 m belt at 1 m per travel time with no spacing and no limit, so the engine needed one change: `can_enter` doesn't look for room behind the last part when there's no spacing. `non_accumulating` is refused with it: parts on a path never stop one another.
+- **`cost` on conveyors:** `per_hour` (running it, like a server's, but with no shift: a conveyor has none) and `per_part_hour` (each part on it, like a queue's). A part's charge is split as its time is: travel cost while the trip lasts, waiting cost while it's stopped at the end. Queues keep refusing `per_hour`: a queue isn't a thing that runs. The illustrative price per metre the templates used becomes `per_hour`; a rate per place was left out, since `per_hour` over a capacity does the same.
+- **The V-graph with several sources:** a serial line may have several sources when each has one way out, to the first machine, and nothing else feeds it. Their arrivals add up, `line.source` in `summary.json` lists their names comma-separated (same type, so readers don't break), and their connections are buffers before the first machine. A source that feeds a later machine is an assembly or a merge: no V-graph.
+
 ## Vehicles: an empty speed, parking, a service level for pickups (2026-12-17, issue #319)
 
 The vehicles on roads template (#269) hit four limits.

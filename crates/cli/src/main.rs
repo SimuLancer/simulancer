@@ -1198,6 +1198,15 @@ fn describe(path: &Path, model: &Model) -> String {
     }
     for c in spec.conveyors.iter().filter(|c| c.is_belt()) {
         let route = format!("{} -> {}", node_name(spec, c.from), node_name(spec, c.to));
+        if c.spacing == 0.0 {
+            out += &format!(
+                "  {:<12} {:<20} travel time {}, no limit\n",
+                c.name,
+                route,
+                duration(c.transit_time())
+            );
+            continue;
+        }
         out += &format!(
             "  {:<12} {:<20} {} m at {} m/s, holds {} {}, transit {}\n",
             c.name,
