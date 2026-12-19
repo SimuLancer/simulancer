@@ -533,6 +533,16 @@ fn collect_selected(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult
                 add("resource", &res.name, "off shift", Unit::Fraction, &|r| {
                     r.resources[i].off_shift
                 });
+                // Staff hours: every unit's time on duty (overtime included),
+                // added up over the period measured.
+                let units = f64::from(res.capacity);
+                add(
+                    "resource",
+                    &res.name,
+                    "hours on duty",
+                    Unit::Seconds,
+                    &move |r| units * (1.0 - r.resources[i].off_shift) * r.measured,
+                );
             }
             if res.schedule.is_some_and(|k| spec.schedules[k].finish_work) {
                 add(
@@ -595,13 +605,39 @@ fn collect_selected(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult
                 .collect();
             if waiting.len() > 1 {
                 for &e in &waiting {
+                    let of = &spec.entities[e];
                     add(
                         "queue",
                         &c.name,
-                        &format!("waiting time of {}", spec.entities[e]),
+                        &format!("waiting time of {of}"),
                         Unit::Seconds,
                         &|r| r.conveyors[i].time_by_type[e].mean(),
                     );
+                    if c.target_wait.is_some() {
+                        add(
+                            "queue",
+                            &c.name,
+                            &format!("within target wait of {of}"),
+                            Unit::Fraction,
+                            &|r| {
+                                let c = &r.conveyors[i];
+                                c.within_target_by_type[e] as f64 / c.time_by_type[e].count as f64
+                            },
+                        );
+                    }
+                    if c.patience.is_some() {
+                        add(
+                            "queue",
+                            &c.name,
+                            &format!("gave up of {of}"),
+                            Unit::Fraction,
+                            &|r| {
+                                let c = &r.conveyors[i];
+                                let gave_up = c.gave_up_by_type[e];
+                                gave_up as f64 / (gave_up + c.time_by_type[e].count) as f64
+                            },
+                        );
+                    }
                 }
             }
             if c.capacity != u32::MAX {
@@ -932,14 +968,22 @@ pub fn describe(spec: &Spec, m: &spec::Measure, many: &str) -> String {
                 Place::Source(_) => format!("made at {}", name(from)),
                 _ => format!("entering {}", name(from)),
             };
-            format!("Time from {entering} until {}{}", leaving(to), only(filter))
+            let to: Vec<String> = to.iter().map(&leaving).collect();
+            format!(
+                "Time from {entering} until {}{}",
+                to.join(" or "),
+                only(filter)
+            )
         }
         MeasureKind::Count { at, filter } => {
-            let at = match at {
-                Place::Sink(_) => format!("reaching {}", name(at)),
-                _ => format!("leaving {}", name(at)),
-            };
-            format!("{} {at}{}", capitalized(many), only(filter))
+            let at: Vec<String> = at
+                .iter()
+                .map(|at| match at {
+                    Place::Sink(_) => format!("reaching {}", name(at)),
+                    _ => format!("leaving {}", name(at)),
+                })
+                .collect();
+            format!("{} {}{}", capitalized(many), at.join(" or "), only(filter))
         }
         MeasureKind::Level { places } => {
             let names: Vec<&str> = places.iter().map(name).collect();
@@ -1174,6 +1218,56 @@ experiment: { replications: 1, run_length: "10 h", seed: 1 }
     }
 
     #[test]
+    fn a_queue_by_part_type_and_served_without_waiting() {
+        // M/M/1 at 80%: a part finds the clerk free 20% of the time, whatever its type.
+        let yaml = |queue: &str| {
+            format!(
+                r#"
+format: simulancer/0.1
+name: desk
+entities: {{ a: {{}}, b: {{}} }}
+sources:
+  arrivals: {{ creates: {{ a: 0.5, b: 0.5 }}, interarrival: "exponential(75 s)" }}
+servers:
+  clerk: {{ process_time: "exponential(1 min)" }}
+queues:
+  line: {{ from: arrivals, to: clerk, {queue} }}
+  out: {{ from: clerk, to: done }}
+sinks:
+  done: {{}}
+experiment: {{ replications: 1, run_length: "2000 h", seed: 1 }}
+"#
+            )
+        };
+        let rows = |yaml: &str| {
+            let model = simulancer_model::load_str(yaml).unwrap();
+            let result =
+                simulancer_engine::simulate(&model.spec, 1, &mut simulancer_engine::NoTrace);
+            collect(&model.spec, &model.outputs, &[result])
+        };
+        let m = rows(&yaml(r#"target_wait: "0 s""#));
+        for name in [
+            "within target wait",
+            "within target wait of a",
+            "within target wait of b",
+        ] {
+            let share = value(&m, "line", name);
+            assert!((share - 0.2).abs() < 0.01, "{name}: {share}");
+        }
+        // With patience, the share of each type that gave up, and all of them.
+        let m = rows(&yaml(r#"patience: "exponential(5 min)""#));
+        let (all, a, b) = (
+            value(&m, "line", "gave up"),
+            value(&m, "line", "gave up of a"),
+            value(&m, "line", "gave up of b"),
+        );
+        assert!(
+            all > 0.05 && (a - all).abs() < 0.02 && (b - all).abs() < 0.02,
+            "{all} {a} {b}"
+        );
+    }
+
+    #[test]
     fn costs_follow_a_capacity_by_time_of_day() {
         // Three operators 08:00-12:00 and one 12:00-16:00, on weekdays,
         // finishing the work in hand. Nothing needs them, so there's no
@@ -1214,6 +1308,15 @@ outputs: {{ throughput_per: week }}
         };
         let (cost, _) = run(&yaml(""));
         assert!((cost - 10.0 * 16.0 * 5.0).abs() < 1e-6, "{cost}");
+        // The same 80 unit-hours as staff hours.
+        let model = simulancer_model::load_str(&yaml("")).unwrap();
+        let result = simulancer_engine::simulate(&model.spec, 1, &mut simulancer_engine::NoTrace);
+        let hours = value(
+            &collect(&model.spec, &model.outputs, &[result]),
+            "operator",
+            "hours on duty",
+        );
+        assert!((hours - 80.0 * 3600.0).abs() < 1e-3, "{hours}");
 
         // Now the machine needs one for 70 min, so the day's last part runs
         // past 16:00 with one unit on duty (the shift ended with one), and

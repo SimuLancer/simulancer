@@ -538,6 +538,18 @@
     {
       "object_type": "resource",
       "object": "teller",
+      "measure": "hours on duty",
+      "unit": "s",
+      "n": 100,
+      "mean": 1355446.02297186,
+      "half_width": 286.60273687617735,
+      "sd": 1444.412299003062,
+      "min": 1352204.8298220003,
+      "max": 1359110.4863430003
+    },
+    {
+      "object_type": "resource",
+      "object": "teller",
       "measure": "overtime per week",
       "unit": "s",
       "n": 100,
@@ -570,6 +582,18 @@
       "sd": 4.463264492478967e-16,
       "min": 0.7544642857142857,
       "max": 0.7544642857142857
+    },
+    {
+      "object_type": "resource",
+      "object": "advisor",
+      "measure": "hours on duty",
+      "unit": "s",
+      "n": 100,
+      "mean": 1188000.0,
+      "half_width": 0.0,
+      "sd": 0.0,
+      "min": 1188000.0,
+      "max": 1188000.0
     },
     {
       "object_type": "queue",
@@ -1030,6 +1054,30 @@
     {
       "object_type": "queue",
       "object": "teller_line",
+      "measure": "within target wait of withdrawal",
+      "unit": "fraction",
+      "n": 100,
+      "mean": 0.9551652853554041,
+      "half_width": 0.0028786048529998447,
+      "sd": 0.014507510636366447,
+      "min": 0.9111111111111111,
+      "max": 0.9887640449438202
+    },
+    {
+      "object_type": "queue",
+      "object": "teller_line",
+      "measure": "gave up of withdrawal",
+      "unit": "fraction",
+      "n": 100,
+      "mean": 0.050647089048131685,
+      "half_width": 0.0024342805517138183,
+      "sd": 0.012268217695487263,
+      "min": 0.025906735751295335,
+      "max": 0.07957559681697612
+    },
+    {
+      "object_type": "queue",
+      "object": "teller_line",
       "measure": "waiting time of deposit",
       "unit": "s",
       "n": 100,
@@ -1042,6 +1090,30 @@
     {
       "object_type": "queue",
       "object": "teller_line",
+      "measure": "within target wait of deposit",
+      "unit": "fraction",
+      "n": 100,
+      "mean": 0.9524992736015541,
+      "half_width": 0.002792893678048179,
+      "sd": 0.014075545901446013,
+      "min": 0.9058971141781681,
+      "max": 0.9880478087649402
+    },
+    {
+      "object_type": "queue",
+      "object": "teller_line",
+      "measure": "gave up of deposit",
+      "unit": "fraction",
+      "n": 100,
+      "mean": 0.05129623853979637,
+      "half_width": 0.001554488864386141,
+      "sd": 0.00783426864256605,
+      "min": 0.03585147247119078,
+      "max": 0.07259953161592506
+    },
+    {
+      "object_type": "queue",
+      "object": "teller_line",
       "measure": "waiting time of bill_payment",
       "unit": "s",
       "n": 100,
@@ -1050,6 +1122,30 @@
       "sd": 5.982935950473013,
       "min": 45.52887288161557,
       "max": 73.66267880904856
+    },
+    {
+      "object_type": "queue",
+      "object": "teller_line",
+      "measure": "within target wait of bill_payment",
+      "unit": "fraction",
+      "n": 100,
+      "mean": 0.9538312400263927,
+      "half_width": 0.0023383360519436485,
+      "sd": 0.011784679342015074,
+      "min": 0.9210526315789473,
+      "max": 0.978029294274301
+    },
+    {
+      "object_type": "queue",
+      "object": "teller_line",
+      "measure": "gave up of bill_payment",
+      "unit": "fraction",
+      "n": 100,
+      "mean": 0.0515124159483523,
+      "half_width": 0.0013826616245136915,
+      "sd": 0.006968298619806841,
+      "min": 0.032996632996632996,
+      "max": 0.06948051948051948
     },
     {
       "object_type": "queue",
@@ -1282,6 +1378,18 @@
     {
       "object_type": "queue",
       "object": "pref_line",
+      "measure": "within target wait of withdrawal",
+      "unit": "fraction",
+      "n": 100,
+      "mean": 0.9773147728597813,
+      "half_width": 0.0018538135563597481,
+      "sd": 0.009342796688021428,
+      "min": 0.9475806451612904,
+      "max": 0.9962121212121212
+    },
+    {
+      "object_type": "queue",
+      "object": "pref_line",
       "measure": "waiting time of deposit",
       "unit": "s",
       "n": 100,
@@ -1294,6 +1402,18 @@
     {
       "object_type": "queue",
       "object": "pref_line",
+      "measure": "within target wait of deposit",
+      "unit": "fraction",
+      "n": 100,
+      "mean": 0.9787357022373477,
+      "half_width": 0.001420575884078358,
+      "sd": 0.0071593778237938515,
+      "min": 0.9623015873015873,
+      "max": 1.0
+    },
+    {
+      "object_type": "queue",
+      "object": "pref_line",
       "measure": "waiting time of bill_payment",
       "unit": "s",
       "n": 100,
@@ -1302,6 +1422,18 @@
       "sd": 3.5438608299769894,
       "min": 24.05106838225977,
       "max": 41.12548849154333
+    },
+    {
+      "object_type": "queue",
+      "object": "pref_line",
+      "measure": "within target wait of bill_payment",
+      "unit": "fraction",
+      "n": 100,
+      "mean": 0.9787288023661174,
+      "half_width": 0.0013780422930472166,
+      "sd": 0.006945018244831807,
+      "min": 0.9587737843551797,
+      "max": 0.9947478991596639
     },
     {
       "object_type": "queue",
@@ -1402,6 +1534,30 @@
     {
       "object_type": "queue",
       "object": "advisor_line",
+      "measure": "within target wait of account_opening",
+      "unit": "fraction",
+      "n": 100,
+      "mean": 0.9323206103750552,
+      "half_width": 0.005472581912320548,
+      "sd": 0.02758056223612615,
+      "min": 0.8714285714285714,
+      "max": 1.0
+    },
+    {
+      "object_type": "queue",
+      "object": "advisor_line",
+      "measure": "gave up of account_opening",
+      "unit": "fraction",
+      "n": 100,
+      "mean": 0.1122968015267114,
+      "half_width": 0.007398070824136275,
+      "sd": 0.03728458633629459,
+      "min": 0.05063291139240506,
+      "max": 0.2127659574468085
+    },
+    {
+      "object_type": "queue",
+      "object": "advisor_line",
       "measure": "waiting time of loan",
       "unit": "s",
       "n": 100,
@@ -1410,6 +1566,30 @@
       "sd": 66.63831503018885,
       "min": 119.03132973873875,
       "max": 424.36664226666676
+    },
+    {
+      "object_type": "queue",
+      "object": "advisor_line",
+      "measure": "within target wait of loan",
+      "unit": "fraction",
+      "n": 100,
+      "mean": 0.9305229273833255,
+      "half_width": 0.005556890744350084,
+      "sd": 0.02800545948318439,
+      "min": 0.8583333333333333,
+      "max": 0.9813084112149533
+    },
+    {
+      "object_type": "queue",
+      "object": "advisor_line",
+      "measure": "gave up of loan",
+      "unit": "fraction",
+      "n": 100,
+      "mean": 0.10584943900443106,
+      "half_width": 0.004643972470453574,
+      "sd": 0.023404560004089536,
+      "min": 0.05102040816326531,
+      "max": 0.16541353383458646
     },
     {
       "object_type": "queue",
@@ -1534,6 +1714,18 @@
     {
       "object_type": "queue",
       "object": "appointment_line",
+      "measure": "within target wait of account_opening",
+      "unit": "fraction",
+      "n": 100,
+      "mean": 0.8330741426220417,
+      "half_width": 0.013401962262643442,
+      "sd": 0.0675428271688153,
+      "min": 0.6,
+      "max": 1.0
+    },
+    {
+      "object_type": "queue",
+      "object": "appointment_line",
       "measure": "waiting time of loan",
       "unit": "s",
       "n": 100,
@@ -1542,6 +1734,18 @@
       "sd": 57.3053094532012,
       "min": 33.25109901960784,
       "max": 308.9556062553191
+    },
+    {
+      "object_type": "queue",
+      "object": "appointment_line",
+      "measure": "within target wait of loan",
+      "unit": "fraction",
+      "n": 100,
+      "mean": 0.8156585704272078,
+      "half_width": 0.011604126349236542,
+      "sd": 0.058482145009188025,
+      "min": 0.6458333333333334,
+      "max": 0.9411764705882353
     },
     {
       "object_type": "queue",

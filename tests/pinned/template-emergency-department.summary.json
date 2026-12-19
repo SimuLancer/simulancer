@@ -537,6 +537,18 @@
     },
     {
       "object_type": "resource",
+      "object": "nurse",
+      "measure": "hours on duty",
+      "unit": "s",
+      "n": 30,
+      "mean": 10887212.747308468,
+      "half_width": 139.98343907475913,
+      "sd": 374.88253484554633,
+      "min": 10886687.373442002,
+      "max": 10888667.509175
+    },
+    {
+      "object_type": "resource",
       "object": "bed",
       "measure": "busy",
       "unit": "fraction",
@@ -1030,6 +1042,30 @@
     {
       "object_type": "queue",
       "object": "wait_orange",
+      "measure": "within target wait of walk_in",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 0.9264881858159945,
+      "half_width": 0.008252797793845962,
+      "sd": 0.022101398400938166,
+      "min": 0.8873873873873874,
+      "max": 0.9704433497536946
+    },
+    {
+      "object_type": "queue",
+      "object": "wait_orange",
+      "measure": "gave up of walk_in",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 0.0,
+      "half_width": 0.0,
+      "sd": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    {
+      "object_type": "queue",
+      "object": "wait_orange",
       "measure": "waiting time of ambulance",
       "unit": "s",
       "n": 30,
@@ -1038,6 +1074,30 @@
       "sd": 22.259271620991086,
       "min": 125.70081135294119,
       "max": 215.07327142424236
+    },
+    {
+      "object_type": "queue",
+      "object": "wait_orange",
+      "measure": "within target wait of ambulance",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 0.9383683767541079,
+      "half_width": 0.008397289109933018,
+      "sd": 0.02248835325213993,
+      "min": 0.8787878787878788,
+      "max": 0.9868421052631579
+    },
+    {
+      "object_type": "queue",
+      "object": "wait_orange",
+      "measure": "gave up of ambulance",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 0.0,
+      "half_width": 0.0,
+      "sd": 0.0,
+      "min": 0.0,
+      "max": 0.0
     },
     {
       "object_type": "queue",
@@ -1150,6 +1210,30 @@
     {
       "object_type": "queue",
       "object": "wait_yellow",
+      "measure": "within target wait of walk_in",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 0.9965317271333698,
+      "half_width": 0.001567342877310336,
+      "sd": 0.00419742131427715,
+      "min": 0.983710407239819,
+      "max": 1.0
+    },
+    {
+      "object_type": "queue",
+      "object": "wait_yellow",
+      "measure": "gave up of walk_in",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 0.0,
+      "half_width": 0.0,
+      "sd": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    {
+      "object_type": "queue",
+      "object": "wait_yellow",
       "measure": "waiting time of ambulance",
       "unit": "s",
       "n": 30,
@@ -1158,6 +1242,30 @@
       "sd": 40.396303730483815,
       "min": 245.7721156209913,
       "max": 422.9120931382976
+    },
+    {
+      "object_type": "queue",
+      "object": "wait_yellow",
+      "measure": "within target wait of ambulance",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 0.997142856131725,
+      "half_width": 0.0016324609996940767,
+      "sd": 0.004371810848817461,
+      "min": 0.9785276073619632,
+      "max": 1.0
+    },
+    {
+      "object_type": "queue",
+      "object": "wait_yellow",
+      "measure": "gave up of ambulance",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 0.0,
+      "half_width": 0.0,
+      "sd": 0.0,
+      "min": 0.0,
+      "max": 0.0
     },
     {
       "object_type": "queue",
@@ -1270,6 +1378,30 @@
     {
       "object_type": "queue",
       "object": "wait_green",
+      "measure": "within target wait of walk_in",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 0.9434957788795574,
+      "half_width": 0.005642502905028218,
+      "sd": 0.01511090030286125,
+      "min": 0.9109552077711819,
+      "max": 0.9670442842430484
+    },
+    {
+      "object_type": "queue",
+      "object": "wait_green",
+      "measure": "gave up of walk_in",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 0.07170915702523421,
+      "half_width": 0.004920316343351207,
+      "sd": 0.01317684917036779,
+      "min": 0.045591182364729456,
+      "max": 0.10741811175337188
+    },
+    {
+      "object_type": "queue",
+      "object": "wait_green",
       "measure": "waiting time of ambulance",
       "unit": "s",
       "n": 30,
@@ -1278,6 +1410,30 @@
       "sd": 258.80394173995654,
       "min": 950.1953846538461,
       "max": 2036.0908199369376
+    },
+    {
+      "object_type": "queue",
+      "object": "wait_green",
+      "measure": "within target wait of ambulance",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 0.9555455427412255,
+      "half_width": 0.005491516316011574,
+      "sd": 0.014706550791287862,
+      "min": 0.9279279279279279,
+      "max": 0.9846153846153847
+    },
+    {
+      "object_type": "queue",
+      "object": "wait_green",
+      "measure": "gave up of ambulance",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 0.04956925388519739,
+      "half_width": 0.00864276090233287,
+      "sd": 0.023145738785572852,
+      "min": 0.022388059701492536,
+      "max": 0.12698412698412698
     },
     {
       "object_type": "queue",
@@ -1390,6 +1546,30 @@
     {
       "object_type": "queue",
       "object": "wait_blue",
+      "measure": "within target wait of walk_in",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 0.9872056089858848,
+      "half_width": 0.0027644045911567835,
+      "sd": 0.0074032114607361765,
+      "min": 0.9737991266375546,
+      "max": 1.0
+    },
+    {
+      "object_type": "queue",
+      "object": "wait_blue",
+      "measure": "gave up of walk_in",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 0.2876325489607515,
+      "half_width": 0.012195048887700214,
+      "sd": 0.03265894072758751,
+      "min": 0.22356495468277945,
+      "max": 0.3443708609271523
+    },
+    {
+      "object_type": "queue",
+      "object": "wait_blue",
       "measure": "waiting time of ambulance",
       "unit": "s",
       "n": 30,
@@ -1398,6 +1578,30 @@
       "sd": 785.2156826377296,
       "min": 219.47822766666667,
       "max": 2704.4676662499996
+    },
+    {
+      "object_type": "queue",
+      "object": "wait_blue",
+      "measure": "within target wait of ambulance",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 0.9891025641025641,
+      "half_width": 0.012711049410201932,
+      "sd": 0.03404081550603014,
+      "min": 0.875,
+      "max": 1.0
+    },
+    {
+      "object_type": "queue",
+      "object": "wait_blue",
+      "measure": "gave up of ambulance",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 0.22584714849420726,
+      "half_width": 0.03612842322741755,
+      "sd": 0.09675369435832894,
+      "min": 0.0,
+      "max": 0.42857142857142855
     },
     {
       "object_type": "queue",
@@ -1510,8 +1714,56 @@
     {
       "object_type": "queue",
       "object": "fast_track_line",
+      "measure": "within target wait of walk_in",
+      "unit": "fraction",
+      "n": 0,
+      "mean": null,
+      "half_width": null,
+      "sd": null,
+      "min": null,
+      "max": null
+    },
+    {
+      "object_type": "queue",
+      "object": "fast_track_line",
+      "measure": "gave up of walk_in",
+      "unit": "fraction",
+      "n": 0,
+      "mean": null,
+      "half_width": null,
+      "sd": null,
+      "min": null,
+      "max": null
+    },
+    {
+      "object_type": "queue",
+      "object": "fast_track_line",
       "measure": "waiting time of ambulance",
       "unit": "s",
+      "n": 0,
+      "mean": null,
+      "half_width": null,
+      "sd": null,
+      "min": null,
+      "max": null
+    },
+    {
+      "object_type": "queue",
+      "object": "fast_track_line",
+      "measure": "within target wait of ambulance",
+      "unit": "fraction",
+      "n": 0,
+      "mean": null,
+      "half_width": null,
+      "sd": null,
+      "min": null,
+      "max": null
+    },
+    {
+      "object_type": "queue",
+      "object": "fast_track_line",
+      "measure": "gave up of ambulance",
+      "unit": "fraction",
       "n": 0,
       "mean": null,
       "half_width": null,

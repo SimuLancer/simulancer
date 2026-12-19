@@ -134,17 +134,17 @@ pub struct Measure {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum MeasureKind {
-    /// Seconds from when a part enters `from` until it next leaves `to`
-    /// (reaches it, for a sink). `slot` is its place in each part's start
-    /// times, below [`MAX_TIMED`].
+    /// Seconds from when a part enters `from` until it next leaves one of
+    /// `to` (reaches it, for a sink). `slot` is its place in each part's
+    /// start times, below [`MAX_TIMED`].
     Between {
         from: Place,
-        to: Place,
+        to: Vec<Place>,
         slot: usize,
         filter: PartFilter,
     },
-    /// Parts that leave `at` (reach it, for a sink).
-    Count { at: Place, filter: PartFilter },
+    /// Parts that leave any of `at` (reach it, for a sink).
+    Count { at: Vec<Place>, filter: PartFilter },
     /// The mean number of parts in these servers and connections together.
     Level { places: Vec<Place> },
     /// A formula's value for each part that leaves `at` (reaches it, for a

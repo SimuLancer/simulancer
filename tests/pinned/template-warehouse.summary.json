@@ -296,6 +296,18 @@
       "max": 0.5238095238095238
     },
     {
+      "object_type": "resource",
+      "object": "picker",
+      "measure": "hours on duty",
+      "unit": "s",
+      "n": 20,
+      "mean": 5760000.0,
+      "half_width": 0.0,
+      "sd": 0.0,
+      "min": 5760000.0,
+      "max": 5760000.0
+    },
+    {
       "object_type": "queue",
       "object": "racks",
       "measure": "mean parts",

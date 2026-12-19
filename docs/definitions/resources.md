@@ -15,7 +15,7 @@ servers:
 - **Waiting:** servers waiting for units are served first come, first served, including against the server that just gave them back.
 - **Priority:** `order: [lathe_b, lathe_a]` serves the servers listed first, in that order, when several are waiting; servers not listed follow, first come, first served. A server that can't start (it needs more units than are free) doesn't hold back one behind it that can.
 - **Repairs:** a server's failure can hold units for its repair (`needs` on the failure, see [Failures](../objects/servers.md#failures)); a waiting repair goes before parts.
-- **Results:** each resource reports *busy*, the share of its units in use, repairs included (while on shift, if it has a schedule). A unit held off shift, by a part left on the bench when the shift ended, counts as off shift, not busy. Each server that needs resources reports *waiting for resources*, the share of its working time a part was ready but the units weren't. That time is part of *idle*.
+- **Results:** each resource reports *busy*, the share of its units in use, repairs included (while on shift, if it has a schedule). A unit held off shift, by a part left on the bench when the shift ended, counts as off shift, not busy. With a schedule or a capacity by time of day, it also reports *off shift* and *hours on duty*: every unit's time on duty, overtime included, added up over the period measured (staff hours: 3 units for 8 hours is 24 h). Each server that needs resources reports *waiting for resources*, the share of its working time a part was ready but the units weren't. That time is part of *idle*.
 
 ## Units that walk
 

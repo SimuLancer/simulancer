@@ -606,6 +606,16 @@ The templates kept counts of their own (a variable per line, +1 at a zero-time s
 - **Names:** the object's own name, so renaming an object on the Modeling page rewrites `old.parts` and the like in every formula (measures, held queues, `sets`, and now routes' conditions, which renaming an attribute or a variable didn't rewrite before either).
 - **Results don't change** for models without these readings: every pinned result is the same, `track` ones included.
 
+## Results the templates worked out by hand (2026-12-17, issue #318)
+
+The templates' pages worked nine results out by hand. Five are now results; four wait.
+
+- **Per part type** in a queue: *within target wait of* and *gave up of* each type, next to *waiting time of*, when several types wait there. Counted where the totals are, so they add up to them.
+- **Sums across objects:** `count` takes a list (parts through any of them, added up), and a `from`/`to` measure's `to` takes a list (the clock stops at the first one the part leaves). A list of one is the same as the name. Not a general "measure that sums other measures": the two cases the templates met are both "any of these objects", and a sum of results with different units or denominators would need rules of its own. Lost in total (turned away plus gave up) stays by hand.
+- **`target_wait: 0`** is allowed (queues and transports): the share served without waiting, 1 minus Erlang C for M/M/c. The comparison already had a tolerance, so zero counts waits of exactly zero.
+- **Hours on duty** for resources with a schedule or a capacity by time of day: units × the share on duty × the time measured, overtime included, so it agrees with the cost rates (`per_hour` × hours on duty is the cost without busy rates). A total over the period measured, like *meters walked*, not a rate.
+- **Left for later:** waiting for resources split by resource (the engine keeps one waiting state per server; a split needs to know which unit was missing first), the path over time of any measure (a chart in the report, beside the warm-up's), results per unit inside a part (a bottle in a case: needs a "units per part" on part types), and arrivals held back by `when_blocked: wait` (a count of arrivals that didn't happen needs the source to keep drawing while blocked, which changes its random stream).
+
 ## Conveyors with a cost or only a travel time, and lines with several sources (2026-12-17, issue #322)
 
 The bottling plant and arrivals templates (#283, #268) hit three gaps.

@@ -96,7 +96,7 @@ Use them when parts are carried, not conveyed, and the carriers can be the bottl
 | `by` | a fleet | required | The vehicles that carry them. |
 | `distance` | a length (`"60 m"`) | required | How far a loaded trip drives. |
 | `capacity` | a whole number | unlimited | Parts waiting, carried and delivered at once. When it's full, the object feeding the transport is blocked. |
-| `target_wait` | a time | none | The wait for pickup that counts as on time, for a service level. |
+| `target_wait` | a time, zero or more | none | The wait for pickup that counts as on time, for a service level; `"0 s"` counts parts a vehicle was already there for. |
 
 A transport's name shares one namespace with sources, servers, conveyors, queues, vehicles and sinks. In the layout file, a fleet's look goes under `vehicles` (`forklifts: { model: tugger }`); see [Layout files](../models.md#layout-files).
 

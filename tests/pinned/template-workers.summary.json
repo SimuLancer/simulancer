@@ -345,6 +345,18 @@
     },
     {
       "object_type": "resource",
+      "object": "operator",
+      "measure": "hours on duty",
+      "unit": "s",
+      "n": 20,
+      "mean": 567000.0,
+      "half_width": 0.0,
+      "sd": 0.0,
+      "min": 567000.0,
+      "max": 567000.0
+    },
+    {
+      "object_type": "resource",
       "object": "machine_a",
       "measure": "busy",
       "unit": "fraction",

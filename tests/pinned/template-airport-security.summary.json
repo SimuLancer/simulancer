@@ -790,6 +790,18 @@
     {
       "object_type": "resource",
       "object": "screener",
+      "measure": "hours on duty",
+      "unit": "s",
+      "n": 30,
+      "mean": 298800.00000000006,
+      "half_width": 2.2106664839990133e-11,
+      "sd": 5.920273574483672e-11,
+      "min": 298800.0000000001,
+      "max": 298800.0000000001
+    },
+    {
+      "object_type": "resource",
+      "object": "screener",
       "measure": "cost",
       "unit": "cost/day",
       "n": 30,
@@ -822,6 +834,18 @@
       "sd": 3.387607712450221e-16,
       "min": 0.7118055555555555,
       "max": 0.7118055555555555
+    },
+    {
+      "object_type": "resource",
+      "object": "searcher",
+      "measure": "hours on duty",
+      "unit": "s",
+      "n": 30,
+      "mean": 149400.00000000003,
+      "half_width": 1.1053332419995066e-11,
+      "sd": 2.960136787241836e-11,
+      "min": 149400.00000000006,
+      "max": 149400.00000000006
     },
     {
       "object_type": "resource",
@@ -922,6 +946,18 @@
     {
       "object_type": "queue",
       "object": "regular_line",
+      "measure": "within target wait of regular",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 0.9813487855567252,
+      "half_width": 0.017472394828610308,
+      "sd": 0.046791932720509334,
+      "min": 0.8549618320610687,
+      "max": 1.0
+    },
+    {
+      "object_type": "queue",
+      "object": "regular_line",
       "measure": "waiting time of family",
       "unit": "s",
       "n": 30,
@@ -930,6 +966,18 @@
       "sd": 50.92275777377559,
       "min": 198.47450780132445,
       "max": 376.5980679422494
+    },
+    {
+      "object_type": "queue",
+      "object": "regular_line",
+      "measure": "within target wait of family",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 0.9818451389002091,
+      "half_width": 0.017249008588259465,
+      "sd": 0.04619369338172858,
+      "min": 0.8414634146341463,
+      "max": 1.0
     },
     {
       "object_type": "queue",
@@ -1030,6 +1078,18 @@
     {
       "object_type": "queue",
       "object": "fast_line",
+      "measure": "within target wait of fast_track",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 1.0,
+      "half_width": 0.0,
+      "sd": 0.0,
+      "min": 1.0,
+      "max": 1.0
+    },
+    {
+      "object_type": "queue",
+      "object": "fast_line",
       "measure": "waiting time of crew",
       "unit": "s",
       "n": 30,
@@ -1038,6 +1098,18 @@
       "sd": 0.571150906027459,
       "min": 0.71953425,
       "max": 2.995627663366337
+    },
+    {
+      "object_type": "queue",
+      "object": "fast_line",
+      "measure": "within target wait of crew",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 1.0,
+      "half_width": 0.0,
+      "sd": 0.0,
+      "min": 1.0,
+      "max": 1.0
     },
     {
       "object_type": "queue",

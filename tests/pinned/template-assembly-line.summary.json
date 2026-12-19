@@ -404,6 +404,18 @@
       "max": 0.5238095238095238
     },
     {
+      "object_type": "resource",
+      "object": "technician",
+      "measure": "hours on duty",
+      "unit": "s",
+      "n": 20,
+      "mean": 1152000.0,
+      "half_width": 0.0,
+      "sd": 0.0,
+      "min": 1152000.0,
+      "max": 1152000.0
+    },
+    {
       "object_type": "queue",
       "object": "q_scrap",
       "measure": "mean parts",
