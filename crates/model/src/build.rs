@@ -10,8 +10,8 @@ use simulancer_engine::spec::{
     Distribution, Experiment, Expr, Failure, FailureClock, Fleet, Hold, InputRule, LookupKey,
     MAX_ATTRIBUTES, MAX_CARRIED, MAX_TIMED, Match, Measure, MeasureKind, Node, OnFailure,
     OrderQuantity, PacedLine, PartCosts, PartFilter, PerType, Place, QueueOrder, Resource, Restock,
-    Routing, Schedule, Server, ServerKind, SetTarget, Sink, Source, Spec, Uptime, Variable, Walks,
-    WhenBlocked,
+    Routing, Schedule, Server, ServerKind, SetTarget, Sink, Source, Spec, Timing, Uptime, Variable,
+    Walks, WhenBlocked,
 };
 
 use crate::ThroughputPer;
@@ -390,10 +390,11 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         let patience = match &q.patience {
             None => Some(None),
             Some(p) => b
-                .per_type_distribution(
+                .per_type_timing(
                     p,
                     &types,
                     &format!("queue `{}` has a patience for", name.value),
+                    &names,
                 )
                 .map(Some),
         };
@@ -846,10 +847,11 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                 ),
             );
         }
-        let process_time = b.per_type_distribution(
+        let process_time = b.per_type_timing(
             &s.process_time,
             &types,
             &format!("server `{}` has a process time for", name.value),
+            &names,
         );
         let schedule = b.schedule_ref(name, &s.schedule, &schedule_names);
         let needs = b.resource_units(name, "needs", &s.needs, &objects, &raw);
@@ -4187,16 +4189,22 @@ impl Builder<'_> {
 
     /// One distribution, or one per part type; `what` starts errors about
     /// unknown types ("server `mill` has a process time for").
-    fn per_type_distribution(
+    /// A time per part (a process time, a patience): a distribution, the
+    /// same for every part type or one per type (a map, or a table column
+    /// by part type), or a formula over the part.
+    fn per_type_timing(
         &mut self,
         value: &Spanned<raw::RawPerType>,
         types: &Types,
         what: &str,
-    ) -> Option<PerType<Distribution>> {
+        names: &Names,
+    ) -> Option<PerType<Timing>> {
         // A time column of a table by part type: one constant time per type.
+        // (One found by an attribute is a formula, below.)
         if let raw::RawPerType::Same(Scalar::Text(text)) = &value.value
             && let Some((table, column)) = text.trim().split_once('.')
             && let Some(t) = self.tables.iter().find(|t| t.name == table)
+            && t.key == LookupKey::Type
         {
             let t = t.clone();
             let Some((_, kind, values)) = t.columns.iter().find(|(c, _, _)| c == column) else {
@@ -4210,13 +4218,6 @@ impl Builder<'_> {
                 );
                 return None;
             };
-            if t.key != LookupKey::Type {
-                self.error(
-                    value,
-                    format!("a time per part type reads a table found by part type, and `{table}` is found by an attribute"),
-                );
-                return None;
-            }
             if *kind != FormulaKind::Time {
                 self.error(
                     value,
@@ -4229,24 +4230,64 @@ impl Builder<'_> {
             return Some(PerType::ByType(
                 values
                     .iter()
-                    .map(|v| (!v.is_nan()).then_some(Distribution::Constant(*v)))
+                    .map(|v| (!v.is_nan()).then_some(Timing::Draw(Distribution::Constant(*v))))
                     .collect(),
             ));
         }
         match &value.value {
-            raw::RawPerType::Same(v) => Some(PerType::Same(self.distribution_at(value, v, "")?)),
+            raw::RawPerType::Same(v) => Some(PerType::Same(self.timing_at(value, v, "", names)?)),
             raw::RawPerType::ByType(map) => {
-                let mut out: Vec<Option<Distribution>> = vec![None; types.names.len()];
+                let mut out: Vec<Option<Timing>> = vec![None; types.names.len()];
                 let mut ok = true;
                 for (name, v) in map {
                     let e = self.part_type(value, name, types, what);
-                    let d = self.distribution_at(value, v, &format!("`{name}`: "));
+                    let d = self.timing_at(value, v, &format!("`{name}`: "), names);
                     match (e, d) {
                         (Some(e), Some(d)) => out[e] = Some(d),
                         _ => ok = false,
                     }
                 }
                 ok.then_some(PerType::ByType(out))
+            }
+        }
+    }
+
+    /// A time per part: a distribution (as every time field takes), or else
+    /// a formula that gives a time (`0.5 min + items * 3 s`).
+    fn timing_at<T>(
+        &mut self,
+        at: &Spanned<T>,
+        value: &Scalar,
+        what: &str,
+        names: &Names,
+    ) -> Option<Timing> {
+        let Scalar::Text(text) = value else {
+            return self.distribution_at(at, value, what).map(Timing::Draw);
+        };
+        let t = text.trim();
+        let named = is_name(t) && self.named.contains_key(t);
+        if named || !formula::looks_like_formula(t, names) {
+            return self.distribution_at(at, value, what).map(Timing::Draw);
+        }
+        // A formula that happens to be a distribution stays one.
+        if let Ok(d) = parse_time_distribution_with(t, &self.defaults, self.data) {
+            return Some(Timing::Draw(d));
+        }
+        match formula::parse(t, names) {
+            Ok((expr, FormulaKind::Time)) => Some(Timing::Formula(expr)),
+            Ok((_, kind)) => {
+                self.error(
+                    at,
+                    format!(
+                        "{what}`{t}` gives {}, not a time: a time formula ends up in time units, like `items * 3 s`",
+                        kind.describe()
+                    ),
+                );
+                None
+            }
+            Err(message) => {
+                self.error(at, format!("{what}{message}"));
+                None
             }
         }
     }

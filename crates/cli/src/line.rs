@@ -150,7 +150,7 @@ pub fn check(spec: &Spec, measures: &[(Measure, Summary)]) -> Option<LineCheck> 
         .map(|&i| {
             let s = &spec.servers[i];
             let process_time = match &s.process_time {
-                PerType::Same(d) => Some(d.mean()),
+                PerType::Same(d) => d.mean(),
                 PerType::ByType(_) => None,
             };
             let nominal_rate = process_time

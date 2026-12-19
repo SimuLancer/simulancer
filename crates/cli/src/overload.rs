@@ -99,7 +99,7 @@ fn server_rate(spec: &Spec, i: usize) -> Option<(f64, f64, f64)> {
     let PerType::Same(d) = &s.process_time else {
         return None;
     };
-    let t = d.mean();
+    let t = d.mean()?;
     if t <= 0.0 {
         return None;
     }
@@ -122,7 +122,7 @@ fn server_rate(spec: &Spec, i: usize) -> Option<(f64, f64, f64)> {
 /// it differs by part type (a bound that's never too low).
 fn mean_time(spec: &Spec, i: usize) -> f64 {
     match &spec.servers[i].process_time {
-        PerType::Same(d) => d.mean().max(0.0),
+        PerType::Same(d) => d.mean().unwrap_or(0.0).max(0.0),
         PerType::ByType(_) => 0.0,
     }
 }

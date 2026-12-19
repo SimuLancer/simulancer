@@ -1,6 +1,7 @@
 use simulancer_engine::SimTime;
 use simulancer_engine::spec::{
-    Arrivals, Count, Distribution, FailureClock, Node, OnFailure, PerType, Uptime, WhenBlocked,
+    Arrivals, Count, Distribution, FailureClock, Node, OnFailure, PerType, Timing, Uptime,
+    WhenBlocked,
 };
 use simulancer_model::{LoadError, load_str};
 
@@ -107,7 +108,7 @@ fn minimal_model_uses_defaults() {
     assert_eq!(model.spec.servers[0].capacity, 1);
     assert_eq!(
         model.spec.servers[0].process_time,
-        PerType::Same(Distribution::Constant(50.0))
+        PerType::Same(Timing::Draw(Distribution::Constant(50.0)))
     );
     assert_eq!(model.spec.experiment.warmup, SimTime::ZERO);
 }
@@ -128,7 +129,7 @@ fn default_units_allow_plain_numbers() {
     let model = load_str(&source).unwrap();
     assert_eq!(
         model.spec.servers[0].process_time,
-        PerType::Same(Distribution::Constant(120.0))
+        PerType::Same(Timing::Draw(Distribution::Constant(120.0)))
     );
     assert_eq!(model.spec.conveyors[0].length, 3.0);
     assert_eq!(model.spec.conveyors[0].speed, 0.5);
@@ -1434,7 +1435,9 @@ fn distributions_read_a_column_of_a_data_file() {
     ))
     .unwrap();
     match &model.spec.servers[0].process_time.get(0) {
-        Distribution::Empirical { points } => assert_eq!(&points[..], [90.0, 90.0, 120.0]),
+        Timing::Draw(Distribution::Empirical { points }) => {
+            assert_eq!(&points[..], [90.0, 90.0, 120.0])
+        }
         other => panic!("{other:?}"),
     }
     // Values as frequent as they are in the file; the model's time unit
@@ -1445,7 +1448,7 @@ fn distributions_read_a_column_of_a_data_file() {
     ))
     .unwrap();
     match &model.spec.servers[0].process_time.get(0) {
-        Distribution::Discrete { values, cumulative } => {
+        Timing::Draw(Distribution::Discrete { values, cumulative }) => {
             assert_eq!(&values[..], [1.5, 2.0]);
             assert_eq!(cumulative[0], 2.0 / 3.0);
         }
@@ -1521,7 +1524,7 @@ fn named_distributions_are_used_by_name() {
     );
     let model = load_str(&named).unwrap();
     match &model.spec.servers[0].process_time.get(0) {
-        Distribution::Triangular { min, mode, max } => {
+        Timing::Draw(Distribution::Triangular { min, mode, max }) => {
             assert_eq!((*min, *mode, *max), (40.0, 50.0, 70.0))
         }
         other => panic!("{other:?}"),
@@ -1647,7 +1650,7 @@ fn resampling_the_observed_data() {
     let values = |b: u32| -> Vec<f64> {
         let m = simulancer_model::load_resampled(&source, &DATA, b).unwrap();
         match m.spec.servers[0].process_time.get(0) {
-            Distribution::Empirical { points } => points.to_vec(),
+            Timing::Draw(Distribution::Empirical { points }) => points.to_vec(),
             other => panic!("{other:?}"),
         }
     };
@@ -1663,7 +1666,7 @@ fn resampling_the_observed_data() {
     assert_ne!(one, values(2));
     let original = simulancer_model::load_with_data(&source, &DATA).unwrap();
     match original.spec.servers[0].process_time.get(0) {
-        Distribution::Empirical { points } => assert_ne!(points.to_vec(), one),
+        Timing::Draw(Distribution::Empirical { points }) => assert_ne!(points.to_vec(), one),
         other => panic!("{other:?}"),
     }
 }

@@ -145,6 +145,52 @@ pub fn reserved(name: &str) -> Option<String> {
     taken.then(|| format!("`{name}` can't be an attribute's name: formulas use that word"))
 }
 
+/// Whether `text` reads like a formula rather than a distribution: it
+/// adds, multiplies or divides, or names something only formulas know (an
+/// attribute, a variable, a table, an object, `now`, a function...).
+pub fn looks_like_formula(text: &str, names: &Names) -> bool {
+    // One distribution, written out: whatever is in its parentheses (a
+    // file's path, say) is its own.
+    let text = text.trim();
+    if let Some(open) = text.find('(')
+        && is_distribution(text[..open].trim())
+        && closing_paren(text, open) == Some(text.len() - 1)
+    {
+        return false;
+    }
+    if text.contains(['+', '*', '/']) {
+        return true;
+    }
+    text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .filter(|w| !w.is_empty())
+        .any(|w| {
+            WORDS.contains(&w)
+                || (FUNCTIONS.contains(&w) && w != "min")
+                || names.attributes.iter().any(|(n, _)| *n == w)
+                || names.variables.contains(&w)
+                || names.tables.iter().any(|t| t.name == w)
+                || names.objects.iter().any(|(n, _)| *n == w)
+        })
+}
+
+/// Where the parenthesis opened at `open` closes.
+fn closing_paren(text: &str, open: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    for (i, c) in text[open..].char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(open + i);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 /// Parses a formula and tells what it gives.
 pub fn parse(text: &str, names: &Names) -> Result<(Expr, Kind), String> {
     let mut p = Parser {

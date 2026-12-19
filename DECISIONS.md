@@ -606,6 +606,17 @@ The templates kept counts of their own (a variable per line, +1 at a zero-time s
 - **Names:** the object's own name, so renaming an object on the Modeling page rewrites `old.parts` and the like in every formula (measures, held queues, `sets`, and now routes' conditions, which renaming an attribute or a variable didn't rewrite before either).
 - **Results don't change** for models without these readings: every pinned result is the same, `track` ones included.
 
+## Process times and patience from a formula (2026-12-16, issue #308)
+
+The templates wanted a checkout time from the basket, a cutting time from a board's length, a consultation by triage colour and a patience by priority, all attributes.
+
+- **`process_time` and `patience` take a formula** that gives a time, besides everything they took. The engine's `Timing` is a `Draw(Distribution)` or a `Formula(Expr)`; both fields are `PerType<Timing>`, so a formula can also be one part type's time. The formula reads what a route's condition reads (the part, the clock, variables, the objects' state) and may draw, from the server's process-time stream or the queue's patience stream. Below zero (or undefined) counts as zero rather than an error mid-run.
+- **Distribution first.** A text is read as a distribution, as before, unless it looks like a formula: it adds, multiplies or divides outside a single distribution call, or names an attribute, variable, table, object or formula word. So `exponential(5 min)` and `empirical(file: data/x.csv)` keep their own messages, and every existing model loads as it did. A formula that gives a plain number or a condition says so (`items * 3` is a number: "a time formula ends up in time units").
+- **A table found by an attribute** is now a process time through a formula (`cuts.minutes * 1 min`, or `cuts.time` if the column has a unit). A table by part type keeps its old meaning, one constant time per type.
+- **Batches and kits:** one time, from the formula for the first part.
+- **The V-graph and the overload warning** need one mean, so they skip a server whose time is a formula, as they skip one with a time per part type.
+- **Not in this step:** distributions whose parameters are formulas (`exponential(mean_gap)`) are #314. Scaling covers part of it already, for the families that scale: `mean_gap * exponential(1 min)` is an exponential time with a mean of `mean_gap` minutes.
+
 ## Benchmark, and sampling only what changed (2026-11-27, issue #100)
 
 - `bench/bench.py` (Python, stdlib only): K parallel lines of L stations with failures, one replication on one thread, timed with `wait4` for peak memory; cases for objects (100, 1,000, 10,000), parts in the system, run length and the event log. Results in `docs/performance.md`.
@@ -689,7 +700,7 @@ The landing page (`/`) used to ask which page you wanted, and both pages then li
   - **Tags** in `templates.yaml` now name the features (attributes, routing by condition, priorities, giving up, carts, CONWIP), so the template search finds them.
 - **Not the warehouse, with due dates:** orders with a promised slot 2 to 6 hours out, picked earliest due first, gave exactly the same results as first come, first served. Orders wait seconds for a picker, so the order of the line never matters (and with the same service times, the start times are the same either way). Late shipments came only from orders still in at closing. A template where the setting changes nothing would teach the wrong thing.
 - **No template for resource `order`:** no current model has several servers competing for one resource.
-- **Docs fixed:** they said shortest job first was `{ lowest: <attribute> }` with the work drawn into an attribute. Process times can't read attributes, so that work wouldn't be the actual service time; the line is gone.
+- **Docs fixed:** they said shortest job first was `{ lowest: <attribute> }` with the work drawn into an attribute. Process times couldn't read attributes, so that work wouldn't be the actual service time; the line was gone. Since #308 a process time can be that attribute (`process_time: work`), and the queues page says so again.
 
 ## Resources held across steps (implemented 2026-10-23, issue #60)
 
