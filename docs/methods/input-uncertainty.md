@@ -14,7 +14,7 @@ experiment:
 
 ## The method
 
-1. **Resample the data.** Each data file the model reads observed values from (`empirical(file: ...)`, `discrete(file: ...)`) is resampled with replacement: as many rows as it has, each drawn from its own rows. That's a sample the real system could just as well have given. Tables and arrival-time files aren't resampled: they're lookups and traces, not samples of a distribution. Nor are distributions written in the model, fitted ones included, since their data isn't kept.
+1. **Resample the data.** Each data file the model reads observed values from (`empirical(file: ...)`, `discrete(file: ...)`) is resampled with replacement: as many rows as it has, each drawn from its own rows. That's a sample the real system could just as well have given. Tables and arrival-time files aren't resampled: they're lookups and traces, not samples of a distribution. Nor are distributions written in the model, fitted ones included, since their data isn't kept; a distribution fitted when the model loads (`lognormal(fit: data/service.csv, ...)`, see [Using observed data](../definitions/data-files.md#using-observed-data)) is refitted to each resample, so the uncertainty of its parameters counts.
 2. **Run each resample** the experiment's replications, on random numbers of its own.
 3. **Split the variance.** The mean of resample *b* varies for two reasons: the data it got, and the simulation's noise. With *B* resamples of *R* replications,
 

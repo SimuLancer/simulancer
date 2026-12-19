@@ -141,6 +141,12 @@ pub fn calibrate(
     if base.observations.is_empty() {
         return Err("the model has no `observed:` values to calibrate against".into());
     }
+    if base.observations.iter().all(|o| o.holdout) {
+        return Err(
+            "every `observed:` value is held out (`holdout: true`): leave some to calibrate against"
+                .into(),
+        );
+    }
     let tree = simulancer_model::to_tree(source).map_err(|e| e.render("model", source))?;
     let start: Vec<f64> = params
         .iter()
@@ -192,8 +198,10 @@ pub fn calibrate(
             .collect();
         let resolved = observed::resolve(&model).map_err(|p| p.join("\n"))?;
         let outcomes = observed::compare(&resolved, &measures);
+        // Held-out values are only compared, after (#324).
         let distance = outcomes
             .iter()
+            .filter(|o| !o.holdout)
             .map(|o| match o.model_mean {
                 Some(m) if o.observed_mean != 0.0 => {
                     ((m - o.observed_mean) / o.observed_mean).powi(2)
@@ -330,5 +338,30 @@ experiment: {{ replications: 10, warmup: "2 h", run_length: "40 h", seed: 7 }}
         assert!(c.values[0] > 35.0, "moved toward the truth: {:?}", c.values);
         assert!(c.runs <= MOST_RUNS);
         assert_eq!(c.changes.len(), 1);
+
+        // (#324) The mean of a distribution, through a variable it reads;
+        // a held-out value counts only after.
+        let source = model("exponential(mean_time s)", &observed)
+            .replace("entities:", "variables: { mean_time: 30 }\nentities:")
+            + "  - { object: done, measure: time in system, value: \"1 s\", holdout: true }\n";
+        let p = Parameter::parse("variables.mean_time=10..58").unwrap();
+        let c = calibrate(&source, &simulancer_model::NoDataFiles, &[p], None, 2).unwrap();
+        assert!(c.values[0] > 35.0, "moved toward the truth: {:?}", c.values);
+        // The held-out 1 s, far off, didn't pull it down; it's reported.
+        let held: Vec<_> = c.observed.iter().filter(|o| o.after.holdout).collect();
+        assert_eq!(held.len(), 1);
+        assert_eq!(held[0].after.verdict, "off");
+        assert!(held[0].after.text.contains("(held out)"));
+        let only_held = source.replace(
+            &format!("value: \"{tis} s\" }}"),
+            &format!("value: \"{tis} s\", holdout: true }}"),
+        );
+        let p = Parameter::parse("variables.mean_time=10..58").unwrap();
+        let error =
+            calibrate(&only_held, &simulancer_model::NoDataFiles, &[p], None, 2).unwrap_err();
+        assert!(
+            error.contains("every `observed:` value is held out"),
+            "{error}"
+        );
     }
 }

@@ -606,6 +606,12 @@ The templates kept counts of their own (a variable per line, +1 at a zero-time s
 - **Names:** the object's own name, so renaming an object on the Modeling page rewrites `old.parts` and the like in every formula (measures, held queues, `sets`, and now routes' conditions, which renaming an attribute or a variable didn't rewrite before either).
 - **Results don't change** for models without these readings: every pinned result is the same, `track` ones included.
 
+## Fitted distributions, calibrated parameters, held-out periods (2026-12-18, issue #324)
+
+- **A distribution's parameter is calibrated through a variable** (#314): `lognormal(mean: cashier_mean min, ...)` with `--vary variables.cashier_mean=1..5`. No new path syntax into distribution texts: a variable is already a number path, and it reads better in the model.
+- **`fit:` in place of `file:`** fits the named distribution when the model loads, with the same estimators as `simulancer fit` (moved from the command line into the model crate, `simulancer_model::fitting`), and the same expression it would print. Input uncertainty resamples data files through their reader, so it refits for free, which was the point: a distribution fitted to 30 values now carries their uncertainty. A distribution that can't fit (zero in a lognormal's data) is an error with the reason, not a silent fallback. On the Modeling page it's another *Draw* of a data file, next to "between values" and "only these values".
+- **`holdout: true` per observed entry,** not a separate `holdout:` list: the same value moves between calibrated and held out by one word. `calibrate` leaves held-out values out of the distance and prints them apart; `run` and the report mark them. Every value held out is an error. No automatic splitting of periods (k-fold): which weeks are typical is the modeler's call.
+
 ## Splitting into several types and back together (2026-12-18, issue #321)
 
 A passenger and their bags go through security side by side and meet at reclaim; the airport template had to put them in series.

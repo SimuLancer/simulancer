@@ -1777,3 +1777,46 @@ fn a_carried_resource_is_followed_by_part_type() {
         "{found:?}"
     );
 }
+
+#[test]
+fn distributions_fitted_to_a_data_file_when_the_model_loads() {
+    // (#324) The same fit as `simulancer fit`: minutes 1.5, 2, 1.5.
+    let process = |p: &str| {
+        replace(
+            MINIMAL,
+            "process_time: \"50 s\"",
+            &format!("process_time: \"{p}\""),
+        )
+    };
+    let model = with_files(&process(
+        "exponential(fit: data/service.csv, column: minutes, unit: min)",
+    ))
+    .unwrap();
+    match &model.spec.servers[0].process_time.get(0) {
+        Timing::Draw(Distribution::Exponential { mean }) => {
+            assert!((mean - 100.0).abs() < 0.1, "{mean}")
+        }
+        other => panic!("{other:?}"),
+    }
+    let model = with_files(&process(
+        "lognormal(fit: data/service.csv, column: minutes, unit: min)",
+    ))
+    .unwrap();
+    match &model.spec.servers[0].process_time.get(0) {
+        Timing::Draw(d @ Distribution::Lognormal { .. }) => {
+            assert!((d.mean() - 100.0).abs() < 0.1, "{}", d.mean())
+        }
+        other => panic!("{other:?}"),
+    }
+    let error = |p: &str| with_files(&process(p)).unwrap_err().join("\n");
+    assert!(
+        error("normal(fit: data/groups.txt, unit: min)")
+            .contains("`normal` can't be fitted to the values in data/groups.txt: it needs a mean at least three times"),
+        "{}",
+        error("normal(fit: data/groups.txt, unit: min)")
+    );
+    assert!(
+        error("exponential(fit: data/service.csv, colum: minutes)")
+            .contains("fitted to a file has no `colum`")
+    );
+}

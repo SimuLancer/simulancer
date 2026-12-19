@@ -136,25 +136,30 @@ mod tests {
 
     /// A desk serving from observed times, `n` of them spread from 30 to 90 s.
     fn share(n: usize) -> f64 {
+        share_of(n, "empirical(file: data/service.csv, unit: s)")
+    }
+
+    fn share_of(n: usize, service: &str) -> f64 {
         let values: String = (0..n)
             .map(|i| format!("{}\n", 30.0 + 60.0 * i as f64 / (n - 1) as f64))
             .collect();
         let data = vec![("data/service.csv".to_string(), format!("seconds\n{values}"))];
-        let source = r#"
+        let source = &r#"
 format: simulancer/0.1
 name: desk
 entities: { customer: {} }
 sources:
   door: { creates: customer, interarrival: "exponential(2 min)" }
 servers:
-  desk: { process_time: "empirical(file: data/service.csv, unit: s)" }
+  desk: { process_time: "SERVICE" }
 queues:
   line: { from: door, to: desk }
   out: { from: desk, to: exit }
 sinks:
   exit: {}
 experiment: { replications: 10, warmup: "2 h", run_length: "40 h", seed: 5, input_uncertainty: { resamples: 12 } }
-"#;
+"#
+        .replace("SERVICE", service);
         let mem = MemData(&data);
         let model = simulancer_model::load_with_data(source, &mem).unwrap();
         let spec = &model.spec;
@@ -191,5 +196,14 @@ experiment: { replications: 10, warmup: "2 h", run_length: "40 h", seed: 5, inpu
         let (few, many) = (share(5), share(400));
         assert!(few > many, "{few} vs {many}");
         assert!(many < 0.5, "{many}");
+    }
+
+    #[test]
+    fn a_distribution_fitted_when_the_model_loads_is_refitted_on_each_resample() {
+        // (#324) Fitted once, it would add nothing; refitted, few values
+        // leave its parameters uncertain.
+        let fitted = "gamma(fit: data/service.csv, unit: s)";
+        let (few, many) = (share_of(5, fitted), share_of(400, fitted));
+        assert!(few > many && few > 0.2, "{few} vs {many}");
     }
 }

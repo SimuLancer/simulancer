@@ -1961,21 +1961,30 @@ function fitDialog(label, path, name, contents) {
 // --- data files: the Data tab, and the controls that read them -------------------------
 
 /** `empirical(file: data/x.csv, column: minutes, unit: min)` -> { draw, file, column, unit }, or null. */
+/** Distributions the model can fit to a data file when it loads (#324). */
+const FITTABLE = ["exponential", "uniform", "triangular", "normal", "lognormal", "gamma", "weibull"];
+
 function parseFileDistribution(text) {
-  const m = String(text).trim().match(/^(empirical|discrete)\(\s*(file:.*)\)$/);
+  const m = String(text).trim().match(/^([a-z]+)\(\s*((?:file|fit):.*)\)$/);
   if (!m) return null;
+  const fitted = m[2].startsWith("fit:");
+  if (fitted ? !FITTABLE.includes(m[1]) : !["empirical", "discrete"].includes(m[1])) return null;
   const args = { draw: m[1], file: "", column: null, unit: null };
   for (const part of m[2].split(",")) {
     const [key, ...rest] = part.split(":");
     const value = rest.join(":").trim();
-    if (!["file", "column", "unit"].includes(key.trim())) return null;
-    args[key.trim()] = value;
+    const name = key.trim() === "fit" ? "file" : key.trim();
+    if (!["file", "column", "unit"].includes(name)) return null;
+    args[name] = value;
   }
   return args;
 }
 
+/** `empirical(file: ...)`, `discrete(file: ...)`, or a distribution fitted
+ *  to the file when the model loads: `lognormal(fit: ...)`. */
 function formatFileDistribution({ draw = "empirical", file, column, unit }) {
-  return `${draw}(file: ${file}${column ? `, column: ${column}` : ""}${unit ? `, unit: ${unit}` : ""})`;
+  const key = FITTABLE.includes(draw) ? "fit" : "file";
+  return `${draw}(${key}: ${file}${column ? `, column: ${column}` : ""}${unit ? `, unit: ${unit}` : ""})`;
 }
 
 /** A first choice of file, column and unit: the first data file, its last column. */
@@ -2017,7 +2026,8 @@ function dataFileControls(id, args, onchange, withDraw = false) {
     select("file", "File", fileOptions, args.file),
     select("column", "Column", columnOptions, args.column),
     select("unit", "The values are in", FIT_UNITS.map(([u, words]) => [u, words]), args.unit),
-    withDraw ? select("draw", "Draw", [["empirical", "Between values"], ["discrete", "Only these values"]], args.draw) : null,
+    withDraw ? select("draw", "Draw", [["empirical", "Between values"], ["discrete", "Only these values"],
+      ...FITTABLE.map(n => [n, `From a ${n} fitted to them`])], args.draw) : null,
     files.length ? null : el("p", { class: "hint" }, "Add the file under Definitions, in Data files, first."));
 }
 

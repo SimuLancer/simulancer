@@ -235,6 +235,59 @@ pub fn file_unit(what: &str, unit: Option<&str>, defaults: &DefaultUnits) -> Res
     }
 }
 
+/// `lognormal(fit: data/x.csv, column: minutes, unit: min)` (#324): the
+/// distribution fitted to a data file's column when the model loads, as
+/// `simulancer fit` would write it. Input uncertainty resamples the file,
+/// so each resample refits it.
+fn fitted(
+    name: &str,
+    inner: &str,
+    defaults: &DefaultUnits,
+    plain: bool,
+    data: &dyn DataFiles,
+) -> Result<Distribution, String> {
+    let as_file = inner.trim_start().replacen("fit:", "file:", 1);
+    let args = FileArgs::parse(name, &as_file)
+        .expect("starts with `file:`")
+        .map_err(|e| {
+            e.replace("from a file takes `file:`", "fitted to a file takes `fit:`")
+                .replace("from a file has no", "fitted to a file has no")
+                .replace("(expected: file,", "(expected: fit,")
+        })?;
+    if plain {
+        return Err(format!(
+            "`{name}` is fitted to a data file only where the model takes a time, not in a formula"
+        ));
+    }
+    file_unit(name, args.unit.as_deref(), defaults)?;
+    let values = read_column(data, &args.file, args.column.as_deref())?;
+    let unit = args.unit.as_deref().unwrap_or("");
+    let prefix = format!("{name}(");
+    let Some(candidate) = crate::fitting::fit(&values, unit)
+        .into_iter()
+        .find(|c| c.expression.starts_with(&prefix))
+    else {
+        let why = match name {
+            "exponential" => "it needs a mean above zero",
+            "uniform" | "triangular" => "it needs two different values",
+            "normal" => {
+                "it needs a mean at least three times the standard deviation (closer to zero the data are skewed: try lognormal or gamma)"
+            }
+            "lognormal" | "gamma" | "weibull" => {
+                "it needs every value above zero, and two different ones"
+            }
+            _ => {
+                "only exponential, uniform, triangular, normal, lognormal, gamma and weibull can be fitted"
+            }
+        };
+        return Err(format!(
+            "`{name}` can't be fitted to the values in {}: {why}",
+            args.file
+        ));
+    };
+    parse_distribution(candidate.expression.trim(), defaults, plain, data)
+}
+
 /// `empirical` or `discrete` of the values read from `file`.
 fn from_values(name: &str, mut values: Vec<f64>, file: &str) -> Result<Distribution, String> {
     if name == "discrete" {
@@ -350,6 +403,10 @@ fn parse_distribution(
             known.join(", ")
         ));
     };
+
+    if inner.trim_start().starts_with("fit:") {
+        return fitted(name, inner, defaults, plain, data);
+    }
 
     let names: Vec<&str> = params.iter().map(|(n, _)| *n).collect();
     let mut values: Vec<Option<f64>> = vec![None; params.len()];

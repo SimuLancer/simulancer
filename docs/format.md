@@ -124,7 +124,7 @@ A variable is always a plain number. A held queue's `until` reads what a route's
 | `outputs` | no | `event_log`, `summary`, `throughput_per` |
 | `measures` | no | the model's own measures: `name: { from, to }`, `{ count }`, `{ level }`, `{ record, at }` or `{ track }`, optional `of` and `when` (not with `level` or `track`); at most 8 with `from` and `to` |
 | `expect` | no | expected results: `object`, `measure`, `at_least` and/or `at_most`, optional `check` |
-| `observed` | no | what the real system did: `object`, `measure`, `value` or `values`, optional `source`, `close_within` |
+| `observed` | no | what the real system did: `object`, `measure`, `value` or `values`, optional `source`, `close_within`, `holdout` |
 
 Each object's keys are on its page: [sources](objects/sources.md), [servers](objects/servers.md), [conveyors](objects/conveyors.md), [queues](objects/queues.md), [sinks](objects/sinks.md), and the [definitions](models.md#definitions). Beyond the keys, a model is valid only if:
 
