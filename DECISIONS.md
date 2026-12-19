@@ -606,6 +606,14 @@ The templates kept counts of their own (a variable per line, +1 at a zero-time s
 - **Names:** the object's own name, so renaming an object on the Modeling page rewrites `old.parts` and the like in every formula (measures, held queues, `sets`, and now routes' conditions, which renaming an attribute or a variable didn't rewrite before either).
 - **Results don't change** for models without these readings: every pinned result is the same, `track` ones included.
 
+## Breaks taken in turn (2026-12-17, issue #315)
+
+The workers, bank and vehicles templates (#275, #281, #269) needed one of two operators always on duty while the other is on break, with the headcount a decision.
+
+- **`breaks: { at: [times], length }` on a resource.** From each time, the units go one after the other, each for `length`. The issue's `every: 4 h` was left out: an interval needs a start (the shift's? the day's?), and a list of times says the same thing plainly. Always in turn: everyone breaking together is already a schedule's gap.
+- **Worked out as a capacity by time of day** when loading, from the headcount: capacity minus the units away at each moment. So the engine needed nothing new, a busy unit finishes its part before its break (as when a capacity by time drops), and results, costs and the animation treat a break as time off duty. With a capacity by time of day already, breaks are refused: which units take turns when the headcount changes during the turns has no obvious answer.
+- **Fleets wait:** a fleet has no capacity by time of day; per-vehicle breaks need each vehicle to go off duty after its trip, like a failure at fixed times. Several fleets serving one transport is a separate change. Both stay open on the issue.
+
 ## Results the templates worked out by hand (2026-12-17, issue #318)
 
 The templates' pages worked nine results out by hand. Five are now results; four wait.

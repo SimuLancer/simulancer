@@ -890,6 +890,18 @@ pub struct RawResource {
     pub cost: Option<RawCost>,
     /// Units walk from server to server.
     pub walks: Option<Spanned<RawWalks>>,
+    /// Breaks the units take in turn.
+    pub breaks: Option<Spanned<RawBreaks>>,
+}
+
+/// Breaks taken in turn, one unit after the other, from each of `at`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RawBreaks {
+    /// Times of day ("10:00") when the first unit goes on break.
+    pub at: Spanned<RawNames>,
+    /// Each unit's break.
+    pub length: Spanned<Scalar>,
 }
 
 #[derive(Debug, Deserialize)]
