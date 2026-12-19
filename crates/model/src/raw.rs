@@ -220,6 +220,14 @@ pub struct RawArrivalTimes {
     pub file: String,
     pub column: Option<String>,
     pub unit: Option<String>,
+    /// A column with each row's part type (a production plan, #316).
+    #[serde(rename = "type")]
+    pub kind: Option<String>,
+    /// A column with each row's number of parts.
+    pub quantity: Option<String>,
+    /// Attribute -> the column with its value for each row.
+    #[serde(default)]
+    pub attributes: OrderedMap<String>,
 }
 
 /// A whole number of parts: `20`, `{ min: 20, max: 30 }` (each value
@@ -342,6 +350,8 @@ impl<'de> Deserialize<'de> for RawCapacity {
 pub enum RawCreates {
     One(String),
     Mix(Vec<(String, f64)>),
+    /// Several types, equally likely (or the types a plan file names).
+    List(Vec<String>),
 }
 
 /// A time that may differ by part type: one value, or type -> value.
@@ -357,10 +367,20 @@ impl<'de> Deserialize<'de> for RawCreates {
         impl<'de> Visitor<'de> for V {
             type Value = RawCreates;
             fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-                f.write_str("a part type, or a map of part types to shares")
+                f.write_str("a part type, a list of them, or a map of part types to shares")
             }
             fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<RawCreates, E> {
                 Ok(RawCreates::One(v.to_string()))
+            }
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(
+                self,
+                mut seq: A,
+            ) -> Result<RawCreates, A::Error> {
+                let mut names = Vec::new();
+                while let Some(name) = seq.next_element::<String>()? {
+                    names.push(name);
+                }
+                Ok(RawCreates::List(names))
             }
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<RawCreates, A::Error> {
                 let mut entries = Vec::new();

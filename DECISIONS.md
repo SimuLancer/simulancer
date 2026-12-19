@@ -606,6 +606,16 @@ The templates kept counts of their own (a variable per line, +1 at a zero-time s
 - **Names:** the object's own name, so renaming an object on the Modeling page rewrites `old.parts` and the like in every formula (measures, held queues, `sets`, and now routes' conditions, which renaming an attribute or a variable didn't rewrite before either).
 - **Results don't change** for models without these readings: every pinned result is the same, `track` ones included.
 
+## A source that replays a plan (2026-12-17, issue #316)
+
+The bottling plant needed one source per flavor to replay its plan, and the airport counted arrivals to look each passenger's data up by number.
+
+- **`arrival_times` reads more columns:** `type`, `quantity` and `attributes` name columns of the same file, so one row is one arrival with its part type, its number of parts and its attributes. Not a new kind of source: the rules of replayed times (sorted, the same in every replication, a blocked part delays the next) all hold, and the Modeling page's file picker already knows the file's columns.
+- **The types must be in `creates`,** so everything that follows part types through the model (routing checks, results by type) knows them before reading the file. `creates` gained a list form (`[cola, lime]`, equal shares) so a plan doesn't need made-up shares.
+- **`quantity` replaces `group`** (both is an error) and may be 0 (a row that brings nothing, like a plan line cancelled). A time attribute reads its column in the file's `unit`, the one the times use: one unit per file, as for distributions from a file.
+- **The file's attributes come first, then the source's `sets`,** so a formula can work from them (`cases_left: "due / 1 h"`).
+- **Left for later:** arrival rates from a table by hour and weekday, anything that varies with the day of the month (a payday peak), and kit counts from an attribute or a formula. Each changes something else (the profile's shape, the calendar, the assembly's kit) and waits for a template that needs it.
+
 ## Breaks taken in turn (2026-12-17, issue #315)
 
 The workers, bank and vehicles templates (#275, #281, #269) needed one of two operators always on duty while the other is on break, with the headcount a decision.

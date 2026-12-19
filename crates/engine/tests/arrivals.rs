@@ -193,3 +193,95 @@ experiment:
     let hours: Vec<f64> = seen.0.iter().map(|t| t.as_secs_f64() / 3600.0).collect();
     assert_eq!(hours, [0.0, 0.1, 0.2, 1.0]);
 }
+
+/// A production plan (#316): each row says when, which type, how many, and
+/// the lot's due time, so one source replays it all.
+mod from_a_plan {
+    use super::Files;
+    use simulancer_engine::{SimTime, TraceEvent, simulate};
+
+    const PLAN: &str = "start,flavor,cases,due\n2,lime,3,10\n0,cola,2,4\n5,cola,0,9\n";
+
+    fn yaml(source: &str) -> String {
+        format!(
+            r#"
+format: simulancer/0.1
+name: plan
+entities: {{ cola: {{}}, lime: {{}} }}
+attributes:
+  due: {{ default: "0 h" }}
+  cases_left: {{ default: 0 }}
+sources:
+  plan: {source}
+queues:
+  out: {{ from: plan, to: done }}
+sinks:
+  done: {{}}
+experiment: {{ replications: 1, run_length: "1 d", seed: 1 }}
+"#
+        )
+    }
+
+    fn load(source: &str) -> Result<simulancer_engine::Spec, String> {
+        simulancer_model::load_with_data(&yaml(source), &Files(&[("data/plan.csv", PLAN)]))
+            .map(|m| m.spec)
+            .map_err(|e| e.diagnostics()[0].message.clone())
+    }
+
+    #[test]
+    fn each_row_gives_its_type_quantity_and_attributes() {
+        let spec = load(
+            r#"{ creates: [cola, lime], arrival_times: { file: data/plan.csv, column: start, unit: h, type: flavor, quantity: cases, attributes: { due: due } }, sets: { cases_left: "due / 1 h" } }"#,
+        )
+        .unwrap();
+        let mut trace: Vec<(SimTime, TraceEvent)> = Vec::new();
+        let r = simulate(&spec, 1, &mut trace);
+        // Sorted by time: two colas at 0 h, three limes at 2 h, none at 5 h.
+        let made: Vec<(f64, usize)> = trace
+            .iter()
+            .filter_map(|(t, e)| match e {
+                TraceEvent::Created { entity, .. } => Some((t.as_secs_f64() / 3600.0, *entity)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(made, [(0.0, 0), (0.0, 0), (2.0, 1), (2.0, 1), (2.0, 1)]);
+        assert_eq!(r.sinks[0].exited, 5);
+        // The due time, in the file's unit, reaches the part; `sets` reads it.
+        let lime = &r.sinks[0].by_type[1];
+        assert_eq!(lime.exited, 3);
+        assert_eq!(
+            spec.sources[0].replay.as_ref().unwrap().attributes[0].1,
+            [4.0 * 3600.0, 10.0 * 3600.0, 9.0 * 3600.0]
+        );
+    }
+
+    #[test]
+    fn plan_errors() {
+        let base = r#"file: data/plan.csv, column: start, unit: h"#;
+        let error = load(&format!(
+            "{{ creates: cola, arrival_times: {{ {base}, type: flavor }} }}"
+        ))
+        .unwrap_err();
+        assert!(
+            error.contains("row 2's type `lime` isn't one the source creates"),
+            "{error}"
+        );
+        let error = load(&format!(
+            "{{ creates: [cola, lime], arrival_times: {{ {base}, type: taste }} }}"
+        ))
+        .unwrap_err();
+        assert!(error.contains("has no column `taste`"), "{error}");
+        let error = load(&format!(
+            "{{ creates: cola, group: 2, arrival_times: {{ {base}, quantity: cases }} }}"
+        ))
+        .unwrap_err();
+        assert!(error.contains("so it has no `group`"), "{error}");
+        let error = load(&format!(
+            "{{ creates: cola, arrival_times: {{ {base}, attributes: {{ priority: due }} }} }}"
+        ))
+        .unwrap_err();
+        assert!(error.contains("`priority` isn't an attribute"), "{error}");
+        let error = load(r#"{ creates: cola, arrival_times: { file: data/plan.csv, unit: h, quantity: cases } }"#).unwrap_err();
+        assert!(error.contains("name the column of the times"), "{error}");
+    }
+}

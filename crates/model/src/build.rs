@@ -9,9 +9,9 @@ use simulancer_engine::spec::{
     Arrivals, Attribute, BatchWait, CapacityProfile, Changeover, ConnectionKind, Conveyor, Count,
     Distribution, Experiment, Expr, Failure, FailureClock, Fleet, Hold, InputRule, LookupKey,
     MAX_ATTRIBUTES, MAX_CARRIED, MAX_TIMED, Match, Measure, MeasureKind, Node, OnFailure,
-    OrderQuantity, PacedLine, PartCosts, PartFilter, PerType, Place, QueueOrder, Resource, Restock,
-    Routing, Schedule, Server, ServerKind, SetTarget, Sink, Source, Spec, Timing, Uptime, Variable,
-    Walks, WhenBlocked,
+    OrderQuantity, PacedLine, PartCosts, PartFilter, PerType, Place, QueueOrder, ReplayRows,
+    Resource, Restock, Routing, Schedule, Server, ServerKind, SetTarget, Sink, Source, Spec,
+    Timing, Uptime, Variable, Walks, WhenBlocked,
 };
 
 use crate::ThroughputPer;
@@ -853,9 +853,15 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
     let mut sources = Vec::new();
     for (i, (name, s)) in raw.sources.0.iter().enumerate() {
         let creates = b.creates(name, &s.creates, &types);
+        let mut replay = None;
         let interarrival = match (&s.interarrival, &s.arrivals_per_hour) {
             _ if s.restocks.is_some() => b.restock(name, s, &raw).map(Arrivals::Restock),
-            _ if s.arrival_times.is_some() => b.arrival_times(name, s).map(Arrivals::Trace),
+            _ if s.arrival_times.is_some() => b
+                .arrival_times(name, s, &types, &attribute_kinds, creates.as_deref())
+                .map(|(times, rows)| {
+                    replay = rows;
+                    Arrivals::Trace(times)
+                }),
             (Some(gap), None) => b.distribution(gap).map(Arrivals::Interarrival),
             (None, Some(profile)) => b.arrival_profile(name, profile).map(Arrivals::Profile),
             (Some(gap), Some(_)) => {
@@ -921,6 +927,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                 schedule,
                 sets,
                 signals: b.signals_sent(&s.signals, &signal_names),
+                replay,
             });
         }
     }
@@ -2082,6 +2089,9 @@ fn check_part_types(spec: &Spec, raw: &RawModel) -> Result<(), Vec<Diagnostic>> 
 }
 
 /// The model's part types, for checking names given per type.
+/// Replayed arrival times, and what else the file's rows say.
+type Replayed = (std::sync::Arc<[f64]>, Option<std::sync::Arc<ReplayRows>>);
+
 struct Types<'a> {
     index: &'a HashMap<&'a str, usize>,
     names: &'a [&'a str],
@@ -4267,9 +4277,25 @@ impl Builder<'_> {
         &mut self,
         name: &Spanned<String>,
         s: &raw::RawSource,
-    ) -> Option<std::sync::Arc<[f64]>> {
+        types: &Types,
+        attributes: &[(&str, FormulaKind)],
+        creates: Option<&[(usize, f64)]>,
+    ) -> Option<Replayed> {
         let at = s.arrival_times.as_ref()?;
         let mut ok = true;
+        let args = &at.value;
+        if args.quantity.is_some()
+            && let Some(group) = &s.group
+        {
+            ok = false;
+            self.error(
+                group,
+                format!(
+                    "source `{}` reads each arrival's `quantity` from its file, so it has no `group`",
+                    name.value
+                ),
+            );
+        }
         for (field, present) in [
             (
                 "interarrival",
@@ -4297,7 +4323,10 @@ impl Builder<'_> {
                 );
             }
         }
-        let args = &at.value;
+        if args.kind.is_some() || args.quantity.is_some() || !args.attributes.0.is_empty() {
+            let rows = self.replay_rows(name, at, types, attributes, creates?);
+            return rows.filter(|_| ok).map(|(t, r)| (t, Some(r)));
+        }
         let scale = crate::expr::file_unit("arrival_times", args.unit.as_deref(), &self.defaults);
         let times = scale.and_then(|scale| {
             let mut times: Vec<f64> = read_column(self.data, &args.file, args.column.as_deref())?
@@ -4308,7 +4337,7 @@ impl Builder<'_> {
             Ok(times)
         });
         match times {
-            Ok(times) if ok => Some(times.into()),
+            Ok(times) if ok => Some((times.into(), None)),
             Ok(_) => None,
             Err(message) => {
                 self.error(
@@ -4318,6 +4347,168 @@ impl Builder<'_> {
                 None
             }
         }
+    }
+
+    /// Replayed arrivals whose file says more than the times (#316): each
+    /// row's part type, number of parts and attributes, read as a table
+    /// with a header, rows sorted by time.
+    fn replay_rows(
+        &mut self,
+        name: &Spanned<String>,
+        at: &Spanned<raw::RawArrivalTimes>,
+        types: &Types,
+        attributes: &[(&str, FormulaKind)],
+        creates: &[(usize, f64)],
+    ) -> Option<(std::sync::Arc<[f64]>, std::sync::Arc<ReplayRows>)> {
+        let args = &at.value;
+        let what = format!("`arrival_times` of source `{}`", name.value);
+        let scale =
+            match crate::expr::file_unit("arrival_times", args.unit.as_deref(), &self.defaults) {
+                Ok(scale) => scale,
+                Err(message) => {
+                    self.error(at, format!("{what}: {message}"));
+                    return None;
+                }
+            };
+        let table = match read_table(self.data, &args.file) {
+            Ok(table) => table,
+            Err(message) => {
+                self.error(at, format!("{what}: {message}"));
+                return None;
+            }
+        };
+        let mut problems = Vec::new();
+        let column = |c: &str, problems: &mut Vec<String>| {
+            let found = table.header.iter().position(|h| h == c);
+            if found.is_none() {
+                problems.push(format!(
+                    "{} has no column `{c}` (it has {})",
+                    args.file,
+                    table
+                        .header
+                        .iter()
+                        .map(|h| format!("`{h}`"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ));
+            }
+            found
+        };
+        let time_at = match &args.column {
+            Some(c) => column(c, &mut problems),
+            None => {
+                problems.push(
+                    "name the column of the times with `column`, as the file has others".into(),
+                );
+                None
+            }
+        };
+        let type_at = args.kind.as_deref().map(|c| column(c, &mut problems));
+        let quantity_at = args.quantity.as_deref().map(|c| column(c, &mut problems));
+        let mut attribute_columns = Vec::new();
+        for (attribute, c) in &args.attributes.0 {
+            match attributes.iter().position(|(a, _)| *a == attribute.value) {
+                Some(index) => {
+                    let time = matches!(attributes[index].1, FormulaKind::Time);
+                    if let Some(i) = column(c, &mut problems) {
+                        attribute_columns.push((index, i, time));
+                    }
+                }
+                None => problems.push(format!(
+                    "`{}` isn't an attribute: declare it under `attributes`",
+                    attribute.value
+                )),
+            }
+        }
+        // Each row: its time, then the rest, checked one by one; the first
+        // bad row is reported.
+        let mut rows: Vec<(f64, usize, u32, Vec<f64>)> = Vec::with_capacity(table.rows.len());
+        if problems.is_empty()
+            && let Some(time_at) = time_at
+        {
+            for (n, row) in table.rows.iter().enumerate() {
+                let line = n + 2;
+                let field = |i: usize| row.get(i).map(String::as_str).unwrap_or("");
+                let number = |i: usize| table.number(field(i));
+                let row_problem = (|| {
+                    let time = number(time_at).filter(|t| *t >= 0.0).ok_or_else(|| {
+                        format!(
+                            "row {line}'s time `{}` isn't a number, zero or more",
+                            field(time_at)
+                        )
+                    })?;
+                    let entity = match type_at.flatten() {
+                        None => creates[0].0,
+                        Some(i) => match types.index.get(field(i)) {
+                            Some(&e) if creates.iter().any(|(c, _)| *c == e) => e,
+                            _ => {
+                                let made: Vec<String> = creates
+                                    .iter()
+                                    .map(|(c, _)| format!("`{}`", types.names[*c]))
+                                    .collect();
+                                return Err(format!(
+                                    "row {line}'s type `{}` isn't one the source creates (`creates` lists {})",
+                                    field(i),
+                                    made.join(", ")
+                                ));
+                            }
+                        },
+                    };
+                    let quantity = match quantity_at.flatten() {
+                        None => 1,
+                        Some(i) => number(i)
+                            .filter(|q| *q >= 0.0 && q.fract() == 0.0 && *q <= 1e6)
+                            .ok_or_else(|| {
+                                format!(
+                                    "row {line}'s quantity `{}` isn't a whole number of parts",
+                                    field(i)
+                                )
+                            })? as u32,
+                    };
+                    let mut values = Vec::with_capacity(attribute_columns.len());
+                    for &(_, i, time) in &attribute_columns {
+                        let v = number(i)
+                            .ok_or_else(|| format!("row {line}'s `{}` isn't a number", field(i)))?;
+                        values.push(if time { v * scale } else { v });
+                    }
+                    Ok((time * scale, entity, quantity, values))
+                })();
+                match row_problem {
+                    Ok(r) => rows.push(r),
+                    Err(message) => {
+                        problems.push(message);
+                        break;
+                    }
+                }
+            }
+            if rows.is_empty() && problems.is_empty() {
+                problems.push(format!("{} has no rows", args.file));
+            }
+        }
+        if !problems.is_empty() {
+            for message in problems {
+                self.error(at, format!("{what}: {message}"));
+            }
+            return None;
+        }
+        rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let times: Vec<f64> = rows.iter().map(|r| r.0).collect();
+        let replay = ReplayRows {
+            types: match type_at {
+                Some(_) => rows.iter().map(|r| r.1).collect(),
+                None => Vec::new(),
+            },
+            quantities: match quantity_at {
+                Some(_) => rows.iter().map(|r| r.2).collect(),
+                None => Vec::new(),
+            },
+            attributes: attribute_columns
+                .iter()
+                .enumerate()
+                .map(|(k, &(a, _, _))| (a, rows.iter().map(|r| r.3[k]).collect()))
+                .collect(),
+        };
+        Some((times.into(), std::sync::Arc::new(replay)))
     }
 
     fn restock(
@@ -4542,6 +4733,29 @@ impl Builder<'_> {
         match &creates.value {
             raw::RawCreates::One(name) => {
                 Some(vec![(self.part_type(creates, name, types, &what)?, 1.0)])
+            }
+            raw::RawCreates::List(names) => {
+                if names.is_empty() {
+                    self.error(
+                        creates,
+                        format!("source `{}` creates nothing", source.value),
+                    );
+                    return None;
+                }
+                let share = 1.0 / names.len() as f64;
+                let mut out = Vec::new();
+                let mut ok = true;
+                for name in names {
+                    match self.part_type(creates, name, types, &what) {
+                        Some(e) if out.iter().any(|&(f, _)| f == e) => {
+                            self.error(creates, format!("`{name}` is listed twice"));
+                            ok = false;
+                        }
+                        Some(e) => out.push((e, share)),
+                        None => ok = false,
+                    }
+                }
+                ok.then_some(out)
             }
             raw::RawCreates::Mix(mix) => {
                 let mut out = Vec::new();

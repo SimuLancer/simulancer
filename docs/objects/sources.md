@@ -38,10 +38,10 @@ Where parts come into the model: orders, raw material, trucks at a dock, custome
 
 | Property | Value | Default | |
 |---|---|---|---|
-| `creates` | a [part type](../definitions/part-types.md), or shares of several (`{ frame: 0.25, wheel: 0.75 }`) | required | What it creates. Shares add up to 1, and each arrival's type is drawn with them. |
+| `creates` | a [part type](../definitions/part-types.md), a list (`[frame, wheel]`), or shares of several (`{ frame: 0.25, wheel: 0.75 }`) | required | What it creates. Shares add up to 1, and each arrival's type is drawn with them; a list is equal shares. With a `type` column in `arrival_times`, the types the file may name. |
 | `interarrival` | a time or a [distribution](../definitions/distributions.md) | | The time between arrivals. |
 | `arrivals_per_hour` | `{ "10:00-12:00": 40, ... }` | | A rate for each period of the day, instead of `interarrival`. |
-| `arrival_times` | `{ file, column, unit }` | | The arrival times in a data file, replayed, instead of `interarrival`. |
+| `arrival_times` | `{ file, column, unit }`, and optionally `type`, `quantity`, `attributes` | | The arrival times in a data file, replayed, instead of `interarrival`; each row may also give its part type, number of parts and attributes. |
 | `group` | a count: `20`, `{ min: 20, max: 30 }` or `"discrete(10: 20%, 20: 80%)"` | 1 | Parts per arrival, like a truck of pallets. |
 | `schedule` | a [schedule](../definitions/schedules.md) | always on | When parts arrive. |
 | `when_blocked` | `wait` or `drop` | `wait` | What happens when there's no room for the new part. |
@@ -75,6 +75,22 @@ Where parts come into the model: orders, raw material, trucks at a dock, custome
     - Every replication sees the same arrivals, so the confidence intervals cover only the model's other randomness (process times, routing), and the report says so.
     - None arrive after the last time in the file. A part that can't get on delays the next arrival until it does.
     - A source that replays times has no `schedule` or `arrivals_per_hour`: the file already says when parts come.
+    - **A production plan, or arrivals with their own data:** the file's other columns can say what each row brings. `type` names the column with each row's part type (one of `creates`), `quantity` the one with its number of parts (instead of `group`; 0 brings none), and `attributes` maps attributes to columns. A time attribute's values are in the file's `unit`. The file needs a header, and `column` names the times. The file's attributes are set first, so the source's `sets` can read them.
+
+        ```yaml
+        sources:
+          plan:
+            creates: [lemon, orange, cola]
+            arrival_times:
+              file: data/plan.csv            # start,flavor,cases,due
+              column: start
+              unit: h
+              type: flavor
+              quantity: cases
+              attributes: { due: due }
+        ```
+
+        On the Modeling page, the columns are picked under *Arrival times*, once the file has more than one.
 - **Arrivals in groups** get on in order. Once one has to wait, the rest wait behind it, and the next arrival time starts when the last has got on. All of a group arrive at the same instant, so a queue with room for one takes one of them before the next object takes anything.
 - **When there's no room** for a new part: `wait` stops the source until there is; `drop` discards the part and counts it as lost. With a group and `drop`, each part that finds no room is lost.
 
