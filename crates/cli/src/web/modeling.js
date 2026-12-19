@@ -2915,6 +2915,7 @@ function renameResource(oldName, newName) {
       }
       if (srv.gives_back?.includes(oldName)) setChange(`servers.${server}.gives_back`, srv.gives_back.map(r => r === oldName ? newName : r));
     }
+    renameInMeasures(tree, oldName, newName);
     renameInDraft(`resources.${oldName}`, `resources.${newName}`, oldName, newName);
     if (state.layout.crews?.[oldName]) {
       state.layout.crews[newName] = state.layout.crews[oldName];
@@ -3203,6 +3204,15 @@ function rewriteFormulas(tree, rewrite, renameKey = k => k) {
       if (!equal(next, node.sets)) setChange(`${section}.${name}.sets`, next);
     }
   }
+  // Routes' conditions.
+  for (const section of ["sources", "servers"]) {
+    for (const [name, node] of Object.entries(tree[section] || {})) {
+      const routes = node?.output?.routes;
+      if (!Array.isArray(routes)) continue;
+      const next = routes.map(r => typeof r?.when === "string" ? { ...r, when: rewrite(r.when) } : r);
+      if (!equal(next, routes)) setChange(`${section}.${name}.output`, { ...node.output, routes: next });
+    }
+  }
 }
 
 /** Renames an attribute everywhere: its `sets` and the formulas that read it. */
@@ -3390,13 +3400,20 @@ function renameInMeasures(tree, oldName, newName) {
     const next = { ...value };
     for (const key of ["from", "to", "count", "at"]) if (next[key] === oldName) next[key] = newName;
     if ([].concat(next.level ?? []).includes(oldName)) next.level = [].concat(next.level).map(x => x === oldName ? newName : x);
-    // A formula over time reads objects as `name.parts`.
-    if (typeof next.track === "string") {
-      const escaped = oldName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      next.track = next.track.replace(new RegExp(`\\b${escaped}\\.parts\\b`, "g"), `${newName}.parts`);
+    // Formulas read objects' state as `name.parts`, `name.busy`...
+    for (const key of ["track", "when", "record"]) {
+      if (typeof next[key] === "string") next[key] = renameObjectIn(next[key], oldName, newName);
     }
     if (!equal(next, value)) setChange(`measures.${m}`, next);
   }
+  // And so do held queues' conditions, `sets` and routes' conditions.
+  rewriteFormulas({ ...tree, measures: {} }, text => renameObjectIn(text, oldName, newName));
+}
+
+/** A formula with an object's state (`old.parts`, `old.busy`...) read under its new name. */
+function renameObjectIn(text, oldName, newName) {
+  const escaped = oldName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.replace(new RegExp(`(?<![\\w-])${escaped}\\.(parts|busy|free|capacity|down)\\b`, "g"), `${newName}.$1`);
 }
 
 /** The attributes a source or server sets, each with a formula. */

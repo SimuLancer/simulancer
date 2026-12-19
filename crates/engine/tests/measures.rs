@@ -275,11 +275,15 @@ fn track_errors() {
     assert!(errors("  a: { track: shipping }\n").contains("isn't an attribute"));
     assert!(
         errors("  a: { track: \"nowhere.parts\" }\n")
-            .contains("no server or connection is called `nowhere`")
+            .contains("no server, connection or resource is called `nowhere`")
     );
     assert!(errors("  a: { track: \"wedl.parts\" }\n").contains("did you mean `weld`?"));
+    assert!(errors("  a: { track: \"weld.speed\" }\n").contains("server `weld` has no `speed`"));
+    // Every formula reads the objects' state, not only `track`.
     assert!(
-        errors("  a: { record: \"weld.parts\", at: shipping }\n")
-            .contains("only in a measure followed over time")
+        simulancer_model::load_str(&format!(
+            "{CELL}measures:\n  a: {{ record: \"weld.parts\", at: shipping }}\n"
+        ))
+        .is_ok()
     );
 }

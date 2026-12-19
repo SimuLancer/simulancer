@@ -43,9 +43,36 @@ pub struct Spec {
     /// Queues held until each has a part to go with the others' (Arena's
     /// Match): [`Hold::Match`] points here.
     pub matches: Vec<Match>,
+    /// What formulas read of the objects' state (`queue.parts`,
+    /// `server.busy`...), worked out when a formula is evaluated:
+    /// `Expr::Reading(variables.len() + i)` reads `readings[i]`.
+    pub readings: Vec<Reading>,
     pub experiment: Experiment,
     /// Rates for splitting each part's cost; `None` when not needed.
     pub part_costs: Option<PartCosts>,
+}
+
+/// Something a formula reads of an object's state now, read-only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reading {
+    /// The parts in a server or a connection.
+    Parts(Place),
+    /// A server's slots working on a part (or paused by a failure).
+    Busy(usize),
+    /// How many more parts a server could start now: 0 while it's down or
+    /// off shift.
+    Free(usize),
+    /// A server's slots on duty now: its capacity at this time of day, 0
+    /// off shift.
+    Capacity(usize),
+    /// Whether a server is down for a failure: 1 or 0.
+    Down(usize),
+    /// A resource's units in use.
+    ResourceBusy(usize),
+    /// A resource's units free now: 0 off shift.
+    ResourceFree(usize),
+    /// A resource's units on duty now: 0 off shift.
+    ResourceCapacity(usize),
 }
 
 /// A number the whole model shares, starting at `initial` in each replication.
@@ -130,13 +157,11 @@ pub enum MeasureKind {
         filter: PartFilter,
     },
     /// A formula followed over time: its time-weighted mean, minimum and
-    /// maximum. The formula reads the model's variables, then (as the
-    /// variables after them, `Expr::Variable(variables + i)`) the parts in
-    /// each of `places`. `time`: seconds; `share`: a condition, so its mean
-    /// is the share of the time it holds.
+    /// maximum. The formula reads the model's variables and the objects'
+    /// state ([`Spec::readings`]). `time`: seconds; `share`: a condition, so
+    /// its mean is the share of the time it holds.
     Track {
         value: Expr,
-        places: Vec<Place>,
         time: bool,
         share: bool,
         formula: String,
@@ -185,6 +210,9 @@ pub enum Expr {
     Attribute(usize),
     /// Index into [`Spec::variables`].
     Variable(usize),
+    /// Something of an object's state ([`Spec::readings`]), read from the
+    /// values formulas get after the variables: `variables.len() + i`.
+    Reading(usize),
     /// The simulation clock, in seconds.
     Now,
     /// A random draw of times (in seconds) or of plain numbers.
@@ -260,7 +288,7 @@ impl Expr {
         match self {
             Expr::Value(v) | Expr::Seconds(v) => *v,
             Expr::Attribute(i) => attributes[*i],
-            Expr::Variable(i) => variables[*i],
+            Expr::Variable(i) | Expr::Reading(i) => variables[*i],
             Expr::Now => now.as_secs_f64(),
             Expr::Draw { distribution, .. } => rng.sample(distribution),
             Expr::IsType(e) => truth(entity == *e),
@@ -779,6 +807,7 @@ impl Expr {
             | Expr::Seconds(_)
             | Expr::Attribute(_)
             | Expr::Variable(_)
+            | Expr::Reading(_)
             | Expr::Now
             | Expr::Draw { .. }
             | Expr::IsType(_)
