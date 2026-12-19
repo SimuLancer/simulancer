@@ -40,12 +40,25 @@ How parts choose a way out of an object with several, and how a server chooses a
 |---|---|
 | `probability` | a connection drawn at random, with `weights` adding up to 1 |
 | `round_robin` | each connection in turn |
-| `first_available` | the first connection, in order, with room |
-| `shortest_queue` | the connection holding the fewest parts, among those with room |
+| `first_available` | the first connection, in order, with room; a server that's closed or down is skipped |
+| `shortest_queue` | the connection holding the fewest parts, among those with room; a server that's closed or down is skipped |
 | `by_type` | the connection given for the part's type: `routes: { frame: c_paint, wheel: c_ship }` |
 | `by_condition` | the first route whose condition holds |
 
 - **Waiting:** with `probability`, `round_robin`, `by_type` and `by_condition`, a part waits for its connection. With `first_available` and `shortest_queue`, it takes whichever gets room first.
+- **Closed or down:** `first_available` and `shortest_queue` skip a connection to a server that's off shift, has no capacity at this time of day, or has failed, while another leads to one that works. If none does, any will do, and the part waits there for the server.
+- **Only some ways for some parts:** `first_available` and `shortest_queue` take `routes`, every outgoing connection once, in order, each with an optional `when`. A part chooses among the routes whose condition holds; at least one has none, so every part has a way out. The conditions are checked each time the part tries, so they can't draw at random.
+
+    ```yaml
+    output:
+      rule: shortest_queue
+      routes:
+        - { to: express, when: "items <= 10" }   # 10 items or fewer
+        - { to: lane_1 }
+        - { to: lane_2 }
+    ```
+
+- **What `shortest_queue` counts:** the parts on each connection. With `count: line`, also those at the server it leads to, waiting there or in service, so a lane with a customer at the till counts one more than an empty one. `count: line` works with or without `routes`.
 - **`by_type`:** every type that can reach the object must have a route.
 - **`by_condition`:** a list of routes, each with a condition, ending with one without: it takes every other part, so no part is left without a way out.
 
@@ -97,9 +110,27 @@ servers:
 
 See [Rework and scrap](../guides/rework.md) for the complete model.
 
+Checkouts: an express lane for small baskets, the shortest line counting the shopper at the till:
+
+```yaml
+sources:
+  shoppers:
+    creates: shopper
+    interarrival: "exponential(40 s)"
+    sets: { items: "floor(uniform(1, 21))" }
+    output:
+      rule: shortest_queue
+      count: line
+      routes:
+        - { to: express, when: "items <= 10" }
+        - { to: lane_1 }
+        - { to: lane_2 }
+```
+
 ## Notes and limits
 
-- **No custom dispatching rules** beyond these: a rule that needs more than the part's attributes and the connections' contents isn't possible yet.
+- **No custom dispatching rules** beyond these: a rule that needs more than the part's attributes, the clock and the objects' state isn't possible yet.
+- **A part doesn't change lines** once it has joined one (no jockeying), and a queue feeds one server: a server can't call the next part from another server's line.
 - **Merging** two ways into one connection happens at the object, not on the connection: a conveyor goes from one object to one other.
 
 **In other tools:**

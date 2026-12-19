@@ -240,3 +240,220 @@ fn rework_loop_example() {
         assert!(r.sinks[0].exited > 6000);
     }
 }
+
+mod among_some {
+    use std::collections::HashMap;
+
+    use simulancer_engine::{SimTime, Spec, TraceEvent, simulate};
+
+    fn spec(yaml: &str) -> Spec {
+        match simulancer_model::load_str(yaml) {
+            Ok(model) => model.spec,
+            Err(err) => panic!("{}", err.render("test.yaml", yaml)),
+        }
+    }
+
+    /// Shoppers with 1 to 20 items join the shortest line open to them:
+    /// the express lane takes 10 items or fewer, and the second till is
+    /// open 10:00-18:00 only.
+    const STORE: &str = r#"
+format: simulancer/0.1
+name: store
+entities:
+  shopper: {}
+attributes:
+  items: { default: 0 }
+schedules:
+  midday: { shifts: ["10:00-18:00"] }
+sources:
+  shoppers:
+    creates: shopper
+    interarrival: "exponential(40 s)"
+    sets: { items: "floor(uniform(1, 21))" }
+    output:
+      rule: shortest_queue
+      routes:
+        - { to: express, when: "items <= 10" }
+        - { to: lane_1 }
+        - { to: lane_2, when: "till_2.capacity > 0" }
+servers:
+  quick: { process_time: "20 s + items * 3 s" }
+  till_1: { process_time: "30 s + items * 3 s" }
+  till_2: { process_time: "30 s + items * 3 s", schedule: midday }
+queues:
+  express: { from: shoppers, to: quick }
+  lane_1: { from: shoppers, to: till_1 }
+  lane_2: { from: shoppers, to: till_2 }
+  out_q: { from: quick, to: home }
+  out_1: { from: till_1, to: home }
+  out_2: { from: till_2, to: home }
+sinks:
+  home: {}
+experiment:
+  replications: 1
+  run_length: "3 d"
+  seed: 5
+"#;
+
+    #[test]
+    fn shortest_queue_among_the_routes_open_to_the_part() {
+        let s = spec(STORE);
+        let mut trace: Vec<(SimTime, TraceEvent)> = Vec::new();
+        simulate(&s, 1, &mut trace);
+        let mut items = HashMap::new();
+        let mut joined = [0; 3];
+        for (t, e) in &trace {
+            match e {
+                TraceEvent::Set { part, value, .. } => {
+                    items.insert(*part, *value);
+                }
+                TraceEvent::EnteredConveyor { part, conveyor } if *conveyor < 3 => {
+                    joined[*conveyor] += 1;
+                    if *conveyor == 0 {
+                        assert!(
+                            items[part] <= 10.0,
+                            "{} items in the express lane",
+                            items[part]
+                        );
+                    }
+                    if *conveyor == 2 {
+                        let hour = (t.as_secs_f64() / 3600.0).rem_euclid(24.0);
+                        assert!((10.0..18.0).contains(&hour), "lane 2 joined at {hour} h");
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert!(joined.iter().all(|&n| n > 200), "{joined:?}");
+    }
+
+    #[test]
+    fn shortest_queue_can_count_the_line_and_the_one_in_service() {
+        // Parts a minute apart, each served 10 minutes: by the parts on the
+        // connections both are empty when the second comes (the first is in
+        // service), so it joins the first; counting the server, the second.
+        let yaml = |count: &str| {
+            format!(
+                r#"
+format: simulancer/0.1
+name: count
+entities:
+  part: {{}}
+sources:
+  parts: {{ creates: part, interarrival: "1 min", output: {{ rule: shortest_queue{count} }} }}
+servers:
+  a: {{ process_time: "10 min" }}
+  b: {{ process_time: "10 min" }}
+queues:
+  to_a: {{ from: parts, to: a }}
+  to_b: {{ from: parts, to: b }}
+  out_a: {{ from: a, to: done }}
+  out_b: {{ from: b, to: done }}
+sinks:
+  done: {{}}
+experiment:
+  replications: 1
+  run_length: "90 s"
+  seed: 1
+"#
+            )
+        };
+        let second = |count: &str| {
+            let mut trace: Vec<(SimTime, TraceEvent)> = Vec::new();
+            simulate(&spec(&yaml(count)), 1, &mut trace);
+            trace
+                .iter()
+                .filter_map(|(_, e)| match e {
+                    TraceEvent::EnteredConveyor { conveyor, .. } if *conveyor < 2 => {
+                        Some(*conveyor)
+                    }
+                    _ => None,
+                })
+                .nth(1)
+        };
+        assert_eq!(second(""), Some(0));
+        assert_eq!(second(", count: line"), Some(1));
+    }
+
+    #[test]
+    fn a_closed_server_is_skipped_while_another_works() {
+        // `first` is listed first but works 08:00-12:00 only: outside those
+        // hours parts go to `second`, which is always open; at 08:00 they
+        // go back to `first`.
+        let yaml = r#"
+format: simulancer/0.1
+name: closed
+entities:
+  part: {}
+schedules:
+  mornings: { shifts: ["08:00-12:00"] }
+sources:
+  parts: { creates: part, interarrival: "10 min", output: { rule: first_available } }
+servers:
+  first: { process_time: "1 min", schedule: mornings }
+  second: { process_time: "1 min" }
+queues:
+  to_first: { from: parts, to: first }
+  to_second: { from: parts, to: second }
+  out_1: { from: first, to: done }
+  out_2: { from: second, to: done }
+sinks:
+  done: {}
+experiment:
+  replications: 1
+  run_length: "2 d"
+  seed: 1
+"#;
+        let mut trace: Vec<(SimTime, TraceEvent)> = Vec::new();
+        simulate(&spec(yaml), 1, &mut trace);
+        let mut joined = [0; 2];
+        for (t, e) in &trace {
+            if let TraceEvent::EnteredConveyor { conveyor, .. } = e
+                && *conveyor < 2
+            {
+                joined[*conveyor] += 1;
+                let hour = (t.as_secs_f64() / 3600.0).rem_euclid(24.0);
+                let open = (8.0..12.0).contains(&hour);
+                assert_eq!(*conveyor == 0, open, "joined {conveyor} at {hour} h");
+            }
+        }
+        assert_eq!(joined, [2 * 24, 2 * 120]);
+    }
+
+    #[test]
+    fn routes_among_some_are_checked() {
+        let errors = |from: &str, to: &str| {
+            assert!(STORE.contains(from), "test bug: {from}");
+            match simulancer_model::load_str(&STORE.replacen(from, to, 1)) {
+                Ok(_) => panic!("expected an error for {to}"),
+                Err(e) => e
+                    .diagnostics()
+                    .iter()
+                    .map(|d| d.message.clone())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            }
+        };
+        assert!(errors("        - { to: lane_1 }\n", "").contains("every outgoing conveyor"));
+        assert!(
+            errors(
+                "        - { to: lane_1 }\n",
+                "        - { to: lane_1, when: \"items > 10\" }\n"
+            )
+            .contains("at least one route has no `when`")
+        );
+        assert!(
+            errors("when: \"items <= 10\"", "when: \"uniform(0, 1) < 0.5\"").contains("can't draw")
+        );
+        assert!(
+            errors("rule: shortest_queue", "rule: round_robin").contains("`routes` only apply")
+        );
+        assert!(
+            errors(
+                "      rule: shortest_queue\n",
+                "      rule: shortest_queue\n      count: queue\n"
+            )
+            .contains("`count` is `connection`")
+        );
+    }
+}

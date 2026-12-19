@@ -647,6 +647,12 @@ function deleteConveyor(tree, name) {
     else if (output.weights && name in output.weights) {
       const weights = { ...output.weights }; delete weights[name];
       setChange(fromPath, { ...output, weights });
+    } else if (Array.isArray(output.routes) && (output.rule === "first_available" || output.rule === "shortest_queue")) {
+      // Every connection is a route there: drop its own.
+      const routes = output.routes.filter(r => r?.to !== name);
+      const next = { ...output, routes };
+      if (routes.every(r => !r.when)) delete next.routes;
+      setChange(fromPath, next);
     }
   }
   const toPath = `${sectionOf(tree, c.to)}.${c.to}.input`;
@@ -769,6 +775,11 @@ function rename(section, oldName, newName) {
         const weights = Object.fromEntries(Object.entries(output.weights).map(([k, v]) => [k === oldName ? newName : k, v]));
         setChange(`${sectionOf(tree, c.from)}.${c.from}.output`, { ...output, weights });
       }
+      // Routes name it as where they go: a list of `{ to }`, or part type -> connection.
+      const routes = output?.routes;
+      const renamed = Array.isArray(routes) ? routes.map(r => r?.to === oldName ? { ...r, to: newName } : r)
+        : routes && typeof routes === "object" ? Object.fromEntries(Object.entries(routes).map(([k, v]) => [k, v === oldName ? newName : v])) : routes;
+      if (routes && !equal(renamed, routes)) setChange(`${sectionOf(tree, c.from)}.${c.from}.output`, { ...output, routes: renamed });
       const input = getAt(tree, `${sectionOf(tree, c.to)}.${c.to}.input`);
       if (input?.order?.includes(oldName)) {
         setChange(`${sectionOf(tree, c.to)}.${c.to}.input`, { ...input, order: input.order.map(x => x === oldName ? newName : x) });
@@ -3732,6 +3743,7 @@ function outputRule(tree, p, outputs) {
   }, el("option", { value: "", selected: !value.rule, disabled: true }, "choose a rule"),
   OUTPUT_RULES.map(r => el("option", { value: r, selected: value.rule === r }, r.replaceAll("_", " "))));
   const routes = value.rule === "by_condition" && Array.isArray(value.routes) ? conditionRoutes(path, value, outputs)
+    : value.rule === "first_available" || value.rule === "shortest_queue" ? openRoutes(path, value, outputs)
     : value.rule === "by_type" ? typesOf(tree).map(t => el("div", { class: "row field", style: "margin-bottom: 6px; align-items: center" },
     el("span", {}, t),
     el("select", {
@@ -3753,6 +3765,45 @@ function outputRule(tree, p, outputs) {
       isChanged(path) ? el("button", { class: "reset", onclick: () => resetChange(path) }, "reset") : null),
     rule, ...routes, ...weights,
     error ? el("div", { class: "message" }, error.message) : null);
+}
+
+/** `first_available` and `shortest_queue` (#311): each output can be open only
+ *  to the parts a condition picks; `shortest_queue` can count the server too. */
+function openRoutes(path, value, outputs) {
+  const listed = Array.isArray(value.routes) ? value.routes : [];
+  const whenOf = o => listed.find(r => r.to === o)?.when ?? "";
+  const update = (o, when) => {
+    const routes = outputs.map(x => {
+      const w = x === o ? when : whenOf(x);
+      return w ? { to: x, when: w } : { to: x };
+    });
+    const next = { ...value, routes };
+    if (routes.every(r => !r.when)) delete next.routes;
+    setChange(path, next);
+  };
+  const rows = outputs.map((o, i) => {
+    const error = errorFor(`${path}.routes.${listed.findIndex(r => r.to === o)}`);
+    return el("div", { class: `row field${error ? " error" : ""}`, style: "margin-bottom: 6px; align-items: center" },
+      el("span", { style: "flex: 0 0 auto" }, o, " when"),
+      el("input", {
+        value: whenOf(o), "data-open-when": o, "aria-label": `${o} is open to the parts where`, spellcheck: "false", placeholder: "every part",
+        onchange: e => update(o, e.target.value.trim()),
+      }),
+      error && i >= 0 ? el("div", { class: "message" }, error.message) : null);
+  });
+  const count = value.rule === "shortest_queue" ? el("label", { class: "row", style: "align-items: center; margin: 2px 0 6px" },
+    el("span", { style: "flex: 0 0 auto" }, say("Counts")),
+    el("select", {
+      id: `f-${path}-count`,
+      onchange: e => {
+        const next = { ...value };
+        if (e.target.value === "line") next.count = "line"; else delete next.count;
+        setChange(path, next);
+      },
+    }, el("option", { value: "connection", selected: value.count !== "line" || null }, say("the parts on each connection")),
+    el("option", { value: "line", selected: value.count === "line" || null }, say("those too at the server it leads to")))) : null;
+  return [count, ...rows,
+    el("p", { class: "hint", style: "margin: 6px 0 0" }, "A part takes only the outputs whose condition holds (items <= 10, till_2.capacity > 0, type == rush); leave it empty for every part. At least one has none.")];
 }
 
 /** `by_condition`: the first route whose condition holds; the last takes the rest. */
