@@ -154,9 +154,17 @@ pub struct Costs {
     pub servers: Vec<Option<TimeCost>>,
     pub resources: Vec<Option<TimeCost>>,
     pub vehicles: Vec<Option<TimeCost>>,
-    /// Indexed like `Spec::conveyors`; only queues have one: each part
-    /// waiting, per hour.
-    pub conveyors: Vec<Option<f64>>,
+    /// Indexed like `Spec::conveyors`: conveyors and queues (not transports).
+    pub conveyors: Vec<Option<ConnectionCost>>,
+}
+
+/// A conveyor's or a queue's cost rates.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ConnectionCost {
+    /// Running it, per hour (conveyors).
+    pub per_hour: f64,
+    /// Each part on it or waiting in it, per hour.
+    pub per_part_hour: f64,
 }
 
 impl Costs {

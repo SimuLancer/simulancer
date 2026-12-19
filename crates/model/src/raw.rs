@@ -689,9 +689,14 @@ pub struct RawConveyor {
     pub to: Spanned<String>,
     #[serde(rename = "type", default)]
     pub kind: ConveyorKind,
-    pub length: Spanned<Scalar>,
-    pub speed: Spanned<Scalar>,
-    pub spacing: Spanned<Scalar>,
+    /// A belt: its length, speed and the room each part takes.
+    pub length: Option<Spanned<Scalar>>,
+    pub speed: Option<Spanned<Scalar>>,
+    pub spacing: Option<Spanned<Scalar>>,
+    /// Or only a travel time: no room limit, no spacing.
+    pub travel_time: Option<Spanned<Scalar>>,
+    /// Cost rates: `per_hour` (running it), `per_part_hour` (each part on it).
+    pub cost: Option<RawCost>,
 }
 
 #[derive(Debug, Default, Clone, Copy, Deserialize)]

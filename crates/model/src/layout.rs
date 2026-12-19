@@ -389,7 +389,8 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
             path: points,
         };
         let drawn = placed.path_length();
-        if (drawn - c.length).abs() > 0.01 * c.length {
+        // A path with only a travel time has no length to match (#322).
+        if c.spacing > 0.0 && (drawn - c.length).abs() > 0.01 * c.length {
             warnings.push(Diagnostic {
                 position: pos(&name.referenced),
                 message: format!(

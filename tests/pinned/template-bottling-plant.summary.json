@@ -1789,5 +1789,247 @@
         "replications_needed": null
       }
     ]
+  },
+  "line": {
+    "source": "plan_lemon, plan_orange, plan_cola",
+    "sink": "warehouse",
+    "arrivals": null,
+    "machines": [
+      {
+        "name": "depalletizer",
+        "capacity": 1,
+        "process_time": 4.2,
+        "nominal_rate": 857.1428571428571,
+        "availability": 0.9375,
+        "effective_rate": 803.5714285714286,
+        "mean_repair": 480.0,
+        "between_stops": 7200.0,
+        "busy": 0.5342129765395126,
+        "blocked": 0.4257496551867927,
+        "failed": 0.0400373682736947,
+        "idle": 6.187180397650612e-17
+      },
+      {
+        "name": "rinser",
+        "capacity": 1,
+        "process_time": 5.0,
+        "nominal_rate": 720.0,
+        "availability": 0.9302325581395349,
+        "effective_rate": 669.767441860465,
+        "mean_repair": 179.99999999999997,
+        "between_stops": 2400.0,
+        "busy": 0.6355924477784208,
+        "blocked": 0.2888581391200488,
+        "failed": 0.04952433141187628,
+        "idle": 0.026025081689654117
+      },
+      {
+        "name": "filler",
+        "capacity": 1,
+        "process_time": 6.0,
+        "nominal_rate": 600.0,
+        "availability": 0.9230769230769231,
+        "effective_rate": 553.8461538461539,
+        "mean_repair": 576.0,
+        "between_stops": 6912.0,
+        "busy": 0.7809443758892747,
+        "blocked": 0.12214218300427597,
+        "failed": 0.05541559745707947,
+        "idle": 0.041497843649369925
+      },
+      {
+        "name": "capper",
+        "capacity": 1,
+        "process_time": 5.5,
+        "nominal_rate": 654.5454545454545,
+        "availability": 0.9375,
+        "effective_rate": 613.6363636363636,
+        "mean_repair": 120.0,
+        "between_stops": 1800.0,
+        "busy": 0.7046493399310378,
+        "blocked": 0.08841694501318158,
+        "failed": 0.04597862526636445,
+        "idle": 0.1609550897894162
+      },
+      {
+        "name": "labeler",
+        "capacity": 1,
+        "process_time": 5.2,
+        "nominal_rate": 692.3076923076923,
+        "availability": 0.9068361494341963,
+        "effective_rate": 627.8096419159821,
+        "mean_repair": 229.6815286624204,
+        "between_stops": 2235.668789808917,
+        "busy": 0.6693164156164801,
+        "blocked": 0.06008245805298354,
+        "failed": 0.06986501376816485,
+        "idle": 0.20073611256237145
+      },
+      {
+        "name": "packer",
+        "capacity": 1,
+        "process_time": 4.8,
+        "nominal_rate": 750.0,
+        "availability": 0.8695652173913044,
+        "effective_rate": 652.1739130434784,
+        "mean_repair": 308.5714285714286,
+        "between_stops": 2057.1428571428573,
+        "busy": 0.6125853741758295,
+        "blocked": 0.01843308410638503,
+        "failed": 0.09310174229568545,
+        "idle": 0.2758797994221001
+      },
+      {
+        "name": "palletizer",
+        "capacity": 60,
+        "process_time": 240.0,
+        "nominal_rate": 900.0,
+        "availability": 0.9473684210526315,
+        "effective_rate": 852.6315789473683,
+        "mean_repair": 600.0,
+        "between_stops": 10800.0,
+        "busy": 0.5076942510911779,
+        "blocked": 0.0,
+        "failed": 0.02769292019708076,
+        "idle": 0.46461282871174125
+      }
+    ],
+    "buffers": [
+      {
+        "name": "q_orange",
+        "kind": "queue",
+        "from": "plan_orange",
+        "to": "depalletizer",
+        "capacity": 1,
+        "time": 6.499999999999999,
+        "protects": null
+      },
+      {
+        "name": "q_cola",
+        "kind": "queue",
+        "from": "plan_cola",
+        "to": "depalletizer",
+        "capacity": 1,
+        "time": 6.499999999999999,
+        "protects": null
+      },
+      {
+        "name": "q_lemon",
+        "kind": "queue",
+        "from": "plan_lemon",
+        "to": "depalletizer",
+        "capacity": 1,
+        "time": 6.499999999999999,
+        "protects": null
+      },
+      {
+        "name": "c_dep",
+        "kind": "conveyor",
+        "from": "depalletizer",
+        "to": "rinser",
+        "capacity": 40,
+        "time": 259.99999999999994,
+        "protects": {
+          "side": "upstream",
+          "machine": "depalletizer",
+          "needed": 73.84615384615385,
+          "covered": false,
+          "recovery": 576.6336633663368,
+          "in_time": true
+        }
+      },
+      {
+        "name": "c_rin",
+        "kind": "conveyor",
+        "from": "rinser",
+        "to": "filler",
+        "capacity": 30,
+        "time": 194.99999999999997,
+        "protects": {
+          "side": "upstream",
+          "machine": "rinser",
+          "needed": 27.69230769230769,
+          "covered": true,
+          "recovery": 860.000000000001,
+          "in_time": true
+        }
+      },
+      {
+        "name": "c_fill",
+        "kind": "conveyor",
+        "from": "filler",
+        "to": "capper",
+        "capacity": 6,
+        "time": 38.99999999999999,
+        "protects": {
+          "side": "downstream",
+          "machine": "capper",
+          "needed": 18.461538461538463,
+          "covered": false,
+          "recovery": 361.2631578947374,
+          "in_time": true
+        }
+      },
+      {
+        "name": "c_cap",
+        "kind": "conveyor",
+        "from": "capper",
+        "to": "labeler",
+        "capacity": 30,
+        "time": 194.99999999999997,
+        "protects": {
+          "side": "downstream",
+          "machine": "labeler",
+          "needed": 35.33561979421852,
+          "covered": false,
+          "recovery": 1460.1799187463732,
+          "in_time": true
+        }
+      },
+      {
+        "name": "c_lab",
+        "kind": "conveyor",
+        "from": "labeler",
+        "to": "packer",
+        "capacity": 40,
+        "time": 259.99999999999994,
+        "protects": {
+          "side": "downstream",
+          "machine": "packer",
+          "needed": 47.47252747252748,
+          "covered": false,
+          "recovery": 1464.489795918367,
+          "in_time": true
+        }
+      },
+      {
+        "name": "c_pack",
+        "kind": "conveyor",
+        "from": "packer",
+        "to": "palletizer",
+        "capacity": 37,
+        "time": 240.49999999999997,
+        "protects": {
+          "side": "downstream",
+          "machine": "palletizer",
+          "needed": 92.30769230769232,
+          "covered": false,
+          "recovery": 445.8048780487807,
+          "in_time": true
+        }
+      },
+      {
+        "name": "to_warehouse",
+        "kind": "transport",
+        "from": "palletizer",
+        "to": "warehouse",
+        "capacity": 120,
+        "time": 779.9999999999999,
+        "protects": null
+      }
+    ],
+    "bottleneck": "filler",
+    "bottleneck_measured": "filler",
+    "throughput": 391.51785714285717
   }
 }

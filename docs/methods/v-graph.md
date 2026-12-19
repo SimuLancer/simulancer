@@ -8,7 +8,7 @@ For a production line, the report draws a **V-graph**: the machines in line orde
 
 A model gets a V-graph when it is a **serial line**:
 
-- one source and one sink;
+- one sink, and one source, or several sources that each feed only the first machine (one per flavor or product); their arrivals are added up;
 - two or more servers, one after another, each with one way in and one way out;
 - a conveyor, queue or transport between each two.
 

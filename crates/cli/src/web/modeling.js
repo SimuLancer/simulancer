@@ -2253,10 +2253,27 @@ function panel(tree) {
         costSection(p, timeRates(tree, node, node.batch ? "each batch" : "each slot")),
         energySection(tree, p, node, node.batch ? "each batch" : "each slot"));
     }
-    case "conveyors":
+    case "conveyors": {
+      // A belt (length, speed, spacing), or a path with only a travel time.
+      const path = node.travel_time != null;
+      const toPath = () => batch(() => {
+        for (const k of ["length", "speed", "spacing", "type"]) setChange(`${p}.${k}`, null);
+        setChange(`${p}.travel_time`, "1 min");
+      });
+      const toBelt = () => batch(() => {
+        setChange(`${p}.travel_time`, null);
+        setChange(`${p}.length`, "10 m"); setChange(`${p}.speed`, "0.5 m/s"); setChange(`${p}.spacing`, "1 m");
+      });
       return el("div", {}, header,
         el("p", { class: "hint", style: "margin: 0 0 12px" }, `${node.from} → ${node.to}`),
-        field("Length", `${p}.length`), field("Speed", `${p}.speed`), field(say("Spacing between parts"), `${p}.spacing`));
+        ...(path
+          ? [field("Travel time", `${p}.travel_time`),
+             el("p", { class: "hint", style: "margin: 0 0 8px" }, say("Any number of parts on it at once, with no spacing.")),
+             el("button", { class: "link", id: "f-conveyor-belt", style: "padding: 0 0 8px", onclick: toBelt }, "Make it a belt (length, speed, spacing)")]
+          : [field("Length", `${p}.length`), field("Speed", `${p}.speed`), field(say("Spacing between parts"), `${p}.spacing`),
+             el("button", { class: "link", id: "f-conveyor-path", style: "padding: 0 0 8px", onclick: toPath }, say("Only a travel time instead (no room limit)"))]),
+        costSection(p, [["per_hour", "Per hour, running"], ["per_part_hour", say("Per hour, each part on it")]]));
+    }
     case "transports":
       return el("div", {}, header,
         el("p", { class: "hint", style: "margin: 0 0 12px" }, say(`${node.from} → ${node.to}. A vehicle fetches each part, loads it, carries it and unloads it.`)),

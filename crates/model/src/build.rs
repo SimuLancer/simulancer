@@ -307,16 +307,81 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             Some(Node::Sink(s)) => sink_inputs[s].push(i),
             _ => {}
         }
-        let length = b.positive_quantity(&c.length, Dimension::Length, "length");
-        let speed = b.positive_quantity(&c.speed, Dimension::Speed, "speed");
-        let spacing = b.positive_quantity(&c.spacing, Dimension::Length, "spacing");
+        // A belt (length, speed, spacing), or a path with only a travel
+        // time: one meter at a meter per travel time, no spacing, no limit.
+        let belt = [
+            ("length", &c.length),
+            ("speed", &c.speed),
+            ("spacing", &c.spacing),
+        ];
+        let (length, speed, spacing) = match &c.travel_time {
+            Some(t) => {
+                if let Some((key, at)) = belt.iter().find_map(|(k, v)| v.as_ref().map(|v| (k, v))) {
+                    b.error(
+                        at,
+                        format!(
+                            "conveyor `{}` has a `travel_time`, so it has no `{key}`: parts take that time, with no limit on how many are on it",
+                            name.value
+                        ),
+                    );
+                }
+                if matches!(c.kind, raw::ConveyorKind::NonAccumulating) {
+                    b.error(
+                        name,
+                        format!(
+                            "conveyor `{}` has a `travel_time`, so it can't be `non_accumulating`: parts on it never stop one another",
+                            name.value
+                        ),
+                    );
+                }
+                let time = b.positive_quantity(t, Dimension::Time, "travel_time");
+                (time.map(|_| 1.0), time.map(|t| 1.0 / t), Some(0.0))
+            }
+            None => {
+                let missing: Vec<&str> = belt
+                    .iter()
+                    .filter(|(_, v)| v.is_none())
+                    .map(|(k, _)| *k)
+                    .collect();
+                if !missing.is_empty() {
+                    b.error(
+                        name,
+                        format!(
+                            "conveyor `{}` needs `length`, `speed` and `spacing` (missing: {}), or only a `travel_time`",
+                            name.value,
+                            missing.iter().map(|k| format!("`{k}`")).collect::<Vec<_>>().join(", ")
+                        ),
+                    );
+                    (None, None, None)
+                } else {
+                    (
+                        b.positive_quantity(
+                            c.length.as_ref().expect("checked"),
+                            Dimension::Length,
+                            "length",
+                        ),
+                        b.positive_quantity(
+                            c.speed.as_ref().expect("checked"),
+                            Dimension::Speed,
+                            "speed",
+                        ),
+                        b.positive_quantity(
+                            c.spacing.as_ref().expect("checked"),
+                            Dimension::Length,
+                            "spacing",
+                        ),
+                    )
+                }
+            }
+        };
         let capacity = match (length, spacing) {
+            (Some(_), Some(0.0)) => Some(u32::MAX),
             (Some(length), Some(spacing)) => {
                 // Tolerance so that e.g. 0.3 m / 0.1 m counts as 3, not 2.
                 let fit = (length / spacing + 1e-9).floor();
                 if fit < 1.0 {
                     b.error(
-                        &c.spacing,
+                        c.spacing.as_ref().expect("a belt"),
                         format!(
                             "conveyor `{}` is shorter than one spacing, so it can't hold any parts",
                             name.value
@@ -1389,7 +1454,7 @@ fn part_costs(spec: &Spec, costs: &Costs) -> Option<PartCosts> {
         queues: costs
             .conveyors
             .iter()
-            .map(|c| c.map_or(0.0, |rate| rate / 3600.0))
+            .map(|c| c.map_or(0.0, |c| c.per_part_hour / 3600.0))
             .collect(),
     })
 }
@@ -1525,11 +1590,28 @@ fn costs(b: &mut Builder, raw: &RawModel) -> Costs {
         }
     }
     // Conveyors, then queues, then transports, as in `Spec::conveyors`.
-    costs.conveyors = vec![None; raw.conveyors.0.len()];
+    let rate = |r: &Option<Spanned<f64>>| r.as_ref().map_or(0.0, |r| r.value);
+    for (name, c) in &raw.conveyors.0 {
+        costs.conveyors.push(c.cost.as_ref().and_then(|c| {
+            read(
+                b,
+                "conveyor",
+                &name.value,
+                c,
+                &["per_hour", "per_part_hour"],
+            )
+            .then(|| crate::ConnectionCost {
+                per_hour: rate(&c.per_hour),
+                per_part_hour: rate(&c.per_part_hour),
+            })
+        }));
+    }
     for (name, q) in &raw.queues.0 {
         costs.conveyors.push(q.cost.as_ref().and_then(|c| {
-            read(b, "queue", &name.value, c, &["per_part_hour"])
-                .then(|| c.per_part_hour.as_ref().map_or(0.0, |r| r.value))
+            read(b, "queue", &name.value, c, &["per_part_hour"]).then(|| crate::ConnectionCost {
+                per_hour: 0.0,
+                per_part_hour: rate(&c.per_part_hour),
+            })
         }));
     }
     costs

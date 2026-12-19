@@ -106,12 +106,12 @@ The filler is the tip: every machine around it is faster once their stops are co
 | [c_rin](model:conveyors.c_rin) | 30 | rinser (upstream) | 28 | yes |
 | [c_fill](model:conveyors.c_fill) | 6 | capper (downstream) | 18 | no |
 | [c_cap](model:conveyors.c_cap) | 30 | labeler | 35 | no |
-| [c_lab](model:conveyors.c_lab) | 40 | packer | 48 | no |
+| [c_lab](model:conveyors.c_lab) | 40 | packer | 47 | no |
 | [c_pack](model:conveyors.c_pack) | 37 | palletizer | 92 | no |
 
 Every machine makes its stops up in time (it's fast enough to empty or refill its conveyor before its next stop), so the gaps are in size, not speed. The two upstream conveyors work together: c_dep and c_rin hold 70 cases between them, about the depalletizer's average stop.
 
-**Why the V-graph is in this page, not the report:** SimuLancer's report draws the V-graph for serial lines with one source. This plant has one source per flavor, so the plan can set the order of the flavors, and the report leaves the V-graph out. The numbers above come from the same formulas, worked out from a copy of the model with one source (see [Methods: the V-graph](https://simulancer.github.io/simulancer/methods/v-graph/)). Changeovers aren't in these rates: they're what the simulation adds.
+**The report draws it too:** the plant has one source per flavor, so the plan can set the order of the flavors, and all three feed the depalletizer, so the report treats them as one and draws the same V-graph, with the run's busy, blocked and failed shares beside it (see [Methods: the V-graph](https://simulancer.github.io/simulancer/methods/v-graph/)). Changeovers aren't in these rates: they're what the simulation adds.
 
 ## Energy and costs
 

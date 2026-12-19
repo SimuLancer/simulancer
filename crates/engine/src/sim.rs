@@ -432,7 +432,8 @@ impl ConveyorState {
         // Queues and transports have no length: every part is at the end,
         // and there's always room behind the last one (issue #307: walking a
         // long line on every event made a run's time grow with its square).
-        if no_length(c) {
+        // No spacing (a path with only a travel time): always room.
+        if no_length(c) || c.spacing == 0.0 {
             return true;
         }
         match self.positions(c, now).last() {
@@ -2575,19 +2576,27 @@ impl<'a, O: Observer> Sim<'a, O> {
         let time = (now - head.entered).as_secs_f64();
         // Traveling: the belt's length at its speed, or a vehicle's trip; the
         // rest of the time on it (stopped, queued) is waiting.
-        head.part.spent.travel += match c.transport_by() {
+        let travel = match c.transport_by() {
             Some((fleet, distance)) => distance / self.spec.vehicles[fleet].speed,
             None if c.is_queue() => 0.0,
             None => (c.length / c.speed).min(time),
         };
-        // Waiting in a queue costs what the queue says, per part and hour.
+        head.part.spent.travel += travel;
+        // Time on a queue or a conveyor costs what it says, per part and
+        // hour: a conveyor's split like its time, traveling and waiting.
         if let Some(rate) = self
             .spec
             .part_costs
             .as_ref()
             .and_then(|pc| pc.queues.get(conveyor))
         {
-            head.part.spent.cost[WAITING] += rate * time;
+            let moving = if c.transport_by().is_some() {
+                0.0
+            } else {
+                travel
+            };
+            head.part.spent.cost[TRAVEL] += rate * moving;
+            head.part.spent.cost[WAITING] += rate * (time - moving);
             self.charged += rate * time;
         }
         // A part put back after being taken out of service: its second wait
