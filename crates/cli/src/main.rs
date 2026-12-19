@@ -1417,12 +1417,30 @@ fn formula(spec: &Spec, f: &Expr) -> String {
         Expr::Lookup { name, .. } => name.to_string(),
         Expr::Neg(x) => format!("-{}", formula(spec, x)),
         Expr::Not(x) => format!("not {}", formula(spec, x)),
+        Expr::Floor(x) => format!("floor({})", formula(spec, x)),
+        Expr::If(c, a, b) => format!(
+            "if({}, {}, {})",
+            formula(spec, c),
+            formula(spec, a),
+            formula(spec, b)
+        ),
+        Expr::Binary(op @ (BinaryOp::Mod | BinaryOp::Min | BinaryOp::Max), a, b) => {
+            let name = match op {
+                BinaryOp::Mod => "mod",
+                BinaryOp::Min => "min",
+                _ => "max",
+            };
+            format!("{name}({}, {})", formula(spec, a), formula(spec, b))
+        }
         Expr::Binary(op, a, b) => {
             let symbol = match op {
                 BinaryOp::Add => "+",
                 BinaryOp::Sub => "-",
                 BinaryOp::Mul => "*",
                 BinaryOp::Div => "/",
+                BinaryOp::Mod | BinaryOp::Min | BinaryOp::Max => {
+                    unreachable!("written as functions above")
+                }
                 BinaryOp::Lt => "<",
                 BinaryOp::Le => "<=",
                 BinaryOp::Gt => ">",

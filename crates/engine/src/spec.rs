@@ -203,6 +203,11 @@ pub enum Expr {
     },
     Neg(Box<Expr>),
     Not(Box<Expr>),
+    /// The largest whole number at or below the value (`floor(x)`).
+    Floor(Box<Expr>),
+    /// `if(condition, a, b)`: `a` where the condition holds, else `b`. Only
+    /// the side it picks is evaluated (or draws).
+    If(Box<Expr>, Box<Expr>, Box<Expr>),
     Binary(BinaryOp, Box<Expr>, Box<Expr>),
 }
 
@@ -223,6 +228,13 @@ pub enum BinaryOp {
     Sub,
     Mul,
     Div,
+    /// The remainder after dividing (`mod(a, b)`), never negative for a
+    /// positive `b`: `mod(-1 h, 1 d)` is 23 h.
+    Mod,
+    /// The smaller of the two (`min(a, b)`).
+    Min,
+    /// The larger of the two (`max(a, b)`).
+    Max,
     Lt,
     Le,
     Gt,
@@ -261,6 +273,16 @@ impl Expr {
             },
             Expr::Neg(x) => -x.eval(attributes, entity, now, variables, rng),
             Expr::Not(x) => truth(x.eval(attributes, entity, now, variables, rng) == 0.0),
+            // A value a hair under a whole number (a time in whole microseconds
+            // divided by a day) counts as that number.
+            Expr::Floor(x) => (x.eval(attributes, entity, now, variables, rng) + 1e-9).floor(),
+            Expr::If(c, a, b) => {
+                if c.eval(attributes, entity, now, variables, rng) != 0.0 {
+                    a.eval(attributes, entity, now, variables, rng)
+                } else {
+                    b.eval(attributes, entity, now, variables, rng)
+                }
+            }
             Expr::Binary(op, a, b) => {
                 let a = a.eval(attributes, entity, now, variables, rng);
                 // `and` and `or` don't evaluate (or draw) their right side when the left decides.
@@ -277,6 +299,13 @@ impl Expr {
                     BinaryOp::Sub => a - b,
                     BinaryOp::Mul => a * b,
                     BinaryOp::Div => a / b,
+                    BinaryOp::Mod => {
+                        let r = a.rem_euclid(b);
+                        // Within a microsecond of `b` is a whole number of `b`s.
+                        if (b - r).abs() < 1e-6 { 0.0 } else { r }
+                    }
+                    BinaryOp::Min => a.min(b),
+                    BinaryOp::Max => a.max(b),
                     BinaryOp::Lt => truth(a < b && !close),
                     BinaryOp::Le => truth(a < b || close),
                     BinaryOp::Gt => truth(a > b && !close),
@@ -743,6 +772,52 @@ fn routes_for_type(routes: &[(Option<Expr>, usize)], e: usize) -> Vec<usize> {
 }
 
 impl Expr {
+    /// The formulas directly inside this one.
+    pub fn children(&self) -> Vec<&Expr> {
+        match self {
+            Expr::Value(_)
+            | Expr::Seconds(_)
+            | Expr::Attribute(_)
+            | Expr::Variable(_)
+            | Expr::Now
+            | Expr::Draw { .. }
+            | Expr::IsType(_)
+            | Expr::Lookup { .. } => Vec::new(),
+            Expr::Neg(x) | Expr::Not(x) | Expr::Floor(x) => vec![x],
+            Expr::If(c, a, b) => vec![c, a, b],
+            Expr::Binary(_, a, b) => vec![a, b],
+        }
+    }
+
+    /// Whether `test` holds for this formula or any formula inside it.
+    pub fn any(&self, test: &mut dyn FnMut(&Expr) -> bool) -> bool {
+        test(self) || self.children().into_iter().any(|x| x.any(test))
+    }
+
+    /// The formula with each part `change` gives a replacement for replaced
+    /// (looking inside only the parts it leaves alone).
+    pub fn map(&self, change: &mut dyn FnMut(&Expr) -> Option<Expr>) -> Expr {
+        if let Some(new) = change(self) {
+            return new;
+        }
+        let mut inner = |x: &Expr| Box::new(x.map(change));
+        match self {
+            Expr::Neg(x) => Expr::Neg(inner(x)),
+            Expr::Not(x) => Expr::Not(inner(x)),
+            Expr::Floor(x) => Expr::Floor(inner(x)),
+            Expr::If(c, a, b) => {
+                let c = inner(c);
+                let a = inner(a);
+                Expr::If(c, a, inner(b))
+            }
+            Expr::Binary(op, a, b) => {
+                let a = inner(a);
+                Expr::Binary(*op, a, inner(b))
+            }
+            leaf => leaf.clone(),
+        }
+    }
+
     /// Whether a truth formula holds for every part of type `e` (`Some(true)`),
     /// for none (`Some(false)`), or depends on more than the type (`None`).
     fn holds_for_type(&self, e: usize) -> Option<bool> {
@@ -758,6 +833,14 @@ impl Expr {
                 (Some(true), _) | (_, Some(true)) => Some(true),
                 (Some(false), Some(false)) => Some(false),
                 _ => None,
+            },
+            Expr::If(c, a, b) => match c.holds_for_type(e) {
+                Some(true) => a.holds_for_type(e),
+                Some(false) => b.holds_for_type(e),
+                None => match (a.holds_for_type(e), b.holds_for_type(e)) {
+                    (Some(x), Some(y)) if x == y => Some(x),
+                    _ => None,
+                },
             },
             _ => None,
         }

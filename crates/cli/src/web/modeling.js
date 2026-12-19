@@ -3043,7 +3043,8 @@ function renamePartType(oldName, newName) {
 
 const attributesOf = tree => Object.keys(tree.attributes || {});
 /** Words formulas use, which can't name an attribute. */
-const FORMULA_WORDS = ["now", "type", "and", "or", "not", "ms", "s", "min", "h", "d", "mm", "cm", "m", "km", ...Object.keys(DISTRIBUTIONS)];
+const FORMULA_WORDS = ["now", "type", "and", "or", "not", "time_of_day", "weekday", "if", "max", "floor", "mod",
+  "mon", "tue", "wed", "thu", "fri", "sat", "sun", "ms", "s", "min", "h", "d", "mm", "cm", "m", "km", ...Object.keys(DISTRIBUTIONS)];
 
 function attributesPanel(tree) {
   const names = attributesOf(tree);
@@ -3548,9 +3549,7 @@ function holdField(tree, p) {
     parts.push(
       el("input", { id: "f-hold-until", value: hold.until, spellcheck: "false", placeholder: "inside < 5",
         onchange: e => setChange(path, { until: e.target.value.trim() }) }),
-      el("p", { class: "hint" }, variablesOf(tree).length
-        ? `Parts wait while it's false, and go on when a change to a variable makes it true. It reads the variables: ${variablesOf(tree).join(", ")}.`
-        : "Add a variable under Definitions first: the condition reads the model's variables."));
+      el("p", { class: "hint" }, `Parts wait while it's false. It reads the clock (time_of_day >= 08:00, weekday <= fri), the front part (type == urgent, its attributes)${variablesOf(tree).length ? ` and the variables: ${variablesOf(tree).join(", ")}` : ""}.`));
   }
   if (error) parts.push(el("div", { class: "message" }, error.message));
   return el("div", { class: `field dist${isChanged(path) ? " changed" : ""}${error ? " error" : ""}` }, ...parts);

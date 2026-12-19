@@ -33,6 +33,11 @@ pub(crate) enum Event {
         conveyor: usize,
         generation: u64,
     },
+    /// A held queue whose condition reads the clock looks again (once a
+    /// minute while a part waits at it).
+    HoldCheck {
+        conveyor: usize,
+    },
     /// Re-check whether a waiting upstream object can put a part on the conveyor.
     EntryCheck {
         conveyor: usize,

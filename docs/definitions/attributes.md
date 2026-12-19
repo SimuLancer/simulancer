@@ -24,5 +24,5 @@ Attributes are values each part carries, like a due date or how many times it wa
 - **Split parts** inherit the finished part's attributes. **An assembled part** keeps those of the component whose clock it keeps (`keeps_clock_of`, or its earliest component).
 - **Formulas** use attribute names, `now` (the simulation clock), numbers, times with units (`4 h`), `+ - * /`, parentheses and distributions, which draw a new value each time: `uniform(2 h, 6 h)` draws a time, and `uniform(1, 10)` a plain number. Plain numbers never take the model's default unit here.
 - **Units are checked:** a time plus a plain number, or a time set into a number attribute, is an error at that line. A time divided by a time is a plain number (`(due - now) / 1 h`).
-- **Names:** attribute names use letters, digits and `_` (`-` means minus), and can't be a word formulas use (`now`, `type`, `and`, `or`, `not`, a unit or a distribution).
+- **Names:** attribute names use letters, digits and `_` (`-` means minus), and can't be a word formulas use (`now`, `type`, `and`, `or`, `not`, `time_of_day`, `weekday`, a day like `mon`, a function like `if` or `max`, a unit or a distribution).
 - **Event log:** each value set is a `set` event (`part`, `attribute`, `value`; times in seconds), and the header lists the attributes.

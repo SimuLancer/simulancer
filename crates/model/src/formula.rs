@@ -1,11 +1,13 @@
 //! Formulas over a part's attributes: `now + uniform(2 h, 6 h)`,
 //! `rework + 1`, `rework >= 2 and type == frame`.
 //!
-//! Deliberately small: numbers and times (with units), attribute names,
-//! `now`, distributions (a random draw), `+ - * /`, comparisons, `and`,
-//! `or`, `not`, and `type == <part type>`. Units are checked: a time can't
-//! be added to a plain number. Plain numbers are always plain numbers here;
-//! the model's default units don't apply.
+//! Deliberately small: numbers and times (with units, or a time of day like
+//! `08:30`), attribute names, `now`, `time_of_day`, `weekday` (1 for Monday
+//! to 7, or `mon` ... `sun`), distributions (a random draw), `+ - * /`,
+//! comparisons, `and`, `or`, `not`, `type == <part type>`, and the functions
+//! `if`, `min`, `max`, `floor` and `mod`. Units are checked: a time can't be
+//! added to a plain number. Plain numbers are always plain numbers here; the
+//! model's default units don't apply.
 
 use std::sync::Arc;
 
@@ -64,7 +66,13 @@ pub struct Table {
 
 const TIME_UNITS: &[&str] = &["ms", "s", "min", "h", "d"];
 const LENGTH_UNITS: &[&str] = &["mm", "cm", "m", "km"];
-const WORDS: &[&str] = &["now", "type", "and", "or", "not"];
+const WORDS: &[&str] = &["now", "type", "and", "or", "not", "time_of_day", "weekday"];
+/// Functions, written `name(a, b)`. (`min` is also a unit.)
+const FUNCTIONS: &[&str] = &["if", "min", "max", "floor", "mod"];
+/// The days of the week, as `weekday` gives them: Monday is 1. Time 0 is
+/// Monday 00:00, as for schedules.
+const DAYS: &[&str] = &["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+const DAY: f64 = 86_400.0;
 
 /// Why `name` can't be an attribute's name, if it can't: formulas would
 /// read it as something else.
@@ -75,6 +83,8 @@ pub fn reserved(name: &str) -> Option<String> {
         ));
     }
     let taken = WORDS.contains(&name)
+        || FUNCTIONS.contains(&name)
+        || DAYS.contains(&name)
         || TIME_UNITS.contains(&name)
         || LENGTH_UNITS.contains(&name)
         || is_distribution(name);
@@ -359,8 +369,35 @@ impl Parser<'_> {
         if self.rest().trim_start().starts_with('(') && is_distribution(&word) {
             return self.draw(&word);
         }
+        if self.rest().trim_start().starts_with('(') && FUNCTIONS.contains(&word.as_str()) {
+            return self.call(&word);
+        }
         if word == "now" {
             return Ok((Expr::Now, Kind::Time));
+        }
+        if word == "time_of_day" {
+            return Ok((time_of_day(), Kind::Time));
+        }
+        if word == "weekday" {
+            // floor(mod(now, 7 d) / 1 d) + 1
+            let day = Expr::Binary(
+                BinaryOp::Div,
+                Box::new(Expr::Binary(
+                    BinaryOp::Mod,
+                    Box::new(Expr::Now),
+                    Box::new(Expr::Seconds(7.0 * DAY)),
+                )),
+                Box::new(Expr::Seconds(DAY)),
+            );
+            let weekday = Expr::Binary(
+                BinaryOp::Add,
+                Box::new(Expr::Floor(Box::new(day))),
+                Box::new(Expr::Value(1.0)),
+            );
+            return Ok((weekday, Kind::Number));
+        }
+        if let Some(i) = DAYS.iter().position(|d| *d == word) {
+            return Ok((Expr::Value(i as f64 + 1.0), Kind::Number));
         }
         if let Some(table) = self.names.tables.iter().find(|t| t.name == word) {
             return self.lookup(table);
@@ -391,8 +428,14 @@ impl Parser<'_> {
             .map(|(n, _)| format!("`{n}`"))
             .chain(self.names.variables.iter().map(|n| format!("`{n}`")))
             .collect();
+        if FUNCTIONS.contains(&word.as_str()) {
+            return Err(format!(
+                "`{word}` in `{}` is a function: write `{word}(...)`",
+                self.whole()
+            ));
+        }
         Err(format!(
-            "`{word}` in `{}` isn't {} ({}: {}), `now` or a distribution",
+            "`{word}` in `{}` isn't {} ({}: {}), `now`, `time_of_day`, `weekday` or a distribution",
             self.whole(),
             if self.names.variables.is_empty() {
                 "an attribute"
@@ -480,8 +523,96 @@ impl Parser<'_> {
         ))
     }
 
-    /// A number, with a time unit if one follows.
+    /// `name(a, b, ...)`: one of [`FUNCTIONS`].
+    fn call(&mut self, name: &str) -> Result<(Expr, Kind), String> {
+        self.eat("(");
+        let mut args = vec![self.or()?];
+        while self.eat(",") {
+            args.push(self.or()?);
+        }
+        if !self.eat(")") {
+            return Err(format!("missing `)` after `{name}(` in `{}`", self.whole()));
+        }
+        let wanted = match name {
+            "if" => 3,
+            "floor" => 1,
+            _ => 2,
+        };
+        if args.len() != wanted {
+            let how = match name {
+                "if" => "`if(condition, value, otherwise)`",
+                "floor" => "`floor(number)`",
+                "mod" => "`mod(value, divisor)`",
+                "min" => "`min(a, b)`",
+                _ => "`max(a, b)`",
+            };
+            return Err(format!(
+                "`{name}` takes {wanted} value{}, as {how}, in `{}`",
+                if wanted == 1 { "" } else { "s" },
+                self.whole()
+            ));
+        }
+        let mut args = args.into_iter();
+        let mut next = || args.next().expect("counted");
+        match name {
+            "if" => {
+                let (c, kc) = next();
+                let (a, ka) = next();
+                let (b, kb) = next();
+                if kc != Kind::Truth {
+                    return Err(format!(
+                        "`if` starts with a condition, not {} in `{}`",
+                        kc.describe(),
+                        self.whole()
+                    ));
+                }
+                if ka != kb {
+                    return Err(format!(
+                        "`if` gives {} or {}: both must be the same kind in `{}`",
+                        ka.describe(),
+                        kb.describe(),
+                        self.whole()
+                    ));
+                }
+                Ok((Expr::If(Box::new(c), Box::new(a), Box::new(b)), ka))
+            }
+            "floor" => {
+                let (x, k) = next();
+                if k != Kind::Number {
+                    return Err(format!(
+                        "`floor` takes a plain number, not {}, in `{}`: divide a time by one first, like `floor(now / 1 d)`",
+                        k.describe(),
+                        self.whole()
+                    ));
+                }
+                Ok((Expr::Floor(Box::new(x)), Kind::Number))
+            }
+            _ => {
+                let op = match name {
+                    "mod" => BinaryOp::Mod,
+                    "min" => BinaryOp::Min,
+                    _ => BinaryOp::Max,
+                };
+                let (a, ka) = next();
+                let (b, kb) = next();
+                if ka != kb || ka == Kind::Truth {
+                    return Err(format!(
+                        "`{name}` takes two times or two plain numbers, not {} and {}, in `{}`",
+                        ka.describe(),
+                        kb.describe(),
+                        self.whole()
+                    ));
+                }
+                Ok((Expr::Binary(op, Box::new(a), Box::new(b)), ka))
+            }
+        }
+    }
+
+    /// A number, with a time unit if one follows, or a time of day (`08:30`).
     fn number(&mut self) -> Result<(Expr, Kind), String> {
+        if let Some(clock) = self.clock()? {
+            return Ok(clock);
+        }
         let rest = self.rest();
         let mut end = rest
             .find(|c: char| !(c.is_ascii_digit() || c == '.'))
@@ -520,6 +651,43 @@ impl Parser<'_> {
         }
         self.pos = save;
         Ok((Expr::Value(value), Kind::Number))
+    }
+
+    /// A time of day, `HH:MM`, as the time since midnight.
+    fn clock(&mut self) -> Result<Option<(Expr, Kind)>, String> {
+        let rest = self.rest();
+        let hours_end = rest
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(rest.len());
+        let Some(after) = rest[hours_end..].strip_prefix(':') else {
+            return Ok(None);
+        };
+        let minutes_end = after
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(after.len());
+        let text = &rest[..hours_end + 1 + minutes_end];
+        let (hours, minutes) = (&rest[..hours_end], &after[..minutes_end]);
+        let bad = || {
+            format!(
+                "`{text}` isn't a time of day (write `HH:MM`, from `00:00` to `24:00`) in `{}`",
+                self.whole()
+            )
+        };
+        if hours.is_empty() || hours.len() > 2 || minutes.len() != 2 {
+            return Err(bad());
+        }
+        let (h, m): (u32, u32) = (
+            hours.parse().map_err(|_| bad())?,
+            minutes.parse().map_err(|_| bad())?,
+        );
+        if m >= 60 || h > 24 || (h == 24 && m > 0) {
+            return Err(bad());
+        }
+        self.pos += text.len();
+        Ok(Some((
+            Expr::Seconds(f64::from(h * 3600 + m * 60)),
+            Kind::Time,
+        )))
     }
 
     /// `name(...)`: a random draw of times (if its arguments have units) or
@@ -566,6 +734,15 @@ impl Parser<'_> {
             ))
         }
     }
+}
+
+/// The time since midnight: `mod(now, 1 d)`.
+fn time_of_day() -> Expr {
+    Expr::Binary(
+        BinaryOp::Mod,
+        Box::new(Expr::Now),
+        Box::new(Expr::Seconds(DAY)),
+    )
 }
 
 #[cfg(test)]
@@ -675,7 +852,61 @@ mod tests {
     }
 
     #[test]
+    fn the_clock_and_functions() {
+        assert_eq!(
+            kind("time_of_day >= 08:00 and time_of_day < 20:30"),
+            Kind::Truth
+        );
+        assert_eq!(kind("weekday >= sat"), Kind::Truth);
+        assert_eq!(kind("if(rework > 1, 2 h, 30 min)"), Kind::Time);
+        assert_eq!(kind("if(type == frame, rework, 0) + 1"), Kind::Number);
+        assert_eq!(kind("max(0 s, due - now)"), Kind::Time);
+        assert_eq!(kind("min(rework, 3)"), Kind::Number);
+        assert_eq!(kind("floor(now / 1 d)"), Kind::Number);
+        assert_eq!(kind("mod(now, 8 h)"), Kind::Time);
+        // `min` after a number is still minutes.
+        assert_eq!(kind("5 min + min(due, 1 h)"), Kind::Time);
+        let (expr, _) = parse("24:00 - 08:30", &NAMES).unwrap();
+        assert_eq!(
+            expr,
+            Expr::Binary(
+                BinaryOp::Sub,
+                Box::new(Expr::Seconds(86_400.0)),
+                Box::new(Expr::Seconds(30_600.0))
+            )
+        );
+        let (expr, _) = parse("sun", &NAMES).unwrap();
+        assert_eq!(expr, Expr::Value(7.0));
+    }
+
+    #[test]
+    fn clock_and_function_errors() {
+        let cases = [
+            ("time_of_day > 25:00", "isn't a time of day"),
+            ("time_of_day > 8:5", "isn't a time of day"),
+            ("time_of_day > 08:60", "isn't a time of day"),
+            ("time_of_day > 8", "compares a time with a plain number"),
+            ("if(rework, 1, 2)", "`if` starts with a condition"),
+            ("if(rework > 1, 1 h, 2)", "both must be the same kind"),
+            ("if(rework > 1, 1 h)", "`if` takes 3 values"),
+            ("floor(now)", "`floor` takes a plain number"),
+            ("max(due, 1)", "two times or two plain numbers"),
+            ("mod(rework > 1, 2)", "two times or two plain numbers"),
+            ("max + 1", "is a function"),
+            ("max(1, 2", "missing `)`"),
+        ];
+        for (text, expected) in cases {
+            let err = error(text);
+            assert!(err.contains(expected), "{text}: {err}");
+        }
+    }
+
+    #[test]
     fn reserved_names() {
+        assert!(reserved("weekday").is_some());
+        assert!(reserved("sat").is_some());
+        assert!(reserved("max").is_some());
+
         assert!(reserved("due").is_none());
         assert!(reserved("now").is_some());
         assert!(reserved("min").is_some());

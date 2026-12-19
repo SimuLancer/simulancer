@@ -96,7 +96,7 @@ use crate::results::{
 };
 use crate::rng::Rng;
 use crate::spec::{
-    Arrivals, CapacityProfile, Conveyor, Distribution, FailureClock, Hold, InputRule,
+    Arrivals, CapacityProfile, Conveyor, Distribution, Expr, FailureClock, Hold, InputRule,
     MAX_ATTRIBUTES, MAX_CARRIED, MeasureKind, Node, OnFailure, OrderQuantity, Place, QueueOrder,
     Restock, Routing, ServerKind, SetTarget, Spec, Uptime, WhenBlocked,
 };
@@ -331,6 +331,8 @@ struct ConveyorState {
     upstream_waiting: bool,
     /// When the current head reached the end (for `first_come` merging).
     head_arrived: Option<SimTime>,
+    /// A live gate that reads the clock has a look scheduled.
+    clock_check_due: bool,
     entered: u64,
     /// Time from getting on to leaving.
     time: Tally,
@@ -367,6 +369,9 @@ enum Gate {
     Signal { released: usize },
     /// Held while a condition on the variables is false.
     Condition { open: bool },
+    /// Held while a condition that reads the clock or the part at the front
+    /// is false: worked out whenever someone asks.
+    Live,
     /// Held until matched: the parts at the front a match has let go.
     Match { released: usize },
 }
@@ -376,7 +381,7 @@ impl Gate {
     fn released(&mut self) -> Option<&mut usize> {
         match self {
             Gate::Signal { released } | Gate::Match { released } => Some(released),
-            Gate::Open | Gate::Condition { .. } => None,
+            Gate::Open | Gate::Condition { .. } | Gate::Live => None,
         }
     }
 }
@@ -424,13 +429,15 @@ impl ConveyorState {
         }
     }
 
-    /// The head is at the end and may go on.
+    /// The head is at the end and may go on. A live gate isn't known here:
+    /// ask `Sim::head_may_go`.
     fn head_at_end(&self, c: &Conveyor, now: SimTime) -> bool {
         self.head_reached_end(c, now)
             && match self.gate {
                 Gate::Open => true,
                 Gate::Signal { released } | Gate::Match { released } => released > 0,
                 Gate::Condition { open } => open,
+                Gate::Live => unreachable!("a live gate is checked by Sim::head_may_go"),
             }
     }
 
@@ -440,6 +447,17 @@ impl ConveyorState {
             .next()
             .is_some_and(|head| head >= c.length - EPS)
     }
+}
+
+/// Whether a held queue's condition can change without a variable
+/// changing: it reads the clock, or the part at the front.
+fn live_condition(e: &Expr) -> bool {
+    e.any(&mut |x| {
+        matches!(
+            x,
+            Expr::Now | Expr::Attribute(_) | Expr::IsType(_) | Expr::Lookup { .. }
+        )
+    })
 }
 
 /// A connection without a length (a queue or a transport): its parts are
@@ -702,6 +720,8 @@ struct Sim<'a, O: Observer> {
     track_values: Vec<f64>,
     /// For held queues' conditions, which draw nothing (validated).
     hold_rng: Rng,
+    /// By conveyor: held until a condition that reads the clock.
+    clock_gates: Vec<bool>,
     /// Servers and conveyors whose sampled state may have changed since the
     /// last sample: only those are sampled after an event, so an event costs
     /// the same in a model of 10 objects or 10,000.
@@ -838,10 +858,12 @@ impl<'a, O: Observer> Sim<'a, O> {
                 full: TimeAverage::default(),
                 empty: TimeAverage::default(),
                 stopped_at: None,
+                clock_check_due: false,
                 gate: match &c.hold {
                     None => Gate::Open,
                     Some(Hold::Signal { .. }) => Gate::Signal { released: 0 },
                     Some(Hold::Match(_)) => Gate::Match { released: 0 },
+                    Some(Hold::Condition(e)) if live_condition(e) => Gate::Live,
                     // Set from the variables' starting values in `run`.
                     Some(Hold::Condition(_)) => Gate::Condition { open: false },
                 },
@@ -1014,6 +1036,14 @@ impl<'a, O: Observer> Sim<'a, O> {
                 .collect(),
             track_values: Vec::new(),
             hold_rng: stream("holds".to_string()),
+            clock_gates: spec
+                .conveyors
+                .iter()
+                .map(|c| match &c.hold {
+                    Some(Hold::Condition(e)) => e.any(&mut |x| matches!(x, Expr::Now)),
+                    _ => false,
+                })
+                .collect(),
             dirty: Dirty {
                 all: true,
                 server_marked: vec![false; spec.servers.len()],
@@ -1170,6 +1200,10 @@ impl<'a, O: Observer> Sim<'a, O> {
                     }
                 }
                 Event::EntryCheck { conveyor } => self.entry_check(conveyor),
+                Event::HoldCheck { conveyor } => {
+                    self.conveyors[conveyor].clock_check_due = false;
+                    self.kick(conveyor);
+                }
                 Event::ProcessDone {
                     server,
                     slot,
@@ -1554,9 +1588,58 @@ impl<'a, O: Observer> Sim<'a, O> {
         }
     }
 
+    /// Whether the head of `conveyor` is at its end and may go on.
+    fn head_may_go(&self, conveyor: usize) -> bool {
+        let c = &self.spec.conveyors[conveyor];
+        let state = &self.conveyors[conveyor];
+        match state.gate {
+            Gate::Live => state.head_reached_end(c, self.now) && self.live_gate_open(conveyor),
+            _ => state.head_at_end(c, self.now),
+        }
+    }
+
+    /// A live gate's condition, for the part at the front now.
+    fn live_gate_open(&self, conveyor: usize) -> bool {
+        let Some(Hold::Condition(condition)) = &self.spec.conveyors[conveyor].hold else {
+            unreachable!("a live gate holds until a condition");
+        };
+        let part = &self.conveyors[conveyor].belt[0].part;
+        // Validated: a held queue's condition draws nothing, so any stream will do.
+        let mut no_draws = Rng::from_seed(0);
+        let value = condition.eval(
+            &part.attributes,
+            part.entity,
+            self.now,
+            &self.variables,
+            &mut no_draws,
+        );
+        value != 0.0
+    }
+
+    /// A part waits at a live gate that reads the clock: look again at the
+    /// next whole minute, since the clock may open it with nothing else
+    /// happening.
+    fn check_clock_gate_later(&mut self, conveyor: usize) {
+        if !matches!(self.conveyors[conveyor].gate, Gate::Live)
+            || !self.clock_gates[conveyor]
+            || self.conveyors[conveyor].clock_check_due
+        {
+            return;
+        }
+        const MINUTE: i64 = 60_000_000;
+        let next = (self.now.as_micros() / MINUTE + 1) * MINUTE;
+        self.conveyors[conveyor].clock_check_due = true;
+        self.events
+            .schedule(SimTime::from_micros(next), Event::HoldCheck { conveyor });
+    }
+
     /// Variables changed: held queues check their conditions again.
     fn variables_changed(&mut self) {
         for conveyor in 0..self.spec.conveyors.len() {
+            if matches!(self.conveyors[conveyor].gate, Gate::Live) {
+                self.kick(conveyor);
+                continue;
+            }
             let Some(Hold::Condition(condition)) = &self.spec.conveyors[conveyor].hold else {
                 continue;
             };
@@ -2047,7 +2130,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         // Never ahead of the parts a signal or a match already let go.
         let at = match state.gate {
             Gate::Signal { released } | Gate::Match { released } => at.max(released),
-            Gate::Open | Gate::Condition { .. } => at,
+            Gate::Open | Gate::Condition { .. } | Gate::Live => at,
         };
         state.belt.insert(
             at,
@@ -2221,11 +2304,12 @@ impl<'a, O: Observer> Sim<'a, O> {
 
     /// The head part reached the end: sinks take it at once; servers decide.
     fn head_at_end(&mut self, conveyor: usize) {
+        if matches!(self.conveyors[conveyor].gate, Gate::Live) && !self.head_may_go(conveyor) {
+            self.check_clock_gate_later(conveyor);
+        }
         match self.spec.conveyors[conveyor].to {
             // Held: a signal or the condition opening calls back.
-            Node::Sink(_)
-                if !self.conveyors[conveyor]
-                    .head_at_end(&self.spec.conveyors[conveyor], self.now) => {}
+            Node::Sink(_) if !self.head_may_go(conveyor) => {}
             Node::Sink(sink) => {
                 let part = self.take_head(conveyor);
                 self.exit(sink, part);
@@ -2240,7 +2324,7 @@ impl<'a, O: Observer> Sim<'a, O> {
     fn take_head(&mut self, conveyor: usize) -> Part {
         self.mark_conveyor(conveyor);
         let c = &self.spec.conveyors[conveyor];
-        debug_assert!(self.conveyors[conveyor].head_at_end(c, self.now));
+        debug_assert!(self.head_may_go(conveyor));
         // Everyone stopped behind the head starts moving again: record
         // real positions as the new free-movement baseline. Same arithmetic
         // as `positions`, done in place.
@@ -3367,7 +3451,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         spec.servers[server]
             .inputs
             .iter()
-            .any(|&c| self.conveyors[c].head_at_end(&spec.conveyors[c], self.now))
+            .any(|&c| self.head_may_go(c))
     }
 
     /// Units came back: waiting servers try again, in the order they
@@ -3399,12 +3483,8 @@ impl<'a, O: Observer> Sim<'a, O> {
     /// waiting and `accepts` it.
     fn choose_input(&mut self, server: usize, accepts: impl Fn(&Part) -> bool) -> Option<usize> {
         let spec = self.spec;
-        let now = self.now;
         let inputs = &spec.servers[server].inputs;
-        let waiting = |c: usize| {
-            self.conveyors[c].head_at_end(&spec.conveyors[c], now)
-                && accepts(&self.conveyors[c].belt[0].part)
-        };
+        let waiting = |c: usize| self.head_may_go(c) && accepts(&self.conveyors[c].belt[0].part);
         match spec.servers[server].input_rule {
             InputRule::Single | InputRule::Priority => inputs.iter().copied().find(|&c| waiting(c)),
             // `min_by_key` keeps the first of equal keys: ties go to the input listed first.
