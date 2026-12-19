@@ -453,8 +453,9 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         };
         let target_wait = match &q.target_wait {
             None => Some(None),
+            // Zero counts the parts that didn't wait at all.
             Some(t) => b
-                .positive_quantity(t, Dimension::Time, "target_wait")
+                .zero_or_more_quantity(t, Dimension::Time, "target_wait")
                 .map(Some),
         };
         let order = match &q.order {
@@ -820,8 +821,9 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         let distance = b.positive_quantity(&t.distance, Dimension::Length, "distance");
         let target_wait = match &t.target_wait {
             None => Some(None),
+            // Zero counts the parts that didn't wait at all.
             Some(w) => b
-                .positive_quantity(w, Dimension::Time, "target_wait")
+                .zero_or_more_quantity(w, Dimension::Time, "target_wait")
                 .map(Some),
         };
         let capacity = match &t.capacity {
@@ -2213,7 +2215,7 @@ impl Builder<'_> {
             let kind = match (&m.from, &m.to, &m.count, &m.level) {
                 (Some(from), Some(to), None, None) => {
                     let from = self.measure_place(raw, objects, name, from, "from");
-                    let to = self.measure_place(raw, objects, name, to, "to");
+                    let to = self.measure_places(raw, objects, name, to, "to");
                     let slot = timed;
                     timed += 1;
                     if slot == MAX_TIMED {
@@ -2235,7 +2237,7 @@ impl Builder<'_> {
                     }
                 }
                 (None, None, Some(at), None) => {
-                    let at = self.measure_place(raw, objects, name, at, "count");
+                    let at = self.measure_places(raw, objects, name, at, "count");
                     match (at, self.part_filter(name, m, types, names)) {
                         (Some(at), Some(filter)) => Some(MeasureKind::Count { at, filter }),
                         _ => None,
@@ -2471,6 +2473,48 @@ impl Builder<'_> {
     }
 
     /// The object a measure's `what` (`from`, `to`, `count`, `level` or `at`) names.
+    /// One object, or a list of different ones, for `to` and `count`.
+    fn measure_places(
+        &mut self,
+        raw: &RawModel,
+        objects: &HashMap<&str, Object>,
+        name: &Spanned<String>,
+        list: &Spanned<raw::RawNames>,
+        key: &str,
+    ) -> Option<Vec<Place>> {
+        if list.value.0.is_empty() {
+            self.error(
+                list,
+                format!(
+                    "measure `{}`: `{key}` names at least one object",
+                    name.value
+                ),
+            );
+            return None;
+        }
+        let mut places = Vec::new();
+        let mut ok = true;
+        for object in &list.value.0 {
+            let at = Spanned {
+                value: object.clone(),
+                referenced: list.referenced,
+                defined: list.defined,
+            };
+            match self.measure_place(raw, objects, name, &at, key) {
+                Some(p) if places.contains(&p) => {
+                    self.error(
+                        list,
+                        format!("measure `{}`: `{object}` is listed twice", name.value),
+                    );
+                    ok = false;
+                }
+                Some(p) => places.push(p),
+                None => ok = false,
+            }
+        }
+        ok.then_some(places)
+    }
+
     fn measure_place(
         &mut self,
         raw: &RawModel,
@@ -2642,6 +2686,20 @@ impl Builder<'_> {
         let quantity = self.quantity(value, dimension)?;
         if quantity <= 0.0 {
             self.error(value, format!("{what} must be greater than zero"));
+            return None;
+        }
+        Some(quantity)
+    }
+
+    fn zero_or_more_quantity(
+        &mut self,
+        value: &Spanned<Scalar>,
+        dimension: Dimension,
+        what: &str,
+    ) -> Option<f64> {
+        let quantity = self.quantity(value, dimension)?;
+        if quantity.is_nan() || quantity < 0.0 {
+            self.error(value, format!("{what} must be zero or more"));
             return None;
         }
         Some(quantity)

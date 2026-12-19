@@ -149,6 +149,10 @@ pub struct ConveyorResult {
     pub within_target: u64,
     /// Queues with a patience: parts that gave up waiting and left.
     pub gave_up: u64,
+    /// Queues: `within_target` and `gave_up` per part type (indexed like
+    /// [`crate::Spec::entities`]).
+    pub within_target_by_type: Vec<u64>,
+    pub gave_up_by_type: Vec<u64>,
     /// Fraction of time it held nothing (for a stock: out of stock).
     pub empty: f64,
     /// Transports: seconds from a part being ready to its vehicle arriving.

@@ -1126,6 +1126,11 @@ b.wait("return document.querySelector('.panel h3')?.textContent === 'tellers'")
 set_value("f-name", "counters")
 define("measures")
 b.wait("return document.getElementById('f-measures-lead_time-to')?.value === 'counters'", 10)
+# A measure may end at the first of several objects (#318).
+b.js("document.getElementById('f-measures-lead_time-to-add').click()")
+b.wait("return document.getElementById('f-measures-lead_time-to-1') !== null", 10)
+b.js("document.querySelectorAll('[data-measure=lead_time] [data-remove-place]')[1].click()")
+b.wait("return document.getElementById('f-measures-lead_time-to-1') === null && document.getElementById('f-measures-lead_time-to')?.value === 'counters'", 10)
 # A second measure: the customers waiting in both lines together.
 b.js("document.getElementById('add-measure').click()")
 b.wait("return document.querySelector('[data-measure=lead_time_2]') !== null")

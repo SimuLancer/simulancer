@@ -351,6 +351,9 @@ struct ConveyorState {
     times: Option<Histogram>,
     within_target: u64,
     gave_up: u64,
+    /// The same two, per part type (queues).
+    within_target_by_type: Vec<u64>,
+    gave_up_by_type: Vec<u64>,
     /// Draws how long each part waits before giving up.
     patience_rng: Rng,
     /// Parts that left over the whole run (not reset after the warm-up).
@@ -895,6 +898,8 @@ impl<'a, O: Observer> Sim<'a, O> {
                 times: (c.is_queue() || c.transport_by().is_some()).then(Histogram::default),
                 within_target: 0,
                 gave_up: 0,
+                within_target_by_type: vec![0; spec.entities.len()],
+                gave_up_by_type: vec![0; spec.entities.len()],
                 patience_rng: stream(format!("queue/{}/patience", c.name)),
                 departed_total: 0,
                 pickup: VecDeque::new(),
@@ -2484,6 +2489,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             *released -= 1;
         }
         state.gave_up += 1;
+        state.gave_up_by_type[gone.entity] += 1;
         state.departed_total += 1;
         // It goes on by `on_give_up` if that has room; otherwise it's lost.
         let to = self.spec.conveyors[conveyor]
@@ -2613,6 +2619,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 }
                 if c.target_wait.is_some_and(|target| time <= target + 1e-9) {
                     state.within_target += 1;
+                    state.within_target_by_type[head.part.entity] += 1;
                 }
             }
         }
@@ -4697,6 +4704,8 @@ impl<'a, O: Observer> Sim<'a, O> {
             }
             c.within_target = 0;
             c.gave_up = 0;
+            c.within_target_by_type.iter_mut().for_each(|n| *n = 0);
+            c.gave_up_by_type.iter_mut().for_each(|n| *n = 0);
             c.pickup_wait = Tally::default();
             c.requeued = Tally::default();
             c.parts.reset(now);
@@ -4813,6 +4822,8 @@ impl<'a, O: Observer> Sim<'a, O> {
                     times: c.times.clone(),
                     within_target: c.within_target,
                     gave_up: c.gave_up,
+                    within_target_by_type: c.within_target_by_type.clone(),
+                    gave_up_by_type: c.gave_up_by_type.clone(),
                     empty: c.empty.mean(),
                     pickup_wait: c.pickup_wait.clone(),
                     requeued: c.requeued.clone(),

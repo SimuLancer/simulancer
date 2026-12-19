@@ -3420,9 +3420,9 @@ function measureEditor(tree, m) {
       ...MEASURE_KINDS.map(([k, label]) => el("option", { value: k, selected: k === kind || null }, say(label)))));
   const fields = kind === "time"
     ? [objectChoice(`${p}.from`, say("From when a part enters"), objects.filter(o => !graph.sinks.includes(o))),
-      objectChoice(`${p}.to`, say("Until it leaves (or reaches a sink)"), objects)]
+      placesChoice(`${p}.to`, say("Until it leaves (or reaches a sink) the first of"), objects)]
     : kind === "count"
-      ? [objectChoice(`${p}.count`, say("Parts leaving (or reaching a sink)"), objects)]
+      ? [placesChoice(`${p}.count`, say("Parts leaving (or reaching a sink) any of"), objects)]
       : kind === "record"
         ? [field("Value", `${p}.record`),
           el("p", { class: "hint", style: "margin: -4px 0 8px" }, say("A formula of the part's attributes, the model's variables and now, like now - due; its mean, lowest and highest are reported.")),
@@ -3449,12 +3449,13 @@ function newMeasure(tree, kind, old = {}) {
   const graph = graphOf(tree);
   const keep = kind === "level" ? {} : Object.fromEntries(["of", "when"].filter(k => old[k] !== undefined).map(k => [k, old[k]]));
   if (kind === "count") return { count: old.to || old.count || old.at || graph.sinks[0] || graph.servers[0], ...keep };
+  // A record is at one object: the first of a list.
   if (kind === "level") return { level: graph.servers.slice(0, 1) };
   if (kind === "track") {
     const first = CONNECTIONS.flatMap(s => Object.keys(tree[s] || {}))[0] || graph.servers[0];
     return { track: first ? `${first}.parts` : "0" };
   }
-  if (kind === "record") return { record: attributesOf(tree)[0] || "now", at: old.to || old.count || old.at || graph.sinks[0], ...keep };
+  if (kind === "record") return { record: attributesOf(tree)[0] || "now", at: [].concat(old.to || old.count || old.at || graph.sinks[0])[0], ...keep };
   return { from: old.from || graph.sources[0], to: old.to || old.count || old.at || graph.sinks[0], ...keep };
 }
 
@@ -3476,6 +3477,29 @@ function objectChoice(path, label, objects) {
       isChanged(path) ? el("button", { class: "reset", onclick: () => resetChange(path), title: "Back to the base model's value" }, "reset") : null),
     el("select", { id, onchange: e => setChange(path, e.target.value) },
       ...options.map(o => el("option", { value: o, selected: o === value || null }, o))),
+    error ? el("div", { class: "message" }, error.message) : null);
+}
+
+/** One object or several, a select each: one is written as a name, more as a list. */
+function placesChoice(path, label, objects) {
+  const value = getAt(currentTree(), path);
+  const chosen = value === undefined ? [] : [].concat(value);
+  const error = errorFor(path);
+  const base = `f-${path.replace(/\W/g, "-")}`;
+  const write = next => setChange(path, next.length === 1 ? next[0] : next);
+  const spare = objects.find(o => !chosen.includes(o));
+  return el("div", { class: `field${isChanged(path) ? " changed" : ""}${error ? " error" : ""}` },
+    el("label", { for: base }, label,
+      isChanged(path) ? el("button", { class: "reset", onclick: () => resetChange(path), title: "Back to the base model's value" }, "reset") : null),
+    ...chosen.map((v, k) => {
+      const options = objects.includes(v) ? objects : [v, ...objects];
+      return el("div", { class: "row", style: "align-items: center" },
+        el("select", { id: k ? `${base}-${k}` : base, "aria-label": k ? `${label} (${k + 1})` : null,
+          onchange: e => write(chosen.map((x, j) => j === k ? e.target.value : x)) },
+          ...options.map(o => el("option", { value: o, selected: o === v || null }, o))),
+        chosen.length > 1 ? el("button", { style: "flex: 0", "data-remove-place": v, title: `Remove ${v}`, onclick: () => write(chosen.filter((_, j) => j !== k)) }, "×") : null);
+    }),
+    spare ? el("button", { class: "link", id: `${base}-add`, style: "padding: 0", onclick: () => write([...chosen, spare]) }, "+ or another") : null,
     error ? el("div", { class: "message" }, error.message) : null);
 }
 
@@ -3528,7 +3552,11 @@ function renameMeasure(oldName, newName) {
 function renameInMeasures(tree, oldName, newName) {
   for (const [m, value] of Object.entries(tree.measures || {})) {
     const next = { ...value };
-    for (const key of ["from", "to", "count", "at"]) if (next[key] === oldName) next[key] = newName;
+    for (const key of ["from", "at"]) if (next[key] === oldName) next[key] = newName;
+    for (const key of ["to", "count"]) {
+      if (next[key] === oldName) next[key] = newName;
+      else if (Array.isArray(next[key]) && next[key].includes(oldName)) next[key] = next[key].map(x => x === oldName ? newName : x);
+    }
     if ([].concat(next.level ?? []).includes(oldName)) next.level = [].concat(next.level).map(x => x === oldName ? newName : x);
     // Formulas read objects' state as `name.parts`, `name.busy`...
     for (const key of ["track", "when", "record"]) {

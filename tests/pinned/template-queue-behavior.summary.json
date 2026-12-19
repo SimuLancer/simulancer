@@ -154,6 +154,30 @@
     {
       "object_type": "queue",
       "object": "waiting_room",
+      "measure": "within target wait of urgent",
+      "unit": "fraction",
+      "n": 20,
+      "mean": 0.9676119229840007,
+      "half_width": 0.004979202190897389,
+      "sd": 0.010638993421133846,
+      "min": 0.9393346379647749,
+      "max": 0.9839679358717435
+    },
+    {
+      "object_type": "queue",
+      "object": "waiting_room",
+      "measure": "gave up of urgent",
+      "unit": "fraction",
+      "n": 20,
+      "mean": 0.00004887585532746823,
+      "half_width": 0.00010229834088017156,
+      "sd": 0.00021857946994132847,
+      "min": 0.0,
+      "max": 0.0009775171065493646
+    },
+    {
+      "object_type": "queue",
+      "object": "waiting_room",
       "measure": "waiting time of routine",
       "unit": "s",
       "n": 20,
@@ -162,6 +186,30 @@
       "sd": 36.75215530469709,
       "min": 613.083909780341,
       "max": 725.435009626452
+    },
+    {
+      "object_type": "queue",
+      "object": "waiting_room",
+      "measure": "within target wait of routine",
+      "unit": "fraction",
+      "n": 20,
+      "mean": 0.6881529739977276,
+      "half_width": 0.013449323681162424,
+      "sd": 0.028736986504417972,
+      "min": 0.6320025756600128,
+      "max": 0.7171302149178256
+    },
+    {
+      "object_type": "queue",
+      "object": "waiting_room",
+      "measure": "gave up of routine",
+      "unit": "fraction",
+      "n": 20,
+      "mean": 0.1929116085314175,
+      "half_width": 0.005973539735737389,
+      "sd": 0.01276358089365674,
+      "min": 0.17510224948875255,
+      "max": 0.22325231771485843
     },
     {
       "object_type": "queue",

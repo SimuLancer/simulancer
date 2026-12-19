@@ -57,17 +57,22 @@ impl<'a> Tracker<'a> {
         for (measure, m) in spec.measures.iter().enumerate() {
             match &m.kind {
                 MeasureKind::Between { from, to, slot, .. } => {
-                    let (from, to) = (t.index(*from), t.index(*to));
+                    let from = t.index(*from);
                     t.on_enter[from].push(Hook::Start(*slot));
-                    t.on_leave[to].push(Hook::End {
-                        measure,
-                        slot: *slot,
-                    });
+                    for to in to {
+                        let to = t.index(*to);
+                        t.on_leave[to].push(Hook::End {
+                            measure,
+                            slot: *slot,
+                        });
+                    }
                     t.active = true;
                 }
                 MeasureKind::Count { at, .. } => {
-                    let at = t.index(*at);
-                    t.on_leave[at].push(Hook::Count(measure));
+                    for at in at {
+                        let at = t.index(*at);
+                        t.on_leave[at].push(Hook::Count(measure));
+                    }
                     t.active = true;
                 }
                 MeasureKind::Record { at, .. } => {

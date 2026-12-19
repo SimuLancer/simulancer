@@ -287,3 +287,40 @@ fn track_errors() {
         .is_ok()
     );
 }
+
+#[test]
+fn a_list_of_ends_and_of_objects_counted() {
+    let r = run(&format!(
+        "{CELL}{}",
+        r#"
+measures:
+  door_to_door: { from: arrivals, to: [shipping] }
+  checked: { from: arrivals, to: [ok, bad] }
+  through: { count: [shipping, fix] }
+"#
+    ));
+    let sink = &r.sinks[0];
+    // A list of one is the same as one name.
+    assert_eq!(r.measures[0].time, sink.time_in_system);
+    // The clock stops at the first of the ends a part leaves: after its first
+    // check, so before any rework (`ok` leads straight to shipping, so only
+    // reworked parts finish sooner).
+    let checked = &r.measures[1];
+    assert!(checked.time.mean() < r.measures[0].time.mean());
+    assert!(checked.time.max <= r.measures[0].time.max);
+    let shipped = sink.exited as f64;
+    assert!(
+        (checked.count as f64 / shipped - 1.0).abs() < 0.01,
+        "{} checked",
+        checked.count
+    );
+    // Every part leaving any of them.
+    assert_eq!(r.measures[2].count, sink.exited + r.servers[2].processed);
+    let error = match simulancer_model::load_str(&format!(
+        "{CELL}\nmeasures:\n  twice: {{ count: [fix, fix] }}\n"
+    )) {
+        Ok(_) => panic!("expected an error"),
+        Err(e) => e.diagnostics()[0].message.clone(),
+    };
+    assert!(error.contains("`fix` is listed twice"), "{error}");
+}

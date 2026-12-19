@@ -1132,7 +1132,10 @@ fn measures_load() {
         MeasureKind::Between {
             from, to, filter, ..
         } => {
-            assert_eq!((*from, *to), (Place::Source(0), Place::Sink(0)));
+            assert_eq!(
+                (*from, to.as_slice()),
+                (Place::Source(0), &[Place::Sink(0)][..])
+            );
             assert_eq!(filter.types, [0]);
             assert!(filter.when.is_some());
         }
@@ -1141,7 +1144,7 @@ fn measures_load() {
     assert_eq!(
         m[1].kind,
         MeasureKind::Count {
-            at: Place::Server(0),
+            at: vec![Place::Server(0)],
             filter: Default::default()
         }
     );

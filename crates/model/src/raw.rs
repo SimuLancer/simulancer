@@ -76,10 +76,11 @@ pub struct RawModel {
 pub struct RawMeasure {
     /// From when a part enters this object...
     pub from: Option<Spanned<String>>,
-    /// ...until it leaves this one (reaches it, for a sink).
-    pub to: Option<Spanned<String>>,
-    /// Parts that leave this object (reach it, for a sink).
-    pub count: Option<Spanned<String>>,
+    /// ...until it leaves this one, or the first of these it gets to
+    /// (reaches it, for a sink).
+    pub to: Option<Spanned<RawNames>>,
+    /// Parts that leave this object, or any of these (reach it, for a sink).
+    pub count: Option<Spanned<RawNames>>,
     /// Servers and connections whose parts are counted together.
     pub level: Option<Spanned<RawNames>>,
     /// A formula recorded for each part...
