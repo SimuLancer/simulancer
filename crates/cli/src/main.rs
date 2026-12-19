@@ -965,6 +965,23 @@ fn describe(path: &Path, model: &Model) -> String {
                 }
             }
         }
+        if let Some(pick) = s.picks_up {
+            let limit = if pick.up_to == u32::MAX {
+                String::new()
+            } else {
+                format!(", up to {}", pick.up_to)
+            };
+            out += &format!(
+                "  {:<12}   each part picks up what waits in {}{limit}\n",
+                "", spec.conveyors[pick.from].name
+            );
+        }
+        if let Some(d) = s.drops_off {
+            out += &format!(
+                "  {:<12}   drops off what each part carries on {}\n",
+                "", spec.conveyors[d].name
+            );
+        }
         if !s.splits_into.is_empty() {
             let into: Vec<String> = s
                 .splits_into

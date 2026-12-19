@@ -128,7 +128,8 @@ The biggest difference is how the flowchart is drawn:
 | **Match** | A queue's `hold: { match: [other queues], by: attribute }` | One part from each goes on together, with the same attribute value when `by` is given; see [Holding parts](../objects/queues.md#holding-parts-hold) |
 | **TimeMeasureStart**, **TimeMeasureEnd** | A measure with `from` and `to` ([Measures](../definitions/measures.md)) | |
 | **Conveyor** (Process Modeling Library) | Conveyor | Length, speed and spacing; accumulating or not |
-| **Pickup**, **Dropoff**, **MoveTo** | Not yet | |
+| **Pickup**, **Dropoff** | A server's `picks_up` and `drops_off` | A part takes what waits in a queue as it starts at a server and leaves it on a queue at another: see [Picking up and dropping off](../objects/servers.md#picking-up-and-dropping-off) |
+| **MoveTo** | Not yet | |
 | `onEnter`, `onExit` actions | `sets` on a source, server or sink: attributes and variables from formulas | |
 
 ### Material handling and other libraries

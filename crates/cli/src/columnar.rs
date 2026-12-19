@@ -267,6 +267,7 @@ pub const EVENT_COLUMNS: &[(&str, Kind, bool)] = &[
     ("from", Kind::Text, true),
     ("to", Kind::Text, true),
     ("until", Kind::Double, true),
+    ("by", Kind::Int, true),
 ];
 
 /// Names as Parquet values, made once (cloning one is a reference count).
@@ -357,6 +358,7 @@ impl<W: Write + Send> ParquetEventLog<W> {
         const FROM: usize = 16;
         const TO: usize = 17;
         const UNTIL: usize = 18;
+        const BY: usize = 19;
 
         let n = &self.names;
         let node = |node: Node| match node {
@@ -458,6 +460,28 @@ impl<W: Write + Send> ParquetEventLog<W> {
                     row[TO] = n.conveyors[to].clone();
                 }
                 "gave_up"
+            }
+            E::PickedUp {
+                part: p,
+                by,
+                server,
+            } => {
+                row[PART] = part(p);
+                row[BY] = part(by);
+                row[SERVER] = n.servers[server].clone();
+                "picked_up"
+            }
+            E::DroppedOff {
+                part: p,
+                by,
+                conveyor,
+            } => {
+                row[PART] = part(p);
+                row[BY] = part(by);
+                if let Some(c) = conveyor {
+                    row[CONVEYOR] = n.conveyors[c].clone();
+                }
+                "dropped_off"
             }
             E::Lost { part: p, source } => {
                 row[PART] = part(p);

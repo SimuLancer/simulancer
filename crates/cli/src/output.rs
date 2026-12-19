@@ -491,6 +491,24 @@ impl<'a, W: Write> EventLog<'a, W> {
                 r#"{{"t":{t},"type":"gave_up","part":{part},"conveyor":"{}"}}"#,
                 s.conveyors[conveyor].name
             ),
+            TraceEvent::PickedUp { part, by, server } => writeln!(
+                self.out,
+                r#"{{"t":{t},"type":"picked_up","part":{part},"by":{by},"server":"{}"}}"#,
+                s.servers[server].name
+            ),
+            TraceEvent::DroppedOff {
+                part,
+                by,
+                conveyor: Some(conveyor),
+            } => writeln!(
+                self.out,
+                r#"{{"t":{t},"type":"dropped_off","part":{part},"by":{by},"conveyor":"{}"}}"#,
+                s.conveyors[conveyor].name
+            ),
+            TraceEvent::DroppedOff { part, by, .. } => writeln!(
+                self.out,
+                r#"{{"t":{t},"type":"dropped_off","part":{part},"by":{by}}}"#
+            ),
             TraceEvent::Lost { part, source } => writeln!(
                 self.out,
                 r#"{{"t":{t},"type":"lost","part":{part},"source":"{}"}}"#,

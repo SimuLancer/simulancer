@@ -694,6 +694,11 @@ function deleteConveyor(tree, name) {
   for (const [q, queue] of Object.entries(tree.queues || {})) {
     if (q !== name && queue?.on_give_up === name) setChange(`queues.${q}.on_give_up`, null);
   }
+  // Servers picking up from it or dropping off on it (#223).
+  for (const [sv, server] of Object.entries(tree.servers || {})) {
+    if (server?.picks_up?.from === name) setChange(`servers.${sv}.picks_up`, null);
+    if (server?.drops_off === name) setChange(`servers.${sv}.drops_off`, null);
+  }
   const toPath = `${sectionOf(tree, c.to)}.${c.to}.input`;
   const input = getAt(tree, toPath);
   if (input) {
@@ -823,6 +828,11 @@ function rename(section, oldName, newName) {
       // Queues send parts that give up to it.
       for (const [q, queue] of Object.entries(tree.queues || {})) {
         if (queue?.on_give_up === oldName) setChange(`queues.${q === oldName ? newName : q}.on_give_up`, newName);
+      }
+      // Servers pick up from it or drop off on it (#223).
+      for (const [sv, server] of Object.entries(tree.servers || {})) {
+        if (server?.picks_up?.from === oldName) setChange(`servers.${sv}.picks_up`, { ...server.picks_up, from: newName });
+        if (server?.drops_off === oldName) setChange(`servers.${sv}.drops_off`, newName);
       }
       // Routes name it as where they go: a list of `{ to }`, or part type -> connection.
       const routes = output?.routes;
@@ -2305,6 +2315,9 @@ function panel(tree) {
       const units = { ...node.needs };
       for (const [r, n] of Object.entries(node.takes || {})) units[r] = (units[r] || 0) + n;
       const failureCount = (node.failures || []).length;
+      // A pickup queue isn't one of its inputs, nor a drop-off queue an output (#223).
+      const ins = inputs.filter(n => n !== node.picks_up?.from);
+      const outs = outputs.filter(n => n !== node.drops_off);
       return el("div", {}, header,
         sec("process", "Process", { used: true, summary: joined(works, time && typeof time === "object" ? say("time by part type") : time) },
           kindField(tree, p),
@@ -2324,9 +2337,12 @@ function panel(tree) {
           summary: joined(node.schedule, failureCount && `${failureCount} failure${failureCount === 1 ? "" : "s"}`) },
           scheduleField(tree, `${p}.schedule`, "Works"),
           failures(tree, p)),
-        sec("flow", "Flow", { used: !!(node.input?.rule || node.output?.rule), summary: joined(ruleName("in", node.input), ruleName("out", node.output)) },
-          inputRule(tree, p, inputs),
-          outputRule(tree, p, outputs)),
+        sec("flow", "Flow", { used: !!(node.input?.rule || node.output?.rule || node.picks_up || node.drops_off),
+          summary: joined(ruleName("in", node.input), ruleName("out", node.output),
+            node.picks_up?.from && `picks up from ${node.picks_up.from}`, node.drops_off && `drops off on ${node.drops_off}`) },
+          inputRule(tree, p, ins),
+          outputRule(tree, p, outs),
+          carryFields(tree, p, node, inputs, outputs)),
         attributesSection("servers", node, setsField(tree, p, say("when a part is done, before it leaves")), signalsField(tree, p, say("when a part is done"))),
         costSection(p, timeRates(tree, node, node.batch ? "each batch" : "each slot")),
         energySection(tree, p, node, node.batch ? "each batch" : "each slot"));
@@ -2680,6 +2696,46 @@ function splitField(tree, p) {
     }, say("+ and into another type (one group)")) : null,
     entries.length > 1 ? el("div", { class: "hint" }, say("The parts of one split are a group: an assembly can bring them back together.")) : null,
     error ? el("div", { class: "message" }, error.message) : null);
+}
+
+/** Picking parts up from a queue into this one, and dropping them off on
+ *  another (#223): a bus and its riders. Only queues, and only when there's
+ *  another way in or out for the parts that carry them. */
+function carryFields(tree, p, node, inputs, outputs) {
+  const queues = Object.keys(tree.queues || {});
+  const pickable = inputs.filter(n => queues.includes(n));
+  const droppable = outputs.filter(n => queues.includes(n));
+  const pick = node.picks_up || null;
+  if (!pick && !node.drops_off && (pickable.length === 0 || inputs.length < 2) && (droppable.length === 0 || outputs.length < 2)) return null;
+  const pickPath = `${p}.picks_up`, dropPath = `${p}.drops_off`;
+  const field = (path, id, label, control, extra) => {
+    const error = errorFor(path);
+    return el("div", { class: `field${isChanged(path) ? " changed" : ""}${error ? " error" : ""}` },
+      el("label", { for: id }, label,
+        isChanged(path) ? el("button", { class: "reset", onclick: () => resetChange(path), title: "Back to the base model's value" }, "reset") : null),
+      control, extra,
+      error ? el("div", { class: "message" }, error.message) : null);
+  };
+  return el("div", {},
+    field(pickPath, "f-picks-up", say("Each part picks up, as it starts"),
+      el("div", { class: "row" },
+        el("select", { id: "f-picks-up", onchange: e => setChange(pickPath, e.target.value ? { ...(pick || {}), from: e.target.value } : null) },
+          el("option", { value: "", selected: !pick || null }, say("— (nothing)")),
+          ...pickable.map(n => el("option", { value: n, selected: n === pick?.from || null }, say(`what waits in ${n}`)))),
+        pick ? el("input", {
+          id: "f-picks-up-to", style: "max-width: 110px", inputmode: "numeric", placeholder: "no limit",
+          value: pick.up_to ?? "", "aria-label": say("Up to how many"), title: say("Up to how many"),
+          onchange: e => {
+            const raw = e.target.value.trim();
+            const { up_to: _, ...rest } = pick;
+            setChange(pickPath, raw === "" ? rest : { ...rest, up_to: /^\d+$/.test(raw) ? Number(raw) : raw });
+          },
+        }) : null),
+      el("div", { class: "hint" }, say("It takes what's there, up to the number, and carries it on: a bus and its riders. They don't count as its parts here."))),
+    field(dropPath, "f-drops-off", say("Drops off what it carries, when done"),
+      el("select", { id: "f-drops-off", onchange: e => setChange(dropPath, e.target.value || null) },
+        el("option", { value: "", selected: !node.drops_off || null }, say("— (keeps carrying it)")),
+        ...droppable.map(n => el("option", { value: n, selected: n === node.drops_off || null }, say(`onto ${n}`))))));
 }
 
 /** A queue's capacity: a whole number, or empty for no limit. */

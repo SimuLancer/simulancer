@@ -51,6 +51,8 @@ Machines, stations, desks and people that work on parts: a mill, a packing stati
 | `needs`, `takes`, `gives_back` | resource units | | [Resources](../definitions/resources.md) it holds while working, or that parts take here and carry on. |
 | `changeover` | a time, or one per change (`standard->premium: "8 min"`) | none | A setup when it starts a part of another type than the last. |
 | `splits_into` | `{ carton: 10 }`, `{ carton: { min: 8, max: 12 } }` or a discrete count; several types, like `{ passenger: 1, bag: 2 }` | | What each finished part becomes, like a pallet broken into cartons. |
+| `picks_up` | `{ from: riders, up_to: 40 }` | none | Each part, as it starts here, takes what waits in that queue and carries it on: a bus and its riders. See [below](#picking-up-and-dropping-off). |
+| `drops_off` | a queue out of the server | none | Where the parts it carries leave when it's done. |
 | `value_added` | `true` or `false` | `false` | Its processing adds value to the part (for the value-added results). |
 | `batch`, `assembles`, `makes`, `keeps_clock_of` | | | See [Batches and assembly](batches.md). |
 | `input`, `output` | [routing rules](routing.md) | | Needed with several ways in or out. |
@@ -83,6 +85,27 @@ failures:
 - **Repairs that need someone** (`needs: { technician: 1 }`): the repair holds those [resource](../definitions/resources.md) units for its downtime. If none is free (or the resource is off shift), the server stays down and the repair waits; the downtime starts when it gets them. A waiting repair goes before parts: no server takes those units while a repair waits for them. The resource's *busy* includes its repairs, so two machines down at once compete for one technician, and the number of technicians can be a decision. Units that walk between servers can't be sent to a repair yet.
 
 See [Breakdowns and repairs](../guides/failures.md) for choosing the distributions and reading the results.
+
+### Picking up and dropping off
+
+A part can carry others: a bus its riders, a cart the totes it collects on its round, a tug the trailers it hooks up. The server where they get on `picks_up` from a queue that ends there; each part that starts there takes what waits in it, up to `up_to` (no limit when it's left out), without waiting for more. The server where they get off `drops_off` on a queue that starts there: when a part is done there, what it carries goes onto that queue, in the order picked up, and the part goes on by its other ways out.
+
+```yaml
+servers:
+  stop_a: { process_time: "1 min", picks_up: { from: waiting, up_to: 40 } }
+  stop_b: { process_time: "10 min", drops_off: off }      # the drive, then the stop
+queues:
+  waiting: { from: riders, to: stop_a }                   # riders wait here for the bus
+  to_b:    { from: stop_a, to: stop_b }
+  to_a:    { from: stop_b, to: stop_a, starts_with: { bus: 1 } }
+  off:     { from: stop_b, to: gone }                     # where they get off
+```
+
+- **Not the server's parts:** the pickup queue isn't one of the server's ways in, so its parts don't take a slot or count toward an input rule, and the drop-off queue isn't one of its ways out, so routing never sends the carrier there. The carrier still needs another way in and out.
+- **The riders keep what's theirs:** their type, attributes, arrival time and the time-between [measures](../definitions/measures.md) running on them. Their wait in the pickup queue is that queue's waiting time; the ride counts in their time in system.
+- **A drop-off queue has no `capacity`,** since everyone gets off at once.
+- **What a carrier still carries when it reaches a sink leaves with it,** and counts as leaving there. When it's lost (scrapped, or giving up with nowhere to go), so is what it carries. A split's first part, or an assembly's new part, carries on what the part before it carried.
+- The event log says `picked_up` and `dropped_off`, with `by`, the part carrying it. The animation hides a rider while it rides.
 
 ## Results
 
@@ -137,6 +160,7 @@ servers:
 - **One process time for a batch or a kit:** batch and assembly servers take a single time, not one per part type. A formula reads the batch's or kit's first part.
 - **A formula's time is worked out as the part starts,** with the clock, the variables and the objects' state as they are then. The V-graph and the overload warning need one mean time, so they leave out a server whose time is a formula, as they do one with a time per part type.
 - **Standby,** switching a machine off after it's been idle a while, isn't modeled.
+- **A pickup takes what's there:** a carrier doesn't wait for riders to come, nor picks up from a queue it passes on a transport or conveyor. Riders get on and off with the carrier's processing; a time per rider goes in its process time as a [formula](../format.md#formulas) of the queue's length, read before they get on (`1 min + min(waiting.parts, 40) * 5 s`).
 
 **In other tools:**
 

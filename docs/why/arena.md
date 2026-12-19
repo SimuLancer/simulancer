@@ -77,7 +77,7 @@ The training figure is AnyLogic's published price for a public course, used as a
 ## What you give up
 
 - **3D.** Arena animates in 3D; SimuLancer in 2D.
-- **Some logic modules** (Pickup, Dropoff) and Arena's **SIMAN blocks**. Hold, Signal, Match and Search have a counterpart (a queue's `hold`, an object's `signals`, `hold: { match }` and an `order` by a formula), and so do global variables (`variables`), but there's no scripting language: the model language grows a step at a time as real models need it ([#103](https://github.com/SimuLancer/simulancer/issues/103)). Pull production needs none of it: kanban and CONWIP cards are resources the parts carry, as in the [Kanban line template](../guides/templates.md).
+- **Arena's SIMAN blocks.** Hold, Signal, Match, Search, Pickup and Dropoff have a counterpart (a queue's `hold`, an object's `signals`, `hold: { match }`, an `order` by a formula, a server's `picks_up` and `drops_off`), and so do global variables (`variables`), but there's no scripting language: the model language grows a step at a time as real models need it ([#103](https://github.com/SimuLancer/simulancer/issues/103)). Pull production needs none of it: kanban and CONWIP cards are resources the parts carry, as in the [Kanban line template](../guides/templates.md).
 - **Writing files** during a run. A model reads CSV files kept with the project, as observed data and as [tables](../definitions/data-files.md#tables-tables), when it loads.
 - **OptQuest's metaheuristic** for many decisions: SimuLancer searches up to six, from a wider look over their ranges, one step at a time ([Finding the best values](../methods/comparisons.md#finding-the-best-values)).
 - **Maturity.** Decades of users, courses, consultants and a textbook. SimuLancer is young, has one maintainer, and its model format can still change.
@@ -140,7 +140,7 @@ Most of what an Arena modeler knows carries over: entities flow through a networ
 | **Signal** | `signals:` on a source, server or sink | Sent for each part; `releases` on the hold is Signal's limit |
 | **Match** | A queue's `hold: { match: [other queues], by: attribute }` | One part from each goes on together, with the same attribute value when `by` is given; see [Holding parts](../objects/queues.md#holding-parts-hold) |
 | **Search** | A queue's `order: { lowest: "<formula>" }` or `{ highest: "<formula>" }` | Worked out as each part joins; a condition's highest puts the parts it holds for first |
-| Pickup, Dropoff | Not yet | Some cases fit a batch and a split, or a resource carried by parts, as in the [Kanban line template](../guides/templates.md) |
+| Pickup, Dropoff | A server's `picks_up` and `drops_off` | A part takes what waits in a queue as it starts at a server, up to a number, and leaves it on a queue at another: see [Picking up and dropping off](../objects/servers.md#picking-up-and-dropping-off). It doesn't wait for riders to come. |
 | Expression, Variable | Named distributions (`distributions:`) for an Expression that's a distribution several modules share; formulas on attributes and variables | |
 | ReadWrite | Partly | A model reads columns of CSV files kept with the project (`empirical(file: ...)`, `discrete(file: ...)`, `arrival_times`); it doesn't write files during a run, and results come out as files after it |
 

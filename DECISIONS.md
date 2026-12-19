@@ -1571,6 +1571,19 @@ A model's measures recorded a formula for each part (a tally) and its variables 
 - **Modeling page:** a *Measures* item in Definitions, editor on the right (the UI placement rule): kind, objects as pickers, part types as checkboxes, the condition as a formula field. Renaming an object, a part type or an attribute renames it in the measures; a measure can be renamed (key results follow). Scenario changes can now start a `measures` section.
 - **Left out:** a measure of any expression (Arena's Record of an expression, Simio's output statistics), the time between two points per visit when the stretch loops on itself in more complex ways, percentiles and maximums of custom times, counts per period, levels by part type, and a "share of parts" (a count over another count).
 
+## Pickup and Dropoff (2026-12-19, issue #223)
+
+The last two of #223's modules: a part that carries others and puts them down again, each keeping its own type, attributes and clocks (a bus and its riders, a milk run's totes).
+
+- **Riders aren't copied into the carrier.** Parts are copied by value all through the engine (a `Part` is `Copy`), so a list inside one would have made every copy allocate. The engine keeps a map from a carrier's id to what it carries instead; ids don't change while a part lives, so preemption, blocking and batches need nothing new. A split's first part, or an assembly's new part, takes the map entry over.
+- **On servers, at the edges of processing:** `picks_up: { from, up_to }` when a part starts at a server, `drops_off: <queue>` when it's done at one. Both are queues touching the server (the pickup one ends there, the drop-off one starts there) so the diagram shows where riders wait and where they go, and neither is one of the server's ways in or out: riders don't take its slots, count toward its input rule or get routed. A queue the carrier passes on its way (pick up from a stop it doesn't stop at) isn't modeled: the carrier would need to stop, which is what a server is.
+- **It takes what's there, up to the number,** and doesn't wait for more: a bus leaves on time. Waiting to fill up is a queue `hold` on the carrier, or a later option. The pickup comes after the process time is set, so a formula can read the riders waiting (`1 min + min(waiting.parts, 40) * 5 s`); there's no count of riders on board in formulas yet.
+- **A drop-off queue has no `capacity`:** everyone gets off at once, and a full queue would leave riders nowhere. Checked when the model loads.
+- **What's left on board at a sink leaves with the carrier,** and when the carrier is lost (scrapped, gave up with nowhere to go) its riders are lost too, with a `dropped_off` event without a queue. In both cases the counts stay whole: riders on board count as in the system.
+- **The log and the animation:** `picked_up` and `dropped_off` with `by` (a new `by` column in `events.parquet`, at the end so older readers by name still work). The animation hides a rider while it rides; drawing riders on their carrier (a bus with heads in the windows) would need a per-look place for them, like a vehicle's `load`, and waits for a template that needs it.
+- **Checks follow the riders:** the part types that reach an object (`types_at`) send what's picked up to every drop-off queue in the model, since any carrier could reach any drop-off. The overload warning leaves riders out (they don't use the pickup server) and doesn't know what comes out of a drop-off queue, so it never warns there.
+- **Not done:** a template (a shuttle or a milk run fits the concept templates; the user's call), picking up from or dropping off on a transport, and a carrier's riders as a result of their own (seats used per trip).
+
 ## Match and Search (2026-12-10, issue #223)
 
 The Arena page listed four logic modules with no counterpart. Two are here; Pickup and Dropoff aren't yet.
