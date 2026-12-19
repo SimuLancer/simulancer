@@ -9,9 +9,9 @@ use simulancer_engine::spec::{
     Arrivals, Attribute, BatchWait, CapacityProfile, Changeover, ConnectionKind, Conveyor, Count,
     Distribution, Experiment, Expr, Failure, FailureClock, Fleet, Hold, InputRule, LookupKey,
     MAX_ATTRIBUTES, MAX_CARRIED, MAX_TIMED, Match, Measure, MeasureKind, Node, OnFailure,
-    OrderQuantity, PacedLine, PartCosts, PartFilter, PerType, Place, QueueOrder, ReplayRows,
-    Resource, Restock, Routing, Schedule, Server, ServerKind, SetTarget, Sink, Source, Spec,
-    Timing, Uptime, Variable, Walks, WhenBlocked,
+    OrderQuantity, PacedLine, PartCosts, PartFilter, PerType, PickUp, Place, QueueOrder,
+    ReplayRows, Resource, Restock, Routing, Schedule, Server, ServerKind, SetTarget, Sink, Source,
+    Spec, Timing, Uptime, Variable, Walks, WhenBlocked,
 };
 
 use crate::ThroughputPer;
@@ -1142,6 +1142,116 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             None => Some(None),
             Some(c) => b.changeover(name, c, &types).map(Some),
         };
+        // Pickup and drop-off (#223): queues that aren't inputs or outputs.
+        let queue_index = |q: &str| {
+            raw.queues
+                .0
+                .iter()
+                .position(|(n, _)| n.value == q)
+                .map(|k| (raw.conveyors.0.len() + k, &raw.queues.0[k].1))
+        };
+        let queue_names: Vec<&str> = raw.queues.0.iter().map(|(n, _)| n.value.as_str()).collect();
+        let mut inputs_here = server_inputs[i].clone();
+        let mut outputs_here = server_outputs[i].clone();
+        let mut carrying_ok = true;
+        let picks_up = s.picks_up.as_ref().and_then(|p| {
+            let from = &p.value.from;
+            let Some((index, _)) = queue_index(&from.value) else {
+                b.error(
+                    from,
+                    format!(
+                        "`picks_up` takes parts from a queue, and `{}` isn't one{}",
+                        from.value,
+                        crate::messages::did_you_mean(&from.value, &queue_names)
+                            .map(|q| format!(": did you mean `{q}`?"))
+                            .unwrap_or_default()
+                    ),
+                );
+                carrying_ok = false;
+                return None;
+            };
+            if !inputs_here.contains(&index) {
+                b.error(
+                    from,
+                    format!(
+                        "server `{}` picks up from queue `{}`, so the queue has to end there (`to: {}`)",
+                        name.value, from.value, name.value
+                    ),
+                );
+                carrying_ok = false;
+                return None;
+            }
+            inputs_here.retain(|&c| c != index);
+            if endpoints_ok && inputs_here.is_empty() {
+                b.error(
+                    name,
+                    format!(
+                        "server `{}` picks up from `{}`, so the parts that carry them need another way in",
+                        name.value, from.value
+                    ),
+                );
+                carrying_ok = false;
+            }
+            let up_to = match &p.value.up_to {
+                Some(n) if n.value == 0 => {
+                    b.error(n, "`up_to` is the most a part carries: at least 1".to_string());
+                    carrying_ok = false;
+                    0
+                }
+                Some(n) => n.value,
+                None => u32::MAX,
+            };
+            Some(PickUp { from: index, up_to })
+        });
+        let drops_off = s.drops_off.as_ref().and_then(|d| {
+            let Some((index, queue)) = queue_index(&d.value) else {
+                b.error(
+                    d,
+                    format!(
+                        "`drops_off` names a queue, and `{}` isn't one{}",
+                        d.value,
+                        crate::messages::did_you_mean(&d.value, &queue_names)
+                            .map(|q| format!(": did you mean `{q}`?"))
+                            .unwrap_or_default()
+                    ),
+                );
+                carrying_ok = false;
+                return None;
+            };
+            if !outputs_here.contains(&index) {
+                b.error(
+                    d,
+                    format!(
+                        "server `{}` drops parts off on queue `{}`, so the queue has to start there (`from: {}`)",
+                        name.value, d.value, name.value
+                    ),
+                );
+                carrying_ok = false;
+                return None;
+            }
+            if queue.capacity.is_some() {
+                b.error(
+                    d,
+                    format!(
+                        "queue `{}` takes what server `{}` drops off, all at once, so it can't have a `capacity`",
+                        d.value, name.value
+                    ),
+                );
+                carrying_ok = false;
+            }
+            outputs_here.retain(|&c| c != index);
+            if endpoints_ok && outputs_here.is_empty() {
+                b.error(
+                    name,
+                    format!(
+                        "server `{}` drops parts off on `{}`, so the parts that carried them need another way out",
+                        name.value, d.value
+                    ),
+                );
+                carrying_ok = false;
+            }
+            Some(index)
+        });
         // A group kit takes its group's parts whatever their order (#321).
         let group_kit = matches!(
             s.assembles.as_ref().map(|a| &a.value),
@@ -1149,10 +1259,10 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         );
         let input = endpoints_ok
             .then(|| {
-                if group_kit && s.input.is_none() && server_inputs[i].len() > 1 {
-                    Some((server_inputs[i].clone(), InputRule::FirstCome))
+                if group_kit && s.input.is_none() && inputs_here.len() > 1 {
+                    Some((inputs_here.clone(), InputRule::FirstCome))
                 } else {
-                    b.input_rule(name, &s.input, &server_inputs[i], &conveyor_names, &names)
+                    b.input_rule(name, &s.input, &inputs_here, &conveyor_names, &names)
                 }
             })
             .flatten();
@@ -1163,7 +1273,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                     name,
                     "server",
                     &s.output,
-                    &server_outputs[i],
+                    &outputs_here,
                     &conveyor_names,
                     &types,
                     &names,
@@ -1183,6 +1293,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             Some(changeover),
             Some(sets),
             Some(batch_wait),
+            true,
         ) = (
             capacity,
             process_time,
@@ -1196,6 +1307,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             changeover,
             sets,
             batch_wait,
+            carrying_ok,
         ) {
             servers.push(Server {
                 name: name.value.clone(),
@@ -1218,6 +1330,8 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                 routing,
                 sets,
                 signals: b.signals_sent(&s.signals, &signal_names),
+                picks_up,
+                drops_off,
             });
         }
     }

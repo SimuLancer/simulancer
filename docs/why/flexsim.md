@@ -126,7 +126,8 @@ The biggest difference is where parts wait:
 | MTBF/MTTR | `failures` | `uptime` and `downtime` distributions; `counts: busy_time`, `clock_time` or `parts` (every N items); `on_failure: resume` or `restart` |
 | **MultiProcessor** | Servers in a row | One server per operation |
 | **Combiner** (batch) | `batch` | Processed together, then leave one by one |
-| **Combiner** (join, pack) | Assembly (`assembles`, `makes`) | A kit of given types becomes one new part. No container to unpack again |
+| **Combiner** (join) | Assembly (`assembles`, `makes`) | A kit of given types becomes one new part |
+| **Combiner** (pack) + **Separator** (unpack) | A server's `picks_up`, another's `drops_off` | A part takes what waits in a queue and carries it, each item keeping its own type and times, until it drops them off: see [Picking up and dropping off](../objects/servers.md#picking-up-and-dropping-off). It takes what's there, without waiting to fill up |
 | **Separator** (split, unpack) | `splits_into` | Each finished part becomes N parts of another type |
 | **Sink** | Sink | Throughput and time in system per sink, and per part type |
 | **Conveyor** (accumulating) | Conveyor | Length, speed and spacing; parts queue at the end |

@@ -856,6 +856,20 @@ b.wait("return document.getElementById('f-split-type-1') === null", 10)
 for _ in range(3):
     b.js("document.getElementById('undo').click()")
 b.wait("return document.getElementById('f-split-add') !== null && document.getElementById('f-split-type-1') === null", 10)
+# Picking up from a queue (#223): offered where a server has two ways in,
+# and taken out of its inputs.
+click_obj("pick")
+b.wait(f"return {section('flow')} !== null", 10)
+b.js(f"{section('flow')}.open = true")
+b.wait("return document.getElementById('f-picks-up') !== null", 10)
+check(b.js("return [...document.getElementById('f-picks-up').options].map(o => o.value)") == ["", "shelves", "backlog"], "the queues pick can pick up from")
+set_value("f-picks-up", "backlog")
+b.wait(f"return document.getElementById('f-picks-up-to') !== null && {section('flow')}.querySelector('summary').textContent.includes('picks up from backlog')", 10)
+set_value("f-picks-up-to", "4")
+b.wait("return document.getElementById('f-picks-up-to')?.value === '4'", 10)
+for _ in range(2):
+    b.js("document.getElementById('undo').click()")
+b.wait("return document.getElementById('f-picks-up')?.value === '' && document.getElementById('f-picks-up-to') === null", 10)
 
 # --- Queues: a capacity, no length; dragging redraws them without changing the model.
 b.go(url + "/modeling?project=bank-branch")

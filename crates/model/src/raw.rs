@@ -357,6 +357,15 @@ pub enum RawCreates {
     List(Vec<String>),
 }
 
+/// `picks_up: { from: riders, up_to: 40 }` (#223).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RawPickUp {
+    pub from: Spanned<String>,
+    /// The most a part carries; no limit when absent.
+    pub up_to: Option<Spanned<u32>>,
+}
+
 /// What an assembly collects: a recipe, or a word (`group`).
 #[derive(Debug)]
 pub enum RawAssembles {
@@ -673,6 +682,10 @@ pub struct RawServer {
     /// Its processing adds value (for the value-added time results).
     #[serde(default)]
     pub value_added: bool,
+    /// Each part picks up what waits in a queue as its processing starts (#223).
+    pub picks_up: Option<Spanned<RawPickUp>>,
+    /// The queue the parts it carries leave by (#223).
+    pub drops_off: Option<Spanned<String>>,
     /// Cost rates per unit of capacity.
     pub cost: Option<RawCost>,
     /// Power per state, per unit of capacity.

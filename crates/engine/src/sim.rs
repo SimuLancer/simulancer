@@ -726,6 +726,8 @@ struct Sim<'a, O: Observer> {
     end: SimTime,
     events: EventList,
     next_part: PartId,
+    /// Parts carried by others (#223), by the id of the part carrying them.
+    riders: std::collections::HashMap<PartId, Vec<Part>>,
     /// What a part's attributes start as.
     default_attributes: [f64; MAX_ATTRIBUTES],
     /// Per resource: its place in `Part::carrying`, if parts carry it.
@@ -944,6 +946,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             end: experiment.warmup + experiment.run_length,
             events: EventList::default(),
             next_part: 0,
+            riders: std::collections::HashMap::new(),
             carried: {
                 let taken = |r: usize| {
                     spec.servers
@@ -2549,6 +2552,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             None => {
                 self.totals.lost += 1;
                 self.give_back(&mut gone, None);
+                self.lose_riders(gone.id);
             }
         }
         if at == 0 {
@@ -3761,6 +3765,14 @@ impl<'a, O: Observer> Sim<'a, O> {
                     };
                     self.next_part += 1;
                     self.totals.assembled += 1;
+                    // What its components carried, it carries (#223).
+                    let riders: Vec<Part> = staged
+                        .iter()
+                        .flat_map(|p| self.riders.remove(&p.id).unwrap_or_default())
+                        .collect();
+                    if !riders.is_empty() {
+                        self.riders.insert(part.id, riders);
+                    }
                     self.observer.record(
                         self.now,
                         TraceEvent::Assembled {
@@ -3811,6 +3823,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         let total_with_walk = walk + total;
         for (i, mut part) in parts.into_iter().enumerate() {
             self.take_carried(server, &mut part);
+            self.pick_up(server, part.id);
             let s = &mut self.servers[server];
             let slot = s.idle_slot().expect("caller checked for free slots");
             s.set_up_for[slot] = Some(entity);
@@ -4035,6 +4048,9 @@ impl<'a, O: Observer> Sim<'a, O> {
                     ))
             }
         };
+        // Riders get on once the time is known, so a formula can count
+        // them as they wait (`waiting.parts`).
+        self.pick_up(server, part.id);
         // Units that walk come first; the part waits for them in its slot.
         let walk = if holds {
             self.walk_to(server, slot)
@@ -4152,6 +4168,9 @@ impl<'a, O: Observer> Sim<'a, O> {
         if !gives_back.is_empty() {
             self.give_back(&mut part, Some(gives_back));
         }
+        if let Some(queue) = spec.drops_off {
+            self.drop_off(part.id, queue);
+        }
         // A split part becomes several, which leave one by one, keeping the
         // time the original arrived and its attributes.
         let part = match spec.splits_into.as_slice() {
@@ -4207,8 +4226,12 @@ impl<'a, O: Observer> Sim<'a, O> {
                 let mut first = children
                     .pop_front()
                     .expect("validated: splits make at least one part");
-                // The first part made carries what the split part carried.
+                // The first part made carries what the split part carried,
+                // parts picked up too (#223).
                 first.carrying = part.carrying;
+                if let Some(riders) = self.riders.remove(&part.id) {
+                    self.riders.insert(first.id, riders);
+                }
                 self.servers[server].split_rest[slot] = children;
                 first
             }
@@ -4451,6 +4474,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             st.slot_generation[slot] += 1; // cancel its ProcessDone
             st.scrapped += 1;
             self.totals.lost += 1;
+            self.lose_riders(part.id);
             self.observer.record(
                 self.now,
                 TraceEvent::Scrapped {
@@ -4501,9 +4525,76 @@ impl<'a, O: Observer> Sim<'a, O> {
 
     // --- Sinks ---
 
+    /// A part starting its processing at `server` takes what waits in the
+    /// server's pickup queue, up to its limit (#223).
+    fn pick_up(&mut self, server: usize, by: PartId) {
+        let Some(pick) = self.spec.servers[server].picks_up else {
+            return;
+        };
+        let mut carried = self.riders.get(&by).map_or(0, Vec::len);
+        let mut took = false;
+        while (carried as u64) < u64::from(pick.up_to)
+            && !self.conveyors[pick.from].belt.is_empty()
+            && self.head_may_go(pick.from)
+        {
+            let rider = self.take_head(pick.from);
+            self.observer.record(
+                self.now,
+                TraceEvent::PickedUp {
+                    part: rider.id,
+                    by,
+                    server,
+                },
+            );
+            self.riders.entry(by).or_default().push(rider);
+            carried += 1;
+            took = true;
+        }
+        if took {
+            self.after_departure(pick.from);
+        }
+    }
+
+    /// Everything `by` carries leaves by `queue`, in the order picked up (#223).
+    fn drop_off(&mut self, by: PartId, queue: usize) {
+        for rider in self.riders.remove(&by).unwrap_or_default() {
+            self.observer.record(
+                self.now,
+                TraceEvent::DroppedOff {
+                    part: rider.id,
+                    by,
+                    conveyor: Some(queue),
+                },
+            );
+            let entered = self.try_enter(queue, rider);
+            debug_assert!(entered, "validated: a drop-off queue has no capacity limit");
+        }
+    }
+
+    /// The part carrying them left the model lost: so do they (#223).
+    fn lose_riders(&mut self, by: PartId) {
+        for mut rider in self.riders.remove(&by).unwrap_or_default() {
+            self.totals.lost += 1;
+            self.observer.record(
+                self.now,
+                TraceEvent::DroppedOff {
+                    part: rider.id,
+                    by,
+                    conveyor: None,
+                },
+            );
+            self.give_back(&mut rider, None);
+            self.lose_riders(rider.id);
+        }
+    }
+
     fn exit(&mut self, sink: usize, mut part: Part) {
         // Validation rules this out; give back anything still carried anyway.
         self.give_back(&mut part, None);
+        // Parts it still carries leave with it (#223).
+        for rider in self.riders.remove(&part.id).unwrap_or_default() {
+            self.exit(sink, rider);
+        }
         self.sink_exited[sink] += 1;
         self.totals.exited += 1;
         let time = (self.now - part.created).as_secs_f64();
@@ -4878,7 +4969,8 @@ impl<'a, O: Observer> Sim<'a, O> {
                 .flat_map(|s| &s.slots)
                 .filter(|s| !matches!(s, Slot::Idle))
                 .count()
-            + self.conveyors.iter().map(|c| c.occupancy()).sum::<usize>();
+            + self.conveyors.iter().map(|c| c.occupancy()).sum::<usize>()
+            + self.riders.values().map(Vec::len).sum::<usize>();
         ReplicationResult {
             replication: self.replication,
             measured: self.spec.experiment.run_length.as_secs_f64(),

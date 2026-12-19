@@ -124,6 +124,21 @@ pub enum TraceEvent {
         part: PartId,
         server: usize,
     },
+    /// Taken from a queue by a part starting its processing at `server`,
+    /// which carries it on (#223).
+    PickedUp {
+        part: PartId,
+        by: PartId,
+        server: usize,
+    },
+    /// Put down by the part that carried it: onto `conveyor`, which it
+    /// enters next; `None` when the part carrying it left the model lost
+    /// (scrapped, or gave up waiting), and it's lost too.
+    DroppedOff {
+        part: PartId,
+        by: PartId,
+        conveyor: Option<usize>,
+    },
     /// A new part made from a complete kit; it starts processing next.
     Assembled {
         part: PartId,

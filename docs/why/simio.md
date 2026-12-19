@@ -122,7 +122,7 @@ The biggest difference is where parts wait:
 | Server: changeover logic | `changeover` | One setup time for any change of part type, or one per change (`standard->premium: "8 min"`), like a changeover matrix |
 | Server: reliability logic | `failures` | Calendar-time-based is `counts: clock_time`; processing-time-based is `counts: busy_time`; count-based is `counts: parts` |
 | Server: task sequences | Not yet | |
-| **Combiner** | Assembly (`assembles`, `makes`) | A kit of given types becomes one new part. The parts in it are gone: there's no batch to split again. To match members by attribute, a queue's `hold: { match, by }` lets parts on together ([Holding parts](../objects/queues.md#holding-parts-hold)) |
+| **Combiner** | Assembly (`assembles`, `makes`) | A kit of given types becomes one new part. The parts in it are gone; to carry parts and let them go again, a server's `picks_up` and another's `drops_off` ([Picking up and dropping off](../objects/servers.md#picking-up-and-dropping-off)). To match members by attribute, a queue's `hold: { match, by }` lets parts on together ([Holding parts](../objects/queues.md#holding-parts-hold)) |
 | **Combiner** + **Separator** (split batch) | `batch` | Processed together, then leave one by one |
 | **Separator** (make copies) | `splits_into` | Each finished part becomes N parts of another type |
 | **Sink** | Sink | Throughput and time in system per sink, and per part type |

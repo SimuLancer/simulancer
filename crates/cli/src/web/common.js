@@ -832,6 +832,19 @@ class Replay {
         s.busy.push(e.part);
         break;
       }
+      case "picked_up":
+        // Taken from its queue by a part starting at the server: it rides
+        // along unseen until dropped off (#223).
+        this.leave(e.part, e.server, e.t);
+        break;
+      case "dropped_off":
+        // Onto a queue, which it enters next; with no queue, lost with the
+        // part that carried it.
+        if (!e.conveyor) {
+          this.lost++;
+          this.types.delete(e.part);
+        }
+        break;
       case "collected":
         this.leave(e.part, e.server, e.t);
         this.servers[e.server].waiting.push(e.part);

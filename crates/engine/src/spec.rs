@@ -718,6 +718,21 @@ pub struct Server {
     pub sets: Vec<(SetTarget, Expr)>,
     /// Signals sent when a part's processing finishes, after `sets`.
     pub signals: Vec<usize>,
+    /// Each part, as its processing starts, takes the parts waiting in a
+    /// queue that ends here, up to a number, and carries them on (#223):
+    /// a bus collecting riders. Not one of `inputs`.
+    pub picks_up: Option<PickUp>,
+    /// When a part's processing finishes, the parts it carries leave here by
+    /// this queue (#223), not one of `outputs`; the part itself goes on.
+    pub drops_off: Option<usize>,
+}
+
+/// Where a server's parts pick up others, and how many each carries at most.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PickUp {
+    /// A queue that ends at the server (an index into [`Spec::conveyors`]).
+    pub from: usize,
+    pub up_to: u32,
 }
 
 /// Which part types can get to each object (indexed by object, then by
@@ -810,6 +825,24 @@ impl Spec {
                 }
                 for c in next {
                     at.conveyors[c][e] = true;
+                    // Parts picked up ride on, and leave by a drop-off (#223).
+                    if self.picked_from(c) {
+                        for d in self.servers.iter().filter_map(|s| s.drops_off) {
+                            if !at.conveyors[d][e] {
+                                at.conveyors[d][e] = true;
+                                let seen = match self.conveyors[d].to {
+                                    Node::Server(s) => &mut at.servers[s][e],
+                                    Node::Sink(s) => &mut at.sinks[s][e],
+                                    Node::Source(_) => continue,
+                                };
+                                if !*seen {
+                                    *seen = true;
+                                    stack.push((self.conveyors[d].to, e));
+                                }
+                            }
+                        }
+                        continue;
+                    }
                     let seen = match self.conveyors[c].to {
                         Node::Server(s) => &mut at.servers[s][e],
                         Node::Sink(s) => &mut at.sinks[s][e],
@@ -823,6 +856,15 @@ impl Spec {
             }
         }
         at
+    }
+}
+
+impl Spec {
+    /// Whether a server picks up parts from this queue (#223).
+    pub fn picked_from(&self, conveyor: usize) -> bool {
+        self.servers
+            .iter()
+            .any(|s| s.picks_up.is_some_and(|p| p.from == conveyor))
     }
 }
 
