@@ -576,7 +576,7 @@ The decision on #103 (2026-11-28) was to grow the model language a step at a tim
   - `{ signal, releases }` keeps parts until a signal, which lets go the parts waiting then (`releases` at most, all by default). Parts that get on later wait for the next one, as in Arena's Hold/Signal with a limit.
   - `{ until }` keeps them while a condition on the variables is false.
   - In the engine, a queue's head counts as at the end only when its gate is open. Releasing a queue *kicks* it: a head already at the end goes to the next object as if it had just arrived. A part that gives up from among the released ones takes one release with it.
-  - The condition is checked again only when a variable changes, which is why it can't read `now`, attributes or draws (rejected when the model loads).
+  - The condition is checked again only when a variable changes, which is why it couldn't read `now`, attributes or draws (rejected when the model loads). Since #309 it reads the clock and the front part too: see the next section.
 - **No scripting language, still.** Search, Match and Pickup/Dropoff aren't covered. The Arena and Simio maps say so, and the why page's two rows stay *partial*.
 - **In the UI** (the placement rule):
   - *Variables* is a definition (the model names them): starting values, rename (rewrites the formulas and `sets` that use it) and remove.
@@ -584,6 +584,16 @@ The decision on #103 (2026-11-28) was to grow the model language a step at a tim
   - A queue's *Holds parts* field picks no hold, a signal (its name, how many each lets go, and the object that sends it) or a condition.
   - Objects show *Sends a signal* once the model holds a queue for one.
 - **Results don't change** for models without these keys: every pinned result is the same.
+
+## The time of day, `if`, and held queues that read the clock (2026-12-16, issue #309)
+
+Found by the templates: rules like "the fast track is open 08:00-20:00" worked only in one-day runs, since `now` counts from the start and formulas had nothing to get the time of day from it.
+
+- **Words, not a calendar.** `time_of_day` (a time, `mod(now, 1 d)`) and `weekday` (1 for Monday to 7, with `mon` ... `sun` as those numbers) follow the clock schedules already use: the run starts on a Monday at 00:00. Times of day are written as on schedules, `08:30`. Built in the parser from `now` and new functions, so the engine knows no calendar of its own.
+- **Functions:** `if(condition, a, b)`, `min`, `max`, `floor`, `mod`. `if` evaluates only the side it picks, so a draw on the other side doesn't use the stream. `floor` takes plain numbers only (`floor(now / 1 d)`); `mod` gives a remainder in `[0, b)`, a hair under `b` counted as 0 (times are whole microseconds).
+- **Reserved:** these words, the functions and the day names can't name an attribute or a variable. No model in the repository used one.
+- **A held queue's `until`** reads what a route's condition reads (variables, the clock, the front part's attributes, type and table values), still no draws. A condition that reads only variables keeps its cached gate, checked when a variable changes. One that reads the clock or the part (`Gate::Live`) is worked out whenever someone asks whether the head may go. A clock condition can come true with nothing else happening, so while a part waits at a closed one the queue looks again at every whole minute (`Event::HoldCheck`): a condition on a time like `08:00` opens at that moment, one on `now > 90 s` within the minute. Exact opening times would need solving the formula for the clock; a minute is finer than any rule the templates had.
+- **Results don't change** for models without these words: every pinned result is the same.
 
 ## Benchmark, and sampling only what changed (2026-11-27, issue #100)
 

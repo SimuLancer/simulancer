@@ -381,7 +381,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             (None, None) => Some(None),
             // A match with errors: they were reported with the match.
             (Some(h), None) if h.value.matches.is_some() => None,
-            (Some(h), None) => b.hold(name, h, &signal_names, &variable_names).map(|hold| {
+            (Some(h), None) => b.hold(name, h, &signal_names, &names).map(|hold| {
                 if let Hold::Signal { signal, .. } = hold {
                     awaited[signal] = true;
                 }
@@ -1268,54 +1268,30 @@ fn column_name(header: &str) -> (&str, Option<&str>) {
 
 /// Whether a formula draws at random.
 fn draws(e: &Expr) -> bool {
-    match e {
-        Expr::Draw { .. } => true,
-        Expr::Neg(x) | Expr::Not(x) => draws(x),
-        Expr::Binary(_, a, b) => draws(a) || draws(b),
-        Expr::Value(_)
-        | Expr::Seconds(_)
-        | Expr::Attribute(_)
-        | Expr::Variable(_)
-        | Expr::Now
-        | Expr::IsType(_)
-        | Expr::Lookup { .. } => false,
-    }
+    e.any(&mut |x| matches!(x, Expr::Draw { .. }))
 }
 
 /// Whether a formula reads a part: its attributes, its type or a table value.
 fn reads_a_part(e: &Expr) -> bool {
-    match e {
-        Expr::Attribute(_) | Expr::IsType(_) | Expr::Lookup { .. } => true,
-        Expr::Neg(x) | Expr::Not(x) => reads_a_part(x),
-        Expr::Binary(_, a, b) => reads_a_part(a) || reads_a_part(b),
-        Expr::Value(_) | Expr::Seconds(_) | Expr::Variable(_) | Expr::Now | Expr::Draw { .. } => {
-            false
-        }
-    }
+    e.any(&mut |x| {
+        matches!(
+            x,
+            Expr::Attribute(_) | Expr::IsType(_) | Expr::Lookup { .. }
+        )
+    })
 }
 
 fn reads_now(e: &Expr) -> bool {
-    match e {
-        Expr::Now => true,
-        Expr::Neg(x) | Expr::Not(x) => reads_now(x),
-        Expr::Binary(_, a, b) => reads_now(a) || reads_now(b),
-        _ => false,
-    }
+    e.any(&mut |x| matches!(x, Expr::Now))
 }
 
 /// The formula with each read of an object's parts (a variable at
 /// `variables + i`) renumbered by `to(i)`.
 fn remap_counts(e: &Expr, variables: usize, to: &mut dyn FnMut(usize) -> usize) -> Expr {
-    match e {
-        Expr::Variable(v) if *v >= variables => Expr::Variable(to(v - variables)),
-        Expr::Neg(x) => Expr::Neg(Box::new(remap_counts(x, variables, to))),
-        Expr::Not(x) => Expr::Not(Box::new(remap_counts(x, variables, to))),
-        Expr::Binary(op, a, b) => {
-            let a = remap_counts(a, variables, to);
-            Expr::Binary(*op, Box::new(a), Box::new(remap_counts(b, variables, to)))
-        }
-        other => other.clone(),
-    }
+    e.map(&mut |x| match x {
+        Expr::Variable(v) if *v >= variables => Some(Expr::Variable(to(v - variables))),
+        _ => None,
+    })
 }
 
 /// The `cost:` of each object: only the rates that apply to it, each a
@@ -3034,13 +3010,14 @@ impl Builder<'_> {
         (matches, matched)
     }
 
-    /// A queue's `hold`: until a signal, or until a condition on the variables.
+    /// A queue's `hold`: until a signal, or until a condition (on the
+    /// variables, the clock and the part at the front).
     fn hold(
         &mut self,
         name: &Spanned<String>,
         raw: &Spanned<raw::RawHold>,
         signals: &[String],
-        variables: &[&str],
+        names: &Names,
     ) -> Option<Hold> {
         let h = &raw.value;
         match (&h.signal, &h.until) {
@@ -3079,25 +3056,32 @@ impl Builder<'_> {
                     self.error(r, "`releases` goes with `signal`, not with `until`".into());
                     return None;
                 }
-                let names = Names {
-                    attributes: &[],
-                    entities: &[],
-                    variables,
-                    tables: &[],
-                    counts: &[],
-                };
-                match formula::parse(&until.value, &names) {
-                    Ok((expr, _)) if only_variables(&expr) => Some(Hold::Condition(expr)),
-                    Ok(_) => {
+                match formula::parse(&until.value, names) {
+                    Ok((expr, formula::Kind::Truth)) if !draws(&expr) => {
+                        Some(Hold::Condition(expr))
+                    }
+                    Ok((_, formula::Kind::Truth)) => {
                         self.error(
                             until,
                             format!(
-                                "queue `{}` holds until a condition on the model's variables; `now` and random draws can't be in it, since it's checked only when a variable changes",
+                                "queue `{}` holds until a condition, which can't draw at random: it's checked again and again",
                                 name.value
                             ),
                         );
                         None
                     }
+                    Ok((_, kind)) => {
+                        self.error(
+                            until,
+                            format!(
+                                "queue `{}` holds until a condition, like `free > 0`, not {}",
+                                name.value,
+                                kind.describe()
+                            ),
+                        );
+                        None
+                    }
+
                     Err(message) => {
                         self.error(until, message);
                         None
@@ -4973,21 +4957,6 @@ fn observations(
         });
     }
     (out, diagnostics)
-}
-
-/// Whether a formula reads only the model's variables and numbers: no
-/// clock, no random draws (a held queue's condition).
-fn only_variables(expr: &Expr) -> bool {
-    match expr {
-        Expr::Value(_) | Expr::Seconds(_) | Expr::Variable(_) => true,
-        Expr::Attribute(_)
-        | Expr::Now
-        | Expr::Draw { .. }
-        | Expr::IsType(_)
-        | Expr::Lookup { .. } => false,
-        Expr::Neg(x) | Expr::Not(x) => only_variables(x),
-        Expr::Binary(_, a, b) => only_variables(a) && only_variables(b),
-    }
 }
 
 /// A name as names are written: a letter or `_`, then letters, digits, `_` or `-`.

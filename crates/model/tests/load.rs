@@ -1343,7 +1343,7 @@ fn variables_signals_and_holds_are_checked() {
         found.iter().any(|(_, m)| m.contains("give one of them")),
         "{found:?}"
     );
-    // A condition reads variables only, without the clock.
+    // A condition reads variables, the clock and the front part, but draws nothing.
     let until = |c: &str| {
         replace(
             &replace(
@@ -1356,7 +1356,14 @@ fn variables_signals_and_holds_are_checked() {
         )
     };
     assert!(load_str(&until("finished < 10")).is_ok());
-    assert_one_error(&until("now < 10 h"), "hold:", "`now` and random draws");
+    assert!(load_str(&until("now < 10 h")).is_ok());
+    assert!(load_str(&until("time_of_day >= 08:00 or weekday >= sat")).is_ok());
+    assert_one_error(
+        &until("finished < uniform(1, 10)"),
+        "hold:",
+        "can't draw at random",
+    );
+    assert_one_error(&until("finished + 1"), "hold:", "not a plain number");
     assert_one_error(
         &until("left < 10"),
         "hold:",
