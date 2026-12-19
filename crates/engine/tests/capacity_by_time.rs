@@ -307,3 +307,87 @@ fn capacity_errors() {
         .contains("there are only 2")
     );
 }
+
+/// Breaks taken in turn (#315): the units go one after the other, so the
+/// headcount stays a plain number and one is always on duty.
+mod breaks {
+    use simulancer_engine::{NoTrace, SimTime, simulate};
+
+    fn yaml(clerks: &str, breaks: &str) -> String {
+        format!(
+            r#"
+format: simulancer/0.1
+name: desk
+entities: {{ customer: {{}} }}
+resources:
+  clerk: {{ capacity: {clerks}, breaks: {breaks} }}
+sources:
+  arrivals: {{ creates: customer, interarrival: "exponential(4 min)" }}
+servers:
+  desk: {{ capacity: 3, process_time: "exponential(5 min)", needs: {{ clerk: 1 }} }}
+queues:
+  line: {{ from: arrivals, to: desk }}
+  out: {{ from: desk, to: done }}
+sinks:
+  done: {{}}
+experiment: {{ replications: 1, run_length: "30 d", seed: 1 }}
+"#
+        )
+    }
+
+    fn load(clerks: &str, breaks: &str) -> Result<simulancer_engine::Spec, String> {
+        simulancer_model::load_str(&yaml(clerks, breaks))
+            .map(|m| m.spec)
+            .map_err(|e| e.diagnostics()[0].message.clone())
+    }
+
+    fn hm(h: i64, m: i64) -> SimTime {
+        SimTime::from_micros((h * 3600 + m * 60) * 1_000_000)
+    }
+
+    #[test]
+    fn units_go_one_after_the_other() {
+        let spec = load("3", r#"{ at: ["12:00", "23:30"], length: "30 min" }"#).unwrap();
+        let clerk = &spec.resources[0];
+        assert_eq!(clerk.capacity, 3);
+        let periods = &clerk.capacity_by_time.as_ref().unwrap().periods;
+        // 12:00-13:30, and 23:30 past midnight to 01:00, with one away.
+        assert_eq!(
+            periods,
+            &[
+                (hm(0, 0), hm(1, 0), 2),
+                (hm(1, 0), hm(12, 0), 3),
+                (hm(12, 0), hm(13, 30), 2),
+                (hm(13, 30), hm(23, 30), 3),
+                (hm(23, 30), hm(24, 0), 2),
+            ]
+        );
+        // 3 units × 2 breaks × 30 min away a day, out of 72 unit-hours.
+        let r = simulate(&spec, 1, &mut NoTrace);
+        let off = r.resources[0].off_shift;
+        assert!((off - 3.0 / 72.0).abs() < 1e-3, "{off}");
+        // One unit: nobody on duty during its break.
+        let spec = load("1", r#"{ at: "12:00", length: "1 h" }"#).unwrap();
+        let periods = &spec.resources[0].capacity_by_time.as_ref().unwrap().periods;
+        assert_eq!(periods[1], (hm(12, 0), hm(13, 0), 0));
+    }
+
+    #[test]
+    fn break_errors() {
+        let error = load(
+            r#"{ "08:00-12:00": 2 }"#,
+            r#"{ at: "10:00", length: "15 min" }"#,
+        )
+        .unwrap_err();
+        assert!(error.contains("takes no `breaks`"), "{error}");
+        let error = load("2", r#"{ at: "25:00", length: "15 min" }"#).unwrap_err();
+        assert!(error.contains("isn't a time of day"), "{error}");
+        let error = load("50", r#"{ at: "10:00", length: "1 h" }"#).unwrap_err();
+        assert!(error.contains("last more than a day"), "{error}");
+        let error = load("2", r#"{ at: "10:00", length: "0 s" }"#).unwrap_err();
+        assert!(
+            error.contains("length must be greater than zero"),
+            "{error}"
+        );
+    }
+}

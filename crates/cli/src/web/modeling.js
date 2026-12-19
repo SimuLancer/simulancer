@@ -2765,11 +2765,35 @@ function resourcesPanel(tree) {
       capacityByTimeField({ path: `resources.${r}.capacity`, label: "Units available", placeholder: null,
         hint: say("Outside these periods none are on duty; a unit busy when its period ends finishes its part first.") }),
       scheduleField(tree, `resources.${r}.schedule`, "Available"),
+      breaksSection(tree, r),
       resourceOrderField(tree, r),
       walksSection(tree, r),
       crewLookField(tree, r),
       costSection(`resources.${r}`, timeRates(tree, tree.resources[r], "each unit")))),
     el("button", { id: "add-resource", onclick: () => setChange(`resources.${freeName(tree, "operator")}`, { capacity: 1 }) }, "+ Resource"));
+}
+
+/** Breaks the units take in turn (#315): a section closed until used. With a
+ *  capacity by time of day, the breaks go in its periods instead. */
+function breaksSection(tree, r) {
+  const p = `resources.${r}.breaks`;
+  const breaks = tree.resources[r].breaks;
+  if (!breaks && typeof tree.resources[r].capacity === "object") return null;
+  const times = breaks ? [].concat(breaks.at ?? []) : [];
+  const error = errorFor(`${p}.at`);
+  return section("resources", "breaks", "Breaks", { used: !!breaks, summary: breaks ? `${breaks.length} at ${times.join(", ")}` : "" },
+    el("label", { class: "check" },
+      el("input", {
+        type: "checkbox", id: `f-breaks-${r}`, checked: breaks ? true : null,
+        onchange: e => setChange(p, e.target.checked ? { at: ["12:00"], length: "30 min" } : null),
+      }), say("The units take breaks in turn, one after the other")),
+    breaks ? el("div", { class: `field${isChanged(`${p}.at`) ? " changed" : ""}${error ? " error" : ""}` },
+      el("label", { for: `f-breaks-${r}-at` }, "From (times of day, comma-separated)"),
+      el("input", { id: `f-breaks-${r}-at`, value: times.join(", "),
+        onchange: e => setChange(`${p}.at`, e.target.value.split(",").map(x => x.trim()).filter(Boolean)) }),
+      error ? el("div", { class: "message" }, error.message) : null) : null,
+    breaks ? field("Each unit's break", `${p}.length`) : null,
+    breaks ? el("p", { class: "hint", style: "margin: 0" }, say("From each time, the first unit goes, then the next when it's back, so the others stay on duty whatever the headcount. A unit busy when its turn comes finishes its part first.")) : null);
 }
 
 /** Units that walk between the servers that need them (#189): a section closed until used. */

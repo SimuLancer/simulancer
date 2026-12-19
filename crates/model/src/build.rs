@@ -928,9 +928,22 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
     let mut resources = Vec::new();
     for (name, r) in &raw.resources.0 {
         let schedule = b.schedule_ref(name, &r.schedule, &schedule_names).flatten();
-        let (capacity, capacity_by_time) = b
+        let (capacity, mut capacity_by_time) = b
             .capacity(&format!("resource `{}`", name.value), &r.capacity)
             .unwrap_or((0, None));
+        if let Some(breaks) = &r.breaks {
+            if capacity_by_time.is_some() {
+                b.error(
+                    breaks,
+                    format!(
+                        "resource `{}` has a capacity by time of day, so it takes no `breaks`: they're taken from a plain number of units; leave the breaks out of the periods instead",
+                        name.value
+                    ),
+                );
+            } else if capacity > 0 {
+                capacity_by_time = b.breaks(name, capacity, breaks);
+            }
+        }
         let mut order = Vec::new();
         for server in r.order.iter().flat_map(|o| &o.value) {
             let needs_it =
@@ -2851,6 +2864,96 @@ impl Builder<'_> {
                 .collect(),
         };
         Some((max, Some(profile)))
+    }
+
+    /// Breaks taken in turn (#315): from each time in `at`, the units go one
+    /// after the other, each for `length`, so `capacity` minus those on
+    /// break are on duty. Worked out as a capacity by time of day.
+    fn breaks(
+        &mut self,
+        name: &Spanned<String>,
+        capacity: u32,
+        raw: &Spanned<raw::RawBreaks>,
+    ) -> Option<CapacityProfile> {
+        const DAY: i64 = 24 * 3600;
+        let length =
+            self.positive_quantity(&raw.value.length, Dimension::Time, "a break's length")?;
+        let length = (length * 1e6).round() as i64;
+        let turns = length.checked_mul(i64::from(capacity));
+        if turns.is_none_or(|t| t > DAY * 1_000_000) {
+            self.error(
+                &raw.value.length,
+                format!(
+                    "resource `{}`: {capacity} breaks of this length in turn last more than a day",
+                    name.value
+                ),
+            );
+            return None;
+        }
+        let at = &raw.value.at;
+        if at.value.0.is_empty() {
+            self.error(
+                at,
+                format!(
+                    "resource `{}`: `at` lists at least one time of day",
+                    name.value
+                ),
+            );
+            return None;
+        }
+        let mut starts = Vec::new();
+        for text in &at.value.0 {
+            let clock = text.trim().split_once(':').and_then(|(h, m)| {
+                let (h, m): (i64, i64) = (h.parse().ok()?, m.parse().ok()?);
+                (h < 24 && m <= 59).then_some((h * 3600 + m * 60) * 1_000_000)
+            });
+            match clock {
+                Some(t) if starts.contains(&t) => {
+                    self.error(at, format!("`{text}` is listed twice"));
+                    return None;
+                }
+                Some(t) => starts.push(t),
+                None => {
+                    self.error(
+                        at,
+                        format!("`{text}` isn't a time of day: write it as HH:MM, like \"10:30\""),
+                    );
+                    return None;
+                }
+            }
+        }
+        // Every unit's break, as windows within one day (split at midnight).
+        let day = DAY * 1_000_000;
+        let mut windows = Vec::new();
+        for &s in &starts {
+            for k in 0..i64::from(capacity) {
+                let (from, to) = ((s + k * length) % day, (s + (k + 1) * length - 1) % day + 1);
+                if from < to {
+                    windows.push((from, to));
+                } else {
+                    windows.push((from, day));
+                    windows.push((0, to));
+                }
+            }
+        }
+        let mut cuts: Vec<i64> = windows
+            .iter()
+            .flat_map(|&(a, b)| [a, b])
+            .chain([0, day])
+            .collect();
+        cuts.sort_unstable();
+        cuts.dedup();
+        let mut periods: Vec<(SimTime, SimTime, u32)> = Vec::new();
+        for pair in cuts.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            let away = windows.iter().filter(|&&(s, e)| s <= a && b <= e).count() as u32;
+            let on = capacity.saturating_sub(away);
+            match periods.last_mut() {
+                Some(last) if last.2 == on => last.1 = SimTime::from_micros(b),
+                _ => periods.push((SimTime::from_micros(a), SimTime::from_micros(b), on)),
+            }
+        }
+        Some(CapacityProfile { periods })
     }
 
     /// The index of a declared attribute, or an error at `name`.
