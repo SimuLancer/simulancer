@@ -38,9 +38,8 @@ request:
 ```sh
 UPDATE_PINNED=1 cargo test -p simulancer --test pinned
 ```
-Design decisions and open questions are recorded in
-[`DECISIONS.md`](https://github.com/SimuLancer/simulancer/blob/main/DECISIONS.md); read the
-relevant section before changing how something works.
+See [CONTRIBUTING.md](https://github.com/SimuLancer/simulancer/blob/main/CONTRIBUTING.md) for
+how changes are made and where a new feature goes in the web pages.
 
 This site is built with [MkDocs Material](https://squidfunk.github.io/mkdocs-material/). To
 preview it locally:

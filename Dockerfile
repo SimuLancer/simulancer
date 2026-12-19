@@ -1,6 +1,6 @@
 # SimuLancer server image: the static binary plus git (projects are git
 # repositories) on a minimal Alpine base, with the documentation next to the
-# binary, served at /docs/ (see "The documentation in the app" in DECISIONS.md).
+# binary, served at /docs/.
 #
 #   docker build -t simulancer .
 #   docker run -d -p 8080:8080 -v simulancer-data:/data simulancer

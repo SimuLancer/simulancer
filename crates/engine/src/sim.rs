@@ -1,6 +1,6 @@
 //! One replication of a model.
 //!
-//! Rules (also documented in DECISIONS.md):
+//! Rules:
 //! - Each source's first part arrives at time 0.
 //! - A source whose conveyor is full either waits, holding the part and not
 //!   starting the next interarrival time until the part gets on, or drops it.
