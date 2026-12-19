@@ -866,7 +866,8 @@ fn describe(path: &Path, model: &Model) -> String {
                                 .iter()
                                 .filter(|p| p.0 >= from && p.1 <= to)
                                 .map(|(a, b, r)| (b - a) * r)
-                                .sum()
+                                .sum::<f64>()
+                                + 0.0 // an empty sum is -0
                         })
                         .collect();
                     format!(

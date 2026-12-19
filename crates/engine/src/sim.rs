@@ -2150,9 +2150,14 @@ impl<'a, O: Observer> Sim<'a, O> {
                         // A source replaying arrival times has no shift: it
                         // counts as still sending only for a part due now,
                         // so its next arrival (after hours, or none left)
-                        // doesn't keep the server working.
+                        // doesn't keep the server working. A rate by time
+                        // of day sends only while the rate is above zero.
                         let sending = match &self.spec.sources[src].arrivals {
                             Arrivals::Trace(_) => source.trace_due.is_some_and(|t| t <= self.now),
+                            Arrivals::Profile { periods, weekly } => {
+                                !source.off_shift
+                                    && Arrivals::rate_at(periods, *weekly, self.now) > 0.0
+                            }
                             _ => !source.off_shift,
                         };
                         if sending || !source.held.is_empty() {

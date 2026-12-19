@@ -163,3 +163,21 @@ experiment:
     assert_eq!(r.sinks[0].exited, 7 * 96);
     assert_eq!(reference.sinks[0].exited, 7 * 96);
 }
+
+#[test]
+fn a_rate_by_time_of_day_doesnt_keep_the_staff_all_night() {
+    // The doors' schedule replaced by a rate that's zero outside 09:00-17:00
+    // (a source without a schedule): the staff go home once the line is
+    // empty, as with the schedule, not when the next morning's rate starts.
+    let by_rate = bank(true, "").replace(
+        "interarrival: \"exponential(5 min)\", schedule: doors",
+        "arrivals_per_hour: { \"09:00-17:00\": 12 }",
+    );
+    let r = run(&by_rate);
+    let with_doors = run(&bank(true, ""));
+    let (rate, doors) = (r.servers[1].overtime, with_doors.servers[1].overtime);
+    assert!(
+        rate > 0.0 && rate < 3.0 * doors,
+        "overtime by rate {rate}, with doors {doors}"
+    );
+}
