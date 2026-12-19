@@ -944,12 +944,16 @@ fn describe(path: &Path, model: &Model) -> String {
                 }
             }
         }
-        if let Some((e, count)) = &s.splits_into {
+        if !s.splits_into.is_empty() {
+            let into: Vec<String> = s
+                .splits_into
+                .iter()
+                .map(|(e, count)| format!("{} {}", count_text(count), spec.entities[*e]))
+                .collect();
             out += &format!(
-                "  {:<12}   splits each part into {} {}\n",
+                "  {:<12}   splits each part into {}\n",
                 "",
-                count_text(count),
-                spec.entities[*e]
+                into.join(" + ")
             );
         }
         match &s.kind {
@@ -969,11 +973,15 @@ fn describe(path: &Path, model: &Model) -> String {
                 recipe,
                 makes,
                 clock_of,
+                by_group,
             } => {
-                let kit: Vec<String> = recipe
+                let mut kit: Vec<String> = recipe
                     .iter()
                     .map(|&(e, n)| format!("{n} {}", spec.entities[e]))
                     .collect();
+                if *by_group {
+                    kit.push("the parts one split made".into());
+                }
                 let clock = clock_of.map_or(String::new(), |e| {
                     format!(", timed from its {}", spec.entities[e])
                 });

@@ -45,9 +45,9 @@ Two kinds of [server](servers.md) that don't take parts one by one. A **batch** 
 | `batch` | a whole number | | Parts processed together. |
 | `max_wait` | a time | | A batch that isn't full starts anyway once its first part has waited this long. Without it, a batch waits until it's full. |
 | `min_batch` | a whole number, 1 to `batch` | 1 | With `max_wait`, the fewest parts a batch starts with: after the longest wait it starts as soon as it has these many. |
-| `assembles` | part type → count | | The kit an assembly collects. |
+| `assembles` | part type → count, or `group` | | The kit an assembly collects. `group`: the parts one split made, back together. |
 | `makes` | a [part type](../definitions/part-types.md) | required with `assembles` | What a complete kit becomes. |
-| `keeps_clock_of` | a part type in the kit | the earliest component | Whose arrival the new part's time in system counts from. |
+| `keeps_clock_of` | a part type in the kit (any type with `group`) | the earliest component | Whose arrival the new part's time in system counts from. |
 | `capacity` | a whole number | one batch, or one kit | Parts in process at once: 16 with `batch: 8` processes two batches. |
 | `process_time` | one time or distribution | required | One time for the whole batch or kit, not one per part type. |
 
@@ -64,8 +64,12 @@ Everything else a server takes (failures, schedules, resources, costs) works the
     - An assembly server collects one kit at a time. It takes a waiting part only if the kit still needs its type; other parts wait on their way in.
     - A complete kit becomes one new part of the `makes` type and is processed like any part.
     - Its time in system counts from its earliest component, or with `keeps_clock_of: order`, from its earliest component of that type: an order picked from stock is timed from when the order came in, not from when the stock arrived.
+- **Groups back together (`assembles: group`):**
+    - A server that [splits](servers.md#how-it-works) a part into several types (`splits_into: { passenger: 1, bag: "discrete(0: 30%, 1: 50%, 2: 20%)" }`) makes one group of them: a passenger and their bags. They can take different ways (by type, say), and an assembly with `assembles: group` brings them back together.
+    - It waits until every part of one group is waiting in its inputs, then takes them all, past the parts ahead of them: the group that came in first goes first, so a passenger without bags doesn't wait behind one whose bags are still in the X-ray. The kit is however many parts the split made, of any type.
+    - Its inputs are queues without a `hold`, and it needs no `input` rule. A part that wasn't split is a group of its own and goes through alone. A group never complete (a part of it lost or sent elsewhere) waits for good.
 - **Collecting** happens while the server is up, even if all its slots are busy. A batch or kit starts when there are enough free slots and resource units.
-- **Checks for assemblies:** every part type that can reach the server must be in the kit, and every type in the kit must be able to reach it. Routing after the server sees only the `makes` type.
+- **Checks for assemblies:** every part type that can reach the server must be in the kit (any type, for a group), and every type in the kit must be able to reach it. Routing after the server sees only the `makes` type.
 - **Costs:** a batch's slot and units are shared by its parts; an assembled part costs what its components did.
 
 ## Results
@@ -94,9 +98,25 @@ servers:
     input: { rule: first_come }        # orders and cartons come in on two ways
 ```
 
+A passenger and their bags go separate ways at security and meet again at reclaim:
+
+```yaml
+servers:
+  checkpoint:
+    process_time: "20 s"
+    splits_into: { passenger: 1, bag: "discrete(0: 30%, 1: 50%, 2: 20%)" }
+    output: { rule: by_type, routes: { passenger: to_scanner, bag: to_xray } }
+  reclaim:
+    assembles: group
+    makes: traveler
+    keeps_clock_of: passenger
+    process_time: "30 s"
+```
+
 ## Notes and limits
 
 - **The longest wait counts from the first part collected,** not from a clock: "every hour on the hour" is still a [held queue](queues.md) released by a timer, as the bike template's timetable does.
+- **A group is one split's parts:** an assembly can't wait for the parts of two splits in a row (split a pallet into boxes, each box into items, and bring back the pallet), only those of the last.
 - **One kit per assembly:** a server makes one part type. Different products need a server each, or [routing by type](routing.md) to them.
 
 **In other tools:**

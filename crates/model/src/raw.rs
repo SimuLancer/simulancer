@@ -354,6 +354,33 @@ pub enum RawCreates {
     List(Vec<String>),
 }
 
+/// What an assembly collects: a recipe, or a word (`group`).
+#[derive(Debug)]
+pub enum RawAssembles {
+    Recipe(OrderedMap<Spanned<u32>>),
+    Word(String),
+}
+
+impl<'de> Deserialize<'de> for RawAssembles {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = RawAssembles;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a map of part types to counts, or `group`")
+            }
+            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<RawAssembles, E> {
+                Ok(RawAssembles::Word(v.to_string()))
+            }
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<RawAssembles, A::Error> {
+                OrderedMap::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+                    .map(RawAssembles::Recipe)
+            }
+        }
+        deserializer.deserialize_any(V)
+    }
+}
+
 /// A time that may differ by part type: one value, or type -> value.
 #[derive(Debug)]
 pub enum RawPerType {
@@ -617,13 +644,15 @@ pub struct RawServer {
     pub max_wait: Option<Spanned<Scalar>>,
     /// The fewest parts a batch starts with after `max_wait` (default 1).
     pub min_batch: Option<Spanned<u32>>,
-    /// Part type -> count: the kit an assembly server collects.
-    pub assembles: Option<OrderedMap<Spanned<u32>>>,
+    /// Part type -> count: the kit an assembly server collects; or `group`,
+    /// the parts one split made (#321).
+    pub assembles: Option<Spanned<RawAssembles>>,
     /// The part type an assembly makes.
     pub makes: Option<Spanned<String>>,
     /// The component whose arrival time the assembled part keeps.
     pub keeps_clock_of: Option<Spanned<String>>,
-    /// Part type -> count: what each finished part becomes (one entry).
+    /// Part type -> count: what each finished part becomes (one or more
+    /// entries, #321).
     pub splits_into: Option<Spanned<OrderedMap<RawCount>>>,
     /// Setup time for another part type: one time, or `from->to`: time.
     pub changeover: Option<Spanned<RawPerType>>,

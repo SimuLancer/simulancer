@@ -112,7 +112,7 @@ Most of what an Arena modeler knows carries over: entities flow through a networ
 | **Decide** (by condition) | `output: { rule: by_condition, routes }` | Conditions on attributes, the part type and `now` |
 | **Batch** (permanent) | Assembly (`assembles`, `makes`) | A kit of given types becomes one new part |
 | **Batch** (temporary) + **Separate** (split) | `batch` | Processed together, then leave one by one |
-| **Separate** (duplicate) | `splits_into` | One part becomes N parts of another type |
+| **Separate** (duplicate) | `splits_into` | One part becomes N parts of another type, or of several; `assembles: group` brings them back together |
 | **Assign** | `sets` on a source, server or sink | Attributes and variables; a sink sets variables only |
 | **Record** | Built-in results, and the model's [measures](../definitions/measures.md) | `{ from, to }` for the time between two points (Record's time interval), `{ count }` for a counter, `{ record, at }` for an expression |
 | **Statistic** (time-persistent) | A measure followed over time, `{ track }` | A formula of variables and the parts in objects (`line_a.parts + line_b.parts`), or a condition for the share of the time it holds: its mean over time, lowest and highest |

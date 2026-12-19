@@ -1102,39 +1102,59 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             None => (Vec::new(), false),
         };
         let splits_into = match &s.splits_into {
-            None => Some(None),
-            Some(split) => match split.value.0.as_slice() {
-                [(entity, count)] => {
+            None => Some(Vec::new()),
+            Some(split) if !split.value.0.is_empty() => {
+                // The first type at least 1, the others maybe none (#321).
+                let mut out = Vec::new();
+                let mut ok = true;
+                for (k, (entity, count)) in split.value.0.iter().enumerate() {
                     let entity = b.part_type(entity, &entity.value, &types, "`splits_into` names");
-                    let count = b.count(
+                    let count = b.count_from(
                         &Spanned {
                             value: count.clone(),
                             referenced: split.referenced,
                             defined: split.defined,
                         },
                         "the number of parts in `splits_into`",
+                        if k == 0 { 1 } else { 0 },
                     );
                     match (entity, count) {
-                        (Some(e), Some(c)) => Some(Some((e, c))),
-                        _ => None,
+                        (Some(e), Some(c)) if out.iter().all(|&(o, _)| o != e) => out.push((e, c)),
+                        (Some(_), Some(_)) => {
+                            b.error(split, "`splits_into` names a part type twice".to_string());
+                            ok = false;
+                        }
+                        _ => ok = false,
                     }
                 }
-                _ => {
-                    b.error(
-                        split,
-                        "`splits_into` names one part type and how many, like `{ carton: 12 }`"
-                            .to_string(),
-                    );
-                    None
-                }
-            },
+                ok.then_some(out)
+            }
+            Some(split) => {
+                b.error(
+                    split,
+                    "`splits_into` names part types and how many of each, like `{ carton: 12 }`"
+                        .to_string(),
+                );
+                None
+            }
         };
         let changeover = match &s.changeover {
             None => Some(None),
             Some(c) => b.changeover(name, c, &types).map(Some),
         };
+        // A group kit takes its group's parts whatever their order (#321).
+        let group_kit = matches!(
+            s.assembles.as_ref().map(|a| &a.value),
+            Some(raw::RawAssembles::Word(_))
+        );
         let input = endpoints_ok
-            .then(|| b.input_rule(name, &s.input, &server_inputs[i], &conveyor_names, &names))
+            .then(|| {
+                if group_kit && s.input.is_none() && server_inputs[i].len() > 1 {
+                    Some((server_inputs[i].clone(), InputRule::FirstCome))
+                } else {
+                    b.input_rule(name, &s.input, &server_inputs[i], &conveyor_names, &names)
+                }
+            })
             .flatten();
         let sets = b.sets(&s.sets, &names);
         let output = endpoints_ok
@@ -1776,19 +1796,18 @@ fn check_carried(spec: &Spec, raw: &RawModel) -> Result<(), Vec<Diagnostic>> {
             }
             let mut leak = None;
             while let Some((s, e)) = stack.pop() {
-                let Some((e, next)) = spec.ways_out(Node::Server(s), e) else {
-                    continue;
-                };
-                for c in next {
-                    match spec.conveyors[c].to {
-                        Node::Sink(k) => leak = leak.or(Some(k)),
-                        Node::Server(t)
-                            if !seen[t][e] && !spec.servers[t].gives_back.contains(&r) =>
-                        {
-                            seen[t][e] = true;
-                            stack.push((t, e));
+                for (e, next) in spec.ways_out(Node::Server(s), e).into_iter().flatten() {
+                    for c in next {
+                        match spec.conveyors[c].to {
+                            Node::Sink(k) => leak = leak.or(Some(k)),
+                            Node::Server(t)
+                                if !seen[t][e] && !spec.servers[t].gives_back.contains(&r) =>
+                            {
+                                seen[t][e] = true;
+                                stack.push((t, e));
+                            }
+                            _ => {}
                         }
-                        _ => {}
                     }
                 }
             }
@@ -2008,8 +2027,32 @@ fn check_part_types(spec: &Spec, raw: &RawModel) -> Result<(), Vec<Diagnostic>> 
     };
     for (i, (name, _)) in raw.servers.0.iter().enumerate() {
         let server = &spec.servers[i];
-        if let ServerKind::Assembly { recipe, makes, .. } = &server.kind {
-            let foreign = missing(&at_server[i], &|e| recipe.iter().any(|&(r, _)| r == e));
+        if let ServerKind::Assembly {
+            recipe,
+            makes,
+            by_group,
+            ..
+        } = &server.kind
+        {
+            // A group's parts are brought to the front of plain queues.
+            if *by_group
+                && let Some(&c) = server.inputs.iter().find(|&&c| {
+                    spec.conveyors[c].kind != ConnectionKind::Queue
+                        || spec.conveyors[c].hold.is_some()
+                })
+            {
+                report(
+                    name,
+                    format!(
+                        "server `{}` assembles a group, which it picks from its queues, so `{}` has to be a queue without a `hold`",
+                        name.value, spec.conveyors[c].name
+                    ),
+                );
+            }
+            // A group's kit takes any type.
+            let foreign = missing(&at_server[i], &|e| {
+                *by_group || recipe.iter().any(|&(r, _)| r == e)
+            });
             if !foreign.is_empty() {
                 report(
                     name,
@@ -2063,12 +2106,21 @@ fn check_part_types(spec: &Spec, raw: &RawModel) -> Result<(), Vec<Diagnostic>> 
             }
         }
         if let Routing::ByType(routes) = &server.routing {
-            let gaps = missing(&at_server[i], &|e| routes[e].is_some());
+            // A split sends out what it splits into.
+            let made: Vec<bool> = (0..n)
+                .map(|e| server.splits_into.iter().any(|&(t, _)| t == e))
+                .collect();
+            let (out, what) = if server.splits_into.is_empty() {
+                (&at_server[i], "gets parts of type")
+            } else {
+                (&made, "splits parts into")
+            };
+            let gaps = missing(out, &|e| routes[e].is_some());
             if !gaps.is_empty() {
                 report(
                     name,
                     format!(
-                        "server `{}` gets parts of type {}, but its `by_type` rule has no route for them",
+                        "server `{}` {what} {}, but its `by_type` rule has no route for them",
                         name.value,
                         gaps.join(", ")
                     ),
@@ -3644,7 +3696,18 @@ impl Builder<'_> {
                 }
                 Some(ServerKind::Batch(batch.value))
             }
-            (None, Some(recipe), makes) => {
+            (None, Some(assembles), makes) => {
+                let recipe = match &assembles.value {
+                    raw::RawAssembles::Recipe(recipe) => Some(recipe),
+                    raw::RawAssembles::Word(w) if w == "group" => None,
+                    raw::RawAssembles::Word(w) => {
+                        self.error(
+                            assembles,
+                            format!("`assembles` is a kit, like `{{ frame: 1, wheel: 2 }}`, or `group` (the parts one split made), got `{w}`"),
+                        );
+                        return None;
+                    }
+                };
                 let Some(makes) = makes else {
                     self.error(
                         name,
@@ -3659,6 +3722,28 @@ impl Builder<'_> {
                 let made = self.part_type(makes, &makes.value, types, &what);
                 let mut out = Vec::new();
                 let mut ok = true;
+                let by_group = recipe.is_none();
+                // A group's kit is whatever its split made.
+                if let Some(t) = s.keeps_clock_of.as_ref().filter(|_| by_group) {
+                    let what = format!("server `{}` keeps the clock of", name.value);
+                    let clock_of = self.part_type(t, &t.value, types, &what);
+                    let makes = made?;
+                    return clock_of.map(|e| ServerKind::Assembly {
+                        recipe: Vec::new(),
+                        makes,
+                        clock_of: Some(e),
+                        by_group,
+                    });
+                }
+                if by_group {
+                    return made.map(|makes| ServerKind::Assembly {
+                        recipe: Vec::new(),
+                        makes,
+                        clock_of: None,
+                        by_group,
+                    });
+                }
+                let recipe = recipe.expect("not a group");
                 for (part_type, count) in &recipe.0 {
                     let what = format!("server `{}` assembles", name.value);
                     let e = self.part_type(part_type, &part_type.value, types, &what);
@@ -3701,6 +3786,7 @@ impl Builder<'_> {
                     recipe: out,
                     makes,
                     clock_of,
+                    by_group: false,
                 })
             }
             (None, None, Some(makes)) => {
@@ -4724,8 +4810,13 @@ impl Builder<'_> {
 
     /// A whole number of parts (at least 1), fixed or a uniform range.
     fn count(&mut self, at: &Spanned<raw::RawCount>, what: &str) -> Option<Count> {
+        self.count_from(at, what, 1)
+    }
+
+    /// A count of at least `least` (0 or 1).
+    fn count_from(&mut self, at: &Spanned<raw::RawCount>, what: &str, least: u64) -> Option<Count> {
         const MOST: u64 = 100_000;
-        let ok = |n: u64| (1..=MOST).contains(&n);
+        let ok = |n: u64| (least..=MOST).contains(&n);
         match &at.value {
             raw::RawCount::Fixed(n) if ok(*n) => Some(Count::Fixed(*n as u32)),
             raw::RawCount::Range { min, max } if ok(*min) && ok(*max) && min <= max => {
@@ -4748,7 +4839,7 @@ impl Builder<'_> {
                             let values = read_column(self.data, &args.file, args.column.as_deref())?;
                             if let Some(v) = values.iter().find(|v| v.fract() != 0.0 || !ok(**v as u64)) {
                                 return Err(format!(
-                                    "the values in {what} are whole numbers from 1 to {MOST}, and {} has {v}",
+                                    "the values in {what} are whole numbers from {least} to {MOST}, and {} has {v}",
                                     args.file
                                 ));
                             }
@@ -4757,7 +4848,7 @@ impl Builder<'_> {
                         }
                         crate::expr::discrete_items("discrete", inner, |v| {
                             v.parse::<u64>().ok().filter(|n| ok(*n)).map(|n| n as u32).ok_or_else(|| {
-                                format!("the values in {what} are whole numbers from 1 to {MOST}, got `{v}`")
+                                format!("the values in {what} are whole numbers from {least} to {MOST}, got `{v}`")
                             })
                         })
                     });
@@ -4775,7 +4866,7 @@ impl Builder<'_> {
             _ => {
                 self.error(
                     at,
-                    format!("{what} is a whole number from 1 to {MOST}, `{{ min, max }}` with min ≤ max, or `discrete(..)`"),
+                    format!("{what} is a whole number from {least} to {MOST}, `{{ min, max }}` with min ≤ max, or `discrete(..)`"),
                 );
                 None
             }

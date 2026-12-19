@@ -124,6 +124,14 @@ struct Part {
     /// Taken out of service by a more urgent part (`preempts`): the
     /// processing it does when it starts again.
     left: Option<SimTime>,
+    /// Made by a split (#321): the split part's id and how many it made, so
+    /// `assembles: group` can bring them back together.
+    group: Option<(PartId, u32)>,
+}
+
+/// A part's group: the split's, or a group of its own.
+fn group_of(part: &Part) -> (PartId, u32) {
+    part.group.unwrap_or((part.id, 1))
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -252,6 +260,8 @@ struct ServerState {
     staging: Vec<Part>,
     /// When the batch being collected got its first part.
     staged_at: Option<SimTime>,
+    /// `assembles: group`: the group being collected and its size.
+    kit_group: Option<(PartId, u32)>,
     /// The batch has waited its longest: it starts with what it has.
     batch_due: bool,
     waiting: TimeAverage,
@@ -859,6 +869,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                     waiting_for_resources: false,
                     staging: Vec::new(),
                     staged_at: None,
+                    kit_group: None,
                     batch_due: false,
                     waiting: TimeAverage::default(),
                     parts: TimeAverage::default(),
@@ -1448,6 +1459,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                     starts: NO_STARTS,
                     spent: Spent::default(),
                     left: None,
+                    group: None,
                 };
                 self.next_part += 1;
                 self.totals.created += 1;
@@ -1556,6 +1568,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             starts: NO_STARTS,
             spent: Spent::default(),
             left: None,
+            group: None,
         };
         self.next_part += 1;
         self.sources[source].created += 1;
@@ -2385,6 +2398,12 @@ impl<'a, O: Observer> Sim<'a, O> {
             if c.preempts.is_some() {
                 self.preempt(conveyor);
             }
+        } else if let Node::Server(server) = c.to
+            && let ServerKind::Assembly { by_group: true, .. } = self.spec.servers[server].kind
+            && self.servers[server].kit_group.is_none()
+        {
+            // A group kit looks at every part waiting: this one may complete one.
+            self.request_pull(server);
         }
         if let Some(patience) = &c.patience {
             self.refresh_readings();
@@ -3541,6 +3560,51 @@ impl<'a, O: Observer> Sim<'a, O> {
         }
     }
 
+    /// `assembles: group` (#321): the group to collect next, the complete
+    /// one (every part its split made waiting in the inputs) that arrived
+    /// first, its parts moved to the front of their queues. `None` if no
+    /// group is complete.
+    fn next_group(&mut self, server: usize) -> Option<(PartId, u32)> {
+        let inputs = &self.spec.servers[server].inputs;
+        // Group -> (size, parts waiting, arrival).
+        let mut seen: std::collections::HashMap<PartId, (u32, u32, SimTime)> =
+            std::collections::HashMap::new();
+        for &c in inputs {
+            for p in &self.conveyors[c].belt {
+                let (key, size) = group_of(&p.part);
+                seen.entry(key).or_insert((size, 0, p.part.created)).1 += 1;
+            }
+        }
+        let (key, size) = seen
+            .iter()
+            .filter(|(_, (size, waiting, _))| waiting >= size)
+            .min_by_key(|(key, (_, _, created))| (*created, **key))
+            .map(|(key, (size, ..))| (*key, *size))?;
+        for &c in inputs {
+            let belt = &mut self.conveyors[c].belt;
+            let mut front = 0;
+            let mut new_head = false;
+            for i in 0..belt.len() {
+                if group_of(&belt[i].part).0 == key {
+                    if i != front {
+                        let part = belt.remove(i).expect("in range");
+                        belt.insert(front, part);
+                        new_head |= front == 0;
+                    }
+                    front += 1;
+                }
+            }
+            if front > 0 {
+                self.mark_conveyor(c);
+            }
+            if new_head {
+                // A new front part: when it gets to the end.
+                self.schedule_reach_end(c);
+            }
+        }
+        Some((key, size))
+    }
+
     /// Batch and assembly servers: collect parts into the batch or kit, and
     /// start it when it's complete.
     fn pull_collecting(&mut self, server: usize) {
@@ -3549,6 +3613,16 @@ impl<'a, O: Observer> Sim<'a, O> {
         loop {
             if !self.servers[server].is_up() {
                 return;
+            }
+            // A group kit: the first complete group waiting, brought to the
+            // front of its queues.
+            if let ServerKind::Assembly { by_group: true, .. } = spec.kind
+                && self.servers[server].kit_group.is_none()
+            {
+                let Some(group) = self.next_group(server) else {
+                    return;
+                };
+                self.servers[server].kit_group = Some(group);
             }
             // Collect what the batch or kit still needs.
             loop {
@@ -3567,8 +3641,12 @@ impl<'a, O: Observer> Sim<'a, O> {
                     ServerKind::Single => unreachable!("single servers don't collect"),
                 };
                 let batch = matches!(spec.kind, ServerKind::Batch(_));
+                let kit_group = self.servers[server].kit_group;
+                let staged = staging.len();
                 let accepts = |part: &Part| {
-                    if batch {
+                    if let Some((key, size)) = kit_group {
+                        group_of(part).0 == key && staged < size as usize
+                    } else if batch {
                         still[0] > 0
                     } else {
                         still[part.entity] > 0
@@ -3612,8 +3690,11 @@ impl<'a, O: Observer> Sim<'a, O> {
                     (s.staging.len() == *n as usize || enough, s.staging.len())
                 }
                 ServerKind::Assembly { recipe, .. } => {
-                    let total: u32 = recipe.iter().map(|&(_, count)| count).sum();
-                    (s.staging.len() == total as usize, 1)
+                    let total: u32 = match s.kit_group {
+                        Some((_, size)) => size,
+                        None => recipe.iter().map(|&(_, count)| count).sum(),
+                    };
+                    (total > 0 && s.staging.len() == total as usize, 1)
                 }
                 ServerKind::Single => unreachable!(),
             };
@@ -3629,6 +3710,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             }
             let staged = std::mem::take(&mut self.servers[server].staging);
             self.servers[server].staged_at = None;
+            self.servers[server].kit_group = None;
             self.servers[server].batch_due = false;
             match &spec.kind {
                 ServerKind::Batch(_) => self.start_batch(server, staged),
@@ -3643,11 +3725,13 @@ impl<'a, O: Observer> Sim<'a, O> {
                     // It keeps the clock and attributes of its earliest
                     // component, or its earliest of the type that keeps the
                     // clock (an order).
+                    // (A group may lack that type: then the earliest of all.)
                     let keeper = staged
                         .iter()
                         .filter(|p| clock_of.is_none_or(|e| p.entity == e))
                         .min_by_key(|p| p.created)
-                        .expect("validated: the clock's type is in the kit");
+                        .or_else(|| staged.iter().min_by_key(|p| p.created))
+                        .expect("a kit has parts");
                     let part = Part {
                         id: self.next_part,
                         created: keeper.created,
@@ -3673,6 +3757,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                             ..keeper.spent
                         },
                         left: None,
+                        group: None,
                     };
                     self.next_part += 1;
                     self.totals.assembled += 1;
@@ -4069,10 +4154,15 @@ impl<'a, O: Observer> Sim<'a, O> {
         }
         // A split part becomes several, which leave one by one, keeping the
         // time the original arrived and its attributes.
-        let part = match &spec.splits_into {
-            None => part,
-            Some((entity, count)) => {
-                let n = self.servers[server].split_rng.count(count);
+        let part = match spec.splits_into.as_slice() {
+            [] => part,
+            into => {
+                // How many of each type, in order (#321): one group.
+                let counts: Vec<(usize, u32)> = into
+                    .iter()
+                    .map(|(entity, count)| (*entity, self.servers[server].split_rng.count(count)))
+                    .collect();
+                let n: u32 = counts.iter().map(|&(_, k)| k).sum();
                 self.observer.record(
                     self.now,
                     TraceEvent::Consumed {
@@ -4082,12 +4172,15 @@ impl<'a, O: Observer> Sim<'a, O> {
                 );
                 self.totals.consumed += 1;
                 self.totals.split += u64::from(n);
-                let mut children: VecDeque<Part> = (0..n)
-                    .map(|_| {
+                let group = (part.id, n);
+                let mut children: VecDeque<Part> = counts
+                    .iter()
+                    .flat_map(|&(entity, k)| std::iter::repeat_n(entity, k as usize))
+                    .map(|entity| {
                         let child = Part {
                             id: self.next_part,
                             created: part.created,
-                            entity: *entity,
+                            entity,
                             attributes: part.attributes,
                             carrying: [0; MAX_CARRIED],
                             starts: part.starts,
@@ -4097,6 +4190,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                                 ..part.spent
                             },
                             left: None,
+                            group: Some(group),
                         };
                         self.next_part += 1;
                         self.observer.record(
@@ -4104,7 +4198,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                             TraceEvent::Split {
                                 part: child.id,
                                 server,
-                                entity: *entity,
+                                entity,
                             },
                         );
                         child
