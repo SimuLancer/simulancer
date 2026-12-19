@@ -159,6 +159,66 @@ check(conveyor_length("c_machine_packer") == before, "undo restores the length")
 b.js("document.getElementById('redo').click()")
 check(conveyor_length("c_machine_packer") == after, "redo applies it again")
 
+# --- Zoom and pan (#353): buttons, the wheel, a drag on an empty spot, a pinch; objects
+# still drag by the plan's meters at any zoom, and the zoom outlives a redraw. -------------
+VIEW = "(() => { const v = document.querySelector('.diagram > svg').viewBox.baseVal; return [v.x, v.y, v.width, v.height]; })()"
+whole = b.js(f"return {VIEW}")
+b.js("document.getElementById('zoom-in').click()")
+check(abs(b.js(f"return {VIEW}")[2] - whole[2] / 1.25) < 1e-6, "+ zooms in a step")
+b.js("document.getElementById('zoom-fit').click()")
+check(b.js(f"return {VIEW}") == whole, "fit shows the whole model again")
+stay = b.js("""
+  const s = document.querySelector('.diagram > svg'), r = s.getBoundingClientRect();
+  const [x, y] = [r.x + r.width * 0.25, r.y + r.height * 0.4];
+  const model = () => { const pt = s.createSVGPoint(); pt.x = x; pt.y = y; const p = pt.matrixTransform(s.getScreenCTM().inverse()); return [p.x, p.y]; };
+  const before = model(), w0 = s.viewBox.baseVal.width;
+  s.dispatchEvent(new WheelEvent('wheel', { deltaY: -300, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+  const after = model();
+  return [Math.hypot(after[0] - before[0], after[1] - before[1]), s.viewBox.baseVal.width / w0];
+""")
+check(stay[0] < 0.05 and stay[1] < 0.7, f"the wheel zooms around the pointer, within a pixel: {stay}")
+panned = b.js("""
+  const s = document.querySelector('.diagram > svg'), r = s.getBoundingClientRect(), k = s.getScreenCTM().a, x0 = s.viewBox.baseVal.x;
+  const at = (x, id = 1, primary = true) => ({ pointerId: id, pointerType: 'touch', isPrimary: primary, clientX: x, clientY: r.y + 10, bubbles: true });
+  s.dispatchEvent(new PointerEvent('pointerdown', at(r.x + 10)));
+  window.dispatchEvent(new PointerEvent('pointermove', at(r.x + 40)));
+  window.dispatchEvent(new PointerEvent('pointermove', at(r.x + 70)));
+  window.dispatchEvent(new PointerEvent('pointerup', at(r.x + 70)));
+  return Math.abs(s.viewBox.baseVal.x - (x0 - 60 / k));
+""")
+check(panned < 1e-6, f"dragging an empty spot pans ({panned})")
+pinched = b.js("""
+  const s = document.querySelector('.diagram > svg'), r = s.getBoundingClientRect(), w0 = s.viewBox.baseVal.width;
+  const [cx, cy] = [r.x + r.width / 2, r.y + 10];
+  const at = (x, id) => ({ pointerId: id, pointerType: 'touch', isPrimary: id === 1, clientX: x, clientY: cy, bubbles: true });
+  s.dispatchEvent(new PointerEvent('pointerdown', at(cx - 50, 1)));
+  s.dispatchEvent(new PointerEvent('pointerdown', at(cx + 50, 2)));
+  window.dispatchEvent(new PointerEvent('pointermove', at(cx + 150, 2)));
+  window.dispatchEvent(new PointerEvent('pointerup', at(cx + 150, 2)));
+  window.dispatchEvent(new PointerEvent('pointerup', at(cx - 50, 1)));
+  return w0 / s.viewBox.baseVal.width;
+""")
+check(abs(pinched - 2) < 0.01, f"two fingers moving apart zoom in ({pinched}x)")
+zoomed = b.js(f"return {VIEW}")
+b.js("renderEditor()")
+check(b.js(f"return {VIEW}") == zoomed, "the zoom outlives a redraw of the diagram")
+moved = b.js(f"""
+  const cx = () => +document.querySelector('.diagram [data-key="servers.packer"]').dataset.cx, x0 = cx();
+  const r = {obj('packer')}, box = r.getBoundingClientRect(), px = document.querySelector('.diagram > svg').getScreenCTM().a;
+  const at = (dx) => ({{ clientX: box.x + box.width / 2 + dx, clientY: box.y + box.height / 2, bubbles: true, button: 0 }});
+  r.dispatchEvent(new PointerEvent('pointerdown', at(0)));
+  window.dispatchEvent(new PointerEvent('pointermove', at(1 * px)));
+  window.dispatchEvent(new PointerEvent('pointermove', at(2 * px)));
+  window.dispatchEvent(new PointerEvent('pointerup', at(2 * px)));
+  return cx() - x0;
+""")
+check(moved == 2, f"zoomed in, a drag moves an object by the plan's meters ({moved} m for 2 m)")
+check(b.js(f"return {VIEW}") == zoomed, "dragging an object doesn't pan")
+b.js("document.getElementById('undo').click()")
+b.js(f"""const k = document.querySelector('.diagram [data-key][tabindex="0"]'); k.focus();
+         k.dispatchEvent(new KeyboardEvent('keydown', {{ key: '0', bubbles: true, cancelable: true }}))""")
+check(b.js(f"return {VIEW}") == whole, "0 on the diagram fits the whole model")
+
 # Drag a sink from the Components panel onto the diagram: it lands where it was dropped.
 def drag_new(button):
     """Presses `button` and moves to a point on the diagram, without letting go.

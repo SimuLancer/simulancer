@@ -563,6 +563,9 @@
   main.canvas .diagram > svg { flex: 1; min-height: 0; height: 100%; }
   main.canvas .diagram .hint { margin: 8px 0 0; }
   .diagram > svg .object { cursor: grab; }
+  /* Dragging an empty spot pans the plan (#353). */
+  .diagram > svg { cursor: move; }
+  .diagram .toolbar .toolbar-gap { width: 8px; }
   .diagram > svg.connecting .object { cursor: crosshair; }
   /* Dragging a new object from the Components panel onto the diagram. */
   #side button.component[data-add]:not(:disabled) { cursor: grab; touch-action: none; }
