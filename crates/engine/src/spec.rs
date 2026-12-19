@@ -771,6 +771,17 @@ impl Spec {
             let Some((e, next)) = self.ways_out(node, e) else {
                 continue;
             };
+            // A part that gives up waiting in one queue may go on by its `on_give_up`.
+            let mut next = next;
+            let mut k = 0;
+            while k < next.len() {
+                if let Some(g) = self.conveyors[next[k]].on_give_up
+                    && !next.contains(&g)
+                {
+                    next.push(g);
+                }
+                k += 1;
+            }
             for c in next {
                 at.conveyors[c][e] = true;
                 let seen = match self.conveyors[c].to {
@@ -1168,6 +1179,10 @@ pub struct Conveyor {
     pub order: QueueOrder,
     /// Queues only: how long a part waits before it gives up and leaves.
     pub patience: Option<PerType<Timing>>,
+    /// Queues with a patience: the connection (an index into
+    /// [`Spec::conveyors`], from the same object) a part that gives up
+    /// takes instead of leaving the model; lost if it has no room.
+    pub on_give_up: Option<usize>,
     /// Queues only: what keeps parts in it until they may go on.
     pub hold: Option<Hold>,
     /// Queues only: a part getting on ahead (by `order`) of a part in
@@ -1245,6 +1260,7 @@ impl Conveyor {
             starts_with: None,
             order: QueueOrder::FirstIn,
             patience: None,
+            on_give_up: None,
             hold: None,
             preempts: None,
         }

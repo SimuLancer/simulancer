@@ -88,7 +88,7 @@ impl Observer for PartsInSystem {
             | TraceEvent::Assembled { .. } => 1.0,
             TraceEvent::Exited { .. }
             | TraceEvent::Lost { .. }
-            | TraceEvent::GaveUp { .. }
+            | TraceEvent::GaveUp { to: None, .. }
             | TraceEvent::Scrapped { .. }
             | TraceEvent::Consumed { .. } => -1.0,
             _ => return,

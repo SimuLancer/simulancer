@@ -42,6 +42,7 @@ Use a queue when the time to get from one object to the next doesn't matter, or 
 | `capacity` | a whole number | no limit | Parts that can wait. When it's full, the object feeding it is blocked (or a source drops the part, with `when_blocked: drop`). |
 | `order` | `first_in`, `last_in`, `{ lowest: attr }`, `{ highest: attr }` (an attribute or a formula), `{ by_type: [...] }` | `first_in` | Which part goes next. |
 | `patience` | a time or distribution, one per part type, or a [formula](../format.md#formulas) that gives a time | | How long each part waits before giving up. A formula reads the part as it joins: `"if(priority >= 2, 10 min, 1 h)"`. |
+| `on_give_up` | another connection from the same object | lost | Where a part that gives up goes instead of leaving the model: from an empty ATM's line to the tellers' line. |
 | `target_wait` | a time | | A service level: the share of parts that waited at most this long. |
 | `starts_with` | a count, or `{ pallet: 150 }` | 0 | Parts in it at time 0. |
 | `hold` | `{ signal, releases }`, `{ until }` or `{ match, by }` | | Keeps parts until a signal, a condition, or a part in each of some other queues: see [below](#holding-parts-hold). |
@@ -52,12 +53,15 @@ Use a queue when the time to get from one object to the next doesn't matter, or 
 
 - **Waiting in line:** parts are at the queue's end as soon as they get on, and leave in its `order`. `lowest` and `highest` take an attribute or a formula of the part's attributes and the model's variables, worked out for each part as it joins: `{ lowest: "due - now" }` serves the closest due date first, `{ lowest: work }` serves the shortest job first when the server's process time is that attribute (`process_time: work`, with `work` drawn by the source), and a condition puts the parts it holds for first, as Arena's Search does: `{ highest: "type == rush" }`. With `by_type`, types not listed come after those listed. Ties go first in, first out. A part in service stays there, unless the queue preempts.
 - **Giving up:** with `patience`, each part draws how long it will wait as it gets on. If it's still waiting when that time is up, it leaves and is counted as lost, which makes room in a full queue. Parts a queue starts with don't give up.
+- **Going elsewhere:** with `on_give_up: teller_line`, a part that gives up goes back to the object this queue comes from and onto that connection, with its attributes and the time it has spent, and isn't lost. If that connection has no room then, it's lost. Measures from the object it goes back to keep counting from its first time there.
 - **Service level:** with `target_wait`, the queue also reports *within target wait*, the share of parts that waited at most that long ("95% served within 5 minutes").
 - **Preemption:** with `preempts: true`, a part that gets to the front ahead of a part the server is working on, when the server has no slot free, takes that part's slot: an emergency patient takes the doctor from a routine one.
     - The order has to rank parts, by an attribute or by type.
     - The part taken out (the furthest back by the order, the latest started of equals) goes back in this queue, behind the one that took its place.
     - When it starts again, it does what it had left (`on_preempt: resume`, the default) or all of it again (`restart`). Resources it held go back meanwhile.
-    - The queue's `capacity` doesn't keep a part taken out from coming back, and a preempting queue can't have `patience`.
+    - The queue's `capacity` doesn't keep a part taken out from coming back.
+    - Its wait there is reported apart, as *wait after preemption*: the queue's *waiting time* is the wait before service.
+    - A preempting queue can have `patience`; a part taken out and put back has been served, and doesn't give up.
     - The server takes one part at a time per slot: not a batch, a kit or a paced line's station.
 - **Drawing:** queues aren't in the layout file. They're drawn straight between their objects, as a lane painted on the floor where parts wait, so moving an object never changes a queue.
 
@@ -90,7 +94,8 @@ sinks:
 | *waiting time*, *waiting time (90th percentile)*, *longest wait* | The mean, the 90th percentile and the longest. The percentile comes from a histogram with bins 1% apart, within about half a percent of the exact value. |
 | *waiting time of* each part type | When several types wait there. |
 | *full* | With a `capacity`: the share of time it was full. |
-| *gave up* | With `patience`: the share that left without being served. |
+| *gave up* | With `patience`: the share that left without being served (with `on_give_up`, they went on elsewhere). |
+| *wait after preemption* | When it preempts: the mean wait of the parts taken out of service and put back. |
 | *within target wait* | With `target_wait`. |
 | *empty* | When a source [restocks](sources.md#restocking-a-queue) it: the share of time out of stock. |
 | *throughput* | Parts that left it, per `throughput_per`. |

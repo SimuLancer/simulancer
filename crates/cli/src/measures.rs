@@ -605,6 +605,19 @@ fn collect_selected(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult
                     r.conveyors[i].full
                 });
             }
+            // Parts taken out of service wait here again: that wait apart.
+            if c.preempts.is_some() {
+                add(
+                    "queue",
+                    &c.name,
+                    "wait after preemption",
+                    Unit::Seconds,
+                    &|r| {
+                        let t = &r.conveyors[i].requeued;
+                        if t.count > 0 { t.mean() } else { f64::NAN }
+                    },
+                );
+            }
             // Of those that left the line, the share that gave up waiting.
             if c.patience.is_some() {
                 add("queue", &c.name, "gave up", Unit::Fraction, &|r| {

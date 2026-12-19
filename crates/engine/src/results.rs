@@ -153,6 +153,9 @@ pub struct ConveyorResult {
     pub empty: f64,
     /// Transports: seconds from a part being ready to its vehicle arriving.
     pub pickup_wait: Tally,
+    /// Preempting queues: the second wait of parts taken out of service
+    /// and put back, kept out of `time` (which is the wait before service).
+    pub requeued: Tally,
 }
 
 #[derive(Debug, Clone, PartialEq)]

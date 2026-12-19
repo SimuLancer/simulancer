@@ -360,6 +360,8 @@ struct ConveyorState {
     pickup: VecDeque<(Part, SimTime, bool)>,
     in_transit: usize,
     pickup_wait: Tally,
+    /// Waits of parts put back after being taken out of service.
+    requeued: Tally,
     parts: TimeAverage,
     full: TimeAverage,
     empty: TimeAverage,
@@ -718,6 +720,9 @@ struct Sim<'a, O: Observer> {
     /// Repairs (server, failure) waiting for resource units, in the order
     /// they started waiting. They go before the servers waiting for parts.
     repair_queue: VecDeque<(usize, usize)>,
+    /// A part that gave up is entering its `on_give_up` connection: it
+    /// doesn't leave the object it came from again, for measures.
+    rerouting: bool,
     /// Per server and slot: the walking units (resource, unit) it holds.
     walkers: Vec<Vec<Vec<(usize, usize)>>>,
     /// Per conveyor: restocking sources that check after each part leaves it.
@@ -890,6 +895,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 pickup: VecDeque::new(),
                 in_transit: 0,
                 pickup_wait: Tally::default(),
+                requeued: Tally::default(),
                 parts: TimeAverage::default(),
                 full: TimeAverage::default(),
                 empty: TimeAverage::default(),
@@ -976,6 +982,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 .collect(),
             resource_queue: VecDeque::new(),
             repair_queue: VecDeque::new(),
+            rerouting: false,
             closing: false,
             lines: spec
                 .lines
@@ -2277,11 +2284,8 @@ impl<'a, O: Observer> Sim<'a, O> {
         if !self.conveyors[conveyor].can_enter(c, self.now) {
             return false;
         }
-        self.passed(
-            &mut part,
-            Some(place(c.from)),
-            Some(Place::Conveyor(conveyor)),
-        );
+        let left = (!self.rerouting).then(|| place(c.from));
+        self.passed(&mut part, left, Some(Place::Conveyor(conveyor)));
         let state = &mut self.conveyors[conveyor];
         if let Some((fleet, _)) = c.transport_by() {
             // Waits where it is for a vehicle.
@@ -2463,6 +2467,11 @@ impl<'a, O: Observer> Sim<'a, O> {
         let Some(at) = state.belt.iter().position(|p| p.part.id == part) else {
             return; // already taken
         };
+        // A part taken out of service and put back has been served: it waits
+        // for the rest and doesn't give up.
+        if state.belt[at].part.left.is_some() {
+            return;
+        }
         let mut gone = state.belt.remove(at).expect("found").part;
         if let Some(released) = state.gate.released()
             && at < *released
@@ -2471,10 +2480,24 @@ impl<'a, O: Observer> Sim<'a, O> {
         }
         state.gave_up += 1;
         state.departed_total += 1;
-        self.totals.lost += 1;
+        // It goes on by `on_give_up` if that has room; otherwise it's lost.
+        let to = self.spec.conveyors[conveyor]
+            .on_give_up
+            .filter(|&g| self.conveyors[g].can_enter(&self.spec.conveyors[g], self.now));
         self.observer
-            .record(self.now, TraceEvent::GaveUp { part, conveyor });
-        self.give_back(&mut gone, None);
+            .record(self.now, TraceEvent::GaveUp { part, conveyor, to });
+        match to {
+            Some(g) => {
+                self.rerouting = true;
+                let entered = self.try_enter(g, gone);
+                self.rerouting = false;
+                debug_assert!(entered, "checked for room");
+            }
+            None => {
+                self.totals.lost += 1;
+                self.give_back(&mut gone, None);
+            }
+        }
         if at == 0 {
             self.schedule_reach_end(conveyor);
         }
@@ -2563,13 +2586,19 @@ impl<'a, O: Observer> Sim<'a, O> {
             head.part.spent.cost[WAITING] += rate * time;
             self.charged += rate * time;
         }
-        state.time.add(time);
-        state.time_by_type[head.part.entity].add(time);
-        if let Some(times) = &mut state.times {
-            times.add(time);
-        }
-        if c.target_wait.is_some_and(|target| time <= target + 1e-9) {
-            state.within_target += 1;
+        // A part put back after being taken out of service: its second wait
+        // apart, so the queue's wait stays the wait before service.
+        if head.part.left.is_some() {
+            state.requeued.add(time);
+        } else {
+            state.time.add(time);
+            state.time_by_type[head.part.entity].add(time);
+            if let Some(times) = &mut state.times {
+                times.add(time);
+            }
+            if c.target_wait.is_some_and(|target| time <= target + 1e-9) {
+                state.within_target += 1;
+            }
         }
         self.schedule_reach_end(conveyor);
         // Restocking sources watching this queue check their stock.
@@ -4587,6 +4616,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             c.within_target = 0;
             c.gave_up = 0;
             c.pickup_wait = Tally::default();
+            c.requeued = Tally::default();
             c.parts.reset(now);
             c.full.reset(now);
             c.empty.reset(now);
@@ -4703,6 +4733,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                     gave_up: c.gave_up,
                     empty: c.empty.mean(),
                     pickup_wait: c.pickup_wait.clone(),
+                    requeued: c.requeued.clone(),
                 })
                 .collect(),
             resources: self

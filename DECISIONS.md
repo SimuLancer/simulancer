@@ -606,6 +606,14 @@ The templates kept counts of their own (a variable per line, +1 at a zero-time s
 - **Names:** the object's own name, so renaming an object on the Modeling page rewrites `old.parts` and the like in every formula (measures, held queues, `sets`, and now routes' conditions, which renaming an attribute or a variable didn't rewrite before either).
 - **Results don't change** for models without these readings: every pinned result is the same, `track` ones included.
 
+## Patience on a preempting queue, the wait after preemption, and giving up elsewhere (2026-12-17, issue #317)
+
+The queue behavior (#273), bank (#281) and emergency department (#282) templates each worked around one of these.
+
+- **Patience and preemption together.** A part taken out of service and put back has been served: it doesn't give up (its patience event is ignored while it carries time left from service). Parts not yet served keep their own patience. The refusal is gone.
+- **The wait after preemption apart.** A part put back waits in the preempting queue, so that queue's waiting time mixed both waits (10 min for the emergency department's red line, whose red patients wait 2 s). Now *waiting time*, its percentile, *longest wait*, the per-type waits and *within target* count only waits before service, and *wait after preemption* reports the others. Putting the part back in the line it came from was the other option; but the part may have come from a server's other inputs or a queue with another order, and the preempting queue is where it's next in line for that server. Results change: the emergency department template's red line (626 s → 1.8 s).
+- **`on_give_up: <connection>`**: a connection from the same object the queue comes from, so the part goes back to where it chose and takes another way (from the ATM line to the tellers' line). No room there: lost, as before. Its trace event says where it went (`to`), so the animation and the warm-up's count don't take it out of the model. Measures from that object aren't restarted.
+
 ## Repairs that need a technician, scrap on failure, the measured stop (2026-12-17, issue #312)
 
 The failures template (#274) put the wait for a technician into the downtime, which misses that the wait is longest when several machines are down at once.

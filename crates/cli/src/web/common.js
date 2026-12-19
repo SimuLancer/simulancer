@@ -729,11 +729,14 @@ class Replay {
         break;
       case "lost": this.lost++; this.types.delete(e.part); break;
       case "gave_up": {
-        // Left a queue after waiting too long.
+        // Left a queue after waiting too long: lost, or on to another
+        // connection (`on_give_up`), which it enters next.
         const c = this.conveyors[e.conveyor];
         c.belt = c.belt.filter(item => item.part !== e.part);
-        this.lost++;
-        this.types.delete(e.part);
+        if (!e.to) {
+          this.lost++;
+          this.types.delete(e.part);
+        }
         break;
       }
       case "stocked":

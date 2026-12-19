@@ -719,6 +719,8 @@ pub struct RawQueue {
     pub order: Option<Spanned<RawQueueOrder>>,
     /// How long a part waits before giving up: one time, or one per part type.
     pub patience: Option<Spanned<RawPerType>>,
+    /// The connection a part that gives up takes, from the same object.
+    pub on_give_up: Option<Spanned<String>>,
     /// Keeps parts until a signal or a condition lets them go on.
     pub hold: Option<Spanned<RawHold>>,
     /// Cost rate: `per_part_hour`, for each part waiting.

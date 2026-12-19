@@ -73,6 +73,9 @@ pub enum TraceEvent {
     GaveUp {
         part: PartId,
         conveyor: usize,
+        /// Where it went instead of leaving the model (`on_give_up`): it
+        /// enters that connection next. `None`: lost.
+        to: Option<usize>,
     },
     EnteredConveyor {
         part: PartId,
