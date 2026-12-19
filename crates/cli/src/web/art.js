@@ -345,6 +345,26 @@ const ART = (() => {
       label: "Person", sections: ["entities"], w: 0.6, d: 0.5, h: 2.2, plain: "#5B7FA6", stands: true,
       shapes: person(0.3, 0.35, { shirt: "state", vest: false, helmet: false }),
     },
+    // A car (#323): a taxi fleet, or parts that are cars (a car wash, a parking
+    // lot). As a part its body takes the part type's color; as a vehicle, the
+    // objects' color, with what it carries on the roof.
+    car: {
+      label: "Car", sections: ["entities", "vehicles"], w: 4.4, d: 1.8, h: 1.5, plain: "#4F7CAC", load: [2.2, -0.1, 0.25],
+      shapes: [
+        { d: R(0.15, 1.15, 4.3, 0.7, 0.3), fill: "#000000", op: 0.14 },
+        { d: R(0, 0.25, 4.4, 1.05, 0.32), fill: "state", shade: 0.26 },
+        { d: R(0, -0.35, 4.4, 0.95, 0.4), fill: "state", stroke: "#14181D", sop: 0.4, sw: 0.04 },
+        { d: R(1.05, -0.55, 2.2, 0.95, 0.35), fill: "state", stroke: "#14181D", sop: 0.4, sw: 0.04 },
+        { d: R(1.2, -0.45, 0.9, 0.42, 0.1), fill: SCREEN },
+        { d: R(2.2, -0.45, 0.9, 0.42, 0.1), fill: SCREEN },
+        { d: R(0, -0.35, 4.4, 0.3, 0.3), fill: "#FFFFFF", op: 0.18 },
+        { d: C(0.95, 1.25, 0.36, 0.18), fill: "#222326" },
+        { d: C(0.95, 1.25, 0.14, 0.07), fill: "#9AA0A8" },
+        { d: C(3.45, 1.25, 0.36, 0.18), fill: "#222326" },
+        { d: C(3.45, 1.25, 0.14, 0.07), fill: "#9AA0A8" },
+        { d: C(4.3, 0.55, 0.08), fill: AMBER },
+      ],
+    },
     // Resources' units, walking to the servers that take them. They stand
     // where a server's look puts its `crew` ([x, depth] in its meters: behind
     // a counter, at a bench), else at its front right corner.

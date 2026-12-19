@@ -287,10 +287,15 @@ function layoutTree() {
   // Queues aren't in the layout file: they're drawn between their objects.
   for (const c of graph.conveyors.filter(c => !c.queue)) conveyors[c.name] = { path: state.layout.paths[c.name].map(([x, z]) => [r(x), 0, r(z)]) };
   const vehicles = {}, entities = {}, connections = {};
-  // Connections drawn other than their default (#220).
+  // Connections drawn other than their default (#220), and roads that bend (#323).
   for (const c of graph.conveyors) {
     const model = state.layout.lines?.[c.name];
-    if (model && model !== connectionLook(c.section, null)[0]) connections[c.name] = { model };
+    const via = c.transport ? state.layout.vias?.[c.name] : null;
+    const entry = {
+      ...(model && model !== connectionLook(c.section, null)[0] ? { model } : {}),
+      ...(via?.length ? { via: via.map(([x, z]) => [r(x), 0, r(z)]) } : {}),
+    };
+    if (Object.keys(entry).length) connections[c.name] = entry;
   }
   for (const f of Object.keys(tree.vehicles || {})) if (state.layout.fleets?.[f]) vehicles[f] = { model: state.layout.fleets[f] };
   for (const t of typesOf(tree)) if (state.layout.types?.[t]) entities[t] = { model: state.layout.types[t] };
@@ -470,6 +475,35 @@ function statusBox(general = []) {
     lines.length ? el("ul", {}, lines.map(l => el("li", {}, l))) : null);
 }
 
+/** A transport's road (#323): a bend to add, dragged in the diagram, or
+ *  straight again. Only the drawing changes: vehicles take the model's distance. */
+function roadBends(graph, name) {
+  const c = graph.conveyors.find(o => o.name === name);
+  const via = state.layout.vias?.[name] || [];
+  const bend = () => batch(() => {
+    const path = transportPath(graph, state.layout, c);
+    // Halfway along its last stretch, 2 m to the side: a point to drag.
+    const [p, q] = path.slice(-2);
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+    const snap = v => Math.round(v * 2) / 2;
+    const point = [snap((p[0] + q[0]) / 2 - (q[1] - p[1]) / len * 2), snap((p[1] + q[1]) / 2 + (q[0] - p[0]) / len * 2)];
+    state.layout.vias = { ...state.layout.vias, [name]: [...via, point] };
+    state.layoutChanged = true;
+  });
+  const straight = () => batch(() => {
+    const { [name]: _, ...rest } = state.layout.vias || {};
+    state.layout.vias = rest;
+    state.layoutChanged = true;
+  });
+  return el("div", { class: "field" },
+    el("div", { class: "row" },
+      el("button", { id: "f-road-bend", onclick: bend, title: "Adds a point the road goes through: drag it in the diagram" }, via.length ? "Bend it again" : "Bend the road"),
+      via.length ? el("button", { id: "f-road-straight", onclick: straight }, "Straight road") : null),
+    el("div", { class: "hint" }, via.length
+      ? `${via.length} ${via.length === 1 ? "bend" : "bends"}: drag ${via.length === 1 ? "it" : "them"} in the diagram. Only the drawing: vehicles take the model's distance.`
+      : "Drawn straight. Only the drawing: vehicles take the model's distance."));
+}
+
 // --- diagram ------------------------------------------------------------------------
 
 /** Positions for objects and paths for conveyors that the layout doesn't
@@ -487,6 +521,8 @@ function fillLayout(graph) {
   L.drawn ||= {};
   for (const name of Object.keys(L.drawn)) if (!names.includes(name)) delete L.drawn[name];
   for (const name of Object.keys(L.paths)) if (!graph.conveyors.some(c => c.name === name)) delete L.paths[name];
+  L.vias ||= {};
+  for (const name of Object.keys(L.vias)) if (!graph.conveyors.some(c => c.transport && c.name === name)) delete L.vias[name];
   placeQueues(graph, L.positions, L.paths);
 }
 
@@ -806,10 +842,12 @@ function rename(section, oldName, newName) {
       }
       renameInMeasures(tree, oldName, newName);
       renameInDraft(`${section}.${oldName}`, `${section}.${newName}`, oldName, newName);
-      // Its look goes with it (#220).
-      if (state.layout.lines?.[oldName]) {
-        state.layout.lines[newName] = state.layout.lines[oldName];
-        delete state.layout.lines[oldName];
+      // Its look and its road's bends go with it (#220, #323).
+      for (const key of ["lines", "vias"]) {
+        if (state.layout[key]?.[oldName]) {
+          state.layout[key][newName] = state.layout[key][oldName];
+          delete state.layout[key][oldName];
+        }
       }
     } else {
       for (const s of CONNECTIONS) {
@@ -1279,6 +1317,16 @@ function diagram(tree) {
     const [x, y] = spot;
     labels.push(svg("text", { x: +x.toFixed(3), y: +y.toFixed(3), "text-anchor": "middle", "dominant-baseline": "middle", "font-size": CONNECTION_LABEL, class: "label", "data-label": c.name }, text));
   }
+  // The selected transport's bends, to drag (#323).
+  const road = state.selected?.section === "transports" ? state.selected.name : null;
+  (layout.vias?.[road] || []).forEach(([x, z], i) => labels.push(svg("circle", {
+    cx: x, cy: z, r: 0.35, class: "bend", "data-bend": i,
+    onpointerdown: e => startDrag(e, root, road, {
+      at: () => state.layout.vias[road][i],
+      move: (nx, nz) => { state.layout.vias[road][i] = [nx, nz]; state.layoutChanged = true; },
+      select: () => ({ section: "transports", name: road }),
+    }),
+  }, svg("title", {}, `${road}: a bend in its road (drag it)`))));
   // Objects back to front, so a nearer one's drawing goes over a farther one's.
   const names = [...graph.sources, ...graph.servers, ...graph.sinks].sort((m, n) => layout.positions[m][1] - layout.positions[n][1]);
   // Each fleet's vehicles parked where they start, as the animation shows them
@@ -2229,6 +2277,7 @@ function panel(tree) {
         onchange: e => batch(() => { state.layout.lines = { ...state.layout.lines, [sel.name]: e.target.value }; state.layoutChanged = true; }),
       }, ...CONNECTION_LOOKS[sel.section].map(([k, label]) => el("option", { value: k, selected: k === look || null }, label)))));
   }
+  if (sel.section === "transports") header.push(roadBends(graph, sel.name));
   const outputs = graph.conveyors.filter(c => c.from === sel.name).map(c => c.name);
   const inputs = graph.conveyors.filter(c => c.to === sel.name).map(c => c.name);
   switch (sel.section) {

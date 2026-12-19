@@ -36,6 +36,7 @@ pub const LOOKS: &[(&str, &[&str])] = &[
     ("box", &["entities"]),
     ("pallet", &["entities"]),
     ("person", &["entities"]),
+    ("car", &["entities", "vehicles"]),
     ("worker", &["resources"]),
     ("clerk", &["resources"]),
 ];
@@ -46,9 +47,37 @@ const LOOK_ALIASES: &[(&str, &str)] = &[("machine_small", "machine")];
 /// Half an object's size plus a gap: where connections start and end.
 const OBJECT_EDGE: f64 = 0.7;
 
-/// A queue's path: straight from one object's edge to the other's, moved
-/// 0.5 m to the right of the way parts go when a queue runs the other way.
-pub fn queue_path(a: [f64; 3], b: [f64; 3], reverse: bool) -> Vec<[f64; 3]> {
+/// How far to the right of the way its parts go a connection is drawn, so
+/// those between the same two objects lie side by side (#323), `gap` apart:
+/// one alone in the middle, several the same way spread around it; when
+/// some run the other way, each way keeps to its right, the first a gap from
+/// the middle. `kind` picks the connections drawn together. Same as the web
+/// page's `sideOffset`.
+fn side_offset(
+    conveyors: &[simulancer_engine::spec::Conveyor],
+    c: &simulancer_engine::spec::Conveyor,
+    kind: impl Fn(&simulancer_engine::spec::Conveyor) -> bool,
+    gap: f64,
+) -> f64 {
+    let same: Vec<&str> = conveyors
+        .iter()
+        .filter(|o| kind(o) && o.from == c.from && o.to == c.to)
+        .map(|o| o.name.as_str())
+        .collect();
+    let back = conveyors
+        .iter()
+        .any(|o| kind(o) && o.from == c.to && o.to == c.from);
+    let k = same.iter().position(|n| *n == c.name).unwrap_or(0) as f64;
+    if back {
+        gap * (k + 1.0)
+    } else {
+        (k - (same.len() as f64 - 1.0) / 2.0) * gap
+    }
+}
+
+/// A queue's path: straight from one object's edge to the other's, `offset`
+/// meters to the right of the way parts go.
+pub fn queue_path(a: [f64; 3], b: [f64; 3], offset: f64) -> Vec<[f64; 3]> {
     let (dx, dz) = (b[0] - a[0], b[2] - a[2]);
     let len = dx.hypot(dz);
     if len <= 2.0 * OBJECT_EDGE {
@@ -56,11 +85,7 @@ pub fn queue_path(a: [f64; 3], b: [f64; 3], reverse: bool) -> Vec<[f64; 3]> {
         return vec![a, [a[0] + 0.01, a[1], a[2]]];
     }
     let (ux, uz) = (dx / len, dz / len);
-    let (ox, oz) = if reverse {
-        (-uz * 0.5, ux * 0.5)
-    } else {
-        (0.0, 0.0)
-    };
+    let (ox, oz) = (-uz * offset, ux * offset);
     vec![
         [
             a[0] + ux * OBJECT_EDGE + ox,
@@ -173,7 +198,7 @@ struct RawLayout {
     resources: OrderedMap<RawObject>,
     /// How conveyors, queues and transports are drawn.
     #[serde(default)]
-    connections: OrderedMap<RawLook>,
+    connections: OrderedMap<RawConnection>,
     /// What the floor under the drawing looks like.
     floor: Option<RawLook>,
     /// A floor plan image behind the drawing.
@@ -197,6 +222,15 @@ struct RawBackground {
 #[serde(deny_unknown_fields)]
 struct RawLook {
     model: Spanned<String>,
+}
+
+/// A connection in the layout: how it's drawn, and where a transport's road
+/// bends (#323).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawConnection {
+    model: Option<Spanned<String>>,
+    via: Option<Spanned<Vec<Vec<f64>>>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -323,8 +357,24 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
         }
     }
 
+    // Where transports' roads bend (#323), in meters.
+    let mut vias: Vec<(&str, Vec<[f64; 3]>)> = Vec::new();
+    for (name, c) in &raw.connections.0 {
+        let Some(via) = &c.via else { continue };
+        let at = pos(&via.referenced);
+        let points: Option<Vec<[f64; 3]>> = via
+            .value
+            .iter()
+            .map(|p| point(&mut errors, p, at, "each point of `via`"))
+            .collect();
+        if let Some(points) = points {
+            vias.push((name.value.as_str(), points));
+        }
+    }
+
     // Conveyors: a path for each, which should be about as long as the model says.
-    // Queues: a straight line between their objects.
+    // Queues: a straight line between their objects; transports too, unless
+    // their road bends.
     let mut conveyors = Vec::new();
     for c in &spec.conveyors {
         if !c.is_belt() {
@@ -347,15 +397,48 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
                 objects.iter().find(|o| &o.name == name).map(|o| o.position)
             };
             if let (Some(a), Some(b)) = (at(c.from), at(c.to)) {
-                // Two queues between the same objects in opposite directions
-                // (a loop) are drawn side by side.
-                let reverse = spec
-                    .conveyors
-                    .iter()
-                    .any(|o| !o.is_belt() && o.from == c.to && o.to == c.from);
+                let via = vias.iter().find(|(n, _)| *n == c.name).map(|(_, v)| v);
+                let path = match (c.transport_by(), via) {
+                    (Some((_, distance)), Some(via)) => {
+                        let path: Vec<[f64; 3]> = std::iter::once(a)
+                            .chain(via.iter().copied())
+                            .chain([b])
+                            .collect();
+                        let placed = PlacedConveyor {
+                            name: c.name.clone(),
+                            path,
+                        };
+                        // From object to object, so only roughly the road's length.
+                        let drawn = placed.path_length();
+                        if (drawn - distance).abs() > 0.25 * distance + 2.0 {
+                            warnings.push(Diagnostic {
+                                position: raw
+                                    .connections
+                                    .0
+                                    .iter()
+                                    .find(|(n, _)| n.value == c.name)
+                                    .and_then(|(n, _)| pos(&n.referenced)),
+                                message: format!(
+                                    "transport `{}` is drawn about {:.0} m long but is {:.0} m in the model; vehicles take the model's distance",
+                                    c.name, drawn, distance
+                                ),
+                            });
+                        }
+                        placed.path
+                    }
+                    _ => {
+                        // Several between the same objects are drawn side by side.
+                        let offset = if c.transport_by().is_some() {
+                            side_offset(&spec.conveyors, c, |o| o.transport_by().is_some(), 0.5)
+                        } else {
+                            side_offset(&spec.conveyors, c, |o| o.is_queue(), 0.5)
+                        };
+                        queue_path(a, b, offset)
+                    }
+                };
                 conveyors.push(PlacedConveyor {
                     name: c.name.clone(),
-                    path: queue_path(a, b, reverse),
+                    path,
                 });
             }
             continue;
@@ -496,7 +579,7 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
     // Connections' looks: one that doesn't fit its kind is a warning, and
     // draws the default, so it never stops a project opening.
     let mut connections = Vec::new();
-    for (name, look) in &raw.connections.0 {
+    for (name, drawn) in &raw.connections.0 {
         let Some(c) = spec.conveyors.iter().find(|c| c.name == name.value) else {
             warnings.push(Diagnostic {
                 position: pos(&name.referenced),
@@ -514,23 +597,36 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
         } else {
             "conveyor"
         };
+        if let Some(via) = &drawn.via
+            && kind != "transport"
+        {
+            warnings.push(Diagnostic {
+                position: pos(&via.referenced),
+                message: format!(
+                    "only a transport's road bends: {kind} `{}` is drawn {}, and its `via` is ignored",
+                    name.value,
+                    if kind == "queue" { "straight between its objects" } else { "along its `path`" }
+                ),
+            });
+        }
+        let Some(look) = &drawn.model else { continue };
         let looks = CONNECTION_LOOKS
             .iter()
             .find(|(k, _)| *k == kind)
             .expect("every kind")
             .1;
-        if looks.contains(&look.model.value.as_str()) {
+        if looks.contains(&look.value.as_str()) {
             connections.push(DrawnAs {
                 name: name.value.clone(),
-                model: look.model.value.clone(),
+                model: look.value.clone(),
             });
         } else {
             warnings.push(Diagnostic {
-                position: pos(&look.model.referenced),
+                position: pos(&look.referenced),
                 message: format!(
                     "{kind} `{}` can't be drawn as `{}` (it can be {}); it's drawn as a {}",
                     name.value,
-                    look.model.value,
+                    look.value,
                     looks.join(", "),
                     looks[0]
                 ),

@@ -800,13 +800,22 @@ b.js("document.querySelector('[data-connection=to_racks]').dispatchEvent(new Mou
 b.wait("return document.querySelector('.panel .kind')?.textContent === 'Transport'")
 check(b.js("return document.getElementById('f-transports-to_racks-by').value") == "forklifts", "carried by forklifts")
 check("to_racks · forklifts, 60 m" in b.js("return document.querySelector('.diagram > svg').textContent"), "transport on the diagram")
+# Its road can bend (#323): a point to drag appears, and straight again takes it away.
+b.js("document.getElementById('f-road-bend').click()")
+b.wait("return document.querySelector('.diagram .bend[data-bend=\"0\"]') !== null && document.getElementById('f-road-straight') !== null", 10)
+check(b.js("return document.querySelector('[data-connection=to_racks]').getAttribute('points').split(' ').length") == 3, "the road goes through its bend")
+b.js("document.getElementById('f-road-straight').click()")
+b.wait("return document.querySelector('.diagram .bend') === null && document.getElementById('f-road-straight') === null", 10)
+for _ in range(2):
+    b.js("document.getElementById('undo').click()")
+b.wait("return document.querySelector('.diagram .bend') === null", 10)
 # The three forklifts are parked at their home on the diagram; clicking them
 # opens the Vehicles definition, where their look is chosen (a layout change).
 parked = "return [document.querySelector('[data-vehicles=forklifts]')?.dataset.model, document.querySelectorAll('[data-vehicles=forklifts] > g.art').length]"
 check(b.js(parked) == ["forklift", 3], f"forklifts parked on the diagram: {b.js(parked)}")
 b.js("document.querySelector('[data-vehicles=forklifts]').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
 b.wait("return document.querySelector('[data-fleet-look=forklifts]') !== null")
-check(b.js("return [...document.querySelector('[data-fleet-look=forklifts]').options].map(o => o.value)") == ["forklift", "agv", "pallet_jack", "tugger", "truck"], "vehicle looks")
+check(b.js("return [...document.querySelector('[data-fleet-look=forklifts]').options].map(o => o.value)") == ["forklift", "agv", "pallet_jack", "tugger", "truck", "car"], "vehicle looks")
 check(b.js("return document.querySelector('[data-fleet-look=forklifts]').value") == "forklift", "the warehouse's forklifts")
 b.js("const s = document.querySelector('[data-fleet-look=forklifts]'); s.value = 'tugger'; s.dispatchEvent(new Event('change'))")
 b.wait("return document.querySelector('[data-fleet-look=forklifts]')?.value === 'tugger' && document.getElementById('undo').disabled === false")
@@ -874,7 +883,7 @@ check(b.js("return document.querySelector('#part-types .group-title').textConten
 check(b.js("return document.getElementById('add-source').title") == "Where customers come from", "the model's words in tooltips")
 # Customers are drawn as people, a layout change chosen with the type.
 check(b.js("return [...document.querySelectorAll('[data-type-look]')].map(s => s.value)") == ["person", "person", "person"], "customers drawn as people")
-check(b.js("return [...document.querySelector('[data-type-look=quick]').options].map(o => o.value)") == ["box", "pallet", "person"], "part looks")
+check(b.js("return [...document.querySelector('[data-type-look=quick]').options].map(o => o.value)") == ["box", "pallet", "person", "car"], "part looks")
 b.js("const s = document.querySelector('[data-type-look=quick]'); s.value = 'box'; s.dispatchEvent(new Event('change'))")
 b.wait("return document.querySelector('[data-type-look=quick]')?.value === 'box' && document.getElementById('undo').disabled === false")
 b.js("document.getElementById('undo').click()")

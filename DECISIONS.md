@@ -606,6 +606,13 @@ The templates kept counts of their own (a variable per line, +1 at a zero-time s
 - **Names:** the object's own name, so renaming an object on the Modeling page rewrites `old.parts` and the like in every formula (measures, held queues, `sets`, and now routes' conditions, which renaming an attribute or a variable didn't rewrite before either).
 - **Results don't change** for models without these readings: every pinned result is the same, `track` ones included.
 
+## Drawing: connections side by side, roads that bend, cars (2026-12-18, issue #323)
+
+- **Side by side, by rule, not by hand:** connections between the same two objects (five priority lines from triage to the doctor) are drawn half a meter apart around the middle; when some run the other way, each way keeps to its right. One alone and a pair running opposite ways are drawn as before. Queues line up with queues and transports with transports. The web pages and the server's layout use the same rule (`sideOffset`, `side_offset`).
+- **A road bends through `via` points** in the layout's `connections` entry, between where vehicles stop: a conveyor's `path` lists its ends because they're where the belt is, while a road's ends follow the objects' looks. Vehicles drive along it both ways, facing the way each stretch goes. Its drawn length stays a picture: vehicles take the model's `distance`, and a road drawn far from it (25% and 2 m, since the stops sit in front of the objects) is a warning, as a belt's is. On the Modeling page: *Bend the road* adds a point beside its last stretch, dragged in the diagram; *Straight road* removes them.
+- **A `car` look** for parts (a car wash, a parking lot, the taxis of the queue template) and vehicles (a taxi fleet). It comes after the other part looks, so a part type's default stays the box.
+- Not done: bends for queues (they're lines painted between their objects; an L-shaped line is a conveyor-like path the queue doesn't have), and label spots for connections drawn very close together (the side-by-side spacing gives each its own line, so the label search finds room more often).
+
 ## Fitted distributions, calibrated parameters, held-out periods (2026-12-18, issue #324)
 
 - **A distribution's parameter is calibrated through a variable** (#314): `lognormal(mean: cashier_mean min, ...)` with `--vary variables.cashier_mean=1..5`. No new path syntax into distribution texts: a variable is already a number path, and it reads better in the model.
