@@ -98,7 +98,7 @@ use crate::rng::Rng;
 use crate::spec::{
     Arrivals, CapacityProfile, Conveyor, Distribution, Expr, FailureClock, Hold, InputRule,
     MAX_ATTRIBUTES, MAX_CARRIED, MeasureKind, Node, OnFailure, OrderQuantity, Place, QueueOrder,
-    Restock, Routing, ServerKind, SetTarget, Spec, Uptime, WhenBlocked,
+    Reading, Restock, Routing, ServerKind, SetTarget, Spec, Uptime, WhenBlocked,
 };
 use crate::trace::{Observer, PartId, TraceEvent};
 
@@ -450,12 +450,17 @@ impl ConveyorState {
 }
 
 /// Whether a held queue's condition can change without a variable
-/// changing: it reads the clock, or the part at the front.
+/// changing: it reads the clock, the part at the front, or the objects'
+/// state.
 fn live_condition(e: &Expr) -> bool {
     e.any(&mut |x| {
         matches!(
             x,
-            Expr::Now | Expr::Attribute(_) | Expr::IsType(_) | Expr::Lookup { .. }
+            Expr::Now
+                | Expr::Attribute(_)
+                | Expr::IsType(_)
+                | Expr::Lookup { .. }
+                | Expr::Reading(_)
         )
     })
 }
@@ -716,8 +721,9 @@ struct Sim<'a, O: Observer> {
     variable_averages: Vec<FloatAverage>,
     /// The measures that follow a formula over time: (measure, its average).
     tracks: Vec<(usize, Tracked)>,
-    /// The variables, then the parts in a track's places, for its formula.
-    track_values: Vec<f64>,
+    /// Held queues whose condition reads the objects' state: they look
+    /// again after every event.
+    reading_gates: Vec<usize>,
     /// For held queues' conditions, which draw nothing (validated).
     hold_rng: Rng,
     /// By conveyor: held until a condition that reads the clock.
@@ -1021,7 +1027,13 @@ impl<'a, O: Observer> Sim<'a, O> {
             charged: 0.0,
             totals: Totals::default(),
             measuring: Tracker::new(spec, stream("measures".to_string())),
-            variables: spec.variables.iter().map(|v| v.initial).collect(),
+            // The variables, then what formulas read of the objects' state.
+            variables: spec
+                .variables
+                .iter()
+                .map(|v| v.initial)
+                .chain(spec.readings.iter().map(|_| 0.0))
+                .collect(),
             variable_averages: spec
                 .variables
                 .iter()
@@ -1034,7 +1046,16 @@ impl<'a, O: Observer> Sim<'a, O> {
                 .filter(|(_, m)| matches!(m.kind, MeasureKind::Track { .. }))
                 .map(|(i, _)| (i, Tracked::default()))
                 .collect(),
-            track_values: Vec::new(),
+            reading_gates: spec
+                .conveyors
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| match &c.hold {
+                    Some(Hold::Condition(e)) => e.any(&mut |x| matches!(x, Expr::Reading(_))),
+                    _ => false,
+                })
+                .map(|(i, _)| i)
+                .collect(),
             hold_rng: stream("holds".to_string()),
             clock_gates: spec
                 .conveyors
@@ -1277,6 +1298,11 @@ impl<'a, O: Observer> Sim<'a, O> {
                 self.closing = self.servers.iter().any(|s| s.closing)
                     || self.resources.iter().any(|r| r.closing);
             }
+            // What the objects hold may have changed: held queues that read
+            // it look again.
+            for i in 0..self.reading_gates.len() {
+                self.kick(self.reading_gates[i]);
+            }
             self.sample_state();
         }
         // The end: every time average up to the same instant.
@@ -1302,6 +1328,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         let source_spec = &spec.sources[source];
         for _ in 0..n {
             let part = self.create_part(source);
+            self.refresh_readings();
             let state = &mut self.sources[source];
             let target = pick_output(
                 &source_spec.routing,
@@ -1483,6 +1510,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             return;
         }
         if let Some(place) = left {
+            self.refresh_readings();
             self.measuring.left(
                 place,
                 self.now,
@@ -1500,6 +1528,7 @@ impl<'a, O: Observer> Sim<'a, O> {
     /// Applies the `sets` of a source or server to a part, in order: each
     /// formula sees the values set before it.
     fn set_attributes(&mut self, part: &mut Part, at: Node) {
+        self.refresh_readings();
         let spec = self.spec;
         let (sets, signals, rng) = match at {
             Node::Source(i) => (
@@ -1606,14 +1635,89 @@ impl<'a, O: Observer> Sim<'a, O> {
         let part = &self.conveyors[conveyor].belt[0].part;
         // Validated: a held queue's condition draws nothing, so any stream will do.
         let mut no_draws = Rng::from_seed(0);
+        let values = self.values_now();
         let value = condition.eval(
             &part.attributes,
             part.entity,
             self.now,
-            &self.variables,
+            &values,
             &mut no_draws,
         );
         value != 0.0
+    }
+
+    /// The variables, then what formulas read of the objects' state now.
+    fn values_now(&self) -> std::borrow::Cow<'_, [f64]> {
+        if self.spec.readings.is_empty() {
+            return std::borrow::Cow::Borrowed(&self.variables);
+        }
+        let n = self.spec.variables.len();
+        let mut values = self.variables.clone();
+        for (i, r) in self.spec.readings.iter().enumerate() {
+            values[n + i] = self.reading(*r);
+        }
+        std::borrow::Cow::Owned(values)
+    }
+
+    /// Brings what formulas read of the objects' state up to date, after
+    /// the variables.
+    fn refresh_readings(&mut self) {
+        let n = self.spec.variables.len();
+        for (i, r) in self.spec.readings.iter().enumerate() {
+            self.variables[n + i] = self.reading(*r);
+        }
+    }
+
+    /// Something of an object's state, now.
+    fn reading(&self, r: Reading) -> f64 {
+        let count = |n: usize| n as f64;
+        match r {
+            Reading::Parts(Place::Server(s)) => self.servers[s].parts.current() as f64,
+            Reading::Parts(Place::Conveyor(c)) => self.conveyors[c].parts.current() as f64,
+            // Validated: formulas read the parts in servers and connections.
+            Reading::Parts(Place::Source(_) | Place::Sink(_)) => 0.0,
+            Reading::Busy(s) => count(
+                self.servers[s]
+                    .slots
+                    .iter()
+                    .filter(|x| matches!(x, Slot::Busy { .. } | Slot::Suspended { .. }))
+                    .count(),
+            ),
+            Reading::Free(s) => {
+                let server = &self.servers[s];
+                if server.is_up() {
+                    count(server.free_slots())
+                } else {
+                    0.0
+                }
+            }
+            Reading::Capacity(s) => {
+                let server = &self.servers[s];
+                if server.off_shift {
+                    0.0
+                } else {
+                    count(server.open)
+                }
+            }
+            Reading::Down(s) => f64::from(u8::from(self.servers[s].down_for.is_some())),
+            Reading::ResourceBusy(r) => f64::from(self.resources[r].in_use),
+            Reading::ResourceFree(r) => {
+                let resource = &self.resources[r];
+                if resource.off_shift {
+                    0.0
+                } else {
+                    f64::from(resource.capacity.saturating_sub(resource.in_use))
+                }
+            }
+            Reading::ResourceCapacity(r) => {
+                let resource = &self.resources[r];
+                if resource.off_shift {
+                    0.0
+                } else {
+                    f64::from(resource.capacity)
+                }
+            }
+        }
     }
 
     /// A part waits at a live gate that reads the clock: look again at the
@@ -3724,6 +3828,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 first
             }
         };
+        self.refresh_readings();
         let s = &mut self.servers[server];
         let target = pick_output(
             &spec.routing,
@@ -3773,6 +3878,8 @@ impl<'a, O: Observer> Sim<'a, O> {
                 let s = &mut self.servers[server];
                 s.processed += 1;
                 if let Some(next) = s.split_rest[slot].pop_front() {
+                    self.refresh_readings();
+                    let s = &mut self.servers[server];
                     // The next part of a split takes its place and tries at once.
                     let target = pick_output(
                         &spec.routing,
@@ -4266,23 +4373,16 @@ impl<'a, O: Observer> Sim<'a, O> {
     /// The formulas followed over time, after the event that may have
     /// changed what they read (the parts in places, the variables).
     fn sample_tracks(&mut self) {
+        if self.tracks.is_empty() {
+            return;
+        }
+        self.refresh_readings();
         for k in 0..self.tracks.len() {
-            let MeasureKind::Track { value, places, .. } =
-                &self.spec.measures[self.tracks[k].0].kind
+            let MeasureKind::Track { value, .. } = &self.spec.measures[self.tracks[k].0].kind
             else {
                 unreachable!("tracks are track measures");
             };
-            self.track_values.clear();
-            self.track_values.extend_from_slice(&self.variables);
-            for place in places {
-                self.track_values.push(match *place {
-                    Place::Server(s) => self.servers[s].parts.current() as f64,
-                    Place::Conveyor(c) => self.conveyors[c].parts.current() as f64,
-                    // Validated: tracks read servers and connections.
-                    Place::Source(_) | Place::Sink(_) => 0.0,
-                });
-            }
-            let v = value.eval(&[], 0, self.now, &self.track_values, &mut self.hold_rng);
+            let v = value.eval(&[], 0, self.now, &self.variables, &mut self.hold_rng);
             self.tracks[k].1.set(self.now, v);
         }
     }

@@ -38,7 +38,8 @@ use std::time::Instant;
 use clap::{Args, Parser, Subcommand};
 use simulancer_engine::spec::{
     Arrivals, BinaryOp, CapacityProfile, Changeover, Count, Distribution, Expr, Hold, InputRule,
-    Node, OrderQuantity, PerType, QueueOrder, Routing, ServerKind, SetTarget, Spec, Uptime,
+    Node, OrderQuantity, PerType, Place, QueueOrder, Reading, Routing, ServerKind, SetTarget, Spec,
+    Uptime,
 };
 use simulancer_engine::{NoTrace, SimTime, parallel_replications, simulate};
 use simulancer_model::Model;
@@ -1401,6 +1402,24 @@ fn signals_text(spec: &Spec, signals: &[usize], when: &str) -> String {
         .collect()
 }
 
+/// What a formula reads of an object's state, as the model writes it.
+fn reading(spec: &Spec, r: Reading) -> String {
+    let server = |s: usize| &spec.servers[s].name;
+    let resource = |r: usize| &spec.resources[r].name;
+    match r {
+        Reading::Parts(Place::Server(s)) => format!("{}.parts", server(s)),
+        Reading::Parts(Place::Conveyor(c)) => format!("{}.parts", spec.conveyors[c].name),
+        Reading::Parts(Place::Source(_) | Place::Sink(_)) => "parts".into(),
+        Reading::Busy(s) => format!("{}.busy", server(s)),
+        Reading::Free(s) => format!("{}.free", server(s)),
+        Reading::Capacity(s) => format!("{}.capacity", server(s)),
+        Reading::Down(s) => format!("{}.down", server(s)),
+        Reading::ResourceBusy(r) => format!("{}.busy", resource(r)),
+        Reading::ResourceFree(r) => format!("{}.free", resource(r)),
+        Reading::ResourceCapacity(r) => format!("{}.capacity", resource(r)),
+    }
+}
+
 /// A formula as the engine understood it, fully parenthesized.
 fn formula(spec: &Spec, f: &Expr) -> String {
     match f {
@@ -1408,6 +1427,7 @@ fn formula(spec: &Spec, f: &Expr) -> String {
         Expr::Seconds(s) => duration(*s),
         Expr::Attribute(a) => spec.attributes[*a].name.clone(),
         Expr::Variable(v) => spec.variables[*v].name.clone(),
+        Expr::Reading(i) => reading(spec, spec.readings[*i - spec.variables.len()]),
         Expr::Now => "now".into(),
         Expr::Draw { distribution, time } => {
             let value = |v: f64| if *time { duration(v) } else { v.to_string() };

@@ -595,6 +595,17 @@ Found by the templates: rules like "the fast track is open 08:00-20:00" worked o
 - **A held queue's `until`** reads what a route's condition reads (variables, the clock, the front part's attributes, type and table values), still no draws. A condition that reads only variables keeps its cached gate, checked when a variable changes. One that reads the clock or the part (`Gate::Live`) is worked out whenever someone asks whether the head may go. A clock condition can come true with nothing else happening, so while a part waits at a closed one the queue looks again at every whole minute (`Event::HoldCheck`): a condition on a time like `08:00` opens at that moment, one on `now > 90 s` within the minute. Exact opening times would need solving the formula for the clock; a minute is finer than any rule the templates had.
 - **Results don't change** for models without these words: every pinned result is the same.
 
+## Formulas that read the objects' state (2026-12-16, issue #310)
+
+The templates kept counts of their own (a variable per line, +1 at a zero-time server, -1 at the till), which drifted as soon as a customer gave up, since nothing runs then. Reading the count from the queue can't drift.
+
+- **What formulas read:** `name.parts` of a server or a connection; a server's `busy`, `free`, `capacity` and `down`; a resource's `busy`, `free` and `capacity`. Read-only and worked out from the engine's state when the formula is evaluated. `down` is a condition, the rest plain numbers. `free` and `capacity` are 0 off shift (and `free` while down), so "the lane is open" is `till.capacity > 0`.
+- **Everywhere a formula goes**: routes' conditions, `sets`, measures' `when` and `record`, `track` and held queues. `track` read `name.parts` through its own numbering until now; it now uses the same readings as every formula. A queue's `order` can't read them: a part's place is worked out once, as it joins, and preemption compares keys later.
+- **In the engine:** `Spec::readings` lists what the model reads, each once; `Expr::Reading(i)` reads the values formulas get after the variables (`variables.len() + i`), like the variables themselves, so `Expr::eval` keeps its signature. The simulator brings them up to date right before it evaluates formulas (routes, `sets`, measures, tracks), and a held queue's gate works them out when asked.
+- **Held queues** whose condition reads the objects' state look again after every event, since what they read changes with no variable changing. Only those: a model without them pays nothing.
+- **Names:** the object's own name, so renaming an object on the Modeling page rewrites `old.parts` and the like in every formula (measures, held queues, `sets`, and now routes' conditions, which renaming an attribute or a variable didn't rewrite before either).
+- **Results don't change** for models without these readings: every pinned result is the same, `track` ones included.
+
 ## Benchmark, and sampling only what changed (2026-11-27, issue #100)
 
 - `bench/bench.py` (Python, stdlib only): K parallel lines of L stations with failures, one replication on one thread, timed with `wait4` for peak memory; cases for objects (100, 1,000, 10,000), parts in the system, run length and the event log. Results in `docs/performance.md`.

@@ -168,13 +168,6 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
     }
     let tables = b.tables(&raw, &entity_names, &attribute_kinds, &variable_names);
     b.tables = tables.clone();
-    let names = Names {
-        attributes: &attribute_kinds,
-        entities: &entity_names,
-        variables: &variable_names,
-        tables: &tables,
-        counts: &[],
-    };
     // Signals: named by the objects that send them, in the order first sent.
     let mut signal_names: Vec<String> = Vec::new();
     let mut signal_sent_at: Vec<&Spanned<raw::RawNames>> = Vec::new();
@@ -254,6 +247,34 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             }
         }
     }
+
+    // The objects whose state formulas read (`queue.parts`, `server.busy`).
+    let mut readable: Vec<(&str, formula::Object)> = objects
+        .iter()
+        .filter_map(|(n, o)| {
+            let object = match o.kind {
+                Kind::Server => formula::Object::Server(o.index),
+                Kind::Conveyor => formula::Object::Connection(o.index),
+                Kind::Queue => formula::Object::Connection(raw.conveyors.0.len() + o.index),
+                Kind::Transport => formula::Object::Connection(
+                    raw.conveyors.0.len() + raw.queues.0.len() + o.index,
+                ),
+                Kind::Resource => formula::Object::Resource(o.index),
+                _ => return None,
+            };
+            Some((*n, object))
+        })
+        .collect();
+    readable.sort_by(|a, b| a.0.cmp(b.0));
+    let readings = std::cell::RefCell::new(Vec::new());
+    let names = Names {
+        attributes: &attribute_kinds,
+        entities: &entity_names,
+        variables: &variable_names,
+        tables: &tables,
+        objects: &readable,
+        readings: &readings,
+    };
 
     // Conveyors first, so sources and servers can find their connections.
     let mut source_outputs: Vec<Vec<usize>> = vec![Vec::new(); raw.sources.0.len()];
@@ -1123,6 +1144,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         variables,
         signals: signal_names,
         matches,
+        readings: readings.borrow().clone(),
         experiment: experiment.expect("no diagnostics means the experiment is valid"),
         part_costs: None,
     };
@@ -1283,15 +1305,6 @@ fn reads_a_part(e: &Expr) -> bool {
 
 fn reads_now(e: &Expr) -> bool {
     e.any(&mut |x| matches!(x, Expr::Now))
-}
-
-/// The formula with each read of an object's parts (a variable at
-/// `variables + i`) renumbered by `to(i)`.
-fn remap_counts(e: &Expr, variables: usize, to: &mut dyn FnMut(usize) -> usize) -> Expr {
-    e.map(&mut |x| match x {
-        Expr::Variable(v) if *v >= variables => Some(Expr::Variable(to(v - variables))),
-        _ => None,
-    })
 }
 
 /// The `cost:` of each object: only the rates that apply to it, each a
@@ -1958,7 +1971,7 @@ impl Builder<'_> {
                 );
             }
             if let Some(track) = &m.track {
-                if let Some(kind) = self.track_measure(raw, objects, names, name, m, track) {
+                if let Some(kind) = self.track_measure(names, name, m, track) {
                     out.push(Measure {
                         name: name.value.clone(),
                         kind,
@@ -2132,8 +2145,6 @@ impl Builder<'_> {
     /// and the parts in servers and connections (`press_in.parts`).
     fn track_measure(
         &mut self,
-        raw: &RawModel,
-        objects: &HashMap<&str, Object>,
         names: &Names,
         name: &Spanned<String>,
         m: &raw::RawMeasure,
@@ -2159,36 +2170,11 @@ impl Builder<'_> {
             );
             return None;
         }
-        // The objects whose parts it can read, by name.
-        let mut counted: Vec<(&str, Place)> = objects
-            .iter()
-            .filter_map(|(n, o)| {
-                let place = match o.kind {
-                    Kind::Server => Place::Server(o.index),
-                    Kind::Conveyor => Place::Conveyor(o.index),
-                    Kind::Queue => Place::Conveyor(raw.conveyors.0.len() + o.index),
-                    Kind::Transport => {
-                        Place::Conveyor(raw.conveyors.0.len() + raw.queues.0.len() + o.index)
-                    }
-                    _ => return None,
-                };
-                Some((*n, place))
-            })
-            .collect();
-        counted.sort_by(|a, b| a.0.cmp(b.0));
-        let count_names: Vec<&str> = counted.iter().map(|(n, _)| *n).collect();
-        let with_counts = Names {
-            attributes: names.attributes,
-            entities: names.entities,
-            variables: names.variables,
-            tables: names.tables,
-            counts: &count_names,
-        };
         let text = match &track.value {
             Scalar::Number(n) => n.to_string(),
             Scalar::Text(t) => t.clone(),
         };
-        let (expr, kind) = match formula::parse(&text, &with_counts) {
+        let (expr, kind) = match formula::parse(&text, names) {
             Ok(parsed) => parsed,
             Err(message) => {
                 self.error(track, message);
@@ -2213,21 +2199,8 @@ impl Builder<'_> {
             );
             return None;
         }
-        // Only the objects it reads, numbered after the variables in the order first read.
-        let variables = names.variables.len();
-        let mut places = Vec::new();
-        let mut used: Vec<usize> = Vec::new();
-        let value = remap_counts(&expr, variables, &mut |i| {
-            let at = used.iter().position(|u| *u == i).unwrap_or_else(|| {
-                used.push(i);
-                places.push(counted[i].1);
-                used.len() - 1
-            });
-            variables + at
-        });
         Some(MeasureKind::Track {
-            value,
-            places,
+            value: expr,
             time: kind == FormulaKind::Time,
             share: kind == FormulaKind::Truth,
             formula: text.trim().to_string(),
@@ -2682,6 +2655,10 @@ impl Builder<'_> {
                 match formula::parse(a, names) {
                     Ok((expr, _)) if draws(&expr) => {
                         self.error(order, format!("the order `{a}` can't draw at random: each part's place in line is worked out once, as it joins"));
+                        None
+                    }
+                    Ok((expr, _)) if expr.any(&mut |x| matches!(x, Expr::Reading(_))) => {
+                        self.error(order, format!("the order `{a}` can't read the objects' state (`.parts`, `.busy`...): parts are put in order by values that stay the same while they wait"));
                         None
                     }
                     Ok((expr, _)) => Some(if lowest {

@@ -9,9 +9,10 @@
 //! added to a plain number. Plain numbers are always plain numbers here; the
 //! model's default units don't apply.
 
+use std::cell::RefCell;
 use std::sync::Arc;
 
-use simulancer_engine::spec::{BinaryOp, Expr, LookupKey};
+use simulancer_engine::spec::{BinaryOp, Expr, LookupKey, Place, Reading};
 
 use crate::expr::{is_distribution, parse_number_distribution, parse_time_distribution};
 use crate::units::{DefaultUnits, Dimension, parse_quantity};
@@ -45,11 +46,64 @@ pub struct Names<'a> {
     pub variables: &'a [&'a str],
     /// The model's tables, read as `table.column`.
     pub tables: &'a [Table],
-    /// Servers and connections whose parts a formula may read, as
-    /// `name.parts`: the variables after the model's own
-    /// (`Expr::Variable(variables.len() + i)`). Only a measure followed over
-    /// time (`track`) has any.
-    pub counts: &'a [&'a str],
+    /// Servers, connections and resources whose state formulas read, as
+    /// `name.parts`, `name.busy` and the like.
+    pub objects: &'a [(&'a str, Object)],
+    /// What the model's formulas read of the objects' state, in the order
+    /// first read: `Expr::Reading(variables.len() + i)` is the `i`th.
+    pub readings: &'a RefCell<Vec<Reading>>,
+}
+
+/// An object whose state formulas read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Object {
+    /// Index into [`simulancer_engine::Spec::servers`].
+    Server(usize),
+    /// A conveyor, queue or transport: index into
+    /// [`simulancer_engine::Spec::conveyors`].
+    Connection(usize),
+    /// Index into [`simulancer_engine::Spec::resources`].
+    Resource(usize),
+}
+
+impl Object {
+    /// What formulas read of it, with what each gives.
+    fn properties(self) -> &'static [(&'static str, Kind)] {
+        use Kind::{Number, Truth};
+        match self {
+            Object::Server(_) => &[
+                ("parts", Number),
+                ("busy", Number),
+                ("free", Number),
+                ("capacity", Number),
+                ("down", Truth),
+            ],
+            Object::Connection(_) => &[("parts", Number)],
+            Object::Resource(_) => &[("busy", Number), ("free", Number), ("capacity", Number)],
+        }
+    }
+
+    fn reading(self, property: &str) -> Reading {
+        match (self, property) {
+            (Object::Server(s), "parts") => Reading::Parts(Place::Server(s)),
+            (Object::Server(s), "busy") => Reading::Busy(s),
+            (Object::Server(s), "free") => Reading::Free(s),
+            (Object::Server(s), "capacity") => Reading::Capacity(s),
+            (Object::Server(s), _) => Reading::Down(s),
+            (Object::Connection(c), _) => Reading::Parts(Place::Conveyor(c)),
+            (Object::Resource(r), "busy") => Reading::ResourceBusy(r),
+            (Object::Resource(r), "free") => Reading::ResourceFree(r),
+            (Object::Resource(r), _) => Reading::ResourceCapacity(r),
+        }
+    }
+
+    fn describe(self) -> &'static str {
+        match self {
+            Object::Server(_) => "server",
+            Object::Connection(_) => "connection",
+            Object::Resource(_) => "resource",
+        }
+    }
 }
 
 /// A table formulas look things up in (`tables:`), read from its file.
@@ -408,17 +462,10 @@ impl Parser<'_> {
         if let Some(i) = self.names.variables.iter().position(|n| *n == word) {
             return Ok((Expr::Variable(i), Kind::Number));
         }
-        if let Some(i) = self.names.counts.iter().position(|n| *n == word) {
-            if !self.rest().starts_with(".parts") {
-                return Err(format!(
-                    "`{word}` in `{}` is an object: read the parts in it as `{word}.parts`",
-                    self.whole()
-                ));
-            }
-            self.pos += ".parts".len();
-            return Ok((Expr::Variable(self.names.variables.len() + i), Kind::Number));
+        if let Some(&(_, object)) = self.names.objects.iter().find(|(n, _)| *n == word) {
+            return self.read_object(&word, object);
         }
-        if self.rest().starts_with(".parts") {
+        if self.rest().starts_with('.') {
             return Err(self.no_such_object(&word));
         }
         let known: Vec<String> = self
@@ -455,23 +502,65 @@ impl Parser<'_> {
         ))
     }
 
-    /// `word.parts` where `word` isn't an object a formula can read.
-    fn no_such_object(&self, word: &str) -> String {
-        let counts = self.names.counts;
-        if counts.is_empty() {
-            return format!(
-                "`{word}.parts` in `{}`: the parts in an object can be read only in a measure followed over time (`track`)",
-                self.whole()
-            );
+    /// After an object's name: `.property`, what it reads of its state.
+    fn read_object(&mut self, word: &str, object: Object) -> Result<(Expr, Kind), String> {
+        let properties = object.properties();
+        let listed = || {
+            properties
+                .iter()
+                .map(|(p, _)| format!("`{word}.{p}`"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        if !self.rest().starts_with('.') {
+            return Err(format!(
+                "`{word}` in `{}` is a {}: read its state as {}",
+                self.whole(),
+                object.describe(),
+                listed()
+            ));
         }
-        let hint = crate::messages::did_you_mean(word, counts)
+        self.pos += 1;
+        let property = self.peek_word().to_string();
+        let Some(&(_, kind)) = properties.iter().find(|(p, _)| *p == property) else {
+            return Err(format!(
+                "{} `{word}` has no `{property}` in `{}`: formulas read {}",
+                object.describe(),
+                self.whole(),
+                listed()
+            ));
+        };
+        self.pos += property.len();
+        let reading = object.reading(&property);
+        let mut readings = self.names.readings.borrow_mut();
+        let i = readings
+            .iter()
+            .position(|r| *r == reading)
+            .unwrap_or_else(|| {
+                readings.push(reading);
+                readings.len() - 1
+            });
+        Ok((Expr::Reading(self.names.variables.len() + i), kind))
+    }
+
+    /// `word.something` where `word` isn't an object a formula can read.
+    fn no_such_object(&self, word: &str) -> String {
+        let names: Vec<&str> = self.names.objects.iter().map(|(n, _)| *n).collect();
+        let hint = crate::messages::did_you_mean(word, &names)
             .map(|c| format!(": did you mean `{c}`?"))
             .unwrap_or_else(|| {
-                let known: Vec<String> = counts.iter().map(|n| format!("`{n}`")).collect();
-                format!(" (servers and connections: {})", known.join(", "))
+                if names.is_empty() {
+                    String::new()
+                } else {
+                    let known: Vec<String> = names.iter().map(|n| format!("`{n}`")).collect();
+                    format!(
+                        " (servers, connections and resources: {})",
+                        known.join(", ")
+                    )
+                }
             });
         format!(
-            "no server or connection is called `{word}` in `{}`{hint}",
+            "no server, connection or resource is called `{word}` in `{}`{hint}",
             self.whole()
         )
     }
@@ -751,22 +840,34 @@ mod tests {
     use simulancer_engine::spec::Distribution;
 
     const ATTRIBUTES: &[(&str, Kind)] = &[("due", Kind::Time), ("rework", Kind::Number)];
-    const NAMES: Names = Names {
-        attributes: ATTRIBUTES,
-        entities: &["frame", "wheel-set"],
-        variables: &[],
-        tables: &[],
-        counts: &[],
-    };
+    const OBJECTS: &[(&str, Object)] = &[
+        ("mill", Object::Server(0)),
+        ("buffer", Object::Connection(2)),
+        ("crew", Object::Resource(1)),
+    ];
+
+    fn with_names<T>(f: impl FnOnce(&Names) -> T) -> T {
+        let readings = RefCell::new(Vec::new());
+        f(&Names {
+            attributes: ATTRIBUTES,
+            entities: &["frame", "wheel-set"],
+            variables: &["open"],
+            tables: &[],
+            objects: OBJECTS,
+            readings: &readings,
+        })
+    }
+
+    fn parse_it(text: &str) -> Result<(Expr, Kind), String> {
+        with_names(|names| parse(text, names))
+    }
 
     fn kind(text: &str) -> Kind {
-        parse(text, &NAMES)
-            .unwrap_or_else(|e| panic!("{text}: {e}"))
-            .1
+        parse_it(text).unwrap_or_else(|e| panic!("{text}: {e}")).1
     }
 
     fn error(text: &str) -> String {
-        parse(text, &NAMES).unwrap_err()
+        parse_it(text).unwrap_err()
     }
 
     #[test]
@@ -787,7 +888,7 @@ mod tests {
 
     #[test]
     fn values_are_in_seconds() {
-        let (expr, _) = parse("now + 2 h", &NAMES).unwrap();
+        let (expr, _) = parse_it("now + 2 h").unwrap();
         assert_eq!(
             expr,
             Expr::Binary(
@@ -796,7 +897,7 @@ mod tests {
                 Box::new(Expr::Seconds(7200.0))
             )
         );
-        let (expr, _) = parse("exponential(mean: 5)", &NAMES).unwrap();
+        let (expr, _) = parse_it("exponential(mean: 5)").unwrap();
         assert_eq!(
             expr,
             Expr::Draw {
@@ -808,7 +909,7 @@ mod tests {
 
     #[test]
     fn precedence() {
-        let (expr, _) = parse("1 + 2 * rework", &NAMES).unwrap();
+        let (expr, _) = parse_it("1 + 2 * rework").unwrap();
         assert_eq!(
             expr,
             Expr::Binary(
@@ -866,7 +967,7 @@ mod tests {
         assert_eq!(kind("mod(now, 8 h)"), Kind::Time);
         // `min` after a number is still minutes.
         assert_eq!(kind("5 min + min(due, 1 h)"), Kind::Time);
-        let (expr, _) = parse("24:00 - 08:30", &NAMES).unwrap();
+        let (expr, _) = parse_it("24:00 - 08:30").unwrap();
         assert_eq!(
             expr,
             Expr::Binary(
@@ -875,7 +976,7 @@ mod tests {
                 Box::new(Expr::Seconds(30_600.0))
             )
         );
-        let (expr, _) = parse("sun", &NAMES).unwrap();
+        let (expr, _) = parse_it("sun").unwrap();
         assert_eq!(expr, Expr::Value(7.0));
     }
 
@@ -894,6 +995,35 @@ mod tests {
             ("mod(rework > 1, 2)", "two times or two plain numbers"),
             ("max + 1", "is a function"),
             ("max(1, 2", "missing `)`"),
+        ];
+        for (text, expected) in cases {
+            let err = error(text);
+            assert!(err.contains(expected), "{text}: {err}");
+        }
+    }
+
+    #[test]
+    fn objects_state() {
+        assert_eq!(kind("buffer.parts >= 6 and not mill.down"), Kind::Truth);
+        assert_eq!(kind("mill.free + crew.free"), Kind::Number);
+        assert_eq!(kind("mill.capacity - mill.busy"), Kind::Number);
+        // Each reading is numbered after the variables, once.
+        let (expr, _) = with_names(|names| {
+            let parsed = parse("mill.busy + crew.busy + mill.busy", names);
+            assert_eq!(
+                *names.readings.borrow(),
+                [Reading::Busy(0), Reading::ResourceBusy(1)]
+            );
+            parsed
+        })
+        .unwrap();
+        assert!(expr.any(&mut |x| *x == Expr::Reading(2)));
+        let cases = [
+            ("mill + 1", "is a server: read its state as `mill.parts`"),
+            ("buffer.busy", "connection `buffer` has no `busy`"),
+            ("crew.parts", "formulas read `crew.busy`, `crew.free`"),
+            ("mil.parts", "did you mean `mill`?"),
+            ("mill.down + 1", "can't add a condition"),
         ];
         for (text, expected) in cases {
             let err = error(text);

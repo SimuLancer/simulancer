@@ -86,7 +86,8 @@ product    = unary, {("*" | "/"), unary} ;
 unary      = "-", unary | atom ;
 atom       = "(", formula, ")" | number, [" ", time-unit] | time-of-day
            | "now" | "time_of_day" | "weekday" | day | attribute | variable | lookup
-           | distribution | function ;
+           | state | distribution | function ;
+state      = object, ".", ("parts" | "busy" | "free" | "capacity" | "down") ;
 time-of-day = hh, ":", mm ;                 (* 00:00 to 24:00, a time *)
 day        = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun" ;
 function   = ("if" | "min" | "max" | "floor" | "mod"), "(", formula, {",", formula}, ")" ;
@@ -96,6 +97,8 @@ lookup     = table, ".", column ;
 `now` is the time since the run started, and the run starts on a Monday at 00:00, as [schedules](definitions/schedules.md) do. `time_of_day` is the time since midnight (`mod(now, 1 d)`), so `time_of_day >= 08:00 and time_of_day < 20:00` holds from 8 in the morning to 8 at night on every day of a run. `weekday` is the day of the week as a plain number, 1 for Monday to 7 for Sunday; `mon` ... `sun` are those numbers, so `weekday == sat` and `weekday >= sat` read as they say. A time of day like `08:30` is a time (8.5 h).
 
 The functions: `if(condition, a, b)` is `a` where the condition holds and `b` otherwise (`a` and `b` of the same kind; only the one it picks is worked out, or draws); `min(a, b)` and `max(a, b)` of two times or two numbers; `floor(x)`, the whole number at or below a plain number (`floor(now / 1 d)` is the day of the run, from 0); `mod(a, b)`, the remainder after dividing by `b`, of two times or two numbers.
+
+A `state` reads an object as it is when the formula is worked out, without changing it: the parts in a server or a connection (`lane_1.parts`: a queue's waiting line, a conveyor's or transport's parts on it, a server's parts in its slots and those collected for a batch or kit); a server's slots working on a part (`busy`, counting those a failure paused), how many more it could start now (`free`, 0 while it's down or off shift), its slots on duty now (`capacity`, its capacity at this time of day, 0 off shift), and whether it's down for a failure (`down`, a condition); a resource's units in use (`busy`), free now (`free`, 0 off shift) and on duty now (`capacity`, 0 off shift). All plain numbers but `down`. A queue's `order` can't read them, since a part's place in line is worked out once, as it joins.
 
 A variable is always a plain number. A held queue's `until` reads what a route's condition reads: variables, the clock, and the part at the front (its attributes, type and table values); not random draws. Each formula
  has a kind: a time, a plain number or a condition. Kinds are checked: a time plus a number is an error, a time divided by a time is a number, and only conditions combine with `and`, `or` and `not`. Bare numbers in formulas are plain numbers; default units don't apply. A `lookup` is a [table](definitions/data-files.md#tables-tables)'s column for the part: a time when the column has a unit, a plain number otherwise.
