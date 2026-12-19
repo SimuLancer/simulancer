@@ -2,7 +2,7 @@
 
 use simulancer_engine::ReplicationResult;
 use simulancer_engine::spec::{
-    self, Arrivals, MeasureKind, PartFilter, Place, ServerKind, Spec, WhenBlocked,
+    self, Arrivals, MeasureKind, OnFailure, PartFilter, Place, ServerKind, Spec, WhenBlocked,
 };
 use simulancer_model::{Costs, Outputs, SummaryItem, ThroughputPer, TimeCost};
 
@@ -488,6 +488,16 @@ fn collect_selected(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult
                 add("server", &s.name, "failures", Unit::Count, &|r| {
                     r.servers[i].failures as f64
                 });
+                // Measured, with the wait for a technician: the model's
+                // downtime is only the repair.
+                add("server", &s.name, "mean stop", Unit::Seconds, &|r| {
+                    r.servers[i].mean_stop.unwrap_or(f64::NAN)
+                });
+                if s.failures.iter().any(|f| f.on_failure == OnFailure::Scrap) {
+                    add("server", &s.name, "scrapped", Unit::Count, &|r| {
+                        r.servers[i].scrapped as f64
+                    });
+                }
             }
             // Fed by a queue whose urgent parts take it from others.
             if spec

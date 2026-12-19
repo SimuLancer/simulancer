@@ -57,6 +57,12 @@ pub struct ServerResult {
     pub failures: u64,
     /// Parts taken out of service for a more urgent one (`preempts`).
     pub preempted: u64,
+    /// Parts in hand scrapped by a failure (`on_failure: scrap`).
+    pub scrapped: u64,
+    /// The mean length of a stop, from the failure to the end of its repair
+    /// (waiting for the repair's resources included), in seconds; `None`
+    /// with no stop finished.
+    pub mean_stop: Option<f64>,
     /// Share of working time a part was ready but resource units weren't
     /// (part of `idle`).
     pub waiting_for_resources: f64,

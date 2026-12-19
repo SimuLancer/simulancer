@@ -659,6 +659,9 @@ pub struct RawFailure {
     pub counts: FailureClock,
     #[serde(default)]
     pub on_failure: OnFailure,
+    /// Resource -> units the repair holds (servers only).
+    #[serde(default)]
+    pub needs: OrderedMap<Spanned<u32>>,
 }
 
 #[derive(Debug, Default, Clone, Copy, Deserialize)]
@@ -676,6 +679,7 @@ pub enum OnFailure {
     #[default]
     Resume,
     Restart,
+    Scrap,
 }
 
 #[derive(Debug, Deserialize)]

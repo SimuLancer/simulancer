@@ -468,10 +468,19 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                     );
                     None
                 }
-                None => Some(Some(match q.on_preempt.as_ref().map(|o| o.value) {
-                    Some(raw::OnFailure::Restart) => OnFailure::Restart,
-                    _ => OnFailure::Resume,
-                })),
+                None => match q.on_preempt.as_ref() {
+                    Some(o) if matches!(o.value, raw::OnFailure::Scrap) => {
+                        b.error(
+                            o,
+                            "`on_preempt` is `resume` or `restart`: a part taken out for a more urgent one goes back in line".to_string(),
+                        );
+                        None
+                    }
+                    o => Some(Some(match o.map(|o| o.value) {
+                        Some(raw::OnFailure::Restart) => OnFailure::Restart,
+                        _ => OnFailure::Resume,
+                    })),
+                },
             }
         };
         if let (
@@ -557,7 +566,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             );
         }
         let schedule = b.schedule_ref(name, &f.schedule, &schedule_names);
-        let fleet_failures = b.failures(&format!("vehicles `{}`", name.value), &f.failures, false);
+        let fleet_failures = b.failures(&format!("vehicles `{}`", name.value), &f.failures, None);
         let home = match objects.get(f.home.value.as_str()) {
             Some(Object {
                 kind: Kind::Source,
@@ -875,11 +884,14 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                 ),
             }
         }
-        let (failures, failures_ok) =
-            match b.failures(&format!("server `{}`", name.value), &s.failures, true) {
-                Some(f) => (f, true),
-                None => (Vec::new(), false),
-            };
+        let (failures, failures_ok) = match b.failures(
+            &format!("server `{}`", name.value),
+            &s.failures,
+            Some((name, &objects, &raw)),
+        ) {
+            Some(f) => (f, true),
+            None => (Vec::new(), false),
+        };
         let splits_into = match &s.splits_into {
             None => Some(None),
             Some(split) => match split.value.0.as_slice() {
@@ -3658,13 +3670,15 @@ impl Builder<'_> {
     }
 
     /// A server's or a fleet's failures; `None` after an error. Only servers
-    /// count parts.
+    /// (`server` given, with what resolves resources) count parts, hold
+    /// resources for repairs, or scrap.
     fn failures(
         &mut self,
         owner: &str,
         list: &[raw::RawFailure],
-        parts_allowed: bool,
+        server: Option<(&Spanned<String>, &HashMap<&str, Object>, &RawModel)>,
     ) -> Option<Vec<Failure>> {
+        let parts_allowed = server.is_some();
         let mut failures = Vec::new();
         let mut ok = true;
         for (j, f) in list.iter().enumerate() {
@@ -3707,8 +3721,46 @@ impl Builder<'_> {
                 _ => self.distribution(&f.uptime).map(Uptime::Time),
             };
             let downtime = self.distribution(&f.downtime);
-            match (uptime, downtime) {
-                (Some(uptime), Some(downtime)) => failures.push(Failure {
+            let needs = match server {
+                _ if f.needs.0.is_empty() => Some(Vec::new()),
+                None => {
+                    self.error(
+                        &f.needs.0[0].0,
+                        format!("{owner}'s repairs hold no resources: only a server's failure takes `needs`"),
+                    );
+                    None
+                }
+                Some((name, objects, raw)) => {
+                    let units =
+                        self.resource_units(name, "needs for a repair", &f.needs, objects, raw);
+                    // Units that walk have a place; a repair doesn't send them anywhere yet.
+                    if let Some(units) = &units
+                        && let Some(&(r, _)) = units
+                            .iter()
+                            .find(|&&(r, _)| raw.resources.0[r].1.walks.is_some())
+                    {
+                        self.error(
+                            &f.needs.0[units.iter().position(|&(x, _)| x == r).expect("found")].0,
+                            format!(
+                                "resource `{}` walks between servers, and a repair can't send it yet: use a resource that doesn't walk",
+                                raw.resources.0[r].0.value
+                            ),
+                        );
+                        None
+                    } else {
+                        units
+                    }
+                }
+            };
+            if server.is_none() && matches!(f.on_failure, raw::OnFailure::Scrap) {
+                self.error(
+                    &f.name,
+                    format!("{owner}'s failures don't scrap: a vehicle's load waits for the repair (`resume` or `restart`)"),
+                );
+                ok = false;
+            }
+            match (uptime, downtime, needs) {
+                (Some(uptime), Some(downtime), Some(needs)) => failures.push(Failure {
                     name: f.name.value.clone(),
                     uptime,
                     downtime,
@@ -3720,7 +3772,9 @@ impl Builder<'_> {
                     on_failure: match f.on_failure {
                         raw::OnFailure::Resume => OnFailure::Resume,
                         raw::OnFailure::Restart => OnFailure::Restart,
+                        raw::OnFailure::Scrap => OnFailure::Scrap,
                     },
+                    needs,
                 }),
                 _ => ok = false,
             }

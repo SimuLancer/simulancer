@@ -823,6 +823,15 @@ class Replay {
         s.blocked.push(e.part);
         break;
       }
+      case "scrapped": {
+        // In hand when the server failed: it leaves the model, lost.
+        const s = this.servers[e.server];
+        s.busy = s.busy.filter(p => p !== e.part);
+        this.slots.delete(e.part);
+        this.lost++;
+        this.types.delete(e.part);
+        break;
+      }
       case "failed": this.servers[e.server].failed = e.failure; break;
       case "repaired": this.servers[e.server].failed = ""; break;
       case "shift_ended": this.servers[e.server].off = true; break;

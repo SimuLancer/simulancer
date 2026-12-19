@@ -118,6 +118,18 @@
     {
       "object_type": "server",
       "object": "depalletizer",
+      "measure": "mean stop",
+      "unit": "s",
+      "n": 12,
+      "mean": 523.8458678349838,
+      "half_width": 42.90013847331827,
+      "sd": 67.51996409138334,
+      "min": 428.48868421621626,
+      "max": 652.4322827727273
+    },
+    {
+      "object_type": "server",
+      "object": "depalletizer",
       "measure": "mean power (kW)",
       "unit": "count",
       "n": 12,
@@ -210,6 +222,18 @@
       "sd": 8.522252512029192,
       "min": 123.0,
       "max": 154.0
+    },
+    {
+      "object_type": "server",
+      "object": "rinser",
+      "measure": "mean stop",
+      "unit": "s",
+      "n": 12,
+      "mean": 183.9148758230106,
+      "half_width": 9.390272768636263,
+      "sd": 14.779226890863086,
+      "min": 158.3565710220589,
+      "max": 210.81255689041092
     },
     {
       "object_type": "server",
@@ -334,6 +358,18 @@
     {
       "object_type": "server",
       "object": "filler",
+      "measure": "mean stop",
+      "unit": "s",
+      "n": 12,
+      "mean": 528.6306413830324,
+      "half_width": 38.89907050851557,
+      "sd": 61.22273580903915,
+      "min": 458.0700877428572,
+      "max": 644.5351225306122
+    },
+    {
+      "object_type": "server",
+      "object": "filler",
       "measure": "mean power (kW)",
       "unit": "count",
       "n": 12,
@@ -450,6 +486,18 @@
       "sd": 12.34233905438241,
       "min": 182.0,
       "max": 218.0
+    },
+    {
+      "object_type": "server",
+      "object": "capper",
+      "measure": "mean stop",
+      "unit": "s",
+      "n": 12,
+      "mean": 117.746136119911,
+      "half_width": 6.0153340018633905,
+      "sd": 9.467455123859366,
+      "min": 92.76749381081082,
+      "max": 129.93724977209308
     },
     {
       "object_type": "server",
@@ -574,6 +622,18 @@
     {
       "object_type": "server",
       "object": "labeler",
+      "measure": "mean stop",
+      "unit": "s",
+      "n": 12,
+      "mean": 234.20916425966917,
+      "half_width": 13.537170398101578,
+      "sd": 21.305974565728647,
+      "min": 195.04446887586212,
+      "max": 265.38379537062934
+    },
+    {
+      "object_type": "server",
+      "object": "labeler",
       "measure": "mean power (kW)",
       "unit": "count",
       "n": 12,
@@ -694,6 +754,18 @@
     {
       "object_type": "server",
       "object": "packer",
+      "measure": "mean stop",
+      "unit": "s",
+      "n": 12,
+      "mean": 310.5777253698979,
+      "half_width": 8.843455883473432,
+      "sd": 13.918598982314036,
+      "min": 288.18497617419365,
+      "max": 333.9072603846153
+    },
+    {
+      "object_type": "server",
+      "object": "packer",
       "measure": "mean power (kW)",
       "unit": "count",
       "n": 12,
@@ -786,6 +858,18 @@
       "sd": 5.017393987344668,
       "min": 17.0,
       "max": 34.0
+    },
+    {
+      "object_type": "server",
+      "object": "palletizer",
+      "measure": "mean stop",
+      "unit": "s",
+      "n": 12,
+      "mean": 631.5435837235171,
+      "half_width": 81.08067379110345,
+      "sd": 127.6118068076954,
+      "min": 369.49030216666665,
+      "max": 818.2454919259259
     },
     {
       "object_type": "server",

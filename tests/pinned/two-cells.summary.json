@@ -117,6 +117,18 @@
     },
     {
       "object_type": "server",
+      "object": "mill_b",
+      "measure": "mean stop",
+      "unit": "s",
+      "n": 30,
+      "mean": 598.7822364404368,
+      "half_width": 6.0392011346174534,
+      "sd": 16.173277673070956,
+      "min": 568.7851325942029,
+      "max": 629.8145912164949
+    },
+    {
+      "object_type": "server",
       "object": "inspect",
       "measure": "idle",
       "unit": "fraction",

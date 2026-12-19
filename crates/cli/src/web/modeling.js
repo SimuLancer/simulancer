@@ -2936,6 +2936,15 @@ function deleteResource(name) {
         const rest = srv.gives_back.filter(r => r !== name);
         setChange(`servers.${server}.gives_back`, rest.length ? rest : null);
       }
+      // Repairs that held it go back to their downtime alone.
+      if ((srv.failures || []).some(f => f?.needs && name in f.needs)) {
+        setChange(`servers.${server}.failures`, srv.failures.map(f => {
+          if (!f?.needs || !(name in f.needs)) return f;
+          const { needs, ...rest } = f;
+          const left = { ...needs }; delete left[name];
+          return Object.keys(left).length ? { ...rest, needs: left } : rest;
+        }));
+      }
     }
     if (state.layout.crews?.[name]) { delete state.layout.crews[name]; state.layoutChanged = true; }
     setChange(`resources.${name}`, null);
@@ -2958,6 +2967,10 @@ function renameResource(oldName, newName) {
         }
       }
       if (srv.gives_back?.includes(oldName)) setChange(`servers.${server}.gives_back`, srv.gives_back.map(r => r === oldName ? newName : r));
+      if ((srv.failures || []).some(f => f?.needs && oldName in f.needs)) {
+        setChange(`servers.${server}.failures`, srv.failures.map(f => f?.needs && oldName in f.needs
+          ? { ...f, needs: Object.fromEntries(Object.entries(f.needs).map(([k, v]) => [k === oldName ? newName : k, v])) } : f));
+      }
     }
     renameInMeasures(tree, oldName, newName);
     renameInDraft(`resources.${oldName}`, `resources.${newName}`, oldName, newName);
@@ -4078,8 +4091,31 @@ function failures(tree, p, parts = true) {
         field("Uptime counts", `${path}.${i}.counts`, "select", ["busy_time", "clock_time", ...(parts ? ["parts"] : [])], null,
           v => { if ((v === "parts") !== (f.counts === "parts")) setChange(`${path}.${i}.uptime`, v === "parts" ? 500 : "exponential(1 h)"); }),
         // A vehicle finishes its trip before it fails: nothing is interrupted.
-        parts ? field(say("Interrupted part"), `${path}.${i}.on_failure`, "select", ["resume", "restart"]) : null))),
+        parts ? field(say("Interrupted part"), `${path}.${i}.on_failure`, "select", ["resume", "restart", "scrap"]) : null),
+      parts ? repairNeeds(tree, `${path}.${i}`) : null)),
     el("button", { onclick: add }, "Add a failure"));
+}
+
+/** What a repair holds while it lasts (#312): one resource that doesn't walk, and how many. */
+function repairNeeds(tree, path) {
+  const needs = getAt(tree, `${path}.needs`) || {};
+  const [resource, units] = Object.entries(needs)[0] || ["", 1];
+  const choices = Object.entries(tree.resources || {}).filter(([, r]) => !r?.walks).map(([n]) => n);
+  if (!choices.length && !resource) return null;
+  const error = errorFor(`${path}.needs`);
+  const id = `f-${path.replace(/\W/g, "-")}-needs`;
+  return el("div", { class: `field${isChanged(`${path}.needs`) ? " changed" : ""}${error ? " error" : ""}` },
+    el("label", { for: id }, say("The repair needs")),
+    el("div", { class: "row" },
+      el("select", { id, onchange: e => setChange(`${path}.needs`, e.target.value ? { [e.target.value]: units } : null) },
+        el("option", { value: "", selected: !resource || null }, say("nobody (just the downtime)")),
+        ...choices.map(n => el("option", { value: n, selected: n === resource || null }, n))),
+      resource ? el("input", {
+        id: `${id}-units`, value: units, inputmode: "numeric", "aria-label": say("units the repair holds"), style: "flex: 0 0 4em",
+        onchange: e => { const n = Number(e.target.value); if (n >= 1) setChange(`${path}.needs`, { [resource]: n }); },
+      }) : null),
+    el("div", { class: "hint", style: "margin: 2px 0 0" }, say("The server stays down while it waits for one; a waiting repair goes before parts.")),
+    error ? el("div", { class: "message" }, error.message) : null);
 }
 
 // --- what the Simulation page offers: decisions and the results shown --------------------------

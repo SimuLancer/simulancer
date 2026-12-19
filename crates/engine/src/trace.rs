@@ -105,6 +105,12 @@ pub enum TraceEvent {
         server: usize,
         part: PartId,
     },
+    /// The server failed with this part in hand, and scrapped it
+    /// (`on_failure: scrap`): it leaves the model, lost.
+    Scrapped {
+        part: PartId,
+        server: usize,
+    },
     /// Taken off its conveyor into a batch or kit the server is collecting.
     Collected {
         part: PartId,

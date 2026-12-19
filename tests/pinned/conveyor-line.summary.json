@@ -81,6 +81,18 @@
     },
     {
       "object_type": "server",
+      "object": "lathe",
+      "measure": "mean stop",
+      "unit": "s",
+      "n": 30,
+      "mean": 483.7467158822952,
+      "half_width": 6.091620062891456,
+      "sd": 16.313658141182977,
+      "min": 440.07817493650793,
+      "max": 513.8940625229358
+    },
+    {
+      "object_type": "server",
       "object": "mill",
       "measure": "idle",
       "unit": "fraction",
@@ -138,6 +150,18 @@
       "sd": 7.290680557294069,
       "min": 78.0,
       "max": 107.0
+    },
+    {
+      "object_type": "server",
+      "object": "mill",
+      "measure": "mean stop",
+      "unit": "s",
+      "n": 30,
+      "mean": 603.8195262930277,
+      "half_width": 9.86267650787074,
+      "sd": 26.41273277803677,
+      "min": 563.5529899565217,
+      "max": 681.2606263076925
     },
     {
       "object_type": "conveyor",

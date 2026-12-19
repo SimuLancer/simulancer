@@ -73,12 +73,14 @@ failures:
     uptime: "exponential(1 h)"
     downtime: "uniform(5 min, 15 min)"
     counts: busy_time        # busy_time (default), clock_time, or parts
-    on_failure: resume       # resume (default) or restart the interrupted part
+    on_failure: resume       # resume (default), restart or scrap the interrupted part
+    needs: { technician: 1 } # optional: what the repair holds
 ```
 
 - **`counts`:** `busy_time` wears only while working (tool wear, jams); `clock_time` runs always (power cuts, a supplier's shortage).
 - **Every N parts** (`counts: parts`): `uptime` is a number of parts, or `discrete(...)` of them, for a tool change every 500 cycles. The count starts again after each repair. The server stops once the part that reaches the count is done, before it takes another, and the finished part leaves if there's room. A batch or a kit counts once. With a capacity above 1, the server counts for all its slots. Unlike a time, the number of stops follows the speed: a faster machine changes tools more often per hour.
-- **The interrupted part** pauses and resumes where it was, or starts again with `on_failure: restart`. With a capacity above 1, parts in the other slots pause too.
+- **The interrupted part** pauses and resumes where it was, or starts again with `on_failure: restart`. With `on_failure: scrap` it's thrown away: it leaves the model, counted *lost*, and gives back the units it held or carried. With a capacity above 1, parts in the other slots pause too (or are scrapped).
+- **Repairs that need someone** (`needs: { technician: 1 }`): the repair holds those [resource](../definitions/resources.md) units for its downtime. If none is free (or the resource is off shift), the server stays down and the repair waits; the downtime starts when it gets them. A waiting repair goes before parts: no server takes those units while a repair waits for them. The resource's *busy* includes its repairs, so two machines down at once compete for one technician, and the number of technicians can be a decision. Units that walk between servers can't be sent to a repair yet.
 
 See [Breakdowns and repairs](../guides/failures.md) for choosing the distributions and reading the results.
 
@@ -87,7 +89,8 @@ See [Breakdowns and repairs](../guides/failures.md) for choosing the distributio
 | Result | |
 |---|---|
 | *busy*, *idle*, *blocked* | Shares of the time: working (setups included), waiting for a part, holding a finished part with nowhere to go. |
-| *failed*, *failures* | With `failures`: the share of time down, and how many. |
+| *failed*, *failures*, *mean stop* | With `failures`: the share of time down, how many stops, and how long a stop lasted on average, from the failure to the end of the repair (waiting for a technician included). |
+| *scrapped* | With `on_failure: scrap`: parts thrown away. |
 | *off shift*, *overtime per week* | With a schedule or capacity by time of day; overtime with `finish_work`. |
 | *waiting for resources* | With `needs`: the share of time a part waited in its slot for a unit. |
 | *changeover*, *changeovers* | With `changeover`: the share of time setting up, and how many. |

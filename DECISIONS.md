@@ -606,6 +606,15 @@ The templates kept counts of their own (a variable per line, +1 at a zero-time s
 - **Names:** the object's own name, so renaming an object on the Modeling page rewrites `old.parts` and the like in every formula (measures, held queues, `sets`, and now routes' conditions, which renaming an attribute or a variable didn't rewrite before either).
 - **Results don't change** for models without these readings: every pinned result is the same, `track` ones included.
 
+## Repairs that need a technician, scrap on failure, the measured stop (2026-12-17, issue #312)
+
+The failures template (#274) put the wait for a technician into the downtime, which misses that the wait is longest when several machines are down at once.
+
+- **`needs` on a failure,** like a server's: the repair holds the units for its downtime, which starts when it gets them; the server is down meanwhile. Only servers' failures (a vehicle's repair holds nothing), and only resources that don't walk (walking units have a place; sending one to a repair is left for a model that needs it).
+- **A waiting repair goes first.** Repairs wait in their own line, served before the servers waiting for units whenever units come back, and no server takes a unit of a resource a repair waits for. Maintenance usually has that priority, and without it a technician who also staffs a station would never get to the broken machine. A repair in progress holds its units past the end of the resource's shift, as a part on the bench does.
+- **`on_failure: scrap`:** the parts in hand leave the model as *lost* (conservation still holds), give back their units, and the server reports *scrapped*. A new `scrapped` trace event takes them out of the animation, the event logs and the warm-up's parts-in-system count. Not for `on_preempt`: a part taken out for a more urgent one goes back in line.
+- **The measured stop:** *mean stop* per server, from the failure to the end of its repair, the wait included. Pinned results gain that row for every server with failures; no value moved. The V-graph still uses the model's downtime: it's worked out from the model before any run.
+
 ## Batches that start after a longest wait (2026-12-16, issue #313)
 
 The kits template (#279) needed an oven that leaves with what it has; it used a timetable (a timer source and a held queue), which can't start a full batch early and ties batch size and timetable into one decision.
