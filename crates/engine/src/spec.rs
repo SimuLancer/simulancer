@@ -1220,8 +1220,13 @@ pub struct PacedLine {
 pub struct Fleet {
     pub name: String,
     pub count: u32,
-    /// Meters per second, loaded or empty.
+    /// Meters per second, carrying parts.
     pub speed: f64,
+    /// Meters per second, empty (to a pickup, or to park).
+    pub empty_speed: f64,
+    /// Where an idle vehicle drives to wait, the nearest of these; empty:
+    /// it waits where it unloaded.
+    pub park_at: Vec<Node>,
     pub load_time: Distribution,
     pub unload_time: Distribution,
     /// Where the vehicles are when the run starts.

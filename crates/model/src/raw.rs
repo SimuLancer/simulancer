@@ -742,6 +742,8 @@ pub struct RawTransport {
     pub distance: Spanned<Scalar>,
     /// Parts waiting, carried and delivered at once; unlimited when absent.
     pub capacity: Option<Spanned<u32>>,
+    /// The wait for pickup that counts as on time.
+    pub target_wait: Option<Spanned<Scalar>>,
 }
 
 /// A paced line: stations that move their parts on together every takt.
@@ -758,7 +760,11 @@ pub struct RawLine {
 #[serde(deny_unknown_fields)]
 pub struct RawFleet {
     pub count: Spanned<u32>,
+    /// Carrying parts, and empty unless `empty_speed` says otherwise.
     pub speed: Spanned<Scalar>,
+    pub empty_speed: Option<Spanned<Scalar>>,
+    /// Where idle vehicles drive to wait: the nearest of these objects.
+    pub park_at: Option<Spanned<Vec<Spanned<String>>>>,
     pub load_time: Option<Spanned<Scalar>>,
     pub unload_time: Option<Spanned<Scalar>>,
     /// Where they are when the run starts.

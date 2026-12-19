@@ -248,7 +248,8 @@ fn fleet_errors() {
             .join("\n"),
     };
     assert!(errors(&fleet(", carries: 0", "1 min")).contains("carry from 1 to 1000 parts"));
-    assert!(errors(&fleet(", waits: \"1 min\"", "1 min")).contains("give them `carries` too"));
+    // One part a trip with a wait loads (#319): the wait never applies.
+    assert!(simulancer_model::load_str(&fleet(", waits: \"1 min\"", "1 min")).is_ok());
     assert!(
         errors(&fleet(", schedule: night", "1 min")).contains("isn't listed under `schedules`")
     );
@@ -300,4 +301,149 @@ fn vehicles_finishing_the_work_carry_what_waits_then_stop() {
         }
     }
     assert!(late > 0, "it finishes the work in hand");
+}
+
+mod speeds_and_parking {
+    use simulancer_engine::spec::Node;
+    use simulancer_engine::{SimTime, Spec, TraceEvent, simulate};
+
+    fn spec(yaml: &str) -> Spec {
+        match simulancer_model::load_str(yaml) {
+            Ok(model) => model.spec,
+            Err(err) => panic!("{}", err.render("test.yaml", yaml)),
+        }
+    }
+
+    /// One cart based at the dock carries a part every hour 100 m from the
+    /// press to storage: 1 m/s loaded, 2 m/s empty. No transport joins the
+    /// dock and the press, so trips between them count 100 m too.
+    fn cart(extra: &str) -> String {
+        format!(
+            r#"
+format: simulancer/0.1
+name: cart
+entities:
+  part: {{}}
+vehicles:
+  cart: {{ count: 1, speed: "1 m/s", empty_speed: "2 m/s", home: dock{extra} }}
+sources:
+  arrivals: {{ creates: part, interarrival: "1 h" }}
+servers:
+  press: {{ process_time: "0 s" }}
+  storage: {{ process_time: "0 s" }}
+queues:
+  to_press: {{ from: arrivals, to: press }}
+  shipped: {{ from: storage, to: dock }}
+transports:
+  move: {{ from: press, to: storage, by: cart, distance: "100 m", target_wait: "2 min" }}
+sinks:
+  dock: {{}}
+experiment:
+  replications: 1
+  run_length: "5 h"
+  seed: 1
+"#
+        )
+    }
+
+    /// When, from, to, how long, and whether it carried a part.
+    type Trip = (f64, Node, Node, f64, bool);
+
+    fn trips(yaml: &str) -> (Spec, Vec<Trip>) {
+        let s = spec(yaml);
+        let mut trace: Vec<(SimTime, TraceEvent)> = Vec::new();
+        simulate(&s, 1, &mut trace);
+        let trips = trace
+            .iter()
+            .filter_map(|(t, e)| match e {
+                TraceEvent::VehicleTrip {
+                    from,
+                    to,
+                    until,
+                    part,
+                    ..
+                } => Some((
+                    t.as_secs_f64(),
+                    *from,
+                    *to,
+                    until.as_secs_f64() - t.as_secs_f64(),
+                    part.is_some(),
+                )),
+                _ => None,
+            })
+            .collect();
+        (s, trips)
+    }
+
+    #[test]
+    fn empty_trips_go_at_the_empty_speed() {
+        let (s, trips) = trips(&cart(""));
+        let press = Node::Server(0);
+        let storage = Node::Server(1);
+        assert_eq!(s.servers[1].name, "storage");
+        // From the dock to the press, empty: 100 m at 2 m/s.
+        assert_eq!(
+            (trips[0].1, trips[0].2, trips[0].4),
+            (Node::Sink(0), press, false)
+        );
+        assert!((trips[0].3 - 50.0).abs() < 1e-6, "{:?}", trips[0]);
+        // Loaded: 100 m at 1 m/s.
+        assert_eq!((trips[1].1, trips[1].2, trips[1].4), (press, storage, true));
+        assert!((trips[1].3 - 100.0).abs() < 1e-6, "{:?}", trips[1]);
+        // Without parking it waits at storage, and goes back empty for the next.
+        assert_eq!(
+            (trips[2].1, trips[2].2, trips[2].4),
+            (storage, press, false)
+        );
+        assert!((trips[2].3 - 50.0).abs() < 1e-6, "{:?}", trips[2]);
+    }
+
+    #[test]
+    fn an_idle_vehicle_parks_at_the_nearest_place() {
+        let (_, stays) = trips(&cart(", park_at: [dock, storage]"));
+        // It unloads at storage, one of its places: it stays there.
+        assert!(stays.iter().all(|t| t.2 != Node::Sink(0)), "{stays:?}");
+        let (_, trips) = trips(&cart(", park_at: [dock]"));
+        // After each delivery it drives empty from storage to the dock (50 s),
+        // and from there to the press for the next part.
+        let parking: Vec<_> = trips
+            .iter()
+            .filter(|t| t.1 == Node::Server(1) && t.2 == Node::Sink(0))
+            .collect();
+        assert!(parking.len() >= 4, "{trips:?}");
+        assert!(parking.iter().all(|t| (t.3 - 50.0).abs() < 1e-6 && !t.4));
+        assert!(
+            trips
+                .iter()
+                .filter(|t| t.1 == Node::Server(1))
+                .all(|t| t.2 == Node::Sink(0)),
+            "it never drives from storage straight to the press"
+        );
+    }
+
+    #[test]
+    fn pickups_report_a_service_level() {
+        let r = simulate(&spec(&cart("")), 1, &mut simulancer_engine::NoTrace);
+        let s = spec(&cart(""));
+        let mv = s.conveyors.iter().position(|c| c.name == "move").unwrap();
+        let c = &r.conveyors[mv];
+        // The cart waits at storage and is back at the press in 50 s, well
+        // within the 2-min target (the first part too: 50 s from the dock).
+        assert!(c.pickup_wait.count >= 4);
+        assert_eq!(c.within_target, c.pickup_wait.count);
+        assert!(c.times.as_ref().is_some_and(|h| h.quantile(0.9) <= 51.0));
+    }
+
+    #[test]
+    fn one_part_a_trip_may_have_a_wait() {
+        assert!(simulancer_model::load_str(&cart(", carries: 1, waits: \"5 min\"")).is_ok());
+        let error = match simulancer_model::load_str(&cart(", park_at: [press_line]")) {
+            Ok(_) => panic!("expected an error"),
+            Err(e) => e.diagnostics()[0].message.clone(),
+        };
+        assert!(
+            error.contains("`park_at` lists sources, servers or sinks"),
+            "{error}"
+        );
+    }
 }

@@ -606,6 +606,15 @@ The templates kept counts of their own (a variable per line, +1 at a zero-time s
 - **Names:** the object's own name, so renaming an object on the Modeling page rewrites `old.parts` and the like in every formula (measures, held queues, `sets`, and now routes' conditions, which renaming an attribute or a variable didn't rewrite before either).
 - **Results don't change** for models without these readings: every pinned result is the same, `track` ones included.
 
+## Vehicles: an empty speed, parking, a service level for pickups (2026-12-17, issue #319)
+
+The vehicles on roads template (#269) hit four limits.
+
+- **`empty_speed`,** next to `speed` (which stays the loaded speed, and the empty one when there's no `empty_speed`), rather than `speed: { loaded, empty }`: existing models and the decision path `vehicles.x.speed` keep working, and the empty speed is a decision of its own.
+- **`park_at: [places]`:** after a job (or a repair), a vehicle with nothing to fetch drives to the nearest place listed, unless it's at one. The distance follows the rule pickups already use (a transport between the two places, either way, or else the trip just made); there's no road network to ask. A parking vehicle finishes its drive before taking a job: turning back mid-drive would need a position between places, which the model doesn't have. Its drive is *empty travel*.
+- **Pickups get a service level:** the waits for pickup go into the transport's histogram (90th percentile, longest), and `target_wait` on a transport counts those loaded within it. A transport's own time on it (the trip) stays out of both.
+- **`carries: 1` with `waits`** is allowed and ignored (a vehicle with one part is full), so a *parts per trip* decision can go down to 1.
+
 ## Patience on a preempting queue, the wait after preemption, and giving up elsewhere (2026-12-17, issue #317)
 
 The queue behavior (#273), bank (#281) and emergency department (#282) templates each worked around one of these.
@@ -992,10 +1001,10 @@ A model says what happens, not why. Saving from the Modeling page rewrites the m
 ## Vehicles (implemented 2026-10-21, issue #31)
 
 - **Vehicles carry parts along transports**: `vehicles:` (count, speed, load and unload times, a home object) and `transports:` (from, to, by, distance, optional capacity). A transport is a connection like a conveyor or queue, so routing, merging and blocking work unchanged; the receiving object takes delivered parts like from a queue.
-- **Dispatching:** the part that has waited longest gets the nearest idle vehicle. A vehicle that delivers stays where it is (no return home yet).
+- **Dispatching:** the part that has waited longest gets the nearest idle vehicle. A vehicle that delivers stays where it is (parking somewhere when idle came with #319, `park_at`).
 - **Distances are in the model, not taken from the layout**: the engine never reads layouts, and a run mustn't change because someone moved a box on the drawing. An empty trip uses the distance of a transport between the two places, or the requested transport's own distance. A path network (aisles, one-way lanes, congestion) can come later.
 - **Each vehicle is a small state machine** (idle, to pickup, loading, carrying, unloading), stepped by one event type. Results: transport *waiting for pickup*; fleet *busy*, *empty travel*, *trips*. The event log has `vehicle_trip` and `delivered`; the web animation draws vehicles moving with their load (the Godot viewer handles the events but doesn't draw vehicles yet).
-- **Not yet:** vehicle schedules, failures and charging; returning home when idle.
+- **Not yet:** vehicle schedules, failures and charging (all came later); returning home when idle (#319, `park_at`).
 - Tested with exact answers: one vehicle, a part every 10 minutes, 60 m at 1 m/s and 10 s to load and unload: every part after the first takes exactly 140 s and the vehicle is busy 140/600 of the time, 60/600 empty.
 - The warehouse's forklifts are a fleet carrying pallets 60 m from the dock to the racks, instead of a resource held for a fixed "trip time".
 

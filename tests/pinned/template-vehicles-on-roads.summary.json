@@ -46,6 +46,30 @@
     {
       "object_type": "transport",
       "object": "road_a",
+      "measure": "waiting for pickup (90th percentile)",
+      "unit": "s",
+      "n": 30,
+      "mean": 982.7922203251935,
+      "half_width": 39.93971074121755,
+      "sd": 106.96050977622615,
+      "min": 795.8585754437808,
+      "max": 1245.3680521300873
+    },
+    {
+      "object_type": "transport",
+      "object": "road_a",
+      "measure": "longest wait for pickup",
+      "unit": "s",
+      "n": 30,
+      "mean": 2528.7687885333335,
+      "half_width": 150.8876151839205,
+      "sd": 404.0844547813864,
+      "min": 2015.786806,
+      "max": 3469.720667
+    },
+    {
+      "object_type": "transport",
+      "object": "road_a",
       "measure": "throughput",
       "unit": "parts/working h",
       "n": 30,
@@ -78,6 +102,30 @@
       "sd": 19.53456354712306,
       "min": 303.1118421515946,
       "max": 390.3343050367183
+    },
+    {
+      "object_type": "transport",
+      "object": "road_b",
+      "measure": "waiting for pickup (90th percentile)",
+      "unit": "s",
+      "n": 30,
+      "mean": 910.1333660099933,
+      "half_width": 35.22039873165101,
+      "sd": 94.32196009801393,
+      "min": 734.9620418910052,
+      "max": 1105.2009130328192
+    },
+    {
+      "object_type": "transport",
+      "object": "road_b",
+      "measure": "longest wait for pickup",
+      "unit": "s",
+      "n": 30,
+      "mean": 2507.0725850666663,
+      "half_width": 151.21298975188074,
+      "sd": 404.9558238777411,
+      "min": 1946.094427,
+      "max": 3656.674549
     },
     {
       "object_type": "transport",

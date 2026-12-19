@@ -75,11 +75,13 @@ Use them when parts are carried, not conveyed, and the carriers can be the bottl
 | Property | Value | Default | |
 |---|---|---|---|
 | `count` | a whole number ≥ 1 | required | How many vehicles the fleet has. |
-| `speed` | a speed (`"2 m/s"`) | required | Driving speed, loaded or empty. |
-| `home` | a source, server or sink | required | Where the vehicles are when the run starts. They don't go back to it between trips. |
+| `speed` | a speed (`"2 m/s"`) | required | Driving speed with parts on board, and empty too unless `empty_speed` says otherwise. |
+| `empty_speed` | a speed | `speed` | Driving speed empty: to a pickup, or to park. |
+| `home` | a source, server or sink | required | Where the vehicles are when the run starts. |
+| `park_at` | a list of sources, servers or sinks | none | Where an idle vehicle goes to wait: the nearest of these. Without it, a vehicle waits where it unloaded. |
 | `load_time`, `unload_time` | a time or a [distribution](distributions.md) | `0 s` | Each part's loading at the start and unloading at the end. |
 | `carries` | 1 to 1000 | 1 | Parts one vehicle takes a trip. |
-| `waits` | a time ≥ 0 | `0 s` | The longest a vehicle that isn't full waits for more parts. Only with `carries` above 1. |
+| `waits` | a time ≥ 0 | `0 s` | The longest a vehicle that isn't full waits for more parts. With `carries: 1` a vehicle is full at once, so it doesn't apply (allowed, for a decision on `carries` that goes down to 1). |
 | `schedule` | a [schedule](schedules.md) | always on | When the fleet works. |
 | `failures` | a list | none | Breakdowns and charging, as on [servers](../objects/servers.md#failures): `name`, `uptime`, `downtime`, and `counts: busy_time` (the default) or `clock_time`. Never `parts`. |
 | `cost` | `per_hour`, `busy_per_hour` | none | Each vehicle's rate per hour on shift, and on top per hour busy. See [Costs](../models.md#costs). |
@@ -94,13 +96,15 @@ Use them when parts are carried, not conveyed, and the carriers can be the bottl
 | `by` | a fleet | required | The vehicles that carry them. |
 | `distance` | a length (`"60 m"`) | required | How far a loaded trip drives. |
 | `capacity` | a whole number | unlimited | Parts waiting, carried and delivered at once. When it's full, the object feeding the transport is blocked. |
+| `target_wait` | a time | none | The wait for pickup that counts as on time, for a service level. |
 
 A transport's name shares one namespace with sources, servers, conveyors, queues, vehicles and sinks. In the layout file, a fleet's look goes under `vehicles` (`forklifts: { model: tugger }`); see [Layout files](../models.md#layout-files).
 
 ## How they work
 
-- **A trip:** a part ready to leave on a transport waits where it is. The nearest idle vehicle drives there empty, loads it, drives the `distance`, unloads it, and stays there until it's needed again. Parts waiting longest are fetched first.
-- **Empty trips** take as long as a transport between the two places, either way. Without one, they take as long as the transport the vehicle is fetching for.
+- **A trip:** a part ready to leave on a transport waits where it is. The nearest idle vehicle drives there empty, loads it, drives the `distance`, unloads it, and stays there until it's needed again, or goes to park. Parts waiting longest are fetched first.
+- **Empty trips** take as long as a transport between the two places, either way, at `empty_speed`. Without one, they count the distance of the transport the vehicle is fetching for.
+- **Parking** (`park_at: [dock]`): a vehicle with nothing to fetch after unloading (or after a repair) drives empty to the nearest of its places, unless it's at one, and waits there. The distance is a transport's between the two places, or else the trip it just made. It finishes the drive before it takes a job, so parking far away makes the next pickup later: parking is for vehicles that have to be back at a base (charging, a dock), and its drive counts as *empty travel*.
 - **Several parts a trip** (`carries: 6`): a vehicle sent for the oldest waiting part also claims the others waiting at that transport, up to `carries`, and takes any that came while it drove there. It loads them one by one (`load_time` each) and unloads them one by one at the other end.
 - **Waiting to fill up** (`waits: "10 min"`): a vehicle that isn't full after loading what was there waits at most that long, counted from then. Parts that come meanwhile get on as they come, and it leaves as soon as it's full.
 - **Shifts:** off shift, no vehicle is sent for a part.
@@ -113,10 +117,11 @@ A transport's name shares one namespace with sources, servers, conveyors, queues
 
 | Object | Result | |
 |---|---|---|
-| Transport | *waiting for pickup* | From when a part is ready to when a vehicle gets there: the cost of too few vehicles. |
+| Transport | *waiting for pickup*, its *90th percentile*, *longest wait for pickup* | From when a part is ready to when a vehicle loads it: the cost of too few vehicles. |
+| Transport | *picked up within target wait* | With `target_wait`: the share of parts loaded within it. |
 | Transport | *mean parts*, *throughput* | Parts waiting, carried or being delivered; parts carried per hour. |
 | Fleet | *busy* | Share of the time on shift driving, loading, waiting to fill up or unloading. |
-| Fleet | *empty travel* | Share of the time on shift driving empty, part of *busy*. |
+| Fleet | *empty travel* | Share of the time on shift driving empty (to a pickup or to park), part of *busy*. |
 | Fleet | *trips* | Trips made. |
 | Fleet | *parts per trip* | With `carries` above 1. |
 | Fleet | *failed*, *failures* | With `failures`: share of the time on shift down, and how many. |

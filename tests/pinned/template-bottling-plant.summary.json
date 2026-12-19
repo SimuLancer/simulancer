@@ -1174,6 +1174,30 @@
     {
       "object_type": "transport",
       "object": "to_warehouse",
+      "measure": "waiting for pickup (90th percentile)",
+      "unit": "s",
+      "n": 12,
+      "mean": 101.46389434031262,
+      "half_width": 9.430635756969745e-15,
+      "sd": 1.4842753667696044e-14,
+      "min": 101.4638943403126,
+      "max": 101.4638943403126
+    },
+    {
+      "object_type": "transport",
+      "object": "to_warehouse",
+      "measure": "longest wait for pickup",
+      "unit": "s",
+      "n": 12,
+      "mean": 104.5,
+      "half_width": 0.0,
+      "sd": 0.0,
+      "min": 104.5,
+      "max": 104.5
+    },
+    {
+      "object_type": "transport",
+      "object": "to_warehouse",
       "measure": "throughput",
       "unit": "parts/week",
       "n": 12,

@@ -654,6 +654,40 @@ fn collect_selected(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult
                 Unit::Seconds,
                 &|r| r.conveyors[i].pickup_wait.mean(),
             );
+            add(
+                "transport",
+                &c.name,
+                "waiting for pickup (90th percentile)",
+                Unit::Seconds,
+                &|r| {
+                    r.conveyors[i]
+                        .times
+                        .as_ref()
+                        .map_or(f64::NAN, |h| h.quantile(0.9))
+                },
+            );
+            add(
+                "transport",
+                &c.name,
+                "longest wait for pickup",
+                Unit::Seconds,
+                &|r| {
+                    let t = &r.conveyors[i].pickup_wait;
+                    if t.count == 0 { f64::NAN } else { t.max }
+                },
+            );
+            if c.target_wait.is_some() {
+                add(
+                    "transport",
+                    &c.name,
+                    "picked up within target wait",
+                    Unit::Fraction,
+                    &|r| {
+                        let c = &r.conveyors[i];
+                        c.within_target as f64 / c.pickup_wait.count as f64
+                    },
+                );
+            }
             add("transport", &c.name, "throughput", per_unit, &|r| {
                 rate(r.conveyors[i].entered, r)
             });
