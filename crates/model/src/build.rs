@@ -584,6 +584,10 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             );
         }
         let speed = b.positive_quantity(&f.speed, Dimension::Speed, "speed");
+        let empty_speed = match &f.empty_speed {
+            None => speed,
+            Some(s) => b.positive_quantity(s, Dimension::Speed, "empty_speed"),
+        };
         let zero = Spanned {
             value: Scalar::Text("0 s".into()),
             referenced: name.referenced,
@@ -616,19 +620,44 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                 }
             }),
         };
-        if let Some(w) = &f.waits
-            && f.carries.as_ref().is_none_or(|n| n.value <= 1)
-        {
-            b.error(
-                w,
-                format!(
-                    "vehicles `{}` carry one part a trip, so they never wait for more: give them `carries` too",
-                    name.value
-                ),
-            );
-        }
+        // With one part a trip, a vehicle is full at once and `waits` never
+        // applies: allowed, so a decision on `carries` can go down to 1.
         let schedule = b.schedule_ref(name, &f.schedule, &schedule_names);
         let fleet_failures = b.failures(&format!("vehicles `{}`", name.value), &f.failures, None);
+        let mut park_at = Some(Vec::new());
+        for place in f.park_at.iter().flat_map(|p| &p.value) {
+            match objects.get(place.value.as_str()) {
+                Some(Object {
+                    kind: Kind::Source,
+                    index,
+                }) => park_at.as_mut().map(|v| v.push(Node::Source(*index))),
+                Some(Object {
+                    kind: Kind::Server,
+                    index,
+                }) => park_at.as_mut().map(|v| v.push(Node::Server(*index))),
+                Some(Object {
+                    kind: Kind::Sink,
+                    index,
+                }) => park_at.as_mut().map(|v| v.push(Node::Sink(*index))),
+                _ => {
+                    b.error(
+                        place,
+                        format!(
+                            "`park_at` lists sources, servers or sinks, and `{}` isn't one",
+                            place.value
+                        ),
+                    );
+                    park_at = None;
+                    None
+                }
+            };
+        }
+        if let Some(p) = &f.park_at
+            && p.value.is_empty()
+        {
+            b.error(p, "`park_at` lists at least one place; leave it out and vehicles wait where they unloaded".to_string());
+            park_at = None;
+        }
         let home = match objects.get(f.home.value.as_str()) {
             Some(Object {
                 kind: Kind::Source,
@@ -655,6 +684,8 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         };
         if let (
             Some(speed),
+            Some(empty_speed),
+            Some(park_at),
             Some(load_time),
             Some(unload_time),
             Some(home),
@@ -664,6 +695,8 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             Some(failures),
         ) = (
             speed,
+            empty_speed,
+            park_at,
             load_time,
             unload_time,
             home,
@@ -676,6 +709,8 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                 name: name.value.clone(),
                 count: f.count.value.max(1),
                 speed,
+                empty_speed,
+                park_at,
                 load_time,
                 unload_time,
                 home,
@@ -718,6 +753,12 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             );
         }
         let distance = b.positive_quantity(&t.distance, Dimension::Length, "distance");
+        let target_wait = match &t.target_wait {
+            None => Some(None),
+            Some(w) => b
+                .positive_quantity(w, Dimension::Time, "target_wait")
+                .map(Some),
+        };
         let capacity = match &t.capacity {
             Some(c) if c.value == 0 => {
                 b.error(c, format!("transport `{}` needs room for at least one part; leave `capacity` out for no limit", name.value));
@@ -726,17 +767,19 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             Some(c) => Some(Some(c.value)),
             None => Some(None),
         };
-        if let (Some(from), Some(to), Some(fleet), Some(distance), Some(capacity)) =
-            (from, to, fleet, distance, capacity)
+        if let (
+            Some(from),
+            Some(to),
+            Some(fleet),
+            Some(distance),
+            Some(capacity),
+            Some(target_wait),
+        ) = (from, to, fleet, distance, capacity, target_wait)
         {
-            conveyors.push(Conveyor::transport(
-                name.value.clone(),
-                from,
-                to,
-                capacity,
-                fleet,
-                distance,
-            ));
+            conveyors.push(Conveyor {
+                target_wait,
+                ..Conveyor::transport(name.value.clone(), from, to, capacity, fleet, distance)
+            });
         }
     }
 

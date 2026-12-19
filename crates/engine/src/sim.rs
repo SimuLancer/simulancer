@@ -591,6 +591,9 @@ enum Phase {
     Idle,
     /// Travelling empty to pick parts up.
     ToPickup,
+    /// Travelling empty to where it waits when idle (`park_at`); it takes a
+    /// job once it's there.
+    Parking,
     Loading,
     /// Loaded but not full, waiting where it loads for more parts.
     Waiting,
@@ -887,7 +890,8 @@ impl<'a, O: Observer> Sim<'a, O> {
                 entered: 0,
                 time: Tally::default(),
                 time_by_type: vec![Tally::default(); spec.entities.len()],
-                times: c.is_queue().then(Histogram::default),
+                // Queues: the waits; transports: the waits for pickup.
+                times: (c.is_queue() || c.transport_by().is_some()).then(Histogram::default),
                 within_target: 0,
                 gave_up: 0,
                 patience_rng: stream(format!("queue/{}/patience", c.name)),
@@ -2593,11 +2597,14 @@ impl<'a, O: Observer> Sim<'a, O> {
         } else {
             state.time.add(time);
             state.time_by_type[head.part.entity].add(time);
-            if let Some(times) = &mut state.times {
-                times.add(time);
-            }
-            if c.target_wait.is_some_and(|target| time <= target + 1e-9) {
-                state.within_target += 1;
+            // A transport counts its waits for pickup instead, as it loads them.
+            if c.is_queue() {
+                if let Some(times) = &mut state.times {
+                    times.add(time);
+                }
+                if c.target_wait.is_some_and(|target| time <= target + 1e-9) {
+                    state.within_target += 1;
+                }
             }
         }
         self.schedule_reach_end(conveyor);
@@ -2802,7 +2809,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             let Some((vehicle, empty)) = nearest else {
                 return; // all busy: the next one free comes back here
             };
-            let speed = spec.vehicles[fleet].speed;
+            let speed = spec.vehicles[fleet].empty_speed;
             let until = self.now + duration(empty / speed);
             let v = &mut self.fleets[fleet].vehicles[vehicle];
             let from = v.at;
@@ -2880,7 +2887,17 @@ impl<'a, O: Observer> Sim<'a, O> {
             .expect("the part waits for this vehicle");
         state.pickup.remove(k);
         state.in_transit += 1;
-        state.pickup_wait.add((self.now - since).as_secs_f64());
+        let wait = (self.now - since).as_secs_f64();
+        state.pickup_wait.add(wait);
+        if let Some(times) = &mut state.times {
+            times.add(wait);
+        }
+        if self.spec.conveyors[conveyor]
+            .target_wait
+            .is_some_and(|target| wait <= target + 1e-9)
+        {
+            state.within_target += 1;
+        }
         self.observer.record(
             self.now,
             TraceEvent::Loaded {
@@ -2983,6 +3000,18 @@ impl<'a, O: Observer> Sim<'a, O> {
                 }
             }
             Phase::Carrying => self.unload_next(fleet, vehicle),
+            Phase::Parking => {
+                // Parked: free for the next job, or it fails now if a failure came on the way.
+                let v = &mut self.fleets[fleet].vehicles[vehicle];
+                v.phase = Phase::Idle;
+                if let Some(mode) = v.due.take() {
+                    self.fail_vehicle(fleet, vehicle, mode);
+                } else {
+                    self.update_vehicle_clocks(fleet, vehicle);
+                    self.dispatch(fleet);
+                }
+                self.close_fleet(fleet);
+            }
             Phase::Unloading => {
                 // Delivered: at the transport's end, for the next object.
                 let job = self.fleets[fleet].vehicles[vehicle]
@@ -3052,7 +3081,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         let fs = &mut self.fleets[fleet];
         fs.trips += 1;
         let v = &mut fs.vehicles[vehicle];
-        v.job = None;
+        let from = v.job.take().map(|j| j.conveyor);
         v.phase = Phase::Idle;
         if let Some(mode) = v.due.take() {
             self.fail_vehicle(fleet, vehicle, mode);
@@ -3060,7 +3089,49 @@ impl<'a, O: Observer> Sim<'a, O> {
             self.update_vehicle_clocks(fleet, vehicle);
         }
         self.dispatch(fleet);
+        self.park(fleet, vehicle, from);
         self.close_fleet(fleet);
+    }
+
+    /// An idle vehicle with nothing to fetch drives to the nearest of its
+    /// fleet's `park_at` places, unless it's at one. Distances come from the
+    /// transports between two places; with none, the trip it just made
+    /// (`last`), as for a pickup.
+    fn park(&mut self, fleet: usize, vehicle: usize, last: Option<usize>) {
+        let spec = self.spec;
+        let f = &spec.vehicles[fleet];
+        let v = &self.fleets[fleet].vehicles[vehicle];
+        if f.park_at.is_empty() || v.phase != Phase::Idle || f.park_at.contains(&v.at) {
+            return;
+        }
+        let fallback = last
+            .and_then(|c| spec.conveyors[c].transport_by())
+            .map_or(0.0, |(_, d)| d);
+        let at = v.at;
+        let (to, meters) = f
+            .park_at
+            .iter()
+            .map(|&p| (p, self.distance(at, p, fallback)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .expect("park_at isn't empty");
+        let until = self.now + duration(meters / f.empty_speed);
+        let v = &mut self.fleets[fleet].vehicles[vehicle];
+        v.phase = Phase::Parking;
+        v.at = to;
+        self.observer.record(
+            self.now,
+            TraceEvent::VehicleTrip {
+                fleet,
+                vehicle,
+                from: at,
+                to,
+                until,
+                part: None,
+            },
+        );
+        self.events
+            .schedule(until, Event::Vehicle { fleet, vehicle });
+        self.update_vehicle_clocks(fleet, vehicle);
     }
 
     /// After a shift with `finish_work`, the fleet stops once it has carried
@@ -3193,6 +3264,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         );
         self.update_vehicle_clocks(fleet, vehicle);
         self.dispatch(fleet);
+        self.park(fleet, vehicle, None);
         self.close_fleet(fleet);
     }
 
@@ -4482,7 +4554,8 @@ impl<'a, O: Observer> Sim<'a, O> {
                 |phase: Phase| f.vehicles.iter().filter(|v| v.phase == phase).count() as u64;
             f.busy
                 .set(now, f.vehicles.iter().filter(|v| v.busy()).count() as u64);
-            f.empty.set(now, count(Phase::ToPickup));
+            f.empty
+                .set(now, count(Phase::ToPickup) + count(Phase::Parking));
             f.failed.set(now, count(Phase::Down));
             f.off.set(now, u64::from(f.off_shift));
         }

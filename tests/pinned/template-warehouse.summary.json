@@ -586,6 +586,30 @@
     {
       "object_type": "transport",
       "object": "to_racks",
+      "measure": "waiting for pickup (90th percentile)",
+      "unit": "s",
+      "n": 20,
+      "mean": 30.395250723117602,
+      "half_width": 0.16816875075064716,
+      "sd": 0.3593238764529824,
+      "min": 30.13727116138548,
+      "max": 31.05046061484662
+    },
+    {
+      "object_type": "transport",
+      "object": "to_racks",
+      "measure": "longest wait for pickup",
+      "unit": "s",
+      "n": 20,
+      "mean": 63.89394025,
+      "half_width": 0.9434432282223284,
+      "sd": 2.015842280239203,
+      "min": 59.05985,
+      "max": 67.082496
+    },
+    {
+      "object_type": "transport",
+      "object": "to_racks",
       "measure": "throughput",
       "unit": "parts/working h",
       "n": 20,

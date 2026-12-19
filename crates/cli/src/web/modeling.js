@@ -677,6 +677,12 @@ function deleteSelected() {
         if (c.from === sel.name || c.to === sel.name) deleteConveyor(currentTree(), c.name);
       }
       setChange(`${sel.section}.${sel.name}`, null);
+      // Vehicles stop parking there.
+      for (const [f, v] of Object.entries(currentTree().vehicles || {})) {
+        if (!v.park_at?.includes(sel.name)) continue;
+        const rest = v.park_at.filter(x => x !== sel.name);
+        setChange(`vehicles.${f}.park_at`, rest.length ? rest : null);
+      }
       delete state.layout.positions[sel.name];
       if (state.layout.drawn) delete state.layout.drawn[sel.name];
     }
@@ -812,7 +818,10 @@ function rename(section, oldName, newName) {
           if (c.to === oldName) setChange(`${s}.${name}.to`, newName);
         }
       }
-      for (const [f, v] of Object.entries(tree.vehicles || {})) if (v.home === oldName) setChange(`vehicles.${f}.home`, newName);
+      for (const [f, v] of Object.entries(tree.vehicles || {})) {
+        if (v.home === oldName) setChange(`vehicles.${f}.home`, newName);
+        if (v.park_at?.includes(oldName)) setChange(`vehicles.${f}.park_at`, v.park_at.map(x => x === oldName ? newName : x));
+      }
       for (const [r, res] of Object.entries(tree.resources || {})) {
         if (res.order?.includes(oldName)) setChange(`resources.${r}.order`, res.order.map(x => x === oldName ? newName : x));
         // Walking units: their home and the distances name servers.
@@ -2253,7 +2262,8 @@ function panel(tree) {
         el("p", { class: "hint", style: "margin: 0 0 12px" }, say(`${node.from} → ${node.to}. A vehicle fetches each part, loads it, carries it and unloads it.`)),
         field("Carried by", `${p}.by`, "select", Object.keys(tree.vehicles || {})),
         field("Distance", `${p}.distance`),
-        capacityField(`${p}.capacity`));
+        capacityField(`${p}.capacity`),
+        field(say("Target wait for pickup (for a service level)"), `${p}.target_wait`, "text", [], "none, e.g. 5 min"));
     case "queues":
       return el("div", {}, header,
         el("p", { class: "hint", style: "margin: 0 0 12px" }, say(`${node.from} → ${node.to}. Parts wait here in line, with no travel time.`)),
@@ -2863,11 +2873,14 @@ function vehiclesPanel(tree) {
         el("button", { style: "flex: 0", onclick: () => deleteFleet(f), title: `Remove ${f}` }, "Remove")),
       fleetLookField(f),
       field("How many", `vehicles.${f}.count`, "int"),
-      field("Speed", `vehicles.${f}.speed`),
+      el("div", { class: "row" },
+        field(say("Speed, loaded"), `vehicles.${f}.speed`),
+        field(say("Speed, empty"), `vehicles.${f}.empty_speed`, "text", [], "the same")),
       el("div", { class: "row" },
         field("Load time", `vehicles.${f}.load_time`, "text", [], "0 s"),
         field("Unload time", `vehicles.${f}.unload_time`, "text", [], "0 s")),
       field("Start at", `vehicles.${f}.home`, "select", homes),
+      parkField(tree, f, homes),
       fleetSections(tree, f),
       costSection(`vehicles.${f}`, [["per_hour", tree.vehicles[f].schedule ? "Per hour on shift, each vehicle" : "Per hour, each vehicle"], ["busy_per_hour", "Extra per hour busy, each vehicle"]]))),
     el("button", { id: "add-vehicles", onclick: () => setChange(`vehicles.${freeName(tree, "forklifts")}`, { count: 1, speed: "1.5 m/s", home: homes[0] || "" }) }, "+ Vehicles"));
@@ -2886,6 +2899,24 @@ function linesPanel(tree) {
       el("button", { class: "link danger", onclick: () => setChange(`lines.${name}`, null) }, "Remove the line"))));
 }
 
+/** Where idle vehicles wait (#319): where they unloaded, or the nearest of some places. */
+function parkField(tree, f, places) {
+  const path = `vehicles.${f}.park_at`;
+  const chosen = getAt(tree, path) || [];
+  const error = errorFor(path);
+  const toggle = (place, on) => {
+    const next = on ? [...chosen, place] : chosen.filter(x => x !== place);
+    setChange(path, next.length ? places.filter(x => next.includes(x)) : null);
+  };
+  return el("div", { class: `field${isChanged(path) ? " changed" : ""}${error ? " error" : ""}` },
+    el("label", {}, say("When idle, waits at")),
+    el("p", { class: "hint", style: "margin: 0 0 4px" }, chosen.length ? say("the nearest of the places ticked") : say("where it unloaded (tick places to send it back)")),
+    el("div", { class: "checks" }, ...places.map(place => el("label", { class: "check" },
+      el("input", { type: "checkbox", "data-park": place, checked: chosen.includes(place) || null, onchange: e => toggle(place, e.target.checked) }),
+      place))),
+    error ? el("div", { class: "message" }, error.message) : null);
+}
+
 /** How much a vehicle carries a trip, and when the fleet works: sections closed until used. */
 function fleetSections(tree, f) {
   const fleet = tree.vehicles[f];
@@ -2895,8 +2926,9 @@ function fleetSections(tree, f) {
   return [
     section("vehicles", "load", "Load", { used: carries > 1, summary: carries > 1 ? `${carries} ${say("parts")} a trip` : say("one part a trip") },
       field(say("Parts per trip"), `vehicles.${f}.carries`, "int", [], "1"),
-      // Waiting for more only means something when it can carry more than one.
-      carries > 1 ? field("Waits for more, at most", `vehicles.${f}.waits`, "text", [], "0 s: leaves with what's ready") : null),
+      // Waiting for more only means something when it can carry more than one
+      // (kept with one, so a decision on the parts per trip can go down to 1).
+      carries > 1 || fleet.waits ? field("Waits for more, at most", `vehicles.${f}.waits`, "text", [], "0 s: leaves with what's ready") : null),
     section("vehicles", "availability", "Availability", { used: !!fleet.schedule || failureCount > 0,
       summary: joined(fleet.schedule, failureCount && `${failureCount} failure${failureCount === 1 ? "" : "s"}`) },
       scheduleField(tree, `vehicles.${f}.schedule`, "Works"),
