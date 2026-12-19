@@ -413,8 +413,12 @@ pub struct RawOutputRule {
     /// Conveyor name -> weight, for `probability`.
     pub weights: Option<OrderedMap<Spanned<f64>>>,
     /// Part type -> conveyor name, for `by_type`; a list of
-    /// `{ when, to }`, for `by_condition`.
+    /// `{ when, to }`, for `by_condition`, `first_available` and
+    /// `shortest_queue`.
     pub routes: Option<Spanned<RawRoutes>>,
+    /// For `shortest_queue`: what a route counts, `connection` (the parts
+    /// on it, the default) or `line` (also those at the server it leads to).
+    pub count: Option<Spanned<String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]

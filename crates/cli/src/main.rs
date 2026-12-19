@@ -1331,6 +1331,31 @@ fn routing(spec: &Spec, outputs: &[usize], routing: &Routing) -> Option<String> 
                 .collect::<Vec<_>>()
                 .join("; ")
         )),
+        Routing::Among {
+            routes,
+            shortest,
+            line,
+        } => Some(format!(
+            "sends to the {} of {}{}",
+            if *shortest {
+                "shortest queue"
+            } else {
+                "first available, in this order,"
+            },
+            routes
+                .iter()
+                .map(|(when, c)| match when {
+                    Some(w) => format!("{} (when {})", spec.conveyors[*c].name, formula(spec, w)),
+                    None => spec.conveyors[*c].name.clone(),
+                })
+                .collect::<Vec<_>>()
+                .join(", "),
+            if *line {
+                ", counting the server each leads to"
+            } else {
+                ""
+            }
+        )),
     }
 }
 

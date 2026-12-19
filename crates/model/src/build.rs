@@ -4422,15 +4422,39 @@ impl Builder<'_> {
         let rule = &rule.value;
         let routes_apply = matches!(
             rule.rule.value,
-            raw::OutputRuleKind::ByType | raw::OutputRuleKind::ByCondition
+            raw::OutputRuleKind::ByType
+                | raw::OutputRuleKind::ByCondition
+                | raw::OutputRuleKind::FirstAvailable
+                | raw::OutputRuleKind::ShortestQueue
         );
         if rule.routes.is_some() && !routes_apply {
             self.error(
                 &rule.rule,
-                "`routes` only apply to `rule: by_type` and `rule: by_condition`".to_string(),
+                "`routes` only apply to `rule: by_type`, `by_condition`, `first_available` and `shortest_queue`".to_string(),
             );
             return None;
         }
+        let line = match &rule.count {
+            None => false,
+            Some(c) if rule.rule.value != raw::OutputRuleKind::ShortestQueue => {
+                self.error(
+                    c,
+                    "`count` only applies to `rule: shortest_queue`".to_string(),
+                );
+                return None;
+            }
+            Some(c) => match c.value.as_str() {
+                "connection" => false,
+                "line" => true,
+                _ => {
+                    self.error(
+                        c,
+                        "`count` is `connection` (the parts on each route, the default) or `line` (also those at the server it leads to)".to_string(),
+                    );
+                    return None;
+                }
+            },
+        };
         if rule.weights.is_some() && rule.rule.value != raw::OutputRuleKind::Probability {
             self.error(
                 &rule.rule,
@@ -4573,6 +4597,110 @@ impl Builder<'_> {
                 Routing::ByType(found)
             }
             raw::OutputRuleKind::RoundRobin => Routing::RoundRobin,
+            raw::OutputRuleKind::FirstAvailable | raw::OutputRuleKind::ShortestQueue
+                if rule.routes.is_some() || line =>
+            {
+                let shortest = rule.rule.value == raw::OutputRuleKind::ShortestQueue;
+                let found = match rule.routes.as_ref().map(|r| (&r.value, r)) {
+                    // `count: line` alone: every output, in order, open to all.
+                    None => outputs.iter().map(|&c| (None, c)).collect(),
+                    Some((raw::RawRoutes::Conditions(routes), at)) if !routes.is_empty() => {
+                        let mut found: Vec<(Option<Expr>, usize)> = Vec::new();
+                        let mut ok = true;
+                        for route in routes {
+                            let Some(to) = outgoing(self, &route.to) else {
+                                ok = false;
+                                continue;
+                            };
+                            if found.iter().any(|(_, c)| *c == to) {
+                                self.error(
+                                    &route.to,
+                                    format!("`{}` is listed twice", route.to.value),
+                                );
+                                ok = false;
+                                continue;
+                            }
+                            let when = match &route.when {
+                                None => None,
+                                Some(when) => {
+                                    let text = match &when.value {
+                                        Scalar::Number(n) => n.to_string(),
+                                        Scalar::Text(t) => t.clone(),
+                                    };
+                                    match formula::parse(&text, names) {
+                                        Ok((expr, FormulaKind::Truth)) if !draws(&expr) => {
+                                            Some(expr)
+                                        }
+                                        Ok((_, FormulaKind::Truth)) => {
+                                            self.error(when, "`when` here can't draw at random: it's checked again each time the part tries to leave".to_string());
+                                            ok = false;
+                                            continue;
+                                        }
+                                        Ok((_, kind)) => {
+                                            self.error(
+                                                when,
+                                                format!(
+                                                    "`when` is a condition, like `items <= 10`, but `{}` is {}",
+                                                    text.trim(),
+                                                    kind.describe()
+                                                ),
+                                            );
+                                            ok = false;
+                                            continue;
+                                        }
+                                        Err(message) => {
+                                            self.error(when, message);
+                                            ok = false;
+                                            continue;
+                                        }
+                                    }
+                                }
+                            };
+                            found.push((when, to));
+                        }
+                        if !ok {
+                            return None;
+                        }
+                        let missing: Vec<usize> = outputs
+                            .iter()
+                            .copied()
+                            .filter(|c| !found.iter().any(|(_, f)| f == c))
+                            .collect();
+                        if !missing.is_empty() {
+                            self.error(
+                                at,
+                                format!(
+                                    "every outgoing conveyor of `{}` is a route: add {}",
+                                    name.value,
+                                    list(&missing)
+                                ),
+                            );
+                            return None;
+                        }
+                        if found.iter().all(|(w, _)| w.is_some()) {
+                            self.error(
+                                at,
+                                "at least one route has no `when`, so every part has a way out"
+                                    .to_string(),
+                            );
+                            return None;
+                        }
+                        found
+                    }
+                    Some((_, at)) => {
+                        self.error(
+                            at,
+                            "`routes` here is a list of `{ to: <conveyor>, when: <condition> }`, the condition optional: the routes open to a part are those whose condition holds".to_string(),
+                        );
+                        return None;
+                    }
+                };
+                Routing::Among {
+                    routes: found,
+                    shortest,
+                    line,
+                }
+            }
             raw::OutputRuleKind::FirstAvailable => Routing::FirstAvailable,
             raw::OutputRuleKind::ShortestQueue => Routing::ShortestQueue,
             raw::OutputRuleKind::Probability => {

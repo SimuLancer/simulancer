@@ -606,6 +606,15 @@ The templates kept counts of their own (a variable per line, +1 at a zero-time s
 - **Names:** the object's own name, so renaming an object on the Modeling page rewrites `old.parts` and the like in every formula (measures, held queues, `sets`, and now routes' conditions, which renaming an attribute or a variable didn't rewrite before either).
 - **Results don't change** for models without these readings: every pinned result is the same, `track` ones included.
 
+## The shortest line among some, and closed servers skipped (2026-12-16, issue #311)
+
+The supermarket, bank, emergency and airport templates needed "the shortest line among the lanes this customer may use"; the supermarket wrote it as 4.8 KB of generated `by_condition` routes.
+
+- **`routes` on `first_available` and `shortest_queue`:** every outgoing connection once, each with an optional `when`. Listing every connection keeps the order explicit (ties and `first_available` go by it) and catches a forgotten lane; at least one route has no condition, so no part is left without a way out (the same rule as `by_condition`'s last route). The conditions are checked again on every try, so a draw in one is refused (as in a held queue's `until`). In the engine, `Routing::Among { routes, shortest, line }`; the plain rules keep their variants.
+- **Closed or down servers are skipped,** by both rules, with or without `routes`: a connection to a server off shift, at capacity 0 by time of day, or failed loses to one whose server works. If none works, the part goes as it did before, so it never waits for a server to reopen with no event to wake it. Results change: two-cells (its mill fails) moves slightly; no other pinned model has these rules with failures or shifts.
+- **`count: line`** adds the parts at the server (its line and those in service) to a connection's count. The default stays the connection alone, so existing models keep their results.
+- **Not done:** a queue feeding several servers (a teller calling the next customer from another line, Arena's Seize from a set). Conditions on the objects' state (#310) cover "go to the preferential line when it's empty" at the moment of choosing, but a customer already waiting doesn't move. That needs one line served by several servers, each with its own order: left for a real model.
+
 ## Process times and patience from a formula (2026-12-16, issue #308)
 
 The templates wanted a checkout time from the basket, a cutting time from a board's length, a consultation by triage colour and a patience by priority, all attributes.

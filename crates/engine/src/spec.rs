@@ -735,6 +735,15 @@ impl Spec {
         let next = match routing {
             Routing::ByType(routes) => routes.get(e).copied().flatten().into_iter().collect(),
             Routing::ByCondition(routes) => routes_for_type(routes, e),
+            // Every route open to the type: a type test that fails closes one.
+            Routing::Among { routes, .. } => routes
+                .iter()
+                .filter(|(when, _)| {
+                    when.as_ref()
+                        .is_none_or(|w| w.holds_for_type(e) != Some(false))
+                })
+                .map(|&(_, c)| c)
+                .collect(),
             _ => outputs.clone(),
         };
         Some((e, next))
@@ -964,6 +973,17 @@ pub enum Routing {
     /// condition and takes every other part. Each is (condition, an index
     /// into [`Spec::conveyors`]). The part waits for its conveyor.
     ByCondition(Vec<(Option<Expr>, usize)>),
+    /// `first_available` or `shortest_queue` among the routes open to the
+    /// part: those whose condition holds (or that have none), checked when
+    /// it's ready to leave and each time it tries again. Each is
+    /// (condition, an index into [`Spec::conveyors`]); at least one has no
+    /// condition. With `line`, a route's count also takes in the parts at
+    /// the server it leads to (the line behind and the one in service).
+    Among {
+        routes: Vec<(Option<Expr>, usize)>,
+        shortest: bool,
+        line: bool,
+    },
 }
 
 /// How a server picks among parts waiting at the ends of its incoming

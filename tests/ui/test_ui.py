@@ -1076,6 +1076,14 @@ check(model["queues"]["teller_line"]["order"] == {"lowest": "due"}, f"order save
 # The kiosk sends customers by condition; a typo in a condition is shown on its route.
 click_obj("kiosk")
 b.wait("return document.getElementById('f-servers.kiosk.output-rule') !== null")
+# The shortest line among the ways a part may take (#311).
+set_value("f-servers.kiosk.output-rule", "shortest_queue")
+b.wait("return document.getElementById('f-servers.kiosk.output-count') !== null && document.querySelectorAll('[data-open-when]').length >= 2", 10)
+b.js("const i = document.querySelector('[data-open-when]'); i.value = 'due < now'; i.dispatchEvent(new Event('change'))")
+set_value("f-servers.kiosk.output-count", "line")
+b.wait("return document.getElementById('f-servers.kiosk.output-count')?.value === 'line' && document.querySelector('[data-open-when]')?.value === 'due < now' && document.querySelector('.field.error') === null", 10)
+b.js("const i = document.querySelector('[data-open-when]'); i.value = 'uniform(0, 1) < 0.5'; i.dispatchEvent(new Event('change'))")
+b.wait("return document.querySelector('.field.error .message')?.textContent.includes(\"can't draw\")", 10)
 set_value("f-servers.kiosk.output-rule", "by_condition")
 b.wait("return document.querySelector('[data-when=\"0\"]') !== null")
 b.js("const i = document.querySelector('[data-when=\"0\"]'); i.value = 'due < nwo'; i.dispatchEvent(new Event('change'))")
