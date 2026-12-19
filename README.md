@@ -87,7 +87,6 @@ servers:
 | `tests/` | Browser tests: `replay/` checks the animation's replay against the engine, `ui/` drives the web pages. |
 | `docs/`, `mkdocs.yml` | The documentation site (MkDocs Material): `mkdocs serve` to preview it. Published from `main` by `.github/workflows/docs.yml`. |
 | `deploy/` | A systemd unit and an nginx example, described in `docs/deploy.md`. |
-| `DECISIONS.md` | Design decisions and open questions. |
 
 ## Development
 

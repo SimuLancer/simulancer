@@ -92,5 +92,3 @@ There's no database. Runs come back after a restart from their `run.json`; proje
 - A new **modeling feature** usually touches `raw` (the key), `build` (checks and conversion), `spec` and `sim` (the behavior), `measures` (what it reports), a case in `crates/engine/tests/`, and its page in the docs ([objects](objects/servers.md) or [definitions](definitions/resources.md)).
 - A new **result** touches `measures`, maybe the report template, and [Results](results.md).
 - A new **page feature** touches `server.rs` (a route) and `web/`, with a browser test in `tests/ui/test_ui.py`.
-
-Design decisions, including the ones that were rejected, are in [`DECISIONS.md`](https://github.com/SimuLancer/simulancer/blob/main/DECISIONS.md).
