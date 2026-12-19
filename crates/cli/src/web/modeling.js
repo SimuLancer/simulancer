@@ -1734,29 +1734,59 @@ function formatDistribution(kind, values) {
   return `${kind}(${args.join(", ")})`;
 }
 
+/** Fields whose time can be a formula over the part (#308). */
+const takesFormula = path => /\.(process_time|patience)(\.|$)/.test(path);
+
+/** A time worked out for each part (#308): text that's neither a time like
+ *  "2 min", a distribution written out, nor a column of a data file. */
+function isTimeFormula(text) {
+  if (typeof text !== "string" || !text.trim() || parseFileDistribution(text)) return false;
+  const t = text.trim();
+  if (/^[0-9.]+(e[+-]?[0-9]+)?(\s*(ms|s|min|h|d))?$/i.test(t)) return false;
+  // One distribution written out: its parentheses close at the end.
+  const open = t.indexOf("(");
+  if (open > 0 && DISTRIBUTIONS[t.slice(0, open).trim()]) {
+    let depth = 0;
+    for (let i = open; i < t.length; i++) {
+      if (t[i] === "(") depth++;
+      else if (t[i] === ")" && --depth === 0) return i !== t.length - 1;
+    }
+  }
+  return true;
+}
+
 /** A time distribution: pick the kind, fill in its parameters. Anything the
  *  picker can't show stays a plain text field. */
 function distField(label, path) {
   const tree = currentTree();
   const value = getAt(tree, path);
+  const formulaOk = takesFormula(path);
   // The model's named distributions (#171), offered everywhere but in their own definitions.
   const names = path.startsWith("distributions.") ? [] : distributionsOf(tree);
   // A process time can be a column of a table by part type (#190).
   const columns = path.endsWith(".process_time") ? tableColumns(tree, "type") : [];
   const fromTable = columns.includes(typeof value === "string" ? value.trim() : null);
   const parsed = fromTable ? { kind: "table", values: [value.trim()] }
+    : names.length && isDistributionName(value) && names.includes(value.trim()) ? { kind: "named", values: [value.trim()] }
+    : formulaOk && isTimeFormula(value) ? { kind: "formula", values: [value.trim()] }
     : names.length && isDistributionName(value) ? { kind: "named", values: [value.trim()] } : parseDistribution(value);
   if (!parsed) return field(label, path);
   const error = errorFor(path);
   const id = `f-${path.replace(/\W/g, "-")}`;
-  const d = parsed.kind === "named" || parsed.kind === "table" ? { params: [], byName: true } : DISTRIBUTIONS[parsed.kind];
+  const d = parsed.kind === "named" || parsed.kind === "table" ? { params: [], byName: true }
+    : parsed.kind === "formula" ? { params: [], byName: true } : DISTRIBUTIONS[parsed.kind];
   const options = [...Object.entries(DISTRIBUTIONS).map(([k, x]) => [k, x.label]), ...(names.length ? [["named", "One of the model's distributions"]] : []),
-    ...(columns.length ? [["table", say("A table's column, per part type")]] : [])];
+    ...(columns.length ? [["table", say("A table's column, per part type")]] : []),
+    ...(formulaOk ? [["formula", say("A formula over the part")]] : [])];
   const kind = el("select", {
     id: `${id}-kind`, "aria-label": `${label}: distribution`,
     onchange: e => {
       if (e.target.value === "named") return setChange(path, names[0]);
       if (e.target.value === "table") return setChange(path, columns[0]);
+      if (e.target.value === "formula") {
+        const attribute = attributesOf(tree)[0];
+        return setChange(path, attribute ? `30 s + ${attribute} * 10 s` : "30 s + 10 s");
+      }
       if (parsed.kind === "named") {
         // Start from the named distribution's own definition when it has this kind.
         const own = parseDistribution(tree.distributions?.[parsed.values[0]]);
@@ -1777,7 +1807,10 @@ function distField(label, path) {
   const columnPicker = () => el("label", { class: "param" }, "Column",
     el("select", { id: `${id}-column`, onchange: e => setChange(path, e.target.value) },
       ...columns.map(c => el("option", { value: c, selected: c === parsed.values[0] || null }, c))));
-  const inputs = parsed.kind === "table" ? [columnPicker()] : parsed.kind === "named" ? [namedPicker()] : d.file ? [dataFileControls(id, parsed.file, args => setChange(path, formatFileDistribution(args)), true)] : d.params.map(([name, text], i) => el("label", { class: "param" }, text,
+  const formulaInput = () => el("label", { class: "param" }, say("A time, worked out for each part"),
+    el("input", { id: `${id}-formula`, value: parsed.values[0], spellcheck: "false", placeholder: "30 s + items * 3 s",
+      onchange: e => setChange(path, e.target.value.trim()) }));
+  const inputs = parsed.kind === "formula" ? [formulaInput()] : parsed.kind === "table" ? [columnPicker()] : parsed.kind === "named" ? [namedPicker()] : d.file ? [dataFileControls(id, parsed.file, args => setChange(path, formatFileDistribution(args)), true)] : d.params.map(([name, text], i) => el("label", { class: "param" }, text,
     el("input", {
       id: `${id}-${name}`, value: parsed.values[i],
       onchange: e => {

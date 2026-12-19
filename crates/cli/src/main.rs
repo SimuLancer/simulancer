@@ -39,7 +39,7 @@ use clap::{Args, Parser, Subcommand};
 use simulancer_engine::spec::{
     Arrivals, BinaryOp, CapacityProfile, Changeover, Count, Distribution, Expr, Hold, InputRule,
     Node, OrderQuantity, PerType, Place, QueueOrder, Reading, Routing, ServerKind, SetTarget, Spec,
-    Uptime,
+    Timing, Uptime,
 };
 use simulancer_engine::{NoTrace, SimTime, parallel_replications, simulate};
 use simulancer_model::Model;
@@ -1362,13 +1362,17 @@ fn capacity_text(capacity: u32, by_time: Option<&CapacityProfile>) -> String {
 }
 
 /// A process time, or one per part type.
-fn per_type(spec: &Spec, value: &PerType<Distribution>) -> String {
+fn per_type(spec: &Spec, value: &PerType<Timing>) -> String {
+    let timing = |t: &Timing| match t {
+        Timing::Draw(d) => dist(d),
+        Timing::Formula(f) => formula(spec, f),
+    };
     match value {
-        PerType::Same(d) => dist(d),
+        PerType::Same(d) => timing(d),
         PerType::ByType(times) => times
             .iter()
             .enumerate()
-            .filter_map(|(e, d)| Some(format!("{} {}", spec.entities[e], dist(d.as_ref()?))))
+            .filter_map(|(e, d)| Some(format!("{} {}", spec.entities[e], timing(d.as_ref()?))))
             .collect::<Vec<_>>()
             .join(", "),
     }

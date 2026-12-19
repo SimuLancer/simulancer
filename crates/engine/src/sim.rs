@@ -98,7 +98,7 @@ use crate::rng::Rng;
 use crate::spec::{
     Arrivals, CapacityProfile, Conveyor, Distribution, Expr, FailureClock, Hold, InputRule,
     MAX_ATTRIBUTES, MAX_CARRIED, MeasureKind, Node, OnFailure, OrderQuantity, Place, QueueOrder,
-    Reading, Restock, Routing, ServerKind, SetTarget, Spec, Uptime, WhenBlocked,
+    Reading, Restock, Routing, ServerKind, SetTarget, Spec, Timing, Uptime, WhenBlocked,
 };
 use crate::trace::{Observer, PartId, TraceEvent};
 
@@ -446,6 +446,18 @@ impl ConveyorState {
         self.positions(c, now)
             .next()
             .is_some_and(|head| head >= c.length - EPS)
+    }
+}
+
+/// A time for `part`, in seconds: drawn, or worked out by a formula (below
+/// zero, or undefined, counts as zero).
+fn time_for(timing: &Timing, part: &Part, now: SimTime, values: &[f64], rng: &mut Rng) -> f64 {
+    match timing {
+        Timing::Draw(d) => rng.sample(d),
+        Timing::Formula(e) => {
+            let v = e.eval(&part.attributes, part.entity, now, values, rng);
+            if v > 0.0 { v } else { 0.0 }
+        }
     }
 }
 
@@ -2261,8 +2273,15 @@ impl<'a, O: Observer> Sim<'a, O> {
             }
         }
         if let Some(patience) = &c.patience {
+            self.refresh_readings();
             let state = &mut self.conveyors[conveyor];
-            let wait = duration(state.patience_rng.sample(patience.get(part.entity)));
+            let wait = duration(time_for(
+                patience.get(part.entity),
+                &part,
+                self.now,
+                &self.variables,
+                &mut state.patience_rng,
+            ));
             self.events.schedule(
                 self.now + wait,
                 Event::GiveUp {
@@ -3451,12 +3470,17 @@ impl<'a, O: Observer> Sim<'a, O> {
         let entity = parts[0].entity;
         let first = s.idle_slot().expect("caller checked for free slots");
         let setup = self.setup(server, first, entity);
+        self.refresh_readings();
         let s = &mut self.servers[server];
+        // One time for the batch: a formula reads its first part.
         let total = setup
-            + duration(
-                s.rng
-                    .sample(self.spec.servers[server].process_time.get(entity)),
-            );
+            + duration(time_for(
+                self.spec.servers[server].process_time.get(entity),
+                &parts[0],
+                self.now,
+                &self.variables,
+                &mut s.rng,
+            ));
         // The batch waits for units that walk; the first slot holds them.
         let walk = self.walk_to(server, first);
         let total_with_walk = walk + total;
@@ -3651,12 +3675,16 @@ impl<'a, O: Observer> Sim<'a, O> {
             Some(left) => left,
             None => {
                 let setup = self.setup(server, slot, part.entity);
+                self.refresh_readings();
                 let s = &mut self.servers[server];
                 setup
-                    + duration(
-                        s.rng
-                            .sample(self.spec.servers[server].process_time.get(part.entity)),
-                    )
+                    + duration(time_for(
+                        self.spec.servers[server].process_time.get(part.entity),
+                        &part,
+                        self.now,
+                        &self.variables,
+                        &mut s.rng,
+                    ))
             }
         };
         // Units that walk come first; the part waits for them in its slot.

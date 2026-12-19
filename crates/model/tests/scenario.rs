@@ -252,7 +252,12 @@ fn a_scenario_can_name_a_distribution_and_swap_it_everywhere() {
     );
     let model = load(&s, CONVEYOR_LINE).unwrap();
     for server in &model.spec.servers {
-        assert_eq!(server.process_time.get(0).mean(), 60.0, "{}", server.name);
+        assert_eq!(
+            server.process_time.get(0).mean(),
+            Some(60.0),
+            "{}",
+            server.name
+        );
     }
     // In a model that names it, one change swaps it in every machine.
     let base = CONVEYOR_LINE
@@ -278,6 +283,11 @@ fn a_scenario_can_name_a_distribution_and_swap_it_everywhere() {
     );
     let model = load(&swapped, &base).unwrap();
     for server in &model.spec.servers {
-        assert_eq!(server.process_time.get(0).mean(), 120.0, "{}", server.name);
+        assert_eq!(
+            server.process_time.get(0).mean(),
+            Some(120.0),
+            "{}",
+            server.name
+        );
     }
 }

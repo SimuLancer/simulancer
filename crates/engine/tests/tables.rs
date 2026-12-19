@@ -134,7 +134,7 @@ fn table_errors() {
             "process_time: products.cut_time",
             "process_time: allowance.hours"
         ))
-        .contains("found by an attribute")
+        .contains("gives a plain number, not a time")
     );
     assert!(errors(&with("by: class", "by: due")).contains("holds a time"));
     assert!(
@@ -143,4 +143,30 @@ fn table_errors() {
     // A table by part type needs a row for every type a formula may look up.
     let more_types = with("  fork: {}\n", "  fork: {}\n  wheel: {}\n");
     assert!(errors(&more_types).contains("no row for part type wheel"));
+}
+
+#[test]
+fn a_process_time_reads_a_table_by_an_attribute() {
+    // Minutes by class: 4 up to class 3, 8 up to 5, 24 above.
+    let yaml = MODEL.replacen(
+        "process_time: products.cut_time",
+        "process_time: \"allowance.hours * 1 min\"",
+        1,
+    );
+    let mut trace: Vec<(SimTime, TraceEvent)> = Vec::new();
+    simulate(&spec(&yaml), 1, &mut trace);
+    let mut started = std::collections::HashMap::new();
+    let mut took = std::collections::BTreeSet::new();
+    for (t, e) in &trace {
+        match e {
+            TraceEvent::StartedProcess { part, .. } => {
+                started.insert(*part, *t);
+            }
+            TraceEvent::FinishedProcess { part, .. } => {
+                took.insert((*t - started[part]).as_secs_f64() as u64);
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(took.into_iter().collect::<Vec<_>>(), [240, 480, 1440]);
 }

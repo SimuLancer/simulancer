@@ -661,7 +661,7 @@ pub struct Server {
     pub capacity: u32,
     /// Slots open by time of day; `None` is always `capacity`.
     pub capacity_by_time: Option<CapacityProfile>,
-    pub process_time: PerType<Distribution>,
+    pub process_time: PerType<Timing>,
     /// Resource units needed to process a part: (index into
     /// [`Spec::resources`], units), all taken at once.
     pub needs: Vec<(usize, u32)>,
@@ -895,6 +895,27 @@ pub enum ServerKind {
     },
 }
 
+/// A time each part gets: drawn from a distribution, or worked out by a
+/// formula over the part.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Timing {
+    Draw(Distribution),
+    /// A formula that gives a time, in seconds: it reads the part (its
+    /// attributes, type and table values), the clock, the variables and
+    /// the objects' state, and may draw. Below zero counts as zero.
+    Formula(Expr),
+}
+
+impl Timing {
+    /// Its mean, when it's the same for every part: a distribution's.
+    pub fn mean(&self) -> Option<f64> {
+        match self {
+            Timing::Draw(d) => Some(d.mean()),
+            Timing::Formula(_) => None,
+        }
+    }
+}
+
 /// A value that may differ by part type.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PerType<T> {
@@ -1107,7 +1128,7 @@ pub struct Conveyor {
     /// Queues only: which part it lets go next.
     pub order: QueueOrder,
     /// Queues only: how long a part waits before it gives up and leaves.
-    pub patience: Option<PerType<Distribution>>,
+    pub patience: Option<PerType<Timing>>,
     /// Queues only: what keeps parts in it until they may go on.
     pub hold: Option<Hold>,
     /// Queues only: a part getting on ahead (by `order`) of a part in

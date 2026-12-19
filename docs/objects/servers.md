@@ -44,7 +44,7 @@ Machines, stations, desks and people that work on parts: a mill, a packing stati
 
 | Property | Value | Default | |
 |---|---|---|---|
-| `process_time` | a time or a [distribution](../definitions/distributions.md); or one per part type | required | How long it works on a part. Every type that can reach it needs a time. |
+| `process_time` | a time or a [distribution](../definitions/distributions.md); one per part type; or a [formula](../format.md#formulas) that gives a time | required | How long it works on a part. Every type that can reach it needs a time. A formula reads the part (`"30 s + items * 3 s"`, a table by an attribute: `"cuts.minutes * 1 min"`), the clock, the variables and the objects' state, and may draw (`"items * 3 s + exponential(20 s)"`); below zero counts as zero. |
 | `capacity` | a whole number, or [one per period of the day](../definitions/schedules.md#capacity-by-time-of-day) | 1 | Parts it works on at once (its slots). |
 | `failures` | a list | none | Breakdowns, stops and tool changes: see [below](#failures). |
 | `schedule` | a [schedule](../definitions/schedules.md) | always on | When it works. |
@@ -108,6 +108,16 @@ servers:
       - { name: breakdown, uptime: "exponential(6 h)", downtime: "exponential(20 min)" }
 ```
 
+A checkout whose time grows with the basket, an attribute the source draws:
+
+```yaml
+sources:
+  shoppers: { creates: shopper, interarrival: "exponential(1 min)", sets: { items: "floor(uniform(1, 21))" } }
+servers:
+  till:
+    process_time: "30 s + items * 3 s"
+```
+
 Two tellers who need a clerk on duty, with a changeover between kinds of customer:
 
 ```yaml
@@ -121,7 +131,8 @@ servers:
 
 ## Notes and limits
 
-- **One process time for a batch or a kit:** batch and assembly servers take a single time, not one per part type.
+- **One process time for a batch or a kit:** batch and assembly servers take a single time, not one per part type. A formula reads the batch's or kit's first part.
+- **A formula's time is worked out as the part starts,** with the clock, the variables and the objects' state as they are then. The V-graph and the overload warning need one mean time, so they leave out a server whose time is a formula, as they do one with a time per part type.
 - **Standby,** switching a machine off after it's been idle a while, isn't modeled.
 
 **In other tools:**
