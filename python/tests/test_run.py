@@ -60,3 +60,18 @@ def test_warnings_say_what_only_the_results_show(line, engine):
     warnings = ratio.run(replications=2, engine=engine).warnings
     assert len(warnings) == 1
     assert warnings[0].startswith("measure `ratio` (`buffer.parts / press.parts`) was undefined")
+
+
+def test_excel_workbooks_come_when_asked_for(line, engine):
+    if not simulancer._engine.supports(engine, "run", "--excel"):
+        with pytest.raises(simulancer.EngineError, match="Excel"):
+            line.run(replications=2, excel=True, engine=engine)
+        return
+    assert line.run(replications=2, engine=engine).excel is None
+    book = line.run(replications=2, excel=True, engine=engine).excel
+    assert book is not None and book.name == "results.xlsx"
+    assert book.read_bytes()[:2] == b"PK"  # a zip, as .xlsx files are
+    c = simulancer.compare(
+        line, {"queues.buffer.capacity": 20}, replications=2, excel=True, engine=engine
+    )
+    assert c.excel is not None and c.excel.name == "comparison.xlsx"

@@ -38,7 +38,7 @@ results.mean("shipping", "throughput")  # parts per hour
 results.report  # the HTML report, to open in a browser
 ```
 
-`run` finds the `simulancer` binary on its own (see [Installation](installation.md)), writes SimuLancer's files to a temporary folder (or `output_dir=`) and reads them back. `seed=` and `replications=` override the model's experiment.
+`run` finds the `simulancer` binary on its own (see [Installation](installation.md)), writes SimuLancer's files to a temporary folder (or `output_dir=`) and reads them back. `seed=` and `replications=` override the model's experiment. With `excel=True` it also writes the Excel workbook the app downloads, every measure and every replication: `results.excel` is its path (from SimuLancer 0.8.0).
 
 ## Change it
 
@@ -63,7 +63,7 @@ comparison.measures  # base, scenario, difference, half_width and verdict per me
 print(comparison.text)
 ```
 
-Both run the same replications on the same random numbers, so each difference has a narrow confidence interval and a verdict: *higher*, *lower*, *no clear difference* or *identical*. See [Comparing scenarios](https://simulancer.github.io/simulancer/methods/comparisons/) for how this works.
+Both run the same replications on the same random numbers, so each difference has a narrow confidence interval and a verdict: *higher*, *lower*, *no clear difference* or *identical*. `excel=True` writes the comparison as a workbook too (`comparison.excel`). See [Comparing scenarios](https://simulancer.github.io/simulancer/methods/comparisons/) for how this works.
 
 ## A line's V-graph
 

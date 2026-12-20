@@ -110,6 +110,13 @@ class Results:
         """The HTML report, to open in a browser."""
         return self.output_dir / "report.html"
 
+    @property
+    def excel(self) -> Path | None:
+        """``results.xlsx``, every measure and every replication as an Excel workbook,
+        when the run was asked for one (``run(excel=True)``); ``None`` otherwise."""
+        path = self.output_dir / "results.xlsx"
+        return path if path.is_file() else None
+
     def mean(self, object: str, measure: str) -> float:
         """The mean of one measure of one object: ``results.mean("shipping", "throughput")``."""
         rows = self.measures[
@@ -165,6 +172,14 @@ class Comparison:
                 }
             )
         return pd.DataFrame(rows)
+
+    @property
+    def excel(self) -> Path | None:
+        """``comparison.xlsx``, every measure of both with their difference and its
+        interval, when the comparison was asked for one (``compare(..., excel=True)``);
+        ``None`` otherwise."""
+        path = self.output_dir / "comparison.xlsx"
+        return path if path.is_file() else None
 
     def __repr__(self) -> str:
         d = self.data

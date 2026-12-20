@@ -441,6 +441,7 @@ class Model:
         seed: int | None = None,
         threads: int | None = None,
         output_dir: str | os.PathLike | None = None,
+        excel: bool = False,
         engine: str | os.PathLike | Engine | None = None,
     ) -> Results:
         """Runs the model's experiment.
@@ -456,6 +457,9 @@ class Model:
         output_dir : str or PathLike, optional
             Where SimuLancer writes its result files (the report, the replications, the
             event log). A new temporary folder by default.
+        excel : bool, default False
+            Also write ``results.xlsx``, every measure and every replication as an Excel
+            workbook (:attr:`Results.excel`). Needs SimuLancer 0.8.0 or later.
         engine : str, PathLike or Engine, optional
             The binary to use; see :func:`find_engine`.
 
@@ -465,7 +469,7 @@ class Model:
         """
         engine = find_engine(engine)
         out = Path(output_dir) if output_dir else Path(tempfile.mkdtemp(prefix="simulancer-"))
-        args: list[object] = []
+        args: list[object] = _excel(engine, "run", excel)
         if replications is not None:
             args += ["--replications", replications]
         if threads is not None:
@@ -559,6 +563,7 @@ def compare(
     threads: int | None = None,
     output_dir: str | os.PathLike | None = None,
     name: str | None = None,
+    excel: bool = False,
     engine: str | os.PathLike | Engine | None = None,
 ) -> Comparison:
     """Compares a scenario with a base model on common random numbers.
@@ -577,6 +582,10 @@ def compare(
         As in :meth:`Model.run`; the seed is set on both.
     name : str, optional
         The scenario's name in the results.
+    excel : bool, default False
+        Also write ``comparison.xlsx``, every measure of both with their difference and
+        its interval, as an Excel workbook (:attr:`Comparison.excel`). Needs SimuLancer
+        0.8.0 or later.
 
     Returns
     -------
@@ -589,7 +598,7 @@ def compare(
         scenario = Model(scenario)
     engine = find_engine(engine)
     out = Path(output_dir) if output_dir else Path(tempfile.mkdtemp(prefix="simulancer-"))
-    args: list[object] = []
+    args: list[object] = _excel(engine, "compare", excel)
     if replications is not None:
         args += ["--replications", replications]
     if threads is not None:
@@ -618,3 +627,15 @@ def compare(
             *args,
         )
     return Comparison(out, printed)
+
+
+def _excel(engine: Engine, command: str, excel: bool) -> list[object]:
+    """``--excel`` when asked for, or an error if the binary can't write workbooks."""
+    if not excel:
+        return []
+    if not supports(engine, command, "--excel"):
+        raise EngineError(
+            f"SimuLancer {engine.version} can't write Excel workbooks: `{command} --excel` "
+            "is in a later release (simulancer.install() downloads one)."
+        )
+    return ["--excel"]
