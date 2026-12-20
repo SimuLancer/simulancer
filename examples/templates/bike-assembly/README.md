@@ -34,6 +34,6 @@ The first decision, *Oven loads, and how long the oven waits for them*, has the 
 
 ## What's left out on purpose
 
-No shifts, no operators, no failures, no travel between the stations. Each would add waiting of its own and blur the two waits this template is about. The template's earlier version had two shifts, fitters and curing carts; the guides [Shared operators and tools](https://simulancer.github.io/simulancer/guides/shared-resources/) and [Shifts and working hours](https://simulancer.github.io/simulancer/guides/shifts/) cover those.
+No shifts, no operators, no failures, no travel between the stations. Each would add waiting of its own and blur the two waits this template is about. The template's earlier version had two shifts, fitters and curing carts; the guides [Shared operators and tools](https://simulancer.github.io/simulancer/docs/guides/shared-resources/) and [Shifts and working hours](https://simulancer.github.io/simulancer/docs/guides/shifts/) cover those.
 
 All times and rates are illustrative.

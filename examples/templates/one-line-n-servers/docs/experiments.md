@@ -48,7 +48,7 @@ So SimuLancer runs a model several times with different random numbers and repor
 
 Four times the replications halve the interval, roughly (the first rows narrow faster, since with few replications the t value is larger too). Every interval contains 16, the formula; with 5 replications the estimate was off by 0.8 minutes and the interval said so.
 
-How many replications a result needs depends on how much it varies, and near 100% busy waits vary a lot: at 14 arrivals an hour the same 50 replications give ± 6.8%, and the run warns that about 80 would do for ± 5%. Its *Replications check* does that sum for every key result. See [Replications and confidence intervals](https://simulancer.github.io/simulancer/methods/replications/) in SimuLancer's documentation for how the interval and the suggestion are worked out.
+How many replications a result needs depends on how much it varies, and near 100% busy waits vary a lot: at 14 arrivals an hour the same 50 replications give ± 6.8%, and the run warns that about 80 would do for ± 5%. Its *Replications check* does that sum for every key result. See [Replications and confidence intervals](https://simulancer.github.io/simulancer/docs/methods/replications/) in SimuLancer's documentation for how the interval and the suggestion are worked out.
 
 ## The warm-up
 
@@ -65,6 +65,6 @@ The model starts empty: no one in line, every server idle. A real counter at 3 p
 
 Short runs that start empty are biased, and more replications don't fix that: they just narrow the interval around the wrong answer (11.95 ± 0.55 doesn't contain 16). A 24-hour warm-up before 8 measured hours gives 15.67 ± 0.79, with no bias. A long run dilutes the start too, but a warm-up is cheaper.
 
-How long is enough depends on how busy the system is. The report's *Warm-up check* plots the customers in the system over time and suggests a cut. At 12 arrivals an hour it finds the 24-hour warm-up enough. At 13 an hour it suggests 34 hours, and at 14 about 17 days: near 100% busy, the count wanders up and down for days at a time, and from the plot that is hard to tell apart from a start that hasn't settled. The warm-up and run length are in the model's experiment settings (not decisions, since every scenario must be measured over the same time). See [Warm-up](https://simulancer.github.io/simulancer/methods/warmup/) in SimuLancer's documentation for how the check works.
+How long is enough depends on how busy the system is. The report's *Warm-up check* plots the customers in the system over time and suggests a cut. At 12 arrivals an hour it finds the 24-hour warm-up enough. At 13 an hour it suggests 34 hours, and at 14 about 17 days: near 100% busy, the count wanders up and down for days at a time, and from the plot that is hard to tell apart from a start that hasn't settled. The warm-up and run length are in the model's experiment settings (not decisions, since every scenario must be measured over the same time). See [Warm-up](https://simulancer.github.io/simulancer/docs/methods/warmup/) in SimuLancer's documentation for how the check works.
 
 Next: [Where it shows up](where-it-shows-up.md).

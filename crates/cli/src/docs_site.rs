@@ -9,7 +9,7 @@ use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 
 /// The public documentation site, for a binary without its `docs` folder.
-pub const PUBLIC: &str = "https://simulancer.github.io/simulancer/";
+pub const PUBLIC: &str = "https://simulancer.github.io/simulancer/docs/";
 
 /// The `docs` folder next to the executable, when it holds a built site
 /// (the release archives and the Docker image ship one). The executable's

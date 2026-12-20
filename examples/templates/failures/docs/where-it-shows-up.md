@@ -9,5 +9,5 @@ Every machine in a real model fails somehow, so failures are in most templates. 
 Beyond templates:
 
 - **Maintenance decisions** are failure decisions. Preventive maintenance trades planned stops (often `counts: parts` or a schedule) for fewer random ones; a better spare-parts stock or a technician on the line shortens the MTTR. [The concept](the-concept.md) says why shorter stops often pay more than their share of downtime.
-- **Calibrating repairs nobody measured:** when the records give how often a machine stopped but not for how long, `simulancer calibrate` can search for the MTTR that brings the model's results closest to what the plant did. See [Checking a model](https://simulancer.github.io/simulancer/run/checking/).
-- **Choosing the distributions:** [Choosing distributions](https://simulancer.github.io/simulancer/guides/distributions/), for uptimes and repairs from real data.
+- **Calibrating repairs nobody measured:** when the records give how often a machine stopped but not for how long, `simulancer calibrate` can search for the MTTR that brings the model's results closest to what the plant did. See [Checking a model](https://simulancer.github.io/simulancer/docs/run/checking/).
+- **Choosing the distributions:** [Choosing distributions](https://simulancer.github.io/simulancer/docs/guides/distributions/), for uptimes and repairs from real data.

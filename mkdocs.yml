@@ -1,6 +1,6 @@
 site_name: SimuLancer
 site_description: Open-source discrete event simulation. Models are plain YAML files you can diff, review, test and run headless.
-site_url: https://simulancer.github.io/simulancer/
+site_url: https://simulancer.github.io/simulancer/docs/
 repo_url: https://github.com/SimuLancer/simulancer
 repo_name: SimuLancer/simulancer
 edit_uri: edit/main/docs/

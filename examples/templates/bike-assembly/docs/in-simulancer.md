@@ -90,7 +90,7 @@ Three things to know when reading the timetables:
 
 The usual rule in real ovens is a mix: wait for a full batch, but start anyway once the first bike has waited some time. SimuLancer can't model that yet:
 
-- A batch server has no time limit: "a partial batch never leaves on a timer" ([Batches and assembly](https://simulancer.github.io/simulancer/objects/batches/), *Notes and limits*).
+- A batch server has no time limit: "a partial batch never leaves on a timer" ([Batches and assembly](https://simulancer.github.io/simulancer/docs/objects/batches/), *Notes and limits*).
 - A held queue waits for a signal or for a condition on the model's variables, one or the other. A condition can't read the time, and a signal can't be sent "when 8 are waiting".
 
 The timetable is the closest rule the format can say honestly: it caps the wait, but it doesn't start a full batch early. The difference matters when bikes come fast, and [Experiments](experiments.md) shows by how much here.

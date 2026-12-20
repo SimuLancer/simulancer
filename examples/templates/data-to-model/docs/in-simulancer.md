@@ -18,7 +18,7 @@ servers:
 - **Paths are relative to the project's folder,** and every run keeps a copy of the files it read, so a result can always be traced to the data behind it.
 - **On the Modeling page,** the files are under **Definitions › Data files**, and a time field's **From a data file** picks a file and a column. A workbook added there is saved as one CSV file per sheet, so the project's history shows what changed in it.
 
-Reference: [Data files and tables](https://simulancer.github.io/simulancer/definitions/data-files/#using-observed-data).
+Reference: [Data files and tables](https://simulancer.github.io/simulancer/docs/definitions/data-files/#using-observed-data).
 
 ## Fit from data…
 
@@ -47,7 +47,7 @@ The warning is the point: the 300 times come from two kinds of request, and no s
 
 The [desk's service time](model:decisions.service_time) decision offers the four combinations: each data set, as it is or fitted.
 
-Reference: [`simulancer fit`](https://simulancer.github.io/simulancer/cli/#fit), [Choosing distributions](https://simulancer.github.io/simulancer/guides/distributions/).
+Reference: [`simulancer fit`](https://simulancer.github.io/simulancer/docs/cli/#fit), [Choosing distributions](https://simulancer.github.io/simulancer/docs/guides/distributions/).
 
 ## Observed values
 
@@ -81,7 +81,7 @@ compared with the real system:
 
 With several values, *consistent* means Welch's 95% interval for the difference of the two means includes zero. With one value, it means the value falls where single replications fall 95% of the time. *Close* is a clear difference within 10% (2 points for shares of time); *off* is further.
 
-Reference: [Validating your model](https://simulancer.github.io/simulancer/methods/model-validation/), [Observed values](https://simulancer.github.io/simulancer/models/#observed-values-observed).
+Reference: [Validating your model](https://simulancer.github.io/simulancer/docs/methods/model-validation/), [Observed values](https://simulancer.github.io/simulancer/docs/models/#observed-values-observed).
 
 ## Calibrating
 
@@ -108,7 +108,7 @@ compared with the real system, before and after:
 
 The true mean behind the synthetic data is 2.5 minutes; the calibration found 2.55 from six weeks and one week of work sampling.
 
-Reference: [Calibrating](https://simulancer.github.io/simulancer/methods/model-validation/#calibrating), [`simulancer calibrate`](https://simulancer.github.io/simulancer/cli/#calibrate).
+Reference: [Calibrating](https://simulancer.github.io/simulancer/docs/methods/model-validation/#calibrating), [`simulancer calibrate`](https://simulancer.github.io/simulancer/docs/cli/#calibrate).
 
 ## Input uncertainty
 
@@ -131,6 +131,6 @@ The run resamples `data/service-times.csv` 20 times (300 rows drawn with replace
 
 The run takes 21 times as long, about half a second here. Only data files read by `empirical(file: ...)` or `discrete(file: ...)` are resampled: a distribution written in the model, fitted ones included, carries no data the run can resample, so with a fitted option the table reports nothing from the data. That doesn't mean the fitted model is certain: its parameters came from the same 300 or 30 values.
 
-Reference: [How much the data adds](https://simulancer.github.io/simulancer/methods/input-uncertainty/).
+Reference: [How much the data adds](https://simulancer.github.io/simulancer/docs/methods/input-uncertainty/).
 
 Next: [Experiments](experiments.md).
