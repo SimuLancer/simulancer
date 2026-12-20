@@ -2,8 +2,9 @@
 # way) fall to 250, a truck of 25 is ordered; it comes a day or so later, on
 # the morning shift, and forklifts put the pallets away in the racks.
 # Pallets are broken into cartons onto the pick shelves as they have room.
-# Customer orders come in all day; pickers fill each order with two cartons,
-# then it's packed and dispatched.
+# Customer orders come in all day, each with its own number of cartons (drawn
+# from last month's orders, data/order_sizes.csv); pickers fill each order,
+# taking longer for bigger ones, then it's packed and dispatched.
 #
 #   trucks ─ dock ─> unload ═> putaway ─ racks ─> break_pallet ─ shelves ─┐
 #   (25 pallets)   (2 doors)   (forklifts)       (1 pallet: 10 cartons)  ├─> pick ─> pack ─> dispatch
@@ -23,6 +24,14 @@ entities:
   carton: {}
   order: {}
   shipment: {}     # an order with its cartons
+
+attributes:
+  past_order: { default: 1 }   # the row of data/order_sizes.csv this order is like
+  cartons: { default: 1 }      # cartons in the order
+
+tables:
+  # Last month's 200 orders: 1 to 6 cartons each, 2 on average.
+  order_sizes: { file: data/order_sizes.csv, key: order, by: past_order }
 
 schedules:
   receiving:
@@ -50,6 +59,9 @@ sources:
     creates: order
     interarrival: "exponential(90 s)"
     schedule: operations
+    sets:                                    # an order like a random one of last month's
+      past_order: "uniform(1, 201)"
+      cartons: "order_sizes.cartons"
 
 servers:
   unload:
@@ -64,10 +76,10 @@ servers:
     schedule: operations
   pick:
     capacity: 8                              # pick stations; pickers are the limit
-    assembles: { order: 1, carton: 2 }
+    assembles: { order: 1, carton: cartons }   # as many cartons as the order asks for
     makes: shipment
-    keeps_clock_of: order                    # a shipment's time counts from its order
-    process_time: "triangular(2 min, 3 min, 6 min)"
+    keeps_clock_of: order                    # a shipment's time counts from its order (and its cartons from it)
+    process_time: "triangular(1 min, 1.5 min, 3 min) * cartons"   # per carton
     needs: { picker: 1 }
     input: { rule: first_come }
   pack:
@@ -93,7 +105,7 @@ sinks:
 
 experiment:
   replications: 20
-  warmup: "7 d"
+  warmup: "14 d"
   run_length: "28 d"
   seed: 20261021
 

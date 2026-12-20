@@ -57,11 +57,13 @@ Putaway takes 20 to 40 seconds to place a pallet in a rack position. It has thre
 
 [Orders](model:sources.orders) come in at random during operations, one every 90 seconds on average (exponential). They wait in [the backlog](model:queues.backlog), a queue with no limit.
 
+Each order is like one of last month's 200 orders, picked at random: [the order sizes](model:tables.order_sizes) table reads `data/order_sizes.csv`, one row per past order with its number of cartons. The source sets two [attributes](model:attributes.cartons) on each order: `past_order`, a random number from 1 to 201, and `cartons`, read from the table's row for it (`order_sizes.cartons`: the last row at or below the number). So sizes come out as often as in the file, 1 to 6 cartons, 2 on average. A new month of orders is a new file, with no change to the model.
+
 ### Picking: an assembly
 
-[Pick](model:servers.pick) is an **assembly**: it collects a kit of one order and two cartons (`assembles: { order: 1, carton: 2 }`) and turns it into one shipment (`makes: shipment`). It takes orders and cartons as they come (`input: first_come`); a kit is complete as soon as an order and two cartons are there.
+[Pick](model:servers.pick) is an **assembly**: it collects a kit of one order and as many cartons as the order asks for (`assembles: { order: 1, carton: cartons }`) and turns it into one shipment (`makes: shipment`). It takes orders and cartons as they come (`input: first_come`). The count is a formula read from the order, so the order comes into the kit first; then pick knows how many cartons to collect, and the kit is complete when they're there.
 
-- **The time of a pick** is 2 to 6 minutes, 3 most often (triangular): walking the aisles, finding the cartons.
+- **The time of a pick** grows with the order: 1 to 3 minutes a carton, 1.5 most often (`triangular(1 min, 1.5 min, 3 min) * cartons`): walking the aisles, finding each carton. An order of two takes 3.7 minutes on average, as every order did before orders had sizes.
 - **It needs a [picker](model:resources.picker)** while it works. There are 5 per shift, on the operations schedule. Pick has 8 stations (`capacity: 8`) so that the pickers, not the stations, are the limit; the decision changes the pickers.
 - **Whose clock the shipment keeps:** a shipment's time in the warehouse could start from either part. Its cartons may have been on the shelf for hours, so `keeps_clock_of: order` makes it count from when the order came in. That's the order lead time a customer sees.
 
@@ -73,6 +75,6 @@ Shipments go on [a conveyor to packing](model:conveyors.to_pack) (6 places), are
 
 ## The experiment
 
-20 replications, each of 28 days after a 7-day warm-up, from seed 20261021. The racks and shelves start half full, not at their usual level, and the first trucks are ordered on the first morning, when the first pallet leaves the racks; a week lets the stock settle into its weekly pattern. The warm-up check in the report suggests the same week.
+20 replications, each of 28 days after a 14-day warm-up, from seed 20261021. The racks and shelves start half full, not at their usual level, and the first trucks are ordered on the first morning, when the first pallet leaves the racks; it takes a week or two for the stock to settle into its weekly pattern. The warm-up check in the report, which cuts by whole weeks, suggests one week with some seeds and two with others, so the template takes two.
 
 Next: [Data and assumptions](data-and-assumptions.md).

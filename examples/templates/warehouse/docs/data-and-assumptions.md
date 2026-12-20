@@ -20,8 +20,8 @@ All numbers here are **illustrative**: plausible for a small distribution wareho
 | [Break pallet](model:servers.break_pallet) | 4 min a pallet, 10 cartons |
 | [Shelves](model:queues.shelves) | 400 cartons, 200 at the start |
 | [Orders](model:sources.orders) | exponential(90 s) apart, during operations |
-| Cartons an order | 2 |
-| [Pick](model:servers.pick) | triangular(2, 3, 6) min, one picker |
+| [Cartons an order](model:tables.order_sizes) | 1 to 6, 2 on average: like a random one of last month's 200 orders, `data/order_sizes.csv` (1 carton 45%, 2 30%, 3 15%, 4 5%, 6 5%) |
+| [Pick](model:servers.pick) | triangular(1, 1.5, 3) min a carton, one picker |
 | [Pickers](model:resources.picker) | 5 a shift |
 | [Pack](model:servers.pack) | 2 stations, uniform(1, 2) min |
 
@@ -32,7 +32,7 @@ Everything else follows from the orders: 40 an hour, during the 80 hours of oper
 | Flow | Per working hour | Per week |
 |---|---|---|
 | Orders | 40 | 3,200 |
-| Cartons picked (2 an order) | 80 | 6,400 |
+| Cartons picked (2 an order on average) | 80 | 6,400 |
 | Pallets broken (10 cartons each) | 8 | 640 |
 | Trucks (25 pallets each) | 0.32 | 25.6 |
 
@@ -64,14 +64,14 @@ The pick shelves soften running dry: 400 cartons are 5 hours of picking, so the 
 ## Assumptions
 
 - **One product.** Every pallet and carton is the same, so stock is one number. Real warehouses hold thousands of products, each with its own reorder point.
-- **Every order is two cartons.** Orders of different sizes would change picking times and how fast the shelves empty; see [Not modeled](not-modeled.md).
+- **Order sizes are like last month's.** Each order is drawn from the 200 in `data/order_sizes.csv`, independently of the one before; a day of big orders only comes by chance.
 - **Trucks always come,** complete, with 25 pallets. The supplier is never short.
 - **The order rate is steady** during operations, with no peaks by hour or by day of the week.
-- **Pick time doesn't depend on where the cartons are** or on how full the shelves are.
+- **Pick time grows with the cartons,** one by one, but doesn't depend on where they are or on how full the shelves are.
 - **People work their shift and stop.** Pickers and packers stop at 22:00; a pick under way finishes, and the packers pick up in the morning.
 
-## An order list from a file
+## Order sizes from a file
 
-The natural next step for this template would be an **order list**: a file in `data/` with each order's number of lines, read instead of the fixed two cartons. The format can't do that cleanly yet. An assembly's kit has a fixed count of each part type (`carton: 2`); it can't take that count from an attribute or a data file. The closest versions would be one part type and one pick server per order size, which changes the model's structure and what it teaches. Process times follow part types, not attributes, so even a pick time that grows with the lines can't come from the file. So the template keeps two cartons an order and says so.
+The order sizes are a list of past orders, not a distribution: `data/order_sizes.csv` has one row per order of last month, with its number of cartons. Each new order takes a random row of it. A table of observed values used this way draws each size as often as it was seen, including the rare 6-carton orders, with no distribution fitted to them. Two things make it work: an assembly's kit can count from an attribute of the part it keeps the clock of (`carton: cartons`), and a process time can be a formula of the part's attributes (`... * cartons`).
 
 Next: [Results and how to read them](results.md).

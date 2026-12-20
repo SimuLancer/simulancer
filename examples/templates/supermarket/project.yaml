@@ -51,10 +51,10 @@ decisions:
         label: 4 stations, 1 attendant
       six_one:
         label: 6 stations, 1 attendant
-        changes: { servers.self_checkout.capacity: 6, variables.self_stations: 6, servers.help.capacity: 6 }
+        changes: { servers.self_checkout.capacity: 6, servers.help.capacity: 6 }
       six_two:
         label: 6 stations, 2 attendants
-        changes: { servers.self_checkout.capacity: 6, variables.self_stations: 6, servers.help.capacity: 6, resources.attendant.capacity: 2, variables.attendants: 2 }
+        changes: { servers.self_checkout.capacity: 6, servers.help.capacity: 6, resources.attendant.capacity: 2, variables.attendants: 2 }
       closed:
         label: Closed (no attendant)
         changes: { variables.self_on: 0, variables.attendants: 0 }
