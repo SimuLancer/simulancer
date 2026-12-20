@@ -2121,6 +2121,7 @@ function dataUsers(tree) {
     } else if (value && typeof value === "object") {
       for (const [k, v] of Object.entries(value)) {
         if (k === "arrival_times" && v?.file) add(v.file, `${path}.arrival times`);
+        else if (k === "arrivals_per_hour" && v?.file) add(v.file, `${path}.arrivals per hour`);
         else if (path === "tables" && v?.file) add(v.file, `tables.table ${k}`);
         else walk(v, path ? `${path}.${k}` : k);
       }
@@ -2293,7 +2294,7 @@ function panel(tree) {
   switch (sel.section) {
     case "sources": {
       const sec = (id, title, opts, ...fields) => section("sources", id, title, opts, ...fields);
-      const arrivals = node.restocks ? `restocks ${node.restocks}` : node.arrivals_per_hour ? "by time of day" : node.interarrival;
+      const arrivals = node.restocks ? `restocks ${node.restocks}` : node.arrivals_per_hour?.file ? "by time of day, from a file" : node.arrivals_per_hour ? "by time of day" : node.interarrival;
       return el("div", {}, header,
         sec("arrivals", "Arrivals", { used: true, summary: joined(arrivals, node.schedule) },
           createsField(tree, p),
@@ -2427,7 +2428,7 @@ function arrivalsField(tree, p) {
   const profile = getAt(tree, `${p}.arrivals_per_hour`);
   const restocks = getAt(tree, `${p}.restocks`);
   const replay = getAt(tree, `${p}.arrival_times`);
-  const current = restocks ? "restock" : replay ? "replay" : profile ? "profile" : "steady";
+  const current = restocks ? "restock" : replay ? "replay" : profile?.file ? "rates" : profile ? "profile" : "steady";
   const RESTOCK_FIELDS = ["restocks", "reorder_point", "order", "order_up_to", "lead_time", "review_every"];
   const mode = el("div", { class: "field" },
     el("label", { for: "f-arrivals-mode" }, say("How parts arrive")),
@@ -2442,6 +2443,11 @@ function arrivalsField(tree, p) {
           setChange(`${p}.schedule`, null);
         } else if (e.target.value === "profile") {
           setChange(`${p}.arrivals_per_hour`, { "08:00-12:00": 60, "12:00-17:00": 40 });
+        } else if (e.target.value === "rates") {
+          // Rates from a file (#316): its first column the periods, its last the rates.
+          const f = state.data[0];
+          const columns = f?.columns || [];
+          setChange(`${p}.arrivals_per_hour`, { file: f?.path || "data/arrivals.csv", periods: columns[0] || "hour", column: columns[columns.length - 1] || "rate" });
         } else if (e.target.value === "restock") {
           const queue = Object.keys(tree.queues || {})[0] || "";
           setChange(`${p}.restocks`, queue);
@@ -2455,6 +2461,7 @@ function arrivalsField(tree, p) {
     },
     el("option", { value: "steady", selected: current === "steady" ? true : null }, "Steadily: a time between arrivals"),
     el("option", { value: "profile", selected: current === "profile" ? true : null }, "By time of day: arrivals per hour"),
+    el("option", { value: "rates", selected: current === "rates" ? true : null }, "By time of day and weekday, from a data file"),
     el("option", { value: "restock", selected: current === "restock" ? true : null }, "When ordered: to keep a queue stocked"),
     el("option", { value: "replay", selected: current === "replay" ? true : null }, "At the times in a data file")));
   if (current === "restock") return el("div", {}, mode, restockFields(tree, p));
@@ -2469,6 +2476,7 @@ function arrivalsField(tree, p) {
         replayColumns(tree, path, replay),
         error ? el("div", { class: "message" }, error.message) : null));
   }
+  if (current === "rates") return el("div", {}, mode, rateFileFields(`${p}.arrivals_per_hour`, profile));
   if (!profile) return el("div", {}, mode, distField("Time between arrivals", `${p}.interarrival`));
   const path = `${p}.arrivals_per_hour`;
   const rows = Object.entries(profile);
@@ -2479,6 +2487,45 @@ function arrivalsField(tree, p) {
       label: "Arrivals per hour, by time of day (every day)", valueLabel: "Arrivals per hour",
       newValue: 30, hint: say(`About ${Math.round(perDay)} parts a day. Outside these periods, none arrive.`),
     }));
+}
+
+const WEEKDAYS = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
+
+/** Arrivals per hour from a data file (#316): `{ file, periods, column }`, the same rates every
+ *  day, or `{ file, periods, days: { mon: weekdays, ... } }`, a column for each weekday. */
+function rateFileFields(path, rates) {
+  const error = errorFor(path);
+  const files = state.data;
+  const columns = files.find(f => f.path === rates.file)?.columns || [];
+  const write = next => setChange(path, Object.fromEntries(Object.entries(next).filter(([, v]) => v != null && v !== "")));
+  const options = (value, blank) => [
+    ...(blank ? [el("option", { value: "", selected: !value || null }, blank)] : []),
+    ...(value && !columns.includes(value) ? [el("option", { value, selected: true }, `${value} (not in the file)`)] : []),
+    ...columns.map(c => el("option", { value: c, selected: c === value || null }, c))];
+  const pick = (id, label, value, onchange, blank) => el("label", { class: "param" }, label,
+    el("select", { id, onchange: e => onchange(e.target.value || null) }, ...options(value, blank)));
+  const byDay = Boolean(rates.days);
+  const last = columns[columns.length - 1];
+  return el("div", { class: `field dist${isChanged(path) ? " changed" : ""}${error ? " error" : ""}` },
+    el("label", {}, say("Arrivals per hour, from a data file")),
+    el("div", { class: "params" },
+      el("label", { class: "param" }, "File",
+        el("select", { id: "f-rates-file", onchange: e => write({ ...rates, file: e.target.value }) },
+          ...(files.some(f => f.path === rates.file) ? [] : [el("option", { value: rates.file, selected: true }, `${rates.file} (not in the project)`)]),
+          ...files.map(f => el("option", { value: f.path, selected: f.path === rates.file || null }, f.name)))),
+      pick("f-rates-periods", say("Periods of the day, from"), rates.periods, v => write({ ...rates, periods: v })),
+      el("label", { class: "param" }, say("Rates"),
+        el("select", { id: "f-rates-by", onchange: e => write(e.target.value === "days"
+          ? { ...rates, column: null, days: Object.fromEntries(WEEKDAYS.map(([d]) => [d, rates.column || last])) }
+          : { ...rates, days: null, column: Object.values(rates.days || {})[0] || last }) },
+          el("option", { value: "column", selected: !byDay || null }, say("The same every day")),
+          el("option", { value: "days", selected: byDay || null }, say("A column for each weekday")))),
+      byDay ? null : pick("f-rates-column", say("Arrivals per hour, from"), rates.column, v => write({ ...rates, column: v }))),
+    byDay ? el("div", { class: "params" }, ...WEEKDAYS.map(([d, name]) => pick(`f-rates-${d}`, name, rates.days[d],
+      v => write({ ...rates, days: Object.fromEntries(Object.entries({ ...rates.days, [d]: v }).filter(([, c]) => c)) }), say("closed")))) : null,
+    el("div", { class: "hint" }, say("Each row is a period of the day, like 08:00-09:00, with its arrivals per hour. Outside the periods, and on a day without a column, none arrive.")),
+    files.length ? null : el("p", { class: "hint" }, "Add the file under Definitions, in Data files, first."),
+    error ? el("div", { class: "message" }, error.message) : null);
 }
 
 /** How long a period of the day (`08:00-12:00`) lasts, in hours; one that
@@ -4052,11 +4099,13 @@ function kindField(tree, p) {
       ...(group ? [] : types).map(t => el("div", { class: "row", style: "margin-bottom: 6px; align-items: center" },
         el("span", {}, t),
         el("input", {
-          value: recipe[t] ?? "", inputmode: "numeric", placeholder: "0", "aria-label": `${t} per kit`, "data-kit": t,
+          value: recipe[t] ?? "", placeholder: "0", "aria-label": `${t} per kit`, "data-kit": t,
+          title: say("A number, or a formula over the attributes of the part the kit is timed from, like cartons"),
           onchange: e => {
-            const n = Number(e.target.value);
+            // A number, or a formula read from the kit's timed part (#316): `cartons`.
+            const text = e.target.value.trim(), n = Number(text);
             const next = { ...recipe };
-            if (!e.target.value.trim() || !n) delete next[t]; else next[t] = n;
+            if (!text || n === 0) delete next[t]; else next[t] = Number.isFinite(n) ? n : text;
             setChange(path, next);
           },
         }))),

@@ -187,8 +187,9 @@ pub struct RawSource {
     pub creates: Spanned<RawCreates>,
     /// Time between arrivals; or `arrivals_per_hour`.
     pub interarrival: Option<Spanned<Scalar>>,
-    /// Arrivals per hour by time of day: `"12:00-14:00": 70`.
-    pub arrivals_per_hour: Option<Spanned<OrderedMap<f64>>>,
+    /// Arrivals per hour by time of day: `"12:00-14:00": 70`; or from a
+    /// file, by weekday: `{ file, periods, column | days }` (#316).
+    pub arrivals_per_hour: Option<Spanned<OrderedMap<Spanned<RawRate>>>>,
     /// Parts per arrival: `20`, or `{ min: 20, max: 30 }`.
     pub group: Option<Spanned<RawCount>>,
     /// Arrival times replayed from a data file.
@@ -366,10 +367,50 @@ pub struct RawPickUp {
     pub up_to: Option<Spanned<u32>>,
 }
 
+/// A value in `arrivals_per_hour`: a rate, or (with `file:`) a file, a
+/// column's name or the columns by weekday. Read by hand: it's a number, a
+/// text or a map.
+#[derive(Debug)]
+pub enum RawRate {
+    Number(f64),
+    Text(String),
+    Map(OrderedMap<Spanned<String>>),
+}
+
+impl<'de> Deserialize<'de> for RawRate {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = RawRate;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a number of arrivals per hour")
+            }
+            fn visit_f64<E: serde::de::Error>(self, v: f64) -> Result<RawRate, E> {
+                Ok(RawRate::Number(v))
+            }
+            fn visit_i64<E: serde::de::Error>(self, v: i64) -> Result<RawRate, E> {
+                Ok(RawRate::Number(v as f64))
+            }
+            fn visit_u64<E: serde::de::Error>(self, v: u64) -> Result<RawRate, E> {
+                Ok(RawRate::Number(v as f64))
+            }
+            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<RawRate, E> {
+                Ok(RawRate::Text(v.to_string()))
+            }
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<RawRate, A::Error> {
+                OrderedMap::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+                    .map(RawRate::Map)
+            }
+        }
+        deserializer.deserialize_any(V)
+    }
+}
+
 /// What an assembly collects: a recipe, or a word (`group`).
 #[derive(Debug)]
 pub enum RawAssembles {
-    Recipe(OrderedMap<Spanned<u32>>),
+    /// Counts: a whole number, or a formula over the timed part (#316).
+    Recipe(OrderedMap<Spanned<Scalar>>),
     Word(String),
 }
 

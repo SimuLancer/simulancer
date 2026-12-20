@@ -848,7 +848,7 @@ fn describe(path: &Path, model: &Model) -> String {
                 duration(times[0]),
                 duration(times[times.len() - 1])
             ),
-            Arrivals::Profile(periods) => {
+            Arrivals::Profile { periods, weekly } => {
                 let clock = |t: f64| {
                     format!(
                         "{:02}:{:02}",
@@ -856,21 +856,45 @@ fn describe(path: &Path, model: &Model) -> String {
                         (t % 3600.0 / 60.0) as u32
                     )
                 };
-                let per_day: f64 = periods.iter().map(|(a, b, r)| (b - a) * r).sum();
-                format!(
-                    "{} a day: {}",
-                    (per_day * 10.0).round() / 10.0,
-                    periods
-                        .iter()
-                        .map(|(a, b, r)| format!(
-                            "{}-{} {}/h",
-                            clock(*a),
-                            clock(*b),
-                            (r * 3600.0 * 10.0).round() / 10.0
-                        ))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                )
+                let day = 24.0 * 3600.0;
+                if *weekly {
+                    const DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+                    let per_day: Vec<f64> = (0..7)
+                        .map(|d| {
+                            let (from, to) = (d as f64 * day, (d + 1) as f64 * day);
+                            periods
+                                .iter()
+                                .filter(|p| p.0 >= from && p.1 <= to)
+                                .map(|(a, b, r)| (b - a) * r)
+                                .sum::<f64>()
+                                + 0.0 // an empty sum is -0
+                        })
+                        .collect();
+                    format!(
+                        "a rate by time of day and weekday: {}",
+                        DAYS.iter()
+                            .zip(&per_day)
+                            .map(|(d, n)| format!("{d} {}", (n * 10.0).round() / 10.0))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )
+                } else {
+                    let per_day: f64 = periods.iter().map(|(a, b, r)| (b - a) * r).sum();
+                    format!(
+                        "{} a day: {}",
+                        (per_day * 10.0).round() / 10.0,
+                        periods
+                            .iter()
+                            .map(|(a, b, r)| format!(
+                                "{}-{} {}/h",
+                                clock(*a),
+                                clock(*b),
+                                (r * 3600.0 * 10.0).round() / 10.0
+                            ))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )
+                }
             }
         };
         let group = s
@@ -1015,7 +1039,10 @@ fn describe(path: &Path, model: &Model) -> String {
             } => {
                 let mut kit: Vec<String> = recipe
                     .iter()
-                    .map(|&(e, n)| format!("{n} {}", spec.entities[e]))
+                    .map(|(e, n)| match n.fixed() {
+                        Some(n) => format!("{n} {}", spec.entities[*e]),
+                        None => format!("some {} (by a formula)", spec.entities[*e]),
+                    })
                     .collect();
                 if *by_group {
                     kit.push("the parts one split made".into());

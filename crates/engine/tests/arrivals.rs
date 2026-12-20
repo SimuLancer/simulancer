@@ -285,3 +285,104 @@ experiment: {{ replications: 1, run_length: "1 d", seed: 1 }}
         assert!(error.contains("name the column of the times"), "{error}");
     }
 }
+
+/// Rates from a data file, the same every day or by weekday (#316).
+mod rates_from_a_file {
+    use super::{Files, arrival_hours, model};
+
+    const RATES: &str = "hour,weekdays,saturday\n08:00-10:00,60,0\n10:00-12:00,120,30\n";
+
+    fn load(arrivals: &str) -> Result<simulancer_engine::Spec, String> {
+        simulancer_model::load_with_data(&model(arrivals, ""), &Files(&[("data/rates.csv", RATES)]))
+            .map(|m| m.spec)
+            .map_err(|e| e.diagnostics()[0].message.clone())
+    }
+
+    /// Arrivals per day of the week (0 = Monday), from 5 replications of 4 weeks.
+    fn per_weekday(arrivals: &str) -> [f64; 7] {
+        let mut days = [0.0; 7];
+        for h in arrival_hours(&load(arrivals).unwrap()) {
+            days[(h / 24.0) as usize % 7] += 1.0 / 20.0;
+        }
+        days
+    }
+
+    #[test]
+    fn the_same_rates_every_day() {
+        let file =
+            r#"arrivals_per_hour: { file: data/rates.csv, periods: hour, column: weekdays }"#;
+        let inline = r#"arrivals_per_hour: { "08:00-10:00": 60, "10:00-12:00": 120 }"#;
+        // The same profile as written out: the same arrivals.
+        assert_eq!(
+            arrival_hours(&load(file).unwrap()),
+            arrival_hours(&load(inline).unwrap())
+        );
+    }
+
+    #[test]
+    fn a_column_for_each_weekday() {
+        let days = per_weekday(
+            r#"arrivals_per_hour: { file: data/rates.csv, periods: hour, days: { mon: weekdays, tue: weekdays, wed: weekdays, thu: weekdays, fri: weekdays, sat: saturday } }"#,
+        );
+        // 360 a weekday, 60 on Saturday (only 10:00-12:00), none on Sunday.
+        for (d, n) in days.iter().enumerate().take(5) {
+            assert!((n - 360.0).abs() < 15.0, "day {d}: {n}");
+        }
+        assert!((days[5] - 60.0).abs() < 6.0, "saturday: {}", days[5]);
+        assert_eq!(days[6], 0.0, "sunday");
+    }
+
+    #[test]
+    fn mistakes_are_named() {
+        let e =
+            load(r#"arrivals_per_hour: { file: data/rates.csv, column: weekdays }"#).unwrap_err();
+        assert!(e.contains("add `periods:`"), "{e}");
+        let e = load(r#"arrivals_per_hour: { file: data/rates.csv, periods: hour }"#).unwrap_err();
+        assert!(e.contains("add `column:`"), "{e}");
+        let e =
+            load(r#"arrivals_per_hour: { file: data/rates.csv, periods: hour, column: sunday }"#)
+                .unwrap_err();
+        assert!(
+            e.contains("no column `sunday`") && e.contains("weekdays, saturday"),
+            "{e}"
+        );
+        let e = load(r#"arrivals_per_hour: { file: data/rates.csv, periods: hour, days: { monday: weekdays } }"#).unwrap_err();
+        assert!(e.contains("`monday` isn't a weekday"), "{e}");
+        let e = load(r#"arrivals_per_hour: { file: data/rates.csv, periods: hour, days: { sun: saturday }, rows: 2 }"#).unwrap_err();
+        assert!(e.contains("`rows` isn't one of them"), "{e}");
+        let e = load(r#"arrivals_per_hour: { "08:00-10:00": fast }"#).unwrap_err();
+        assert!(e.contains("is a number of arrivals per hour"), "{e}");
+    }
+
+    #[test]
+    fn a_bad_row_names_its_period() {
+        const BAD: &str = "hour,rate\n08:00-10:00,60\n10:00-12:00,lots\n";
+        let e = simulancer_model::load_with_data(
+            &model(
+                r#"arrivals_per_hour: { file: data/rates.csv, periods: hour, column: rate }"#,
+                "",
+            ),
+            &Files(&[("data/rates.csv", BAD)]),
+        )
+        .map(|_| ())
+        .unwrap_err()
+        .diagnostics()[0]
+            .message
+            .clone();
+        assert!(
+            e.contains("the row for `10:00-12:00`") && e.contains("`lots`"),
+            "{e}"
+        );
+        const LATE: &str = "hour,rate\n22:00-02:00,60\n";
+        let e = simulancer_model::load_with_data(
+            &model(r#"arrivals_per_hour: { file: data/rates.csv, periods: hour, days: { fri: rate } }"#, ""),
+            &Files(&[("data/rates.csv", LATE)]),
+        )
+        .map(|_| ())
+        .unwrap_err()
+        .diagnostics()[0]
+            .message
+            .clone();
+        assert!(e.contains("ends by midnight"), "{e}");
+    }
+}
