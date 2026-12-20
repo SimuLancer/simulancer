@@ -34,4 +34,6 @@ def test_the_examples_run(page, engine, tmp_path, monkeypatch):
     monkeypatch.setenv("SIMULANCER_BIN", str(engine.path))
     namespace: dict = {}
     for code in blocks(page, "python"):
+        if "simulancer.fit(" in code and not supports(engine, "fit", "--json"):
+            continue  # fit --json comes with SimuLancer 0.10.0
         exec(code, namespace)

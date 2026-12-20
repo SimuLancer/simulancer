@@ -49,6 +49,22 @@ line.run(replications=5).mean("to_press", "waiting for pickup")  # seconds
 
 `remove` takes out an object, a property or a list item (`servers.cutter.failures.0`). `line.changes` lists what was set and added, and `line.removed` what was removed.
 
+## Distributions from data
+
+`simulancer.fit` suggests a distribution for observed durations, as SimuLancer's `fit` command and the Modeling page's *Fit from data* do, ready to put in the model. It takes a CSV file, an Excel workbook (`"times.xlsx#Sheet"`) or the values themselves:
+
+```python
+minutes = [3.1, 4.8, 2.2, 5.9, 3.7, 4.1, 6.3, 2.9, 3.4, 5.2] * 5  # a stopwatch's minutes
+fitted = simulancer.fit(minutes, unit="min")
+fitted.candidates  # expression, ks, p, mean and sd per distribution, best first
+fitted.warnings  # a best fit far from the data, or too few values
+
+line = simulancer.Model("line.yaml")
+line.set("servers.press.process_time", fitted.best)
+```
+
+`fitted.empirical` is the values as they are, as `empirical(...)`, to use instead of a fitted distribution. A file's column is `column=`, by header name or position. This needs SimuLancer 0.10.0 or later, whose `fit` prints JSON.
+
 ## How it runs
 
 The model file is never touched. To run, the whole model with its changes is written to a temporary file, and SimuLancer reads its data files (`file:`) from the model's folder: the file's own folder, or the `folder` given to `Model.new` or `Model.from_dict`. A layout file next to the model is used for the animation.

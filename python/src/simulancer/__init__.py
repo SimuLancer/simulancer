@@ -1,7 +1,7 @@
 """SimuLancer from Python.
 
-Build, change, run, compare and calibrate SimuLancer models with the ``simulancer``
-binary as the engine, and get the results as pandas DataFrames.
+Build, change, run, compare and calibrate SimuLancer models, and fit distributions to
+data, with the ``simulancer`` binary as the engine; get the results as pandas DataFrames.
 """
 
 from importlib.metadata import version
@@ -16,6 +16,7 @@ from ._engine import (
     SimulancerError,
     find_engine,
 )
+from ._fit import Fit, fit
 from ._install import cache_dir, install
 from ._line import Line
 from ._model import Model, compare
@@ -32,6 +33,7 @@ __all__ = [
     "Line",
     "EngineError",
     "EngineNotFound",
+    "Fit",
     "Model",
     "ModelError",
     "Results",
@@ -40,5 +42,6 @@ __all__ = [
     "cache_dir",
     "compare",
     "find_engine",
+    "fit",
     "install",
 ]

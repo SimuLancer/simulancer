@@ -16,6 +16,12 @@
 
 ::: simulancer.Line
 
+## Data
+
+::: simulancer.fit
+
+::: simulancer.Fit
+
 ## The engine
 
 ::: simulancer.find_engine
