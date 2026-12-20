@@ -147,6 +147,7 @@ Options:
   -c, --column <COLUMN>  The column to fit, by header name or position (1 is the first). Needed when the file has more than one column
   -u, --unit <UNIT>      The unit the values are in: s, min, h or d [default: min]
       --empirical        Print the values as `empirical(...)`, to use the data as they are
+      --json             Print the fit as JSON, for scripts: the data's summary, every candidate with its numbers, the best fit and the warnings
   -h, --help             Print help
 ```
 
@@ -168,6 +169,28 @@ best fit: lognormal(mean: 4.593 min, sd: 3.057 min)
 ```
 
 The file can be separated by commas, semicolons or tabs, with or without a header row; with semicolons or tabs, a decimal comma is read too. Each distribution's parameters are estimated by maximum likelihood (uniform and triangular from the range, with the mode that matches the mean). A normal is tried only when the data's mean is at least three standard deviations above zero: nearer zero the data are skewed, and a lognormal or gamma fits them better. *KS D* is the largest gap between the fitted distribution and the data's, so smaller is better. The p-values come from the Kolmogorov distribution and are optimistic, since the parameters were estimated from the same data: use them to rank, not as a test. Several distributions often fit about equally well; then prefer the simpler one, or the one that matches how the process works (Law, *Simulation Modeling and Analysis*, chapter 6).
+
+With `--json` it prints the same as JSON, for scripts and the [Python package](https://simulancer.github.io/simulancer-python/): numbers stay numbers, in the `unit` given.
+
+```json
+{
+  "format": "simulancer-fit/0.1",
+  "file": "service.csv",
+  "column": "minutes",
+  "unit": "min",
+  "count": 200,
+  "mean": 4.544, "sd": 2.64, "min": 0.85, "max": 12.9,
+  "candidates": [
+    { "expression": "lognormal(mean: 4.593 min, sd: 3.057 min)", "ks": 0.049, "p": 0.718, "mean": 4.593, "sd": 3.057 },
+    ...
+  ],
+  "best": "lognormal(mean: 4.593 min, sd: 3.057 min)",
+  "empirical": "empirical(0.85 min, ...)",
+  "warnings": []
+}
+```
+
+`candidates` are best first, as in the table. `empirical` is the values as `empirical(...)`, or `null` above 1,000 values, where it would make the model unreadable. `warnings` are the sentences the table prints after `warning:`, for a best fit far from the data or too few values.
 
 ## `calibrate`
 

@@ -153,8 +153,12 @@ struct FitArgs {
     #[arg(short, long, default_value = "min")]
     unit: String,
     /// Print the values as `empirical(...)`, to use the data as they are.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "json")]
     empirical: bool,
+    /// Print the fit as JSON, for scripts: the data's summary, every
+    /// candidate with its numbers, the best fit and the warnings.
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Args)]
@@ -482,6 +486,42 @@ fn fit_command(args: &FitArgs) -> Result<(), String> {
     }
     let unit = &args.unit;
     let (mean, sd, min, max) = fit::describe(&values);
+    let candidates = fit::fit(&values, unit);
+    let warnings = fit::warnings(&candidates, values.len());
+    if args.json {
+        let rows: Vec<serde_json::Value> = candidates
+            .iter()
+            .map(|c| {
+                serde_json::json!({
+                    "expression": c.expression,
+                    "ks": c.ks,
+                    "p": c.p,
+                    "mean": c.mean,
+                    "sd": c.sd,
+                })
+            })
+            .collect();
+        let out = serde_json::json!({
+            "format": "simulancer-fit/0.1",
+            "file": args.file.display().to_string(),
+            "column": args.column,
+            "unit": unit,
+            "count": values.len(),
+            "mean": mean,
+            "sd": sd,
+            "min": min,
+            "max": max,
+            "candidates": rows,
+            "best": candidates.first().map(|c| c.expression.clone()),
+            "empirical": (values.len() <= fit::EMPIRICAL_MAX).then(|| fit::empirical(&values, unit)),
+            "warnings": warnings,
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?
+        );
+        return Ok(());
+    }
     println!(
         "{}: {} values, mean {} {unit}, sd {} {unit}, from {} to {} {unit}\n",
         args.file.display(),
@@ -491,7 +531,6 @@ fn fit_command(args: &FitArgs) -> Result<(), String> {
         fit::short(min),
         fit::short(max),
     );
-    let candidates = fit::fit(&values, unit);
     let width = candidates
         .iter()
         .map(|c| c.expression.chars().count())
@@ -514,10 +553,8 @@ fn fit_command(args: &FitArgs) -> Result<(), String> {
     }
     if let Some(best) = candidates.first() {
         println!("\nbest fit: {}", best.expression);
-        if best.p < 0.05 {
-            println!(
-                "warning: even the best fit is far from the data (p < 0.05): consider `--empirical`, which uses the values as they are"
-            );
+        if let Some(w) = warnings.iter().find(|w| w.starts_with("even the best fit")) {
+            println!("warning: {w}");
         }
     }
     println!(
@@ -530,11 +567,8 @@ fn fit_command(args: &FitArgs) -> Result<(), String> {
             .map(|c| format!(" --column {c}"))
             .unwrap_or_default()
     );
-    if values.len() < 30 {
-        println!(
-            "\nwarning: {} values are few for telling distributions apart; collect more if you can",
-            values.len()
-        );
+    if let Some(w) = warnings.iter().find(|w| w.contains("are few")) {
+        println!("\nwarning: {w}");
     }
     Ok(())
 }

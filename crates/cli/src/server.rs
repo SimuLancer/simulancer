@@ -1386,10 +1386,6 @@ fn project_problems(problems: &[String]) -> Vec<Value> {
 /// The largest CSV the Modeling page may send to be fitted.
 const FIT_LIMIT: usize = 32 * 1024 * 1024;
 
-/// Above this many values, `empirical(...)` would make the model unreadable:
-/// the page offers only the fitted distributions.
-const EMPIRICAL_MAX: usize = 1000;
-
 #[derive(Deserialize)]
 struct FitRequest {
     /// The file's name, for messages.
@@ -1513,8 +1509,8 @@ async fn fit_data(Json(mut request): Json<FitRequest>) -> Response {
         "min": t(min),
         "max": t(max),
         "candidates": candidates,
-        "empirical": (values.len() <= EMPIRICAL_MAX).then(|| fit::empirical(&values, unit)),
-        "empirical_max": EMPIRICAL_MAX,
+        "empirical": (values.len() <= fit::EMPIRICAL_MAX).then(|| fit::empirical(&values, unit)),
+        "empirical_max": fit::EMPIRICAL_MAX,
     });
     if let Some((names, sheet)) = sheets {
         answer["sheets"] = json!(names);

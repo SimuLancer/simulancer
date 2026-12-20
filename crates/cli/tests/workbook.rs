@@ -123,6 +123,49 @@ fn fit_reads_a_workbook_sheet() {
         assert!(ok, "{file}: {text}");
         assert!(text.contains("40 values"), "{file}: {text}");
     }
+    // --json: the same fit, as numbers, for scripts.
+    let out = Command::new(BIN)
+        .args([
+            "fit",
+            "data/plant.xlsx#Times",
+            "--column",
+            "minutes",
+            "--json",
+        ])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["format"], "simulancer-fit/0.1");
+    assert_eq!(json["count"], 40);
+    assert_eq!(json["unit"], "min");
+    let candidates = json["candidates"].as_array().unwrap();
+    assert!(candidates.len() >= 4, "{json}");
+    assert_eq!(json["best"], candidates[0]["expression"]);
+    assert!(candidates[0]["ks"].as_f64().unwrap() <= candidates[1]["ks"].as_f64().unwrap());
+    assert!(json["mean"].as_f64().unwrap() > 0.0);
+    assert!(
+        json["empirical"]
+            .as_str()
+            .unwrap()
+            .starts_with("empirical(")
+    );
+    assert!(json["warnings"].as_array().unwrap().is_empty(), "{json}");
+    // --json and --empirical don't go together.
+    let out = Command::new(BIN)
+        .args([
+            "fit",
+            "data/plant.xlsx",
+            "--column",
+            "minutes",
+            "--json",
+            "--empirical",
+        ])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
     let (ok, text) = fit("data/plant.xlsx#Tiems");
     assert!(!ok);
     assert!(text.contains("no sheet `Tiems`"), "{text}");
