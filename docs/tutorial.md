@@ -12,7 +12,7 @@ Start the server (see [Getting started](getting-started.md)) and open <http://lo
 
 ## 1. Start a blank project
 
-A new server has no projects, so the first page offers to start one. Type a name, **Packing line**, keep **Blank** selected and click **Create**. The templates are complete models from several industries, worth opening later.
+A new server has no projects, so the first page offers to start one. Type a name, **Packing line**, keep **Blank** selected and click **Create a blank project** at the bottom of the window. The templates are complete models from several industries, worth opening later.
 
 ![The first page: a name, then Blank or a template](images/tutorial/first-run.webp){ .shot }
 

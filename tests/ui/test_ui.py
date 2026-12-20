@@ -771,6 +771,18 @@ b.js("document.getElementById('new-project').click()")
 b.wait("return document.querySelector('[data-from=\"template:bank-branch\"]') !== null")
 b.js("document.querySelector('[data-from=\"template:bank-branch\"]').click()")
 b.wait("return document.getElementById('new-name').placeholder === 'Bank branch'")
+# The Create button names the choice and stays in the window over the long gallery (#352).
+check(b.js("return document.getElementById('create-project').textContent") == "Create from Bank branch",
+      "the Create button names the template")
+for y in ["0", "document.documentElement.scrollHeight / 2"]:
+    b.js(f"window.scrollTo(0, {y})")
+    check(b.js("const r = document.getElementById('create-project').getBoundingClientRect();"
+               " return document.documentElement.scrollHeight > window.innerHeight + 200"
+               " && r.top >= 0 && r.bottom <= window.innerHeight"),
+          f"Create in the window over a gallery taller than it (scrolled to {y})")
+b.js("document.querySelector('[data-from=\"\"]').click()")
+check(b.js("return document.getElementById('create-project').textContent") == "Create a blank project", "blank named")
+b.js("document.querySelector('[data-from=\"template:bank-branch\"]').click()")
 b.js("document.getElementById('create-project').click()")
 b.wait("return location.search === '?project=bank-branch-2' && document.querySelector('.diagram > svg') !== null", 10)
 check("published v1" in b.js("return document.querySelector('.versions').textContent"), "templates start published")
