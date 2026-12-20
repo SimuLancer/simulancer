@@ -39,7 +39,7 @@ The lathe is never starved (a part is always there), and the mill never blocked 
 
 ## The V-graph
 
-The report of a serial line, a source, machines one after another with a buffer between each two, and a sink, has a section called **The line's V-graph**. It's described in full in the documentation's [V-graph page](https://simulancer.github.io/simulancer/methods/v-graph/). For this line it shows:
+The report of a serial line, a source, machines one after another with a buffer between each two, and a sink, has a section called **The line's V-graph**. It's described in full in the documentation's [V-graph page](https://simulancer.github.io/simulancer/docs/methods/v-graph/). For this line it shows:
 
 | | Rate while working | Availability | Rate after failures | Mean repair | Uptime between stops |
 |---|---|---|---|---|---|

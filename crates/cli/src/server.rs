@@ -6006,7 +6006,7 @@ mod tests {
         assert_eq!(status, StatusCode::FOUND);
         assert_eq!(
             headers[header::LOCATION],
-            "https://simulancer.github.io/simulancer/objects/servers/?q=1"
+            "https://simulancer.github.io/simulancer/docs/objects/servers/?q=1"
         );
         let (_, headers, _) = call_bytes(&app, "GET", "/docs/", vec![]).await;
         assert_eq!(headers[header::LOCATION], docs_site::PUBLIC);

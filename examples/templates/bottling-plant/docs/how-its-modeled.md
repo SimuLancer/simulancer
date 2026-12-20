@@ -111,7 +111,7 @@ The filler is the tip: every machine around it is faster once their stops are co
 
 Every machine makes its stops up in time (it's fast enough to empty or refill its conveyor before its next stop), so the gaps are in size, not speed. The two upstream conveyors work together: c_dep and c_rin hold 70 cases between them, about the depalletizer's average stop.
 
-**The report draws it too:** the plant has one source per flavor, so the plan can set the order of the flavors, and all three feed the depalletizer, so the report treats them as one and draws the same V-graph, with the run's busy, blocked and failed shares beside it (see [Methods: the V-graph](https://simulancer.github.io/simulancer/methods/v-graph/)). Changeovers aren't in these rates: they're what the simulation adds.
+**The report draws it too:** the plant has one source per flavor, so the plan can set the order of the flavors, and all three feed the depalletizer, so the report treats them as one and draws the same V-graph, with the run's busy, blocked and failed shares beside it (see [Methods: the V-graph](https://simulancer.github.io/simulancer/docs/methods/v-graph/)). Changeovers aren't in these rates: they're what the simulation adds.
 
 ## Energy and costs
 

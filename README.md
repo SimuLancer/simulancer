@@ -2,7 +2,7 @@
 
 Open-source discrete event simulation. Models are plain YAML files: you can diff them, review them, test them and run them headless.
 
-**Documentation:** [simulancer.github.io/simulancer](https://simulancer.github.io/simulancer/), with a tutorial, the model format, the methods, the HTTP API, and [why it exists](https://simulancer.github.io/simulancer/why/): the problems with commercial simulation tools and a comparison.
+**Documentation:** [simulancer.github.io/simulancer](https://simulancer.github.io/simulancer/docs/), with a tutorial, the model format, the methods, the HTTP API, and [why it exists](https://simulancer.github.io/simulancer/docs/why/): the problems with commercial simulation tools and a comparison.
 
 > Early development. Sources, accumulating conveyors, queues, servers with failures, sinks, part types, part attributes set with formulas, shared resources and workers who walk, shifts, vehicles, paced lines, priorities and preemption, batches and assembly, restocking, lookup tables, costs and energy; validated against queueing theory. The model format is described in [docs/models.md](docs/models.md), with a page per object in [docs/objects/](docs/objects/).
 
@@ -26,7 +26,7 @@ changes:
 
 Scenario files work anywhere a model does (`validate`, `run`, `compare`). Errors point at the change that caused them.
 
-`simulancer calibrate model.yaml --vary 'servers.mill.failures.0.downtime=4 min..20 min'` finds the values, within limits, that bring the model's results closest to what the real system did (the model's `observed:` values). See [Validating your model](https://simulancer.github.io/simulancer/methods/model-validation/#calibrating).
+`simulancer calibrate model.yaml --vary 'servers.mill.failures.0.downtime=4 min..20 min'` finds the values, within limits, that bring the model's results closest to what the real system did (the model's `observed:` values). See [Validating your model](https://simulancer.github.io/simulancer/docs/methods/model-validation/#calibrating).
 
 `compare` runs both models on the same random numbers (paired replications) and reports each measure's difference with a 95% confidence interval, plus a verdict: higher, lower, or no clear difference. Example: doubling conveyor c2 raises throughput by 1.1 ± 0.1 parts/h, but parts spend 5.0 ± 0.5 min longer in the system.
 

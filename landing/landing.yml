@@ -1,0 +1,71 @@
+# Landing page for SimuLancer: check and render with
+#   python3 ~/repositories/rpg-icons/landing/landing.py build SimuLancer
+# Write for someone who has never heard of the app: what it does for them, not how it works.
+name: SimuLancer
+tagline: open-source discrete event simulation
+class: dragoon
+url: https://simulancer.github.io/simulancer/
+icon: docs/assets/icon.png
+icon_alt: "SimuLancer icon: a dragoon with a spear under a full moon"
+favicon: docs/assets/favicon.png
+card: docs/assets/readme-banner.webp
+links:
+  start: docs/getting-started/
+  source: https://github.com/SimuLancer/simulancer
+  releases: https://github.com/SimuLancer/simulancer/releases
+labels:
+  start_close: Get started
+hero:
+  title: Test the change before you change the floor.
+  lede: >-
+    Draw a production line, a warehouse or a service desk, run it many times over and
+    watch it move in 2D. Then try your ideas as scenarios and read the answer in plain
+    words, with how sure it is.
+  note: Free and open source · Linux, Windows, macOS or Docker
+  shots:
+    - src: docs/images/tutorial/drawn.webp
+      alt: The Modeling page, with a packing line drawn and the packer's properties open
+tour:
+  title: From a sketch to a decision.
+  text: Engineers build the model; managers try the decisions it offers. Screenshots from the tutorial's packing line.
+  moments:
+    - title: Watch it run
+      text: Every run animates in 2D, on the plant's floor or its floor plan, and records as a video.
+      shot: docs/images/tutorial/animation.webp
+      alt: The animation of a packing line, with parts on a conveyor between a machine and a packer
+    - title: Numbers you can trust
+      text: Every result is an average over many runs with a 95% confidence interval, and shows where each machine's time goes.
+      shot: docs/images/tutorial/report.webp
+      alt: The report, with throughput and time in system and where each server's time goes
+    - title: Answers in words
+      text: '"Lead time: 9.10 min → 7.24 min, down 20%, better." Each scenario is compared with the current setup.'
+      shot: docs/images/tutorial/comparison.webp
+      alt: A scenario compared with the current setup, in a table and in words
+promises:
+  title: Open, checkable and yours.
+  items:
+    - icon: factory
+      title: Plants, warehouses, services
+      text: Machines that fail, conveyors, vehicles, shifts, workers who walk, queues with priorities.
+    - icon: file-code
+      title: Models as text
+      text: One readable file per model, versioned, so every change can be reviewed.
+    - icon: shield-check
+      title: Checked against theory
+      text: The engine is tested against exact queueing results on every build.
+    - icon: table
+      title: Works with your spreadsheets
+      text: Read data from CSV or Excel, and download results as Excel workbooks.
+    - icon: server
+      title: Runs anywhere
+      text: One program or one small Docker image. No database, no license server.
+    - icon: users
+      title: For the whole team
+      text: Run it on a shared server, where engineers model and managers compare scenarios.
+close:
+  title: Try your next change on a model first.
+  text: >-
+    Download SimuLancer for Linux, Windows or macOS, or run its Docker image, and start
+    from one of its templates. It is in early development, so the model format can still
+    change.
+  needs: Free under the MIT or Apache-2.0 license

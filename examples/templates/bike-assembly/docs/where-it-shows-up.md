@@ -9,7 +9,7 @@ Kits and batches are everywhere that parts are joined or processed together. The
 - **Hospitals:** a surgery starts when the patient, the surgeon, the room and the kit of instruments are all ready. Any one of them late delays the others.
 - **Paperwork:** a claim or a loan is decided only when every document is in. The documents are the kit's parts, and the missing one sets the pace.
 
-In SimuLancer, each of these is an assembly server (`assembles`, `makes`), with `keeps_clock_of` set to the part whose wait matters: the order, the patient, the claim. When the parts must belong together (this order's items, not any items), a held queue matched by an attribute pairs them: see [Queues](https://simulancer.github.io/simulancer/objects/queues/#holding-parts-hold), *Until matched*.
+In SimuLancer, each of these is an assembly server (`assembles`, `makes`), with `keeps_clock_of` set to the part whose wait matters: the order, the patient, the claim. When the parts must belong together (this order's items, not any items), a held queue matched by an attribute pairs them: see [Queues](https://simulancer.github.io/simulancer/docs/objects/queues/#holding-parts-hold), *Until matched*.
 
 ## Batches: parts processed together
 

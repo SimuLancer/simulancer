@@ -62,8 +62,8 @@ There's no "mean repair" measured in the results: the mean repair the V-graph sh
 
 ## What this model leaves out
 
-- **A repair that needs a technician.** A failure's downtime can't hold a [resource](https://simulancer.github.io/simulancer/definitions/resources/), so a technician shared between the two machines, who makes the second one wait when both are down, can't be modeled, and neither can the number of technicians as a decision. The waiting for a technician goes into the downtime instead, as the MTTR does in maintenance records: an MTTR of 36 minutes can be 12 minutes of repair and 24 of waiting for someone to come. That's right on average, but it misses that the wait is longest exactly when several machines are down at once.
+- **A repair that needs a technician.** A failure's downtime can't hold a [resource](https://simulancer.github.io/simulancer/docs/definitions/resources/), so a technician shared between the two machines, who makes the second one wait when both are down, can't be modeled, and neither can the number of technicians as a decision. The waiting for a technician goes into the downtime instead, as the MTTR does in maintenance records: an MTTR of 36 minutes can be 12 minutes of repair and 24 of waiting for someone to come. That's right on average, but it misses that the wait is longest exactly when several machines are down at once.
 - **Scrap.** A part interrupted by a breakdown either carries on or starts again; it can't be thrown away.
 - **Wear that depends on age.** The press's breakdowns are exponential, so a press just repaired is as likely to fail as one that has worked for days.
 
-See [Breakdowns and repairs](https://simulancer.github.io/simulancer/guides/failures/) and [Servers](https://simulancer.github.io/simulancer/objects/servers/#failures) for every option. Next: [Experiments](experiments.md).
+See [Breakdowns and repairs](https://simulancer.github.io/simulancer/docs/guides/failures/) and [Servers](https://simulancer.github.io/simulancer/docs/objects/servers/#failures) for every option. Next: [Experiments](experiments.md).
