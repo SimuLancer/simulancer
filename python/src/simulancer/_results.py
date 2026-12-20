@@ -83,6 +83,14 @@ class Results:
         """Whether the replications were enough for the key results' precision."""
         return self.summary.get("precision_check")
 
+    @property
+    def warnings(self) -> list[str]:
+        """Mistakes in the model that only its results show, as sentences, as the report
+        and ``simulancer run`` give them: a queue in a match that never got a part, a
+        measure followed over time that was undefined (a division by zero). Empty when
+        there are none, and with SimuLancer before 0.9.0, which doesn't write them."""
+        return list(self.summary.get("warnings") or [])
+
     @cached_property
     def events(self) -> pd.DataFrame | None:
         """The event log of one replication, one row per event, when the model asks for

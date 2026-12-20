@@ -49,3 +49,14 @@ def test_model_errors_come_back_with_simulancers_message(line, engine):
 
 def test_validate_says_what_it_understood(line, engine):
     assert "buffer       cutter -> press      holds 5 parts" in line.validate(engine=engine)
+
+
+def test_warnings_say_what_only_the_results_show(line, engine):
+    if simulancer._engine._parse(engine.version) < (0, 9):
+        pytest.skip("summary.json has warnings from SimuLancer 0.9.0")
+    assert line.run(replications=2, engine=engine).warnings == []
+    # The press is empty at times, so the ratio is undefined then.
+    ratio = line.add("measures.ratio", {"track": "buffer.parts / press.parts"})
+    warnings = ratio.run(replications=2, engine=engine).warnings
+    assert len(warnings) == 1
+    assert warnings[0].startswith("measure `ratio` (`buffer.parts / press.parts`) was undefined")

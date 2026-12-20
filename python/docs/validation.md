@@ -17,9 +17,10 @@ results = line.run(replications=10)
 results.expectations  # one row per expected result, with `met`
 results.observations  # observed against the model: the difference and a verdict
 results.warmup_check  # Welch's method and the MSER rule, as in the report
+results.warnings  # what only the results show: a match that never ran, a division by zero
 ```
 
-The verdicts are *consistent*, *close* or *off*; see [Validating your model](https://simulancer.github.io/simulancer/methods/model-validation/).
+`results.warnings` is a list of sentences, empty when all is well (SimuLancer 0.9.0 or later writes them). The verdicts are *consistent*, *close* or *off*; see [Validating your model](https://simulancer.github.io/simulancer/methods/model-validation/).
 
 ## How much the data adds
 
