@@ -10,14 +10,7 @@ objects:
   shoppers:      { position: [0, 0, -3], model: door }
   saturday:      { position: [0, 0, 3], model: door }
   choose_line:   { position: [6, 0, 0], model: kiosk }
-  join_lane_6:   { position: [12, 0, -16], model: kiosk }
-  join_express:  { position: [12, 0, -12], model: kiosk }
-  join_lane_1:   { position: [12, 0, -8], model: kiosk }
-  join_lane_2:   { position: [12, 0, -4], model: kiosk }
-  join_lane_3:   { position: [12, 0, 0], model: kiosk }
-  join_lane_4:   { position: [12, 0, 4], model: kiosk }
-  join_lane_5:   { position: [12, 0, 8], model: kiosk }
-  join_self:     { position: [12, 0, 13], model: kiosk }
+  pick_lane:     { position: [12, 0, 0], model: kiosk }
   lane_6:        { position: [22, 0, -16], model: counter }
   express:       { position: [22, 0, -12], model: counter }
   lane_1:        { position: [22, 0, -8], model: counter }

@@ -1,15 +1,14 @@
 # Data and assumptions
 
-The inputs of a checkout study, as a store would collect them, in the folder `data/`. Five of the files are read by the model; one is the data its checkout times were worked out from. All the numbers are illustrative: typical of a mid-sized store, not taken from any real one. Replace them with your own and the model follows (see the last section for what needs a change in the model too).
+The inputs of a checkout study, as a store would collect them, in the folder `data/`. Four of the files are read by the model; the fifth holds the checkout times, whose numbers are written into the tills' process times. All the numbers are illustrative: typical of a mid-sized store, not taken from any real one. Replace them with your own and the model follows (see the last section for what needs a change in the model too).
 
 | File | What it holds | Read by the model |
 |---|---|---|
 | `arrivals_by_hour.csv` | Customers reaching the checkouts per hour, by kind of day | Yes, by both sources |
 | `items_per_customer.csv` | How many items customers bring, by kind | Yes, table `items_per_customer` |
 | `customer_types.csv` | Each kind's row in the item table, and how they behave | Yes, table `customers` |
-| `checkout_times.csv` | The lookup table: start, scan per item, payment by method | No: worked into the process times |
+| `checkout_times.csv` | The lookup table: start, scan per item, payment by method | No: its numbers are in the process times |
 | `day_plan.csv` | Periods of the day, and cashiers on break | Yes, table `day_plan` |
-| `calendar.csv` | The hour each day starts | Yes, table `calendar` |
 
 ## Arrivals: `arrivals_by_hour.csv`
 
@@ -72,15 +71,17 @@ So 1% of baskets have 1 item, 6.4% have 2, and so on. [choose_line](model:server
 
 A customer's checkout time is the start, plus their items times the scan time per item, plus the payment of the method they use. Each step is lognormal with that mean and standard deviation. In a store, the scan rate and payment times come from the till's log (the time between the first and last item, and from the total to the receipt); the shares by method from the sales.
 
-**How the model uses it.** The model can't compute a process time from a customer's own items (see [Not modeled](not-modeled.md)), so the times were worked out ahead, by drawing 40,000 customers of each kind from the item table and adding up their steps. For each lane, only the customers who can use it count: those with 10 items or fewer at the express lane, 20 or fewer at the self-checkouts. The result, as mean ± standard deviation, fitted as a lognormal:
+**How the model uses it.** Each till works out the customer's time from these steps: a start, plus the customer's items times a scan time, plus the payment of the method they use (see [How it's modeled](how-its-modeled.md)). The scan time per item is drawn once per customer, as a pace, and the method from `pays`, a draw made as the customer chooses a line: card below 0.6, Pix to 0.85, cash above, at a cashier; card below 0.7 and Pix above at a self-checkout. A table can't give a step's numbers by lane, so they're written in the process times: a new lookup table means changing those formulas.
+
+What that gives, as mean ± standard deviation over the customers each lane gets:
 
 | Kind | Regular lane | Express lane | Self-checkout |
 |---|---|---|---|
-| Basket | 78 s ± 23 | 74 s ± 21 | 100 s ± 28 |
-| Small cart | 117 s ± 28 | 86 s ± 20 | 150 s ± 26 |
-| Big cart | 220 s ± 52 | (never) | (never) |
+| Basket | 78 s ± 24 | 74 s ± 22 | 100 s ± 30 |
+| Small cart | 117 s ± 32 | 87 s ± 22 | 149 s ± 35 |
+| Big cart | 220 s ± 68 | (never) | (never) |
 
-These are the process times of [lane_1](model:servers.lane_1) to [lane_6](model:servers.lane_6), [express](model:servers.express) and [self_checkout](model:servers.self_checkout). A big cart takes three times as long as a basket at a cashier; a basket takes about a third longer at a self-checkout than with a cashier. Help from the attendant takes 45 s ± 25 more, at [help](model:servers.help).
+A big cart takes nearly three times as long as a basket at a cashier; a basket takes about a third longer at a self-checkout than with a cashier. Within a kind, a customer with more items takes longer: a basket of 3 items takes 67 s on average at a cashier, one of 15 takes 103 s. Help from the attendant takes 45 s ± 25 more, at [help](model:servers.help).
 
 ## The day plan: `day_plan.csv`
 
@@ -106,19 +107,15 @@ The file has one column per period, 1 while it's that period, and a column `brea
 
 Plus the express lane and the attendant, all day. The same plan every day of the week.
 
-## The calendar: `calendar.csv`
-
-Rows of `hours_from_start` and `day_starts_at`, both 0, 24, 48... for 371 days. It's there only because formulas have no time of day: see [How it's modeled](how-its-modeled.md).
-
 ## Other assumptions
 
 - **Wages:** R$ 22 an hour for a cashier or an attendant, with charges (variable `wage`). Every open lane costs its hours, busy or not; the extra lane costs only the hours it serves, as the floor staff would be at work anyway.
 - **No warm-up:** the store opens empty every morning and closes empty every night, so every day starts the same way. The run's warm-up check suggests a week, as it does for any model with weekly patterns; it isn't needed here, since nothing carries over from one day to the next.
-- **Four weeks, 20 replications:** 80 weeks of the store, enough for the wait at lane 1 to ± 3% and the staff cost to ± 0.1%. Walk-outs are rare (about 15 a week) and vary more: ± 7%, where 36 replications would give ± 5%.
+- **Four weeks, 20 replications:** 80 weeks of the store, enough for the wait at lane 1 to ± 3% and the staff cost to ± 0.1%. Walk-outs are rare (about 17 a week) and vary more: ± 6%, where 25 replications would give ± 5%.
 
 ## Changing the data
 
 - **A new item distribution, wages or walk-out shares:** edit the files; the model reads them.
-- **New checkout times:** work out the lognormal for each kind and lane again, as above, and change the process times.
+- **New checkout times:** change the numbers in the tills' process times: the start, the scan per item and each payment, for the cashiers' lanes and the self-checkouts.
 - **New arrival rates:** edit `arrivals_by_hour.csv`; the sources read it. A new kind of day is a new column, named in the sources' `days`.
 - **A new day plan:** edit `day_plan.csv`; if the periods change, change the variables and the `staff_cost` measure's hours to match.

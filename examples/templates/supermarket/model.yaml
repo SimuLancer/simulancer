@@ -7,19 +7,19 @@
 # lane. Arrivals change by the hour and the day of the week; the regular
 # lanes open by period of the day, with the cashiers' breaks.
 #
-#                 ┌─> join_lane_6 ─> line_lane_6 ─> lane_6 (extra) ──────┐
-#                 ├─> join_express ─> line_express ─> express ───────────┤
-#   shoppers ──┐  ├─> join_self ─> line_self ─> self_checkout ─┬─────────┤
-#              ├> choose_line                                  └> help ──┼─> paid
-#   saturday ──┘  ├─> join_lane_1 ─> line_lane_1 ─> lane_1 ──────────────┤
-#                 │   ... lanes 2 to 5 the same ...                      │
-#                 └─> walked_out                                         ┘
+#                                ┌─> line_lane_6 ─> lane_6 (extra) ──────┐
+#                                ├─> line_express ─> express ────────────┤
+#   shoppers ──┐                 ├─> line_self ─> self_checkout ─┬───────┤
+#              ├> choose_line ─> pick_lane                       └> help ┼─> paid
+#   saturday ──┘       │         ├─> line_lane_1 ─> lane_1 ──────────────┤
+#                      │         │   ... lanes 2 to 5 the same ...       │
+#                      └─> walked_out                                    ┘
 #
-# Most of the logic is in `choose_line`: its `sets` work out the customer's
-# items and which lanes are open now, and its routes pick the shortest line
-# the customer may use. Line lengths are counted with variables: each
-# `join_` server adds one as a customer joins, and the lane takes one off as
-# the customer leaves it. See the documentation pages, "How it's modeled".
+# `choose_line` works out the customer's items, which lanes are open now and
+# whether the extra lane is, and sends them out when every line they may use
+# is long. `pick_lane` sends the rest to the shortest of those lines. The
+# tills work out each customer's time from their items. See the
+# documentation pages, "How it's modeled".
 
 format: simulancer/0.1
 name: supermarket
@@ -33,11 +33,12 @@ entities:
   big_cart: {}
 
 attributes:
-  t: { default: 0 }            # hours since the run started
   hour: { default: 0 }         # the hour of the day, 8.5 for 08:30
   lanes_open: { default: 0 }   # regular lanes open when the customer chooses
   position: { default: 0 }     # the customer's row in items_per_customer
   items: { default: 0 }        # items in the basket or cart
+  pays: { default: 0 }         # a draw for how they pay: card, Pix or cash
+  extra_open: { default: 0 }   # the extra lane is open (1) when they choose
 
 variables:
   # The staffing plan: regular lanes open in each period of the day.
@@ -48,24 +49,12 @@ variables:
   lanes_late: 2                # 21:00-22:00
   express_on: 1                # the express lane is staffed all day (1) or closed (0)
   self_on: 1                   # the self-checkouts are open (1) or closed (0)
-  self_stations: 4             # as servers.self_checkout.capacity
   attendants: 1                # as resources.attendant.capacity, for the cost
   extra_at: 4                  # open the extra lane when every open regular line has this many
   walk_out_at: 6               # lines this long make some customers walk out
   wage: 22                     # what an hour of a cashier or attendant costs (R$, with charges)
-  # Customers at each lane, waiting or being served: counted as they join
-  # and as they leave.
-  n_express: 0
-  n_self: 0
-  n_lane_1: 0
-  n_lane_2: 0
-  n_lane_3: 0
-  n_lane_4: 0
-  n_lane_5: 0
-  n_lane_6: 0
 
 tables:
-  calendar: { file: data/calendar.csv, key: hours_from_start, by: t }
   day_plan: { file: data/day_plan.csv, key: hour, by: hour }
   customers: { file: data/customer_types.csv, key: type }
   items_per_customer: { file: data/items_per_customer.csv, key: position, by: position }
@@ -94,47 +83,57 @@ servers:
     process_time: "0 s"
     input: { rule: first_come }
     sets:
-      t: "now / 1 h"
-      hour: "t - calendar.day_starts_at"
+      hour: "time_of_day / 1 h"
       lanes_open: "day_plan.morning * lanes_morning + day_plan.midday * lanes_midday + day_plan.afternoon * lanes_afternoon + day_plan.evening * lanes_evening + day_plan.late * lanes_late - day_plan.breaks"
       position: "customers.offset + uniform(0, 1)"
       items: "items_per_customer.items"
-    # The shortest line among those the customer may use; ties go to the
-    # first listed. Generated, one route per lane: see "How it's modeled".
+      pays: "uniform(0, 1)"
+      # The extra lane is open while it has customers, or once every open
+      # regular line has `extra_at` (counting the one being served).
+      extra_open: "if(line_lane_6.parts + lane_6.parts > 0 or (line_lane_1.parts + lane_1.parts >= extra_at and (lanes_open < 2 or line_lane_2.parts + lane_2.parts >= extra_at) and (lanes_open < 3 or line_lane_3.parts + lane_3.parts >= extra_at) and (lanes_open < 4 or line_lane_4.parts + lane_4.parts >= extra_at) and (lanes_open < 5 or line_lane_5.parts + lane_5.parts >= extra_at)), 1, 0)"
+    # Walk out when every line the customer may use is long, and a draw
+    # says so; everyone else goes on to pick a line.
     output:
       rule: by_condition
       routes:
-        - { to: to_walk_out, when: "uniform(0, 1) < customers.walk_out and (not (n_lane_6 > 0 or (lanes_open >= 1 and n_lane_1 >= extra_at and (lanes_open < 2 or n_lane_2 >= extra_at) and (lanes_open < 3 or n_lane_3 >= extra_at) and (lanes_open < 4 or n_lane_4 >= extra_at) and (lanes_open < 5 or n_lane_5 >= extra_at))) or n_lane_6 >= walk_out_at) and (not (items <= 10 and express_on == 1) or n_express >= walk_out_at) and (not (items <= 20 and self_on == 1) or n_self / self_stations >= walk_out_at) and (not (lanes_open >= 1) or n_lane_1 >= walk_out_at) and (not (lanes_open >= 2) or n_lane_2 >= walk_out_at) and (not (lanes_open >= 3) or n_lane_3 >= walk_out_at) and (not (lanes_open >= 4) or n_lane_4 >= walk_out_at) and (not (lanes_open >= 5) or n_lane_5 >= walk_out_at)" }
-        - { to: to_lane_6, when: "(n_lane_6 > 0 or (lanes_open >= 1 and n_lane_1 >= extra_at and (lanes_open < 2 or n_lane_2 >= extra_at) and (lanes_open < 3 or n_lane_3 >= extra_at) and (lanes_open < 4 or n_lane_4 >= extra_at) and (lanes_open < 5 or n_lane_5 >= extra_at))) and (not (items <= 10 and express_on == 1) or n_lane_6 <= n_express) and (not (items <= 20 and self_on == 1) or n_lane_6 <= n_self / self_stations) and (not (lanes_open >= 1) or n_lane_6 <= n_lane_1) and (not (lanes_open >= 2) or n_lane_6 <= n_lane_2) and (not (lanes_open >= 3) or n_lane_6 <= n_lane_3) and (not (lanes_open >= 4) or n_lane_6 <= n_lane_4) and (not (lanes_open >= 5) or n_lane_6 <= n_lane_5)" }
-        - { to: to_express, when: "(items <= 10 and express_on == 1) and (not (n_lane_6 > 0) or n_express <= n_lane_6) and (not (items <= 20 and self_on == 1) or n_express <= n_self / self_stations) and (not (lanes_open >= 1) or n_express <= n_lane_1) and (not (lanes_open >= 2) or n_express <= n_lane_2) and (not (lanes_open >= 3) or n_express <= n_lane_3) and (not (lanes_open >= 4) or n_express <= n_lane_4) and (not (lanes_open >= 5) or n_express <= n_lane_5)" }
-        - { to: to_self, when: "(items <= 20 and self_on == 1) and (not (n_lane_6 > 0) or n_self / self_stations <= n_lane_6) and (not (items <= 10 and express_on == 1) or n_self / self_stations <= n_express) and (not (lanes_open >= 1) or n_self / self_stations <= n_lane_1) and (not (lanes_open >= 2) or n_self / self_stations <= n_lane_2) and (not (lanes_open >= 3) or n_self / self_stations <= n_lane_3) and (not (lanes_open >= 4) or n_self / self_stations <= n_lane_4) and (not (lanes_open >= 5) or n_self / self_stations <= n_lane_5)" }
-        - { to: to_lane_1, when: "(lanes_open >= 1) and (not (n_lane_6 > 0) or n_lane_1 <= n_lane_6) and (not (items <= 10 and express_on == 1) or n_lane_1 <= n_express) and (not (items <= 20 and self_on == 1) or n_lane_1 <= n_self / self_stations) and (not (lanes_open >= 2) or n_lane_1 <= n_lane_2) and (not (lanes_open >= 3) or n_lane_1 <= n_lane_3) and (not (lanes_open >= 4) or n_lane_1 <= n_lane_4) and (not (lanes_open >= 5) or n_lane_1 <= n_lane_5)" }
-        - { to: to_lane_2, when: "(lanes_open >= 2) and (not (n_lane_6 > 0) or n_lane_2 <= n_lane_6) and (not (items <= 10 and express_on == 1) or n_lane_2 <= n_express) and (not (items <= 20 and self_on == 1) or n_lane_2 <= n_self / self_stations) and (not (lanes_open >= 1) or n_lane_2 <= n_lane_1) and (not (lanes_open >= 3) or n_lane_2 <= n_lane_3) and (not (lanes_open >= 4) or n_lane_2 <= n_lane_4) and (not (lanes_open >= 5) or n_lane_2 <= n_lane_5)" }
-        - { to: to_lane_3, when: "(lanes_open >= 3) and (not (n_lane_6 > 0) or n_lane_3 <= n_lane_6) and (not (items <= 10 and express_on == 1) or n_lane_3 <= n_express) and (not (items <= 20 and self_on == 1) or n_lane_3 <= n_self / self_stations) and (not (lanes_open >= 1) or n_lane_3 <= n_lane_1) and (not (lanes_open >= 2) or n_lane_3 <= n_lane_2) and (not (lanes_open >= 4) or n_lane_3 <= n_lane_4) and (not (lanes_open >= 5) or n_lane_3 <= n_lane_5)" }
-        - { to: to_lane_4, when: "(lanes_open >= 4) and (not (n_lane_6 > 0) or n_lane_4 <= n_lane_6) and (not (items <= 10 and express_on == 1) or n_lane_4 <= n_express) and (not (items <= 20 and self_on == 1) or n_lane_4 <= n_self / self_stations) and (not (lanes_open >= 1) or n_lane_4 <= n_lane_1) and (not (lanes_open >= 2) or n_lane_4 <= n_lane_2) and (not (lanes_open >= 3) or n_lane_4 <= n_lane_3) and (not (lanes_open >= 5) or n_lane_4 <= n_lane_5)" }
-        - { to: to_lane_5, when: "(lanes_open >= 5) and (not (n_lane_6 > 0) or n_lane_5 <= n_lane_6) and (not (items <= 10 and express_on == 1) or n_lane_5 <= n_express) and (not (items <= 20 and self_on == 1) or n_lane_5 <= n_self / self_stations) and (not (lanes_open >= 1) or n_lane_5 <= n_lane_1) and (not (lanes_open >= 2) or n_lane_5 <= n_lane_2) and (not (lanes_open >= 3) or n_lane_5 <= n_lane_3) and (not (lanes_open >= 4) or n_lane_5 <= n_lane_4)" }
-        - { to: to_lane_1 }
-  # Joining a line: one more customer at that lane.
-  join_lane_6: { process_time: "0 s", sets: { n_lane_6: "n_lane_6 + 1" } }
-  join_express: { process_time: "0 s", sets: { n_express: "n_express + 1" } }
-  join_self: { process_time: "0 s", sets: { n_self: "n_self + 1" } }
-  join_lane_1: { process_time: "0 s", sets: { n_lane_1: "n_lane_1 + 1" } }
-  join_lane_2: { process_time: "0 s", sets: { n_lane_2: "n_lane_2 + 1" } }
-  join_lane_3: { process_time: "0 s", sets: { n_lane_3: "n_lane_3 + 1" } }
-  join_lane_4: { process_time: "0 s", sets: { n_lane_4: "n_lane_4 + 1" } }
-  join_lane_5: { process_time: "0 s", sets: { n_lane_5: "n_lane_5 + 1" } }
-  # The checkouts. Each process time comes from data/checkout_times.csv
-  # (start + scan per item + payment), worked out for the items of the
-  # customers each lane can get: see "Data and assumptions".
+        - to: to_walk_out
+          when: >-
+            uniform(0, 1) < customers.walk_out
+            and (extra_open == 0 or line_lane_6.parts + lane_6.parts >= walk_out_at)
+            and (items > 10 or express_on == 0 or line_express.parts + express.parts >= walk_out_at)
+            and (items > 20 or self_on == 0 or line_self.parts + self_checkout.parts >= walk_out_at * self_checkout.capacity)
+            and line_lane_1.parts + lane_1.parts >= walk_out_at
+            and (lanes_open < 2 or line_lane_2.parts + lane_2.parts >= walk_out_at)
+            and (lanes_open < 3 or line_lane_3.parts + lane_3.parts >= walk_out_at)
+            and (lanes_open < 4 or line_lane_4.parts + lane_4.parts >= walk_out_at)
+            and (lanes_open < 5 or line_lane_5.parts + lane_5.parts >= walk_out_at)
+        - { to: to_pick_lane }
+  # The shortest line among those the customer may use, counting the
+  # customers waiting and the one at the till; ties go to the first listed.
+  pick_lane:
+    process_time: "0 s"
+    output:
+      rule: shortest_queue
+      count: line
+      routes:
+        - { to: line_lane_6, when: "extra_open == 1" }
+        - { to: line_express, when: "items <= 10 and express_on == 1" }
+        - { to: line_self, when: "items <= 20 and self_on == 1" }
+        - { to: line_lane_1 }                       # open whenever the store is
+        - { to: line_lane_2, when: "lanes_open >= 2" }
+        - { to: line_lane_3, when: "lanes_open >= 3" }
+        - { to: line_lane_4, when: "lanes_open >= 4" }
+        - { to: line_lane_5, when: "lanes_open >= 5" }
+  # The checkouts. A customer's time is a start, their items times a scan
+  # time, and the payment of the method they use (`pays` picks it), from
+  # data/checkout_times.csv: see "Data and assumptions".
   express:
-    process_time: { basket: "lognormal(mean: 74 s, sd: 21 s)", small_cart: "lognormal(mean: 86 s, sd: 20 s)", big_cart: "lognormal(mean: 86 s, sd: 20 s)" }  # big carts never qualify
+    process_time: "lognormal(mean: 15 s, sd: 5 s) + items * lognormal(mean: 3 s, sd: 0.8 s) + if(pays < 0.6, lognormal(mean: 35 s, sd: 12 s), if(pays < 0.85, lognormal(mean: 45 s, sd: 15 s), lognormal(mean: 70 s, sd: 25 s)))"
     schedule: checkouts
-    sets: { n_express: "n_express - 1" }
   self_checkout:
     capacity: 4                # stations
-    process_time: { basket: "lognormal(mean: 100 s, sd: 28 s)", small_cart: "lognormal(mean: 150 s, sd: 26 s)", big_cart: "lognormal(mean: 150 s, sd: 26 s)" }  # big carts never qualify
+    process_time: "lognormal(mean: 20 s, sd: 8 s) + items * lognormal(mean: 5.5 s, sd: 1.5 s) + if(pays < 0.7, lognormal(mean: 40 s, sd: 15 s), lognormal(mean: 50 s, sd: 18 s))"    # no cash: those who'd pay cash pay by Pix
     schedule: checkouts
-    sets: { n_self: "n_self - 1" }
     output:
       rule: by_condition
       routes:
@@ -146,49 +145,36 @@ servers:
     needs: { attendant: 1 }
     schedule: checkouts
   lane_1:
-    process_time: { basket: "lognormal(mean: 78 s, sd: 23 s)", small_cart: "lognormal(mean: 117 s, sd: 28 s)", big_cart: "lognormal(mean: 220 s, sd: 52 s)" }
+    process_time: "lognormal(mean: 15 s, sd: 5 s) + items * lognormal(mean: 3 s, sd: 0.8 s) + if(pays < 0.6, lognormal(mean: 35 s, sd: 12 s), if(pays < 0.85, lognormal(mean: 45 s, sd: 15 s), lognormal(mean: 70 s, sd: 25 s)))"
     schedule: checkouts
-    sets: { n_lane_1: "n_lane_1 - 1" }
   lane_2:
-    process_time: { basket: "lognormal(mean: 78 s, sd: 23 s)", small_cart: "lognormal(mean: 117 s, sd: 28 s)", big_cart: "lognormal(mean: 220 s, sd: 52 s)" }
+    process_time: "lognormal(mean: 15 s, sd: 5 s) + items * lognormal(mean: 3 s, sd: 0.8 s) + if(pays < 0.6, lognormal(mean: 35 s, sd: 12 s), if(pays < 0.85, lognormal(mean: 45 s, sd: 15 s), lognormal(mean: 70 s, sd: 25 s)))"
     schedule: checkouts
-    sets: { n_lane_2: "n_lane_2 - 1" }
   lane_3:
-    process_time: { basket: "lognormal(mean: 78 s, sd: 23 s)", small_cart: "lognormal(mean: 117 s, sd: 28 s)", big_cart: "lognormal(mean: 220 s, sd: 52 s)" }
+    process_time: "lognormal(mean: 15 s, sd: 5 s) + items * lognormal(mean: 3 s, sd: 0.8 s) + if(pays < 0.6, lognormal(mean: 35 s, sd: 12 s), if(pays < 0.85, lognormal(mean: 45 s, sd: 15 s), lognormal(mean: 70 s, sd: 25 s)))"
     schedule: checkouts
-    sets: { n_lane_3: "n_lane_3 - 1" }
   lane_4:
-    process_time: { basket: "lognormal(mean: 78 s, sd: 23 s)", small_cart: "lognormal(mean: 117 s, sd: 28 s)", big_cart: "lognormal(mean: 220 s, sd: 52 s)" }
+    process_time: "lognormal(mean: 15 s, sd: 5 s) + items * lognormal(mean: 3 s, sd: 0.8 s) + if(pays < 0.6, lognormal(mean: 35 s, sd: 12 s), if(pays < 0.85, lognormal(mean: 45 s, sd: 15 s), lognormal(mean: 70 s, sd: 25 s)))"
     schedule: checkouts
-    sets: { n_lane_4: "n_lane_4 - 1" }
   lane_5:
-    process_time: { basket: "lognormal(mean: 78 s, sd: 23 s)", small_cart: "lognormal(mean: 117 s, sd: 28 s)", big_cart: "lognormal(mean: 220 s, sd: 52 s)" }
+    process_time: "lognormal(mean: 15 s, sd: 5 s) + items * lognormal(mean: 3 s, sd: 0.8 s) + if(pays < 0.6, lognormal(mean: 35 s, sd: 12 s), if(pays < 0.85, lognormal(mean: 45 s, sd: 15 s), lognormal(mean: 70 s, sd: 25 s)))"
     schedule: checkouts
-    sets: { n_lane_5: "n_lane_5 - 1" }
   lane_6:   # the extra lane: floor staff open it when lines are long
-    process_time: { basket: "lognormal(mean: 78 s, sd: 23 s)", small_cart: "lognormal(mean: 117 s, sd: 28 s)", big_cart: "lognormal(mean: 220 s, sd: 52 s)" }
+    process_time: "lognormal(mean: 15 s, sd: 5 s) + items * lognormal(mean: 3 s, sd: 0.8 s) + if(pays < 0.6, lognormal(mean: 35 s, sd: 12 s), if(pays < 0.85, lognormal(mean: 45 s, sd: 15 s), lognormal(mean: 70 s, sd: 25 s)))"
     schedule: checkouts
-    sets: { n_lane_6: "n_lane_6 - 1" }
 queues:
   from_shoppers: { from: shoppers, to: choose_line }
   from_saturday: { from: saturday, to: choose_line }
   to_walk_out: { from: choose_line, to: walked_out }
-  to_lane_6: { from: choose_line, to: join_lane_6 }
-  to_express: { from: choose_line, to: join_express }
-  to_self: { from: choose_line, to: join_self }
-  to_lane_1: { from: choose_line, to: join_lane_1 }
-  to_lane_2: { from: choose_line, to: join_lane_2 }
-  to_lane_3: { from: choose_line, to: join_lane_3 }
-  to_lane_4: { from: choose_line, to: join_lane_4 }
-  to_lane_5: { from: choose_line, to: join_lane_5 }
-  line_lane_6: { from: join_lane_6, to: lane_6, target_wait: "5 min" }
-  line_express: { from: join_express, to: express, target_wait: "5 min" }
-  line_self: { from: join_self, to: self_checkout, target_wait: "5 min" }
-  line_lane_1: { from: join_lane_1, to: lane_1, target_wait: "5 min" }
-  line_lane_2: { from: join_lane_2, to: lane_2, target_wait: "5 min" }
-  line_lane_3: { from: join_lane_3, to: lane_3, target_wait: "5 min" }
-  line_lane_4: { from: join_lane_4, to: lane_4, target_wait: "5 min" }
-  line_lane_5: { from: join_lane_5, to: lane_5, target_wait: "5 min" }
+  to_pick_lane: { from: choose_line, to: pick_lane }
+  line_lane_6: { from: pick_lane, to: lane_6, target_wait: "5 min" }
+  line_express: { from: pick_lane, to: express, target_wait: "5 min" }
+  line_self: { from: pick_lane, to: self_checkout, target_wait: "5 min" }
+  line_lane_1: { from: pick_lane, to: lane_1, target_wait: "5 min" }
+  line_lane_2: { from: pick_lane, to: lane_2, target_wait: "5 min" }
+  line_lane_3: { from: pick_lane, to: lane_3, target_wait: "5 min" }
+  line_lane_4: { from: pick_lane, to: lane_4, target_wait: "5 min" }
+  line_lane_5: { from: pick_lane, to: lane_5, target_wait: "5 min" }
   lane_6_done: { from: lane_6, to: paid }
   express_done: { from: express, to: paid }
   lane_1_done: { from: lane_1, to: paid }

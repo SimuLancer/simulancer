@@ -69,7 +69,7 @@
     },
     {
       "object_type": "server",
-      "object": "join_lane_6",
+      "object": "pick_lane",
       "measure": "idle",
       "unit": "fraction",
       "n": 20,
@@ -81,7 +81,7 @@
     },
     {
       "object_type": "server",
-      "object": "join_lane_6",
+      "object": "pick_lane",
       "measure": "busy",
       "unit": "fraction",
       "n": 20,
@@ -93,259 +93,7 @@
     },
     {
       "object_type": "server",
-      "object": "join_lane_6",
-      "measure": "blocked",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "server",
-      "object": "join_express",
-      "measure": "idle",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
-      "max": 1.0
-    },
-    {
-      "object_type": "server",
-      "object": "join_express",
-      "measure": "busy",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "server",
-      "object": "join_express",
-      "measure": "blocked",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "server",
-      "object": "join_self",
-      "measure": "idle",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
-      "max": 1.0
-    },
-    {
-      "object_type": "server",
-      "object": "join_self",
-      "measure": "busy",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "server",
-      "object": "join_self",
-      "measure": "blocked",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "server",
-      "object": "join_lane_1",
-      "measure": "idle",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
-      "max": 1.0
-    },
-    {
-      "object_type": "server",
-      "object": "join_lane_1",
-      "measure": "busy",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "server",
-      "object": "join_lane_1",
-      "measure": "blocked",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "server",
-      "object": "join_lane_2",
-      "measure": "idle",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
-      "max": 1.0
-    },
-    {
-      "object_type": "server",
-      "object": "join_lane_2",
-      "measure": "busy",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "server",
-      "object": "join_lane_2",
-      "measure": "blocked",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "server",
-      "object": "join_lane_3",
-      "measure": "idle",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
-      "max": 1.0
-    },
-    {
-      "object_type": "server",
-      "object": "join_lane_3",
-      "measure": "busy",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "server",
-      "object": "join_lane_3",
-      "measure": "blocked",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "server",
-      "object": "join_lane_4",
-      "measure": "idle",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
-      "max": 1.0
-    },
-    {
-      "object_type": "server",
-      "object": "join_lane_4",
-      "measure": "busy",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "server",
-      "object": "join_lane_4",
-      "measure": "blocked",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "server",
-      "object": "join_lane_5",
-      "measure": "idle",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
-      "max": 1.0
-    },
-    {
-      "object_type": "server",
-      "object": "join_lane_5",
-      "measure": "busy",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "server",
-      "object": "join_lane_5",
+      "object": "pick_lane",
       "measure": "blocked",
       "unit": "fraction",
       "n": 20,
@@ -361,11 +109,11 @@
       "measure": "idle",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.590898501851822,
-      "half_width": 0.0014513749735842372,
-      "sd": 0.00310113311401361,
-      "min": 0.5843109631580694,
-      "max": 0.5989481525734955
+      "mean": 0.5376412402991108,
+      "half_width": 0.0020203213548419707,
+      "sd": 0.00431679308826503,
+      "min": 0.5287552225833703,
+      "max": 0.5462766698972941
     },
     {
       "object_type": "server",
@@ -373,11 +121,11 @@
       "measure": "busy",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.409101498148178,
-      "half_width": 0.0014513749735842335,
-      "sd": 0.0031011331140136022,
-      "min": 0.40105184742650446,
-      "max": 0.41568903684193054
+      "mean": 0.4623587597008891,
+      "half_width": 0.0020203213548419664,
+      "sd": 0.004316793088265021,
+      "min": 0.4537233301027059,
+      "max": 0.4712447774166297
     },
     {
       "object_type": "server",
@@ -397,11 +145,11 @@
       "measure": "off shift",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.41654511774390296,
-      "half_width": 0.00001891249801867045,
-      "sd": 0.000040410076611405534,
-      "min": 0.41647274510209986,
-      "max": 0.41662088722304896
+      "mean": 0.4165423836273976,
+      "half_width": 0.000018935135780035945,
+      "sd": 0.000040458446407409605,
+      "min": 0.41644923421213625,
+      "max": 0.41661897109209656
     },
     {
       "object_type": "server",
@@ -409,11 +157,11 @@
       "measure": "overtime per week",
       "unit": "s",
       "n": 20,
-      "mean": 73.5127884875,
-      "half_width": 11.438278801692217,
-      "sd": 24.440014334578773,
-      "min": 27.6874075,
-      "max": 117.28376225
+      "mean": 75.16638214999999,
+      "half_width": 11.451970119766354,
+      "sd": 24.469268387202643,
+      "min": 28.8462835,
+      "max": 131.50314849999998
     },
     {
       "object_type": "server",
@@ -421,11 +169,11 @@
       "measure": "idle",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.788549675029068,
-      "half_width": 0.0009536298924422793,
-      "sd": 0.0020376079867649357,
-      "min": 0.7836961762072462,
-      "max": 0.7922660172695772
+      "mean": 0.8134075977371372,
+      "half_width": 0.000804827194041915,
+      "sd": 0.001719663290278706,
+      "min": 0.809853999613996,
+      "max": 0.8165442269267082
     },
     {
       "object_type": "server",
@@ -433,11 +181,11 @@
       "measure": "busy",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.2114503249709318,
-      "half_width": 0.0009536298924422797,
-      "sd": 0.0020376079867649366,
-      "min": 0.20773398273042276,
-      "max": 0.21630382379275384
+      "mean": 0.1865924022628629,
+      "half_width": 0.000804827194041912,
+      "sd": 0.0017196632902786997,
+      "min": 0.1834557730732918,
+      "max": 0.19014600038600402
     },
     {
       "object_type": "server",
@@ -457,11 +205,11 @@
       "measure": "off shift",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.41629754549150544,
-      "half_width": 0.00004278517011306199,
-      "sd": 0.00009141848952972945,
-      "min": 0.4161782498234954,
-      "max": 0.41646630289103836
+      "mean": 0.41628785809937174,
+      "half_width": 0.0000440816710182342,
+      "sd": 0.0000941887053337467,
+      "min": 0.4160942890943287,
+      "max": 0.4164392904964451
     },
     {
       "object_type": "server",
@@ -469,11 +217,11 @@
       "measure": "overtime per week",
       "unit": "s",
       "n": 20,
-      "mean": 223.24448673749998,
-      "half_width": 25.876470884380847,
-      "sd": 55.289902467582415,
-      "min": 121.18001149999999,
-      "max": 295.39450675
+      "mean": 229.10342150000002,
+      "half_width": 26.660594631829028,
+      "sd": 56.9653289858521,
+      "min": 137.51710775,
+      "max": 346.17395575
     },
     {
       "object_type": "server",
@@ -481,11 +229,11 @@
       "measure": "idle",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.9867013396430437,
-      "half_width": 0.0001861712945803696,
-      "sd": 0.0003977896663576843,
-      "min": 0.9859260655400365,
-      "max": 0.9874239571700056
+      "mean": 0.9885618901855311,
+      "half_width": 0.00015965252675264943,
+      "sd": 0.00034112737677011434,
+      "min": 0.9878831075894583,
+      "max": 0.989217404908274
     },
     {
       "object_type": "server",
@@ -493,11 +241,11 @@
       "measure": "busy",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.013298660356956144,
-      "half_width": 0.00018617129458036482,
-      "sd": 0.0003977896663576741,
-      "min": 0.012576042829994404,
-      "max": 0.014073934459963484
+      "mean": 0.011438109814468701,
+      "half_width": 0.0001596525267526452,
+      "sd": 0.00034112737677010534,
+      "min": 0.010782595091725971,
+      "max": 0.012116892410541653
     },
     {
       "object_type": "server",
@@ -517,11 +265,11 @@
       "measure": "off shift",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.4162500458488343,
-      "half_width": 0.00004913781555032185,
-      "sd": 0.00010499210040605798,
-      "min": 0.4160688171833664,
-      "max": 0.4164311441162368
+      "mean": 0.4162264651270875,
+      "half_width": 0.000050939858306503787,
+      "sd": 0.00010884250058917772,
+      "min": 0.41602501645378637,
+      "max": 0.41642270999049275
     },
     {
       "object_type": "server",
@@ -529,11 +277,11 @@
       "measure": "overtime per week",
       "unit": "s",
       "n": 20,
-      "mean": 251.97227062500005,
-      "half_width": 29.7185508448352,
-      "sd": 63.49922232558502,
-      "min": 142.4440385,
-      "max": 361.5793675
+      "mean": 266.23389113749994,
+      "half_width": 30.80842630377388,
+      "sd": 65.82794435633552,
+      "min": 147.54499775,
+      "max": 388.07004875
     },
     {
       "object_type": "server",
@@ -541,11 +289,11 @@
       "measure": "waiting for resources",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.0017864180548224928,
-      "half_width": 0.00015069558753689127,
-      "sd": 0.0003219892068913828,
-      "min": 0.0010617739905748533,
-      "max": 0.0024172259851553556
+      "mean": 0.000842244613005479,
+      "half_width": 0.00007061888338459599,
+      "sd": 0.0001508904051155086,
+      "min": 0.0005224727517155507,
+      "max": 0.0010529552641936038
     },
     {
       "object_type": "server",
@@ -553,11 +301,11 @@
       "measure": "idle",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.24671558074704455,
-      "half_width": 0.0020846774807058745,
-      "sd": 0.004454301944789761,
-      "min": 0.23837811697170963,
-      "max": 0.2532331420255576
+      "mean": 0.2318377844359499,
+      "half_width": 0.0021137046437010257,
+      "sd": 0.004516323888125212,
+      "min": 0.22219447764634115,
+      "max": 0.2392146866070176
     },
     {
       "object_type": "server",
@@ -565,11 +313,11 @@
       "measure": "busy",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.7532844192529554,
-      "half_width": 0.0020846774807058745,
-      "sd": 0.004454301944789761,
-      "min": 0.7467668579744424,
-      "max": 0.7616218830282904
+      "mean": 0.7681622155640501,
+      "half_width": 0.0021137046437010253,
+      "sd": 0.004516323888125211,
+      "min": 0.7607853133929824,
+      "max": 0.7778055223536589
     },
     {
       "object_type": "server",
@@ -589,11 +337,11 @@
       "measure": "off shift",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.4157335374033152,
-      "half_width": 0.00009283385411994064,
-      "sd": 0.00019835683014562304,
-      "min": 0.41534020398272153,
-      "max": 0.4160007515844081
+      "mean": 0.41563236805260007,
+      "half_width": 0.00011167887159141963,
+      "sd": 0.00023862272199206023,
+      "min": 0.4151208154336144,
+      "max": 0.4160262938231647
     },
     {
       "object_type": "server",
@@ -601,11 +349,11 @@
       "measure": "overtime per week",
       "unit": "s",
       "n": 20,
-      "mean": 564.3565784750001,
-      "half_width": 56.14591497173908,
-      "sd": 119.96621087207065,
-      "min": 402.74544175000005,
-      "max": 802.24463125
+      "mean": 625.5438017874999,
+      "half_width": 67.54338153849031,
+      "sd": 144.31902226079742,
+      "min": 387.29749575,
+      "max": 934.93082575
     },
     {
       "object_type": "server",
@@ -613,11 +361,11 @@
       "measure": "idle",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.44226578081054513,
-      "half_width": 0.0020542641265918543,
-      "sd": 0.00438931814579377,
-      "min": 0.43606200821609487,
-      "max": 0.4518560310574511
+      "mean": 0.4211396063889127,
+      "half_width": 0.0022120045024340263,
+      "sd": 0.004726359855788999,
+      "min": 0.4163507869080585,
+      "max": 0.4321992385765018
     },
     {
       "object_type": "server",
@@ -625,11 +373,11 @@
       "measure": "busy",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.5577342191894549,
-      "half_width": 0.0020542641265918543,
-      "sd": 0.00438931814579377,
-      "min": 0.5481439689425489,
-      "max": 0.5639379917839051
+      "mean": 0.5788603936110874,
+      "half_width": 0.002212004502434026,
+      "sd": 0.004726359855788998,
+      "min": 0.5678007614234982,
+      "max": 0.5836492130919415
     },
     {
       "object_type": "server",
@@ -649,11 +397,11 @@
       "measure": "off shift",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.4162408120034516,
-      "half_width": 0.00008435939099621279,
-      "sd": 0.00018024956035332475,
-      "min": 0.4159421293766534,
-      "max": 0.4165675103968254
+      "mean": 0.41618074969010416,
+      "half_width": 0.00009642622824122826,
+      "sd": 0.00020603260694225528,
+      "min": 0.41575386820064486,
+      "max": 0.41643313210400135
     },
     {
       "object_type": "server",
@@ -661,11 +409,11 @@
       "measure": "overtime per week",
       "unit": "s",
       "n": 20,
-      "mean": 257.5569003125,
-      "half_width": 51.020559674510096,
-      "sd": 109.01493410169208,
-      "min": 59.969711999999994,
-      "max": 438.200153
+      "mean": 293.882587425,
+      "half_width": 58.31858284029352,
+      "sd": 124.60852067867316,
+      "min": 141.2417035,
+      "max": 552.06051225
     },
     {
       "object_type": "server",
@@ -673,11 +421,11 @@
       "measure": "idle",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.7103054098726261,
-      "half_width": 0.0017508987076004755,
-      "sd": 0.0037411213919545548,
-      "min": 0.7051725289448696,
-      "max": 0.7170279194742063
+      "mean": 0.6962141320082554,
+      "half_width": 0.001808076156979453,
+      "sd": 0.003863291668327791,
+      "min": 0.68972795243339,
+      "max": 0.7026015397172618
     },
     {
       "object_type": "server",
@@ -685,11 +433,11 @@
       "measure": "busy",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.2896945901273739,
-      "half_width": 0.001750898707600478,
-      "sd": 0.0037411213919545604,
-      "min": 0.2829720805257937,
-      "max": 0.2948274710551304
+      "mean": 0.3037858679917447,
+      "half_width": 0.001808076156979458,
+      "sd": 0.003863291668327802,
+      "min": 0.29739846028273814,
+      "max": 0.31027204756661
     },
     {
       "object_type": "server",
@@ -733,11 +481,11 @@
       "measure": "idle",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.7951351729311578,
-      "half_width": 0.0014194373141448301,
-      "sd": 0.0030328923526154418,
-      "min": 0.790814639818594,
-      "max": 0.8030925513321996
+      "mean": 0.7819607811814413,
+      "half_width": 0.0012896987784224122,
+      "sd": 0.002755681792549879,
+      "min": 0.7777654792538266,
+      "max": 0.7881311007071995
     },
     {
       "object_type": "server",
@@ -745,11 +493,11 @@
       "measure": "busy",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.20486482706884224,
-      "half_width": 0.0014194373141448197,
-      "sd": 0.003032892352615419,
-      "min": 0.19690744866780047,
-      "max": 0.20918536018140593
+      "mean": 0.2180392188185587,
+      "half_width": 0.001289698778422414,
+      "sd": 0.0027556817925498823,
+      "min": 0.21186889929280048,
+      "max": 0.22223452074617348
     },
     {
       "object_type": "server",
@@ -793,11 +541,11 @@
       "measure": "idle",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.9159666434598215,
-      "half_width": 0.0012384845389415238,
-      "sd": 0.002646253025447062,
-      "min": 0.9115222982865646,
-      "max": 0.9210595747222222
+      "mean": 0.9092219107417092,
+      "half_width": 0.0011109144741115774,
+      "sd": 0.0023736758075665384,
+      "min": 0.9055361487329932,
+      "max": 0.9125445129910714
     },
     {
       "object_type": "server",
@@ -805,11 +553,11 @@
       "measure": "busy",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.08403335654017856,
-      "half_width": 0.0012384845389415227,
-      "sd": 0.0026462530254470597,
-      "min": 0.07894042527777778,
-      "max": 0.08847770171343539
+      "mean": 0.09077808925829084,
+      "half_width": 0.0011109144741115813,
+      "sd": 0.002373675807566547,
+      "min": 0.08745548700892858,
+      "max": 0.09446385126700682
     },
     {
       "object_type": "server",
@@ -853,11 +601,11 @@
       "measure": "idle",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.9199314399195366,
-      "half_width": 0.0020768808801457385,
-      "sd": 0.0044376430546932445,
-      "min": 0.9120482791893424,
-      "max": 0.9309095235274943
+      "mean": 0.8990906847565758,
+      "half_width": 0.002241385810459923,
+      "sd": 0.004789138495982255,
+      "min": 0.8915599175503118,
+      "max": 0.91135720212089
     },
     {
       "object_type": "server",
@@ -865,11 +613,11 @@
       "measure": "busy",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.08006856008046344,
-      "half_width": 0.002076880880145733,
-      "sd": 0.0044376430546932315,
-      "min": 0.06909047647250569,
-      "max": 0.08795172081065761
+      "mean": 0.10090931524342402,
+      "half_width": 0.0022413858104599277,
+      "sd": 0.004789138495982266,
+      "min": 0.08864279787910999,
+      "max": 0.10844008244968821
     },
     {
       "object_type": "server",
@@ -889,10 +637,10 @@
       "measure": "off shift",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.4166666666666668,
-      "half_width": 5.330987312155654e-17,
-      "sd": 1.1390647892519134e-16,
-      "min": 0.4166666666666667,
+      "mean": 0.4166655141520751,
+      "half_width": 2.412240763278241e-6,
+      "sd": 5.154201943762153e-6,
+      "min": 0.41664361637483466,
       "max": 0.4166666666666667
     },
     {
@@ -901,11 +649,11 @@
       "measure": "overtime per week",
       "unit": "s",
       "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
+      "mean": 0.697040825,
+      "half_width": 1.4589232136296129,
+      "sd": 3.117261335585069,
       "min": 0.0,
-      "max": 0.0
+      "max": 13.9408165
     },
     {
       "object_type": "resource",
@@ -913,11 +661,11 @@
       "measure": "busy",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.053194641427824575,
-      "half_width": 0.0007446851783214593,
-      "sd": 0.0015911586654306965,
-      "min": 0.050304171319977616,
-      "max": 0.056295737839853935
+      "mean": 0.045752439257874804,
+      "half_width": 0.0006386101070105808,
+      "sd": 0.0013645095070804214,
+      "min": 0.043130380366903885,
+      "max": 0.048467569642166614
     },
     {
       "object_type": "resource",
@@ -925,11 +673,11 @@
       "measure": "off shift",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.4162500458488343,
-      "half_width": 0.00004913781555032185,
-      "sd": 0.00010499210040605798,
-      "min": 0.4160688171833664,
-      "max": 0.4164311441162368
+      "mean": 0.4162264651270875,
+      "half_width": 0.000050939858306503787,
+      "sd": 0.00010884250058917772,
+      "min": 0.41602501645378637,
+      "max": 0.41642270999049275
     },
     {
       "object_type": "resource",
@@ -937,11 +685,11 @@
       "measure": "hours on duty",
       "unit": "s",
       "n": 20,
-      "mean": 1412207.8890825002,
-      "half_width": 118.87420337932656,
-      "sd": 253.99688930230968,
-      "min": 1411769.776154,
-      "max": 1412646.31747
+      "mean": 1412264.93556455,
+      "half_width": 123.23370521507786,
+      "sd": 263.31177742530434,
+      "min": 1411790.179991,
+      "max": 1412752.2801949999
     },
     {
       "object_type": "resource",
@@ -949,11 +697,11 @@
       "measure": "overtime per week",
       "unit": "s",
       "n": 20,
-      "mean": 251.97227062500005,
-      "half_width": 29.7185508448352,
-      "sd": 63.49922232558502,
-      "min": 142.4440385,
-      "max": 361.5793675
+      "mean": 266.23389113749994,
+      "half_width": 30.80842630377388,
+      "sd": 65.82794435633552,
+      "min": 147.54499775,
+      "max": 388.07004875
     },
     {
       "object_type": "queue",
@@ -1273,15 +1021,15 @@
       "measure": "throughput",
       "unit": "parts/week",
       "n": 20,
-      "mean": 14.475,
-      "half_width": 1.2323586847496104,
-      "sd": 2.633163996331969,
-      "min": 8.5,
-      "max": 18.75
+      "mean": 16.8625,
+      "half_width": 0.9425299566962406,
+      "sd": 2.013890905423471,
+      "min": 12.5,
+      "max": 21.0
     },
     {
       "object_type": "queue",
-      "object": "to_lane_6",
+      "object": "to_pick_lane",
       "measure": "mean parts",
       "unit": "parts",
       "n": 20,
@@ -1293,7 +1041,7 @@
     },
     {
       "object_type": "queue",
-      "object": "to_lane_6",
+      "object": "to_pick_lane",
       "measure": "max parts",
       "unit": "parts",
       "n": 20,
@@ -1305,7 +1053,7 @@
     },
     {
       "object_type": "queue",
-      "object": "to_lane_6",
+      "object": "to_pick_lane",
       "measure": "waiting time",
       "unit": "s",
       "n": 20,
@@ -1317,7 +1065,7 @@
     },
     {
       "object_type": "queue",
-      "object": "to_lane_6",
+      "object": "to_pick_lane",
       "measure": "waiting time (90th percentile)",
       "unit": "s",
       "n": 20,
@@ -1329,7 +1077,7 @@
     },
     {
       "object_type": "queue",
-      "object": "to_lane_6",
+      "object": "to_pick_lane",
       "measure": "longest wait",
       "unit": "s",
       "n": 20,
@@ -1341,7 +1089,7 @@
     },
     {
       "object_type": "queue",
-      "object": "to_lane_6",
+      "object": "to_pick_lane",
       "measure": "waiting time of basket",
       "unit": "s",
       "n": 20,
@@ -1353,7 +1101,7 @@
     },
     {
       "object_type": "queue",
-      "object": "to_lane_6",
+      "object": "to_pick_lane",
       "measure": "waiting time of small_cart",
       "unit": "s",
       "n": 20,
@@ -1365,7 +1113,7 @@
     },
     {
       "object_type": "queue",
-      "object": "to_lane_6",
+      "object": "to_pick_lane",
       "measure": "waiting time of big_cart",
       "unit": "s",
       "n": 20,
@@ -1377,771 +1125,15 @@
     },
     {
       "object_type": "queue",
-      "object": "to_lane_6",
+      "object": "to_pick_lane",
       "measure": "throughput",
       "unit": "parts/week",
       "n": 20,
-      "mean": 160.675,
-      "half_width": 3.934065535177316,
-      "sd": 8.405864181128491,
-      "min": 139.5,
-      "max": 178.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_express",
-      "measure": "mean parts",
-      "unit": "parts",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_express",
-      "measure": "max parts",
-      "unit": "parts",
-      "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
-      "max": 1.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_express",
-      "measure": "waiting time",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_express",
-      "measure": "waiting time (90th percentile)",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_express",
-      "measure": "longest wait",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_express",
-      "measure": "waiting time of basket",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_express",
-      "measure": "waiting time of small_cart",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_express",
-      "measure": "waiting time of big_cart",
-      "unit": "s",
-      "n": 0,
-      "mean": null,
-      "half_width": null,
-      "sd": null,
-      "min": null,
-      "max": null
-    },
-    {
-      "object_type": "queue",
-      "object": "to_express",
-      "measure": "throughput",
-      "unit": "parts/week",
-      "n": 20,
-      "mean": 1939.8875,
-      "half_width": 7.7398963493508095,
-      "sd": 16.537730982593487,
-      "min": 1897.2499999999998,
-      "max": 1969.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_self",
-      "measure": "mean parts",
-      "unit": "parts",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_self",
-      "measure": "max parts",
-      "unit": "parts",
-      "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
-      "max": 1.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_self",
-      "measure": "waiting time",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_self",
-      "measure": "waiting time (90th percentile)",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_self",
-      "measure": "longest wait",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_self",
-      "measure": "waiting time of basket",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_self",
-      "measure": "waiting time of small_cart",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_self",
-      "measure": "waiting time of big_cart",
-      "unit": "s",
-      "n": 0,
-      "mean": null,
-      "half_width": null,
-      "sd": null,
-      "min": null,
-      "max": null
-    },
-    {
-      "object_type": "queue",
-      "object": "to_self",
-      "measure": "throughput",
-      "unit": "parts/week",
-      "n": 20,
-      "mean": 2395.15,
-      "half_width": 10.521110356344368,
-      "sd": 22.480313024604712,
-      "min": 2357.75,
-      "max": 2447.7500000000005
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_1",
-      "measure": "mean parts",
-      "unit": "parts",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_1",
-      "measure": "max parts",
-      "unit": "parts",
-      "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
-      "max": 1.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_1",
-      "measure": "waiting time",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_1",
-      "measure": "waiting time (90th percentile)",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_1",
-      "measure": "longest wait",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_1",
-      "measure": "waiting time of basket",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_1",
-      "measure": "waiting time of small_cart",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_1",
-      "measure": "waiting time of big_cart",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_1",
-      "measure": "throughput",
-      "unit": "parts/week",
-      "n": 20,
-      "mean": 1646.8375,
-      "half_width": 5.843929364394437,
-      "sd": 12.486644180673036,
-      "min": 1621.25,
-      "max": 1666.4999999999998
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_2",
-      "measure": "mean parts",
-      "unit": "parts",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_2",
-      "measure": "max parts",
-      "unit": "parts",
-      "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
-      "max": 1.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_2",
-      "measure": "waiting time",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_2",
-      "measure": "waiting time (90th percentile)",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_2",
-      "measure": "longest wait",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_2",
-      "measure": "waiting time of basket",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_2",
-      "measure": "waiting time of small_cart",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_2",
-      "measure": "waiting time of big_cart",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_2",
-      "measure": "throughput",
-      "unit": "parts/week",
-      "n": 20,
-      "mean": 1277.225,
-      "half_width": 5.507993151037193,
-      "sd": 11.768853854672194,
-      "min": 1252.7499999999998,
-      "max": 1298.5
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_3",
-      "measure": "mean parts",
-      "unit": "parts",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_3",
-      "measure": "max parts",
-      "unit": "parts",
-      "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
-      "max": 1.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_3",
-      "measure": "waiting time",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_3",
-      "measure": "waiting time (90th percentile)",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_3",
-      "measure": "longest wait",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_3",
-      "measure": "waiting time of basket",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_3",
-      "measure": "waiting time of small_cart",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_3",
-      "measure": "waiting time of big_cart",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_3",
-      "measure": "throughput",
-      "unit": "parts/week",
-      "n": 20,
-      "mean": 700.6875,
-      "half_width": 4.1188757781334315,
-      "sd": 8.800745707040956,
-      "min": 683.4999999999999,
-      "max": 720.9999999999999
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_4",
-      "measure": "mean parts",
-      "unit": "parts",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_4",
-      "measure": "max parts",
-      "unit": "parts",
-      "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
-      "max": 1.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_4",
-      "measure": "waiting time",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_4",
-      "measure": "waiting time (90th percentile)",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_4",
-      "measure": "longest wait",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_4",
-      "measure": "waiting time of basket",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_4",
-      "measure": "waiting time of small_cart",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_4",
-      "measure": "waiting time of big_cart",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_4",
-      "measure": "throughput",
-      "unit": "parts/week",
-      "n": 20,
-      "mean": 509.025,
-      "half_width": 3.530554915926852,
-      "sd": 7.543688543551173,
-      "min": 492.5,
-      "max": 520.9999999999999
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_5",
-      "measure": "mean parts",
-      "unit": "parts",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_5",
-      "measure": "max parts",
-      "unit": "parts",
-      "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
-      "max": 1.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_5",
-      "measure": "waiting time",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_5",
-      "measure": "waiting time (90th percentile)",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_5",
-      "measure": "longest wait",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_5",
-      "measure": "waiting time of basket",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_5",
-      "measure": "waiting time of small_cart",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_5",
-      "measure": "waiting time of big_cart",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "to_lane_5",
-      "measure": "throughput",
-      "unit": "parts/week",
-      "n": 20,
-      "mean": 215.85,
-      "half_width": 3.0919912336681943,
-      "sd": 6.606615504254254,
-      "min": 204.49999999999997,
-      "max": 228.5
+      "mean": 8842.95,
+      "half_width": 23.701019921467697,
+      "sd": 50.641646061216036,
+      "min": 8744.75,
+      "max": 8946.25
     },
     {
       "object_type": "queue",
@@ -2149,11 +1141,11 @@
       "measure": "mean parts",
       "unit": "parts",
       "n": 20,
-      "mean": 0.1556729007959656,
-      "half_width": 0.007755005205586119,
-      "sd": 0.016570013869675715,
-      "min": 0.12949542110987103,
-      "max": 0.18805239471767526
+      "mean": 0.19453601998352762,
+      "half_width": 0.0070524335931888334,
+      "sd": 0.01506883868626285,
+      "min": 0.17481770039434524,
+      "max": 0.2287766658746693
     },
     {
       "object_type": "queue",
@@ -2162,10 +1154,10 @@
       "unit": "parts",
       "n": 20,
       "mean": 15.85,
-      "half_width": 1.1886091770540075,
-      "sd": 2.539685019840059,
+      "half_width": 1.2454441937499154,
+      "sd": 2.66112362496905,
       "min": 12.0,
-      "max": 22.0
+      "max": 23.0
     },
     {
       "object_type": "queue",
@@ -2173,11 +1165,11 @@
       "measure": "waiting time",
       "unit": "s",
       "n": 20,
-      "mean": 587.1083719320027,
-      "half_width": 30.995085146550874,
-      "sd": 66.22677576027635,
-      "min": 472.58326261202905,
-      "max": 720.9767881156898
+      "mean": 559.5119921025698,
+      "half_width": 20.706633616100653,
+      "sd": 44.24358167624843,
+      "min": 489.79939577675475,
+      "max": 647.4119322961949
     },
     {
       "object_type": "queue",
@@ -2185,11 +1177,11 @@
       "measure": "waiting time (90th percentile)",
       "unit": "s",
       "n": 20,
-      "mean": 1548.195618167081,
-      "half_width": 97.4530633409912,
-      "sd": 208.22663149722084,
-      "min": 1161.5772669771895,
-      "max": 1987.9354950066756
+      "mean": 1506.2760232123915,
+      "half_width": 85.86567294902387,
+      "sd": 183.46801246109936,
+      "min": 1233.0376753763242,
+      "max": 1968.2529653531442
     },
     {
       "object_type": "queue",
@@ -2197,11 +1189,11 @@
       "measure": "longest wait",
       "unit": "s",
       "n": 20,
-      "mean": 3007.00820775,
-      "half_width": 258.88089137403125,
-      "sd": 553.1472703037986,
-      "min": 2126.517232,
-      "max": 4179.984204
+      "mean": 3153.9368352000006,
+      "half_width": 243.2422598559655,
+      "sd": 519.7324195993222,
+      "min": 2509.89579,
+      "max": 4660.707826
     },
     {
       "object_type": "queue",
@@ -2209,11 +1201,11 @@
       "measure": "within target wait",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.45008891398319967,
-      "half_width": 0.01772841065366709,
-      "sd": 0.03788005328571126,
-      "min": 0.37337662337662336,
-      "max": 0.5263157894736842
+      "mean": 0.47545200950622774,
+      "half_width": 0.013388573036881629,
+      "sd": 0.0286071814312248,
+      "min": 0.41656210790464243,
+      "max": 0.5315656565656566
     },
     {
       "object_type": "queue",
@@ -2221,11 +1213,11 @@
       "measure": "waiting time of basket",
       "unit": "s",
       "n": 20,
-      "mean": 14.995612546638986,
-      "half_width": 4.198337618115257,
-      "sd": 8.970530736928541,
-      "min": 1.544993387755102,
-      "max": 33.97035147368421
+      "mean": 130.6217544259374,
+      "half_width": 6.956426958033744,
+      "sd": 14.863702618145863,
+      "min": 96.29910830476189,
+      "max": 161.47063299029125
     },
     {
       "object_type": "queue",
@@ -2233,11 +1225,11 @@
       "measure": "within target wait of basket",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.9962910481331534,
-      "half_width": 0.004252556639795236,
-      "sd": 0.009086379781180678,
-      "min": 0.9736842105263158,
-      "max": 1.0
+      "mean": 0.8730674281301782,
+      "half_width": 0.019616810210233974,
+      "sd": 0.04191497086658706,
+      "min": 0.7864077669902912,
+      "max": 0.9333333333333333
     },
     {
       "object_type": "queue",
@@ -2245,11 +1237,11 @@
       "measure": "waiting time of small_cart",
       "unit": "s",
       "n": 20,
-      "mean": 538.1595055090601,
-      "half_width": 34.54311386695792,
-      "sd": 73.80780034357439,
-      "min": 409.4327605732757,
-      "max": 691.5051567
+      "mean": 485.5147681596741,
+      "half_width": 19.44256400163482,
+      "sd": 41.54266136882597,
+      "min": 429.01665327089347,
+      "max": 554.1374727484662
     },
     {
       "object_type": "queue",
@@ -2257,11 +1249,11 @@
       "measure": "within target wait of small_cart",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.475346815016525,
-      "half_width": 0.030074006531621542,
-      "sd": 0.06425871964427957,
-      "min": 0.33,
-      "max": 0.5862068965517241
+      "mean": 0.5177617596583841,
+      "half_width": 0.015973266919612965,
+      "sd": 0.034129861603621574,
+      "min": 0.4623287671232877,
+      "max": 0.5801282051282052
     },
     {
       "object_type": "queue",
@@ -2269,11 +1261,11 @@
       "measure": "waiting time of big_cart",
       "unit": "s",
       "n": 20,
-      "mean": 674.4960804109613,
-      "half_width": 34.93348436922542,
-      "sd": 74.64189967238273,
-      "min": 551.6238121445496,
-      "max": 854.065456695653
+      "mean": 715.9552544895984,
+      "half_width": 26.85651834199504,
+      "sd": 57.38395650560034,
+      "min": 599.2827952385126,
+      "max": 815.0592069744185
     },
     {
       "object_type": "queue",
@@ -2281,11 +1273,11 @@
       "measure": "within target wait of big_cart",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.37845016909468876,
-      "half_width": 0.013778750741237042,
-      "sd": 0.029440868811363544,
-      "min": 0.29743589743589743,
-      "max": 0.43116883116883115
+      "mean": 0.3493997531629956,
+      "half_width": 0.013193637282699988,
+      "sd": 0.028190664863555863,
+      "min": 0.29952830188679247,
+      "max": 0.394273127753304
     },
     {
       "object_type": "queue",
@@ -2293,11 +1285,11 @@
       "measure": "throughput",
       "unit": "parts/week",
       "n": 20,
-      "mean": 160.675,
-      "half_width": 3.934065535177316,
-      "sd": 8.405864181128491,
-      "min": 139.5,
-      "max": 178.0
+      "mean": 210.55,
+      "half_width": 4.653062511153285,
+      "sd": 9.94213521491128,
+      "min": 184.00000000000003,
+      "max": 223.25
     },
     {
       "object_type": "queue",
@@ -2305,11 +1297,11 @@
       "measure": "mean parts",
       "unit": "parts",
       "n": 20,
-      "mean": 0.003244604126984127,
-      "half_width": 0.00020517293662361528,
-      "sd": 0.00043839021579076463,
-      "min": 0.0026353366761739418,
-      "max": 0.004325901515376984
+      "mean": 0.04798891925657243,
+      "half_width": 0.001341048607393528,
+      "sd": 0.0028654002718674636,
+      "min": 0.0435946433275463,
+      "max": 0.05380969803406085
     },
     {
       "object_type": "queue",
@@ -2317,167 +1309,167 @@
       "measure": "max parts",
       "unit": "parts",
       "n": 20,
-      "mean": 1.6,
-      "half_width": 0.23523559591896176,
-      "sd": 0.5026246899500347,
-      "min": 1.0,
-      "max": 2.0
-    },
-    {
-      "object_type": "queue",
-      "object": "line_express",
-      "measure": "waiting time",
-      "unit": "s",
-      "n": 20,
-      "mean": 1.0116743644578738,
-      "half_width": 0.06419157423151281,
-      "sd": 0.13715726129575115,
-      "min": 0.820726890705458,
-      "max": 1.3484371789717822
-    },
-    {
-      "object_type": "queue",
-      "object": "line_express",
-      "measure": "waiting time (90th percentile)",
-      "unit": "s",
-      "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
-    },
-    {
-      "object_type": "queue",
-      "object": "line_express",
-      "measure": "longest wait",
-      "unit": "s",
-      "n": 20,
-      "mean": 138.95263175,
-      "half_width": 11.477528767650776,
-      "sd": 24.523879201600288,
-      "min": 107.643387,
-      "max": 201.179502
-    },
-    {
-      "object_type": "queue",
-      "object": "line_express",
-      "measure": "within target wait",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
-      "max": 1.0
-    },
-    {
-      "object_type": "queue",
-      "object": "line_express",
-      "measure": "waiting time of basket",
-      "unit": "s",
-      "n": 20,
-      "mean": 1.0030728455477456,
-      "half_width": 0.06154045935743835,
-      "sd": 0.13149266029691822,
-      "min": 0.8229893546118471,
-      "max": 1.3359014054528282
-    },
-    {
-      "object_type": "queue",
-      "object": "line_express",
-      "measure": "within target wait of basket",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
-      "max": 1.0
-    },
-    {
-      "object_type": "queue",
-      "object": "line_express",
-      "measure": "waiting time of small_cart",
-      "unit": "s",
-      "n": 20,
-      "mean": 1.1816483404704148,
-      "half_width": 0.2743184809838737,
-      "sd": 0.5861325575045333,
-      "min": 0.3512070076142132,
-      "max": 2.569292013297873
-    },
-    {
-      "object_type": "queue",
-      "object": "line_express",
-      "measure": "within target wait of small_cart",
-      "unit": "fraction",
-      "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
-      "max": 1.0
-    },
-    {
-      "object_type": "queue",
-      "object": "line_express",
-      "measure": "waiting time of big_cart",
-      "unit": "s",
-      "n": 0,
-      "mean": null,
-      "half_width": null,
-      "sd": null,
-      "min": null,
-      "max": null
-    },
-    {
-      "object_type": "queue",
-      "object": "line_express",
-      "measure": "within target wait of big_cart",
-      "unit": "fraction",
-      "n": 0,
-      "mean": null,
-      "half_width": null,
-      "sd": null,
-      "min": null,
-      "max": null
-    },
-    {
-      "object_type": "queue",
-      "object": "line_express",
-      "measure": "throughput",
-      "unit": "parts/week",
-      "n": 20,
-      "mean": 1939.8875,
-      "half_width": 7.7398963493508095,
-      "sd": 16.537730982593487,
-      "min": 1897.2499999999998,
-      "max": 1969.0
-    },
-    {
-      "object_type": "queue",
-      "object": "line_self",
-      "measure": "mean parts",
-      "unit": "parts",
-      "n": 20,
-      "mean": 0.004569003894303902,
-      "half_width": 0.0004522716268392075,
-      "sd": 0.0009663626175503083,
-      "min": 0.0032341954464285712,
-      "max": 0.007025720185598545
-    },
-    {
-      "object_type": "queue",
-      "object": "line_self",
-      "measure": "max parts",
-      "unit": "parts",
-      "n": 20,
-      "mean": 5.05,
-      "half_width": 0.514367791409525,
-      "sd": 1.09904264559757,
+      "mean": 5.0,
+      "half_width": 0.33953333656698637,
+      "sd": 0.7254762501100116,
       "min": 4.0,
-      "max": 8.0
+      "max": 6.0
+    },
+    {
+      "object_type": "queue",
+      "object": "line_express",
+      "measure": "waiting time",
+      "unit": "s",
+      "n": 20,
+      "mean": 13.277676010318263,
+      "half_width": 0.3510317061112619,
+      "sd": 0.7500446595148254,
+      "min": 12.167069812874955,
+      "max": 14.74919799274871
+    },
+    {
+      "object_type": "queue",
+      "object": "line_express",
+      "measure": "waiting time (90th percentile)",
+      "unit": "s",
+      "n": 20,
+      "mean": 54.04089931574839,
+      "half_width": 1.0956959521640284,
+      "sd": 2.3411585992524544,
+      "min": 50.060362327308034,
+      "max": 58.69971182214423
+    },
+    {
+      "object_type": "queue",
+      "object": "line_express",
+      "measure": "longest wait",
+      "unit": "s",
+      "n": 20,
+      "mean": 372.6618299500001,
+      "half_width": 22.33927714623854,
+      "sd": 47.732028843135474,
+      "min": 297.919052,
+      "max": 468.084971
+    },
+    {
+      "object_type": "queue",
+      "object": "line_express",
+      "measure": "within target wait",
+      "unit": "fraction",
+      "n": 20,
+      "mean": 0.9994968782014464,
+      "half_width": 0.00018344253174454938,
+      "sd": 0.0003919591560178555,
+      "min": 0.9985169974903034,
+      "max": 1.0
+    },
+    {
+      "object_type": "queue",
+      "object": "line_express",
+      "measure": "waiting time of basket",
+      "unit": "s",
+      "n": 20,
+      "mean": 13.213467355638935,
+      "half_width": 0.3592076392153926,
+      "sd": 0.7675140642852311,
+      "min": 12.090557224945401,
+      "max": 14.823147608959149
+    },
+    {
+      "object_type": "queue",
+      "object": "line_express",
+      "measure": "within target wait of basket",
+      "unit": "fraction",
+      "n": 20,
+      "mean": 0.999518980890311,
+      "half_width": 0.00017384274496365184,
+      "sd": 0.0003714474225130448,
+      "min": 0.9985561304295512,
+      "max": 1.0
+    },
+    {
+      "object_type": "queue",
+      "object": "line_express",
+      "measure": "waiting time of small_cart",
+      "unit": "s",
+      "n": 20,
+      "mean": 14.553290781549762,
+      "half_width": 0.8055616362752617,
+      "sd": 1.7212325629832896,
+      "min": 10.894366485125863,
+      "max": 17.051130278801843
+    },
+    {
+      "object_type": "queue",
+      "object": "line_express",
+      "measure": "within target wait of small_cart",
+      "unit": "fraction",
+      "n": 20,
+      "mean": 0.9990639784960316,
+      "half_width": 0.0006563890062860161,
+      "sd": 0.001402497438715764,
+      "min": 0.9953051643192489,
+      "max": 1.0
+    },
+    {
+      "object_type": "queue",
+      "object": "line_express",
+      "measure": "waiting time of big_cart",
+      "unit": "s",
+      "n": 0,
+      "mean": null,
+      "half_width": null,
+      "sd": null,
+      "min": null,
+      "max": null
+    },
+    {
+      "object_type": "queue",
+      "object": "line_express",
+      "measure": "within target wait of big_cart",
+      "unit": "fraction",
+      "n": 0,
+      "mean": null,
+      "half_width": null,
+      "sd": null,
+      "min": null,
+      "max": null
+    },
+    {
+      "object_type": "queue",
+      "object": "line_express",
+      "measure": "throughput",
+      "unit": "parts/week",
+      "n": 20,
+      "mean": 2185.6125,
+      "half_width": 9.469379850711242,
+      "sd": 20.23309479540885,
+      "min": 2148.0,
+      "max": 2234.25
+    },
+    {
+      "object_type": "queue",
+      "object": "line_self",
+      "measure": "mean parts",
+      "unit": "parts",
+      "n": 20,
+      "mean": 0.0007551669261739418,
+      "half_width": 0.00014593442398990288,
+      "sd": 0.0003118160936673499,
+      "min": 0.00031088668361441797,
+      "max": 0.001376016989914021
+    },
+    {
+      "object_type": "queue",
+      "object": "line_self",
+      "measure": "max parts",
+      "unit": "parts",
+      "n": 20,
+      "mean": 2.85,
+      "half_width": 0.22902775687968757,
+      "sd": 0.4893604849295929,
+      "min": 2.0,
+      "max": 4.0
     },
     {
       "object_type": "queue",
@@ -2485,11 +1477,11 @@
       "measure": "waiting time",
       "unit": "s",
       "n": 20,
-      "mean": 1.1527229803755525,
-      "half_width": 0.11168016555420833,
-      "sd": 0.2386254867847054,
-      "min": 0.8292703364069951,
-      "max": 1.7695598410203028
+      "mean": 0.22962432963129314,
+      "half_width": 0.043523578030611645,
+      "sd": 0.0929962356576705,
+      "min": 0.0960409992338143,
+      "max": 0.4136037407500315
     },
     {
       "object_type": "queue",
@@ -2509,11 +1501,11 @@
       "measure": "longest wait",
       "unit": "s",
       "n": 20,
-      "mean": 153.31405424999997,
-      "half_width": 14.16071592527709,
-      "sd": 30.257008611336573,
-      "min": 105.600755,
-      "max": 230.422071
+      "mean": 109.34308919999998,
+      "half_width": 7.016929656807935,
+      "sd": 14.992977909556242,
+      "min": 89.457649,
+      "max": 139.583822
     },
     {
       "object_type": "queue",
@@ -2533,11 +1525,11 @@
       "measure": "waiting time of basket",
       "unit": "s",
       "n": 20,
-      "mean": 0.8766755989901643,
-      "half_width": 0.08204234013492068,
-      "sd": 0.17529874937505502,
-      "min": 0.635149950571132,
-      "max": 1.2000830479355495
+      "mean": 0.121369115059306,
+      "half_width": 0.0313369843824003,
+      "sd": 0.06695730719511997,
+      "min": 0.030413472676837725,
+      "max": 0.2861570459363958
     },
     {
       "object_type": "queue",
@@ -2557,11 +1549,11 @@
       "measure": "waiting time of small_cart",
       "unit": "s",
       "n": 20,
-      "mean": 1.4358280755512454,
-      "half_width": 0.15971181967145573,
-      "sd": 0.3412540671411648,
-      "min": 0.9725127027379401,
-      "max": 2.387667786065398
+      "mean": 0.3187419776560958,
+      "half_width": 0.06328669504435842,
+      "sd": 0.13522381827617347,
+      "min": 0.134892772328832,
+      "max": 0.659839571980018
     },
     {
       "object_type": "queue",
@@ -2605,11 +1597,11 @@
       "measure": "throughput",
       "unit": "parts/week",
       "n": 20,
-      "mean": 2395.15,
-      "half_width": 10.521110356344368,
-      "sd": 22.480313024604712,
-      "min": 2357.75,
-      "max": 2447.7500000000005
+      "mean": 1983.7875,
+      "half_width": 8.328372354076695,
+      "sd": 17.795119636988634,
+      "min": 1948.75,
+      "max": 2023.75
     },
     {
       "object_type": "queue",
@@ -2617,11 +1609,11 @@
       "measure": "mean parts",
       "unit": "parts",
       "n": 20,
-      "mean": 0.2778661849694321,
-      "half_width": 0.006769989752027785,
-      "sd": 0.01446534478247129,
-      "min": 0.25375513188574733,
-      "max": 0.3096264504141865
+      "mean": 0.3265208208716104,
+      "half_width": 0.0068777832482012965,
+      "sd": 0.014695665675791815,
+      "min": 0.3046092879918981,
+      "max": 0.348441862051918
     },
     {
       "object_type": "queue",
@@ -2630,9 +1622,9 @@
       "unit": "parts",
       "n": 20,
       "mean": 15.45,
-      "half_width": 1.274720474141361,
-      "sd": 2.723677854048011,
-      "min": 11.0,
+      "half_width": 1.15116322992457,
+      "sd": 2.459674775249768,
+      "min": 12.0,
       "max": 22.0
     },
     {
@@ -2641,11 +1633,11 @@
       "measure": "waiting time",
       "unit": "s",
       "n": 20,
-      "mean": 102.05936116894925,
-      "half_width": 2.5881125463794836,
-      "sd": 5.529984784394293,
-      "min": 92.65703526664659,
-      "max": 114.55089598440112
+      "mean": 119.45287009626506,
+      "half_width": 2.584002323676161,
+      "sd": 5.5212025275942,
+      "min": 110.7558405939827,
+      "max": 127.90543645377123
     },
     {
       "object_type": "queue",
@@ -2653,11 +1645,11 @@
       "measure": "waiting time (90th percentile)",
       "unit": "s",
       "n": 20,
-      "mean": 277.90840019586,
-      "half_width": 4.6687681011326925,
-      "sd": 9.97569313484701,
-      "min": 255.97602397803433,
-      "max": 300.15201932911975
+      "mean": 323.04264879846335,
+      "half_width": 6.325289073059213,
+      "sd": 13.515158905993012,
+      "min": 285.58434745753505,
+      "max": 341.60099630695396
     },
     {
       "object_type": "queue",
@@ -2665,11 +1657,11 @@
       "measure": "longest wait",
       "unit": "s",
       "n": 20,
-      "mean": 2871.6982013000006,
-      "half_width": 228.6835610223936,
-      "sd": 488.6250463350272,
-      "min": 1976.093276,
-      "max": 4300.318646
+      "mean": 3045.6476251000004,
+      "half_width": 243.7683727828496,
+      "sd": 520.8565579157228,
+      "min": 2389.100775,
+      "max": 4134.370515
     },
     {
       "object_type": "queue",
@@ -2677,11 +1669,11 @@
       "measure": "within target wait",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.909091499572447,
-      "half_width": 0.0019578405159812393,
-      "sd": 0.00418329113190715,
-      "min": 0.9004884004884005,
-      "max": 0.9186833007665715
+      "mean": 0.8903658697578323,
+      "half_width": 0.002644042280856618,
+      "sd": 0.005649489085351542,
+      "min": 0.8828337874659401,
+      "max": 0.9073577599046768
     },
     {
       "object_type": "queue",
@@ -2689,11 +1681,11 @@
       "measure": "waiting time of basket",
       "unit": "s",
       "n": 20,
-      "mean": 0.7349110622326737,
-      "half_width": 0.19563994766463413,
-      "sd": 0.4180212082811372,
-      "min": 0.2135977772087068,
-      "max": 1.4686775863354036
+      "mean": 18.992019638454803,
+      "half_width": 0.9988829506397273,
+      "sd": 2.1342995791105897,
+      "min": 16.42436697359357,
+      "max": 23.5550197580453
     },
     {
       "object_type": "queue",
@@ -2701,11 +1693,11 @@
       "measure": "within target wait of basket",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.9999352331606218,
-      "half_width": 0.00013555855274665265,
-      "sd": 0.0002896461110751033,
-      "min": 0.9987046632124352,
-      "max": 1.0
+      "mean": 0.9909802351161119,
+      "half_width": 0.0012688328211645963,
+      "sd": 0.0027110977862210344,
+      "min": 0.9867109634551495,
+      "max": 0.9963724304715841
     },
     {
       "object_type": "queue",
@@ -2713,11 +1705,11 @@
       "measure": "waiting time of small_cart",
       "unit": "s",
       "n": 20,
-      "mean": 85.28555230726978,
-      "half_width": 2.8272064712857197,
-      "sd": 6.040853513276352,
-      "min": 77.0667804655556,
-      "max": 99.65411689224948
+      "mean": 102.22568149853615,
+      "half_width": 2.869674732312632,
+      "sd": 6.131594867483318,
+      "min": 89.90116535340792,
+      "max": 111.6867727841328
     },
     {
       "object_type": "queue",
@@ -2725,11 +1717,11 @@
       "measure": "within target wait of small_cart",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.9233049870556659,
-      "half_width": 0.002202822507277101,
-      "sd": 0.004706740811949808,
-      "min": 0.9163302752293578,
-      "max": 0.9337037037037037
+      "mean": 0.906291883716271,
+      "half_width": 0.0034936595874368813,
+      "sd": 0.00746485479829918,
+      "min": 0.8951310861423221,
+      "max": 0.9273805113004817
     },
     {
       "object_type": "queue",
@@ -2737,11 +1729,11 @@
       "measure": "waiting time of big_cart",
       "unit": "s",
       "n": 20,
-      "mean": 141.44600998957938,
-      "half_width": 4.166743073449432,
-      "sd": 8.903023104188113,
-      "min": 127.06786980623606,
-      "max": 160.5667380228501
+      "mean": 163.04701868304318,
+      "half_width": 3.827027561545298,
+      "sd": 8.177157602519499,
+      "min": 147.81259856900505,
+      "max": 177.30273567925764
     },
     {
       "object_type": "queue",
@@ -2749,11 +1741,11 @@
       "measure": "within target wait of big_cart",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.8744824596059493,
-      "half_width": 0.0032889293186435897,
-      "sd": 0.007027410424824915,
-      "min": 0.8570054504648926,
-      "max": 0.8857683811928053
+      "mean": 0.8478950506869831,
+      "half_width": 0.0035102173289236977,
+      "sd": 0.007500233498740209,
+      "min": 0.8371786420566908,
+      "max": 0.8654650788542002
     },
     {
       "object_type": "queue",
@@ -2761,11 +1753,11 @@
       "measure": "throughput",
       "unit": "parts/week",
       "n": 20,
-      "mean": 1646.8375,
-      "half_width": 5.843929364394437,
-      "sd": 12.486644180673036,
-      "min": 1621.25,
-      "max": 1666.4999999999998
+      "mean": 1653.325,
+      "half_width": 4.9768134683026695,
+      "sd": 10.633889470140131,
+      "min": 1637.75,
+      "max": 1678.5
     },
     {
       "object_type": "queue",
@@ -2773,11 +1765,11 @@
       "measure": "mean parts",
       "unit": "parts",
       "n": 20,
-      "mean": 0.13053037355832506,
-      "half_width": 0.0053959059182097655,
-      "sd": 0.011529358592795878,
-      "min": 0.1054602154203869,
-      "max": 0.15099505814029432
+      "mean": 0.16718305499642447,
+      "half_width": 0.005118654208278784,
+      "sd": 0.010936958644999783,
+      "min": 0.1437608237375992,
+      "max": 0.18235418205605158
     },
     {
       "object_type": "queue",
@@ -2785,10 +1777,10 @@
       "measure": "max parts",
       "unit": "parts",
       "n": 20,
-      "mean": 13.8,
-      "half_width": 1.3966339684949862,
-      "sd": 2.9841687549290405,
-      "min": 9.0,
+      "mean": 13.9,
+      "half_width": 1.3401893052311813,
+      "sd": 2.86356421265527,
+      "min": 10.0,
       "max": 20.0
     },
     {
@@ -2797,11 +1789,11 @@
       "measure": "waiting time",
       "unit": "s",
       "n": 20,
-      "mean": 61.828901412288346,
-      "half_width": 2.633252350348161,
-      "sd": 5.626434387973753,
-      "min": 49.12001408259528,
-      "max": 71.16447392421586
+      "mean": 76.96918589775959,
+      "half_width": 2.4386383574656496,
+      "sd": 5.210605323284884,
+      "min": 65.29969673037927,
+      "max": 85.27957417939274
     },
     {
       "object_type": "queue",
@@ -2809,11 +1801,11 @@
       "measure": "waiting time (90th percentile)",
       "unit": "s",
       "n": 20,
-      "mean": 166.56169525879565,
-      "half_width": 5.125387344807966,
-      "sd": 10.951345246003559,
-      "min": 140.90190408798375,
-      "max": 182.50408106089273
+      "mean": 210.3268440085989,
+      "half_width": 5.538395503939813,
+      "sd": 11.833814147529809,
+      "min": 173.64637097764012,
+      "max": 227.16572416576093
     },
     {
       "object_type": "queue",
@@ -2821,11 +1813,11 @@
       "measure": "longest wait",
       "unit": "s",
       "n": 20,
-      "mean": 2561.7082161,
-      "half_width": 239.91780950362403,
-      "sd": 512.6291118661866,
-      "min": 1739.533053,
-      "max": 3608.512443
+      "mean": 2801.4784492499994,
+      "half_width": 293.4558372807514,
+      "sd": 627.0230857326471,
+      "min": 1966.344686,
+      "max": 4388.143379
     },
     {
       "object_type": "queue",
@@ -2833,11 +1825,11 @@
       "measure": "within target wait",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.9484422280670757,
-      "half_width": 0.0024305178955453585,
-      "sd": 0.005193254443036541,
-      "min": 0.9418491955805388,
-      "max": 0.9609164420485176
+      "mean": 0.9341663621708044,
+      "half_width": 0.0019502542175640198,
+      "sd": 0.004167081591531564,
+      "min": 0.9283256880733946,
+      "max": 0.9478032294404807
     },
     {
       "object_type": "queue",
@@ -2845,11 +1837,11 @@
       "measure": "waiting time of basket",
       "unit": "s",
       "n": 20,
-      "mean": 0.5856965238473618,
-      "half_width": 0.173543632195307,
-      "sd": 0.3708083123398497,
-      "min": 0.0748141180327869,
-      "max": 1.424551302433372
+      "mean": 13.939887048496008,
+      "half_width": 0.8936108590540962,
+      "sd": 1.9093661365892132,
+      "min": 10.258137646516392,
+      "max": 18.026220970307527
     },
     {
       "object_type": "queue",
@@ -2857,11 +1849,11 @@
       "measure": "within target wait of basket",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.9998877642230364,
-      "half_width": 0.00016172988375370885,
-      "sd": 0.00034556603714587113,
-      "min": 0.9988505747126437,
-      "max": 1.0
+      "mean": 0.9938546825142286,
+      "half_width": 0.0013103073645747705,
+      "sd": 0.002799715877547398,
+      "min": 0.9883103081827843,
+      "max": 0.997907949790795
     },
     {
       "object_type": "queue",
@@ -2869,11 +1861,11 @@
       "measure": "waiting time of small_cart",
       "unit": "s",
       "n": 20,
-      "mean": 50.065572026099446,
-      "half_width": 3.4889140027221583,
-      "sd": 7.454714972153604,
-      "min": 38.40510061656583,
-      "max": 65.05668693773586
+      "mean": 64.97306129635199,
+      "half_width": 2.65741148761664,
+      "sd": 5.6780548871230945,
+      "min": 54.69342046066907,
+      "max": 75.00774184644914
     },
     {
       "object_type": "queue",
@@ -2881,11 +1873,11 @@
       "measure": "within target wait of small_cart",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.9591586204645415,
-      "half_width": 0.0031074879328330104,
-      "sd": 0.006639727090035039,
-      "min": 0.9443396226415094,
-      "max": 0.9725453699395068
+      "mean": 0.9450809118788863,
+      "half_width": 0.00202054852365264,
+      "sd": 0.004317278476764942,
+      "min": 0.9366666666666666,
+      "max": 0.955244122965642
     },
     {
       "object_type": "queue",
@@ -2893,11 +1885,11 @@
       "measure": "waiting time of big_cart",
       "unit": "s",
       "n": 20,
-      "mean": 98.07778101209587,
-      "half_width": 3.931293997367364,
-      "sd": 8.399942274084745,
-      "min": 78.53684882951418,
-      "max": 110.19203127743752
+      "mean": 116.8766577494483,
+      "half_width": 4.577467758107322,
+      "sd": 9.78061293694504,
+      "min": 98.52899986616754,
+      "max": 140.46690264627787
     },
     {
       "object_type": "queue",
@@ -2905,11 +1897,11 @@
       "measure": "within target wait of big_cart",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.917234993366247,
-      "half_width": 0.003826261245433173,
-      "sd": 0.008175520225332786,
-      "min": 0.900497512437811,
-      "max": 0.9340054995417049
+      "mean": 0.8968401743105383,
+      "half_width": 0.003764319984604621,
+      "sd": 0.00804317117799817,
+      "min": 0.8824087245139877,
+      "max": 0.9213851193261582
     },
     {
       "object_type": "queue",
@@ -2917,11 +1909,11 @@
       "measure": "throughput",
       "unit": "parts/week",
       "n": 20,
-      "mean": 1277.225,
-      "half_width": 5.507993151037193,
-      "sd": 11.768853854672194,
-      "min": 1252.7499999999998,
-      "max": 1298.5
+      "mean": 1313.925,
+      "half_width": 5.464153247060853,
+      "sd": 11.675181729679947,
+      "min": 1293.25,
+      "max": 1331.5000000000002
     },
     {
       "object_type": "queue",
@@ -2929,11 +1921,11 @@
       "measure": "mean parts",
       "unit": "parts",
       "n": 20,
-      "mean": 0.024195843169663524,
-      "half_width": 0.0019099076787481538,
-      "sd": 0.004080873692239537,
-      "min": 0.018332699837136243,
-      "max": 0.035487954761904764
+      "mean": 0.0383661508937252,
+      "half_width": 0.0021178864366853184,
+      "sd": 0.004525259068168667,
+      "min": 0.027294386083829364,
+      "max": 0.044095254632523145
     },
     {
       "object_type": "queue",
@@ -2941,10 +1933,10 @@
       "measure": "max parts",
       "unit": "parts",
       "n": 20,
-      "mean": 6.4,
-      "half_width": 0.7345229128329852,
-      "sd": 1.569445091341791,
-      "min": 4.0,
+      "mean": 7.25,
+      "half_width": 0.7419405526775595,
+      "sd": 1.5852942612451615,
+      "min": 5.0,
       "max": 10.0
     },
     {
@@ -2953,11 +1945,11 @@
       "measure": "waiting time",
       "unit": "s",
       "n": 20,
-      "mean": 20.873158694331153,
-      "half_width": 1.595995482211849,
-      "sd": 3.410141782643893,
-      "min": 15.799952777342359,
-      "max": 29.768536809986152
+      "mean": 31.864917010111707,
+      "half_width": 1.7802575766138635,
+      "sd": 3.8038520870157795,
+      "min": 22.613211922602737,
+      "max": 37.065753998262664
     },
     {
       "object_type": "queue",
@@ -2965,11 +1957,11 @@
       "measure": "waiting time (90th percentile)",
       "unit": "s",
       "n": 20,
-      "mean": 9.488690153331374,
-      "half_width": 5.009535655900786,
-      "sd": 10.703806522156595,
-      "min": 0.0,
-      "max": 29.838882338005426
+      "mean": 86.54233970677222,
+      "half_width": 5.987299345987592,
+      "sd": 12.792980865241924,
+      "min": 58.118526556578445,
+      "max": 112.07926261869399
     },
     {
       "object_type": "queue",
@@ -2977,11 +1969,11 @@
       "measure": "longest wait",
       "unit": "s",
       "n": 20,
-      "mean": 1249.4272405,
-      "half_width": 148.89330398877874,
-      "sd": 318.13829221142856,
-      "min": 843.998501,
-      "max": 2017.724325
+      "mean": 1456.8646412500002,
+      "half_width": 119.50389594647802,
+      "sd": 255.34234482357942,
+      "min": 1050.432768,
+      "max": 1833.679494
     },
     {
       "object_type": "queue",
@@ -2989,11 +1981,11 @@
       "measure": "within target wait",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.9803194972253595,
-      "half_width": 0.0018889469988623887,
-      "sd": 0.004036087293363263,
-      "min": 0.9722607489597781,
-      "max": 0.9862142099681867
+      "mean": 0.9724185162663144,
+      "half_width": 0.002311551917673763,
+      "sd": 0.004939061460428107,
+      "min": 0.9656011118832523,
+      "max": 0.9828767123287672
     },
     {
       "object_type": "queue",
@@ -3001,11 +1993,11 @@
       "measure": "waiting time of basket",
       "unit": "s",
       "n": 20,
-      "mean": 0.3698313199781074,
-      "half_width": 0.10777941420562624,
-      "sd": 0.23029080457177756,
-      "min": 0.0,
-      "max": 0.8171968421052631
+      "mean": 7.647771889018297,
+      "half_width": 0.7506092055888619,
+      "sd": 1.6038164537084518,
+      "min": 4.303981902654868,
+      "max": 10.762598184750734
     },
     {
       "object_type": "queue",
@@ -3013,10 +2005,10 @@
       "measure": "within target wait of basket",
       "unit": "fraction",
       "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
+      "mean": 0.9980449990168967,
+      "half_width": 0.000705382575966065,
+      "sd": 0.001507181330937855,
+      "min": 0.9942363112391931,
       "max": 1.0
     },
     {
@@ -3025,11 +2017,11 @@
       "measure": "waiting time of small_cart",
       "unit": "s",
       "n": 20,
-      "mean": 16.60256810189236,
-      "half_width": 1.4163567278267353,
-      "sd": 3.026310105838767,
-      "min": 11.896956506118883,
-      "max": 23.341152141467724
+      "mean": 27.807554358576414,
+      "half_width": 1.8478877780854468,
+      "sd": 3.9483566162436747,
+      "min": 19.613939121311486,
+      "max": 34.96107357608697
     },
     {
       "object_type": "queue",
@@ -3037,11 +2029,11 @@
       "measure": "within target wait of small_cart",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.9848042515678351,
-      "half_width": 0.0018292460836670894,
-      "sd": 0.003908525161992176,
-      "min": 0.9770114942528736,
-      "max": 0.9912587412587412
+      "mean": 0.9782217864502922,
+      "half_width": 0.002230692118499547,
+      "sd": 0.004766289430197769,
+      "min": 0.9701492537313433,
+      "max": 0.9877049180327869
     },
     {
       "object_type": "queue",
@@ -3049,11 +2041,11 @@
       "measure": "waiting time of big_cart",
       "unit": "s",
       "n": 20,
-      "mean": 38.48758883278178,
-      "half_width": 3.5654946133771377,
-      "sd": 7.618343718629132,
-      "min": 26.0192183880446,
-      "max": 56.06054943926143
+      "mean": 52.815122112864174,
+      "half_width": 3.779959260679663,
+      "sd": 8.076587405918747,
+      "min": 37.00439033399406,
+      "max": 66.29411185673355
     },
     {
       "object_type": "queue",
@@ -3061,11 +2053,11 @@
       "measure": "within target wait of big_cart",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.962973951801666,
-      "half_width": 0.0038678386078021417,
-      "sd": 0.008264358008526288,
-      "min": 0.9455782312925171,
-      "max": 0.977710233029382
+      "mean": 0.9485915321558259,
+      "half_width": 0.004628063294519204,
+      "sd": 0.009888719729637412,
+      "min": 0.9309701492537313,
+      "max": 0.9653121902874133
     },
     {
       "object_type": "queue",
@@ -3073,11 +2065,11 @@
       "measure": "throughput",
       "unit": "parts/week",
       "n": 20,
-      "mean": 700.6875,
-      "half_width": 4.1188757781334315,
-      "sd": 8.800745707040956,
-      "min": 683.4999999999999,
-      "max": 720.9999999999999
+      "mean": 728.35,
+      "half_width": 4.437604589041389,
+      "sd": 9.481769210881527,
+      "min": 706.5000000000001,
+      "max": 747.5
     },
     {
       "object_type": "queue",
@@ -3085,11 +2077,11 @@
       "measure": "mean parts",
       "unit": "parts",
       "n": 20,
-      "mean": 0.01587845462807953,
-      "half_width": 0.0017763206753498829,
-      "sd": 0.003795440163771587,
-      "min": 0.009317643782242063,
-      "max": 0.026815969849950397
+      "mean": 0.026468884705150464,
+      "half_width": 0.0018534802303607986,
+      "sd": 0.003960305932757522,
+      "min": 0.017775087145337303,
+      "max": 0.03273141005621693
     },
     {
       "object_type": "queue",
@@ -3097,10 +2089,10 @@
       "measure": "max parts",
       "unit": "parts",
       "n": 20,
-      "mean": 6.2,
-      "half_width": 0.721857775198275,
-      "sd": 1.5423836644690752,
-      "min": 4.0,
+      "mean": 7.0,
+      "half_width": 0.7122111352803788,
+      "sd": 1.5217718205053643,
+      "min": 5.0,
       "max": 10.0
     },
     {
@@ -3109,11 +2101,11 @@
       "measure": "waiting time",
       "unit": "s",
       "n": 20,
-      "mean": 18.857625569829036,
-      "half_width": 2.0801435385181075,
-      "sd": 4.444614332345414,
-      "min": 11.011843594528576,
-      "max": 31.537770666504617
+      "mean": 29.821739703203924,
+      "half_width": 2.14630382408002,
+      "sd": 4.585978112293998,
+      "min": 20.16009883825597,
+      "max": 37.07108015355807
     },
     {
       "object_type": "queue",
@@ -3121,11 +2113,11 @@
       "measure": "waiting time (90th percentile)",
       "unit": "s",
       "n": 20,
-      "mean": 0.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 0.0,
-      "max": 0.0
+      "mean": 53.77762243954991,
+      "half_width": 8.343352628477962,
+      "sd": 17.8271277850195,
+      "min": 13.731418288148967,
+      "max": 93.70020411099671
     },
     {
       "object_type": "queue",
@@ -3133,11 +2125,11 @@
       "measure": "longest wait",
       "unit": "s",
       "n": 20,
-      "mean": 1204.41592225,
-      "half_width": 124.23315798297251,
-      "sd": 265.44729452517305,
-      "min": 846.227108,
-      "max": 1859.295498
+      "mean": 1441.5353310500004,
+      "half_width": 159.48323535398197,
+      "sd": 340.7656541471668,
+      "min": 888.311405,
+      "max": 2110.780953
     },
     {
       "object_type": "queue",
@@ -3145,11 +2137,11 @@
       "measure": "within target wait",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.9797003295497081,
-      "half_width": 0.0026445320828079803,
-      "sd": 0.00565053563850171,
-      "min": 0.968886728245017,
-      "max": 0.9907181240840254
+      "mean": 0.9707871463833511,
+      "half_width": 0.0029290647237349026,
+      "sd": 0.006258492652268566,
+      "min": 0.9588014981273408,
+      "max": 0.9816643159379408
     },
     {
       "object_type": "queue",
@@ -3157,11 +2149,11 @@
       "measure": "waiting time of basket",
       "unit": "s",
       "n": 20,
-      "mean": 0.42626811839872436,
-      "half_width": 0.17650333084739908,
-      "sd": 0.37713226008909173,
-      "min": 0.0,
-      "max": 1.157914798521257
+      "mean": 6.7262238522996585,
+      "half_width": 0.6436839209809205,
+      "sd": 1.375350656200492,
+      "min": 3.9139370903732815,
+      "max": 9.501662283433136
     },
     {
       "object_type": "queue",
@@ -3169,10 +2161,10 @@
       "measure": "within target wait of basket",
       "unit": "fraction",
       "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
+      "mean": 0.9979563477422022,
+      "half_width": 0.0008572015212957001,
+      "sd": 0.0018315708011060394,
+      "min": 0.9943820224719101,
       "max": 1.0
     },
     {
@@ -3181,11 +2173,11 @@
       "measure": "waiting time of small_cart",
       "unit": "s",
       "n": 20,
-      "mean": 14.461484216028495,
-      "half_width": 1.6487747341813561,
-      "sd": 3.522914490589451,
-      "min": 7.475498950738917,
-      "max": 20.521995194139194
+      "mean": 24.790584417667493,
+      "half_width": 1.7110443719785906,
+      "sd": 3.6559651765150543,
+      "min": 18.16765636730123,
+      "max": 30.432458990919418
     },
     {
       "object_type": "queue",
@@ -3193,11 +2185,11 @@
       "measure": "within target wait of small_cart",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.9851276478159445,
-      "half_width": 0.002517771635232903,
-      "sd": 0.005379688318769113,
-      "min": 0.9752358490566038,
-      "max": 0.9938423645320197
+      "mean": 0.9768867797407029,
+      "half_width": 0.002421692914865127,
+      "sd": 0.005174398227161183,
+      "min": 0.9681093394077449,
+      "max": 0.9869203329369798
     },
     {
       "object_type": "queue",
@@ -3205,11 +2197,11 @@
       "measure": "waiting time of big_cart",
       "unit": "s",
       "n": 20,
-      "mean": 37.92879544635895,
-      "half_width": 4.719723080837794,
-      "sd": 10.084567945122364,
-      "min": 23.631475882352927,
-      "max": 68.0620491979914
+      "mean": 53.94108775926535,
+      "half_width": 4.925817388471665,
+      "sd": 10.52492684178623,
+      "min": 33.91286119744318,
+      "max": 74.15469282072831
     },
     {
       "object_type": "queue",
@@ -3217,11 +2209,11 @@
       "measure": "within target wait of big_cart",
       "unit": "fraction",
       "n": 20,
-      "mean": 0.9580493447840283,
-      "half_width": 0.0057963428086900606,
-      "sd": 0.012384966636025658,
-      "min": 0.9354375896700143,
-      "max": 0.9799139167862266
+      "mean": 0.9421595974031609,
+      "half_width": 0.00646273269769541,
+      "sd": 0.013808832824468244,
+      "min": 0.9145658263305322,
+      "max": 0.9673295454545454
     },
     {
       "object_type": "queue",
@@ -3229,11 +2221,11 @@
       "measure": "throughput",
       "unit": "parts/week",
       "n": 20,
-      "mean": 509.025,
-      "half_width": 3.530554915926852,
-      "sd": 7.543688543551173,
-      "min": 492.5,
-      "max": 520.9999999999999
+      "mean": 537.1375,
+      "half_width": 3.7763974326791634,
+      "sd": 8.068976896601853,
+      "min": 516.5000000000001,
+      "max": 551.5
     },
     {
       "object_type": "queue",
@@ -3241,11 +2233,11 @@
       "measure": "mean parts",
       "unit": "parts",
       "n": 20,
-      "mean": 0.0003152754875372024,
-      "half_width": 0.00008895002340124076,
-      "sd": 0.00019005830201182207,
-      "min": 0.000012947074652777778,
-      "max": 0.000717292316468254
+      "mean": 0.001720231948330027,
+      "half_width": 0.00024079067017717737,
+      "sd": 0.0005144941413643816,
+      "min": 0.0007669252728174604,
+      "max": 0.0028580042493386243
     },
     {
       "object_type": "queue",
@@ -3253,9 +2245,9 @@
       "measure": "max parts",
       "unit": "parts",
       "n": 20,
-      "mean": 1.05,
-      "half_width": 0.10465120272041553,
-      "sd": 0.22360679774997907,
+      "mean": 1.4,
+      "half_width": 0.23523559591896176,
+      "sd": 0.5026246899500347,
       "min": 1.0,
       "max": 2.0
     },
@@ -3265,11 +2257,11 @@
       "measure": "waiting time",
       "unit": "s",
       "n": 20,
-      "mean": 0.8870894539472669,
-      "half_width": 0.2521341208205995,
-      "sd": 0.5387315376663329,
-      "min": 0.03608475,
-      "max": 2.0014689411764706
+      "mean": 4.52039636604673,
+      "half_width": 0.6369687551394135,
+      "sd": 1.3610024529200102,
+      "min": 2.0730118659217878,
+      "max": 7.631439161147906
     },
     {
       "object_type": "queue",
@@ -3289,11 +2281,11 @@
       "measure": "longest wait",
       "unit": "s",
       "n": 20,
-      "mean": 184.17514384999998,
-      "half_width": 29.517276389897344,
-      "sd": 63.06916194244959,
-      "min": 17.663852,
-      "max": 256.758045
+      "mean": 329.7426835999999,
+      "half_width": 50.85914436011898,
+      "sd": 108.67004020061357,
+      "min": 148.134907,
+      "max": 650.520477
     },
     {
       "object_type": "queue",
@@ -3301,10 +2293,10 @@
       "measure": "within target wait",
       "unit": "fraction",
       "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
+      "mean": 0.9990272960314848,
+      "half_width": 0.0005643991812410375,
+      "sd": 0.001205944033984795,
+      "min": 0.9957761351636748,
       "max": 1.0
     },
     {
@@ -3313,11 +2305,11 @@
       "measure": "waiting time of basket",
       "unit": "s",
       "n": 20,
-      "mean": 0.07334265665266737,
-      "half_width": 0.07080757672865873,
-      "sd": 0.15129358361060266,
-      "min": 0.0,
-      "max": 0.4308107765151515
+      "mean": 2.7278210082774583,
+      "half_width": 0.6800483899079333,
+      "sd": 1.453050121063514,
+      "min": 0.6187707433962265,
+      "max": 5.563518604316545
     },
     {
       "object_type": "queue",
@@ -3325,10 +2317,10 @@
       "measure": "within target wait of basket",
       "unit": "fraction",
       "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
+      "mean": 0.9996389844646021,
+      "half_width": 0.0005200531237730952,
+      "sd": 0.00111119041772933,
+      "min": 0.9963768115942029,
       "max": 1.0
     },
     {
@@ -3337,11 +2329,11 @@
       "measure": "waiting time of small_cart",
       "unit": "s",
       "n": 20,
-      "mean": 0.9094416605500639,
-      "half_width": 0.30541500234377933,
-      "sd": 0.6525760706386241,
-      "min": 0.0378329944598338,
-      "max": 2.163509795698925
+      "mean": 4.718201504417904,
+      "half_width": 0.6421612585444637,
+      "sd": 1.3720972041366881,
+      "min": 2.228813,
+      "max": 7.651263833333333
     },
     {
       "object_type": "queue",
@@ -3349,10 +2341,10 @@
       "measure": "within target wait of small_cart",
       "unit": "fraction",
       "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
+      "mean": 0.9986347727142881,
+      "half_width": 0.0007677949202808904,
+      "sd": 0.0016405369359335413,
+      "min": 0.9947780678851175,
       "max": 1.0
     },
     {
@@ -3361,11 +2353,11 @@
       "measure": "waiting time of big_cart",
       "unit": "s",
       "n": 20,
-      "mean": 1.621457766383109,
-      "half_width": 0.48389916945434386,
-      "sd": 1.0339407565590442,
-      "min": 0.0,
-      "max": 3.520644272058824
+      "mean": 5.956147432720881,
+      "half_width": 1.2356678386912856,
+      "sd": 2.640234620433027,
+      "min": 3.0565151402877695,
+      "max": 12.184953731448763
     },
     {
       "object_type": "queue",
@@ -3373,10 +2365,10 @@
       "measure": "within target wait of big_cart",
       "unit": "fraction",
       "n": 20,
-      "mean": 1.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 1.0,
+      "mean": 0.9989426293476751,
+      "half_width": 0.000943512292749883,
+      "sd": 0.002015989849473413,
+      "min": 0.9929328621908127,
       "max": 1.0
     },
     {
@@ -3385,11 +2377,11 @@
       "measure": "throughput",
       "unit": "parts/week",
       "n": 20,
-      "mean": 215.85,
-      "half_width": 3.0919912336681943,
-      "sd": 6.606615504254254,
-      "min": 204.49999999999997,
-      "max": 228.5
+      "mean": 230.2625,
+      "half_width": 3.1494977141530285,
+      "sd": 6.729488816904458,
+      "min": 220.5,
+      "max": 242.0
     },
     {
       "object_type": "queue",
@@ -3493,11 +2485,11 @@
       "measure": "throughput",
       "unit": "parts/week",
       "n": 20,
-      "mean": 160.675,
-      "half_width": 3.934065535177316,
-      "sd": 8.405864181128491,
-      "min": 139.5,
-      "max": 178.0
+      "mean": 210.55,
+      "half_width": 4.653062511153285,
+      "sd": 9.94213521491128,
+      "min": 184.00000000000003,
+      "max": 223.25
     },
     {
       "object_type": "queue",
@@ -3601,11 +2593,11 @@
       "measure": "throughput",
       "unit": "parts/week",
       "n": 20,
-      "mean": 1939.8875,
-      "half_width": 7.7398963493508095,
-      "sd": 16.537730982593487,
-      "min": 1897.2499999999998,
-      "max": 1969.0
+      "mean": 2185.6125,
+      "half_width": 9.469379850711242,
+      "sd": 20.23309479540885,
+      "min": 2148.0,
+      "max": 2234.25
     },
     {
       "object_type": "queue",
@@ -3709,11 +2701,11 @@
       "measure": "throughput",
       "unit": "parts/week",
       "n": 20,
-      "mean": 1646.8375,
-      "half_width": 5.843929364394437,
-      "sd": 12.486644180673036,
-      "min": 1621.25,
-      "max": 1666.4999999999998
+      "mean": 1653.325,
+      "half_width": 4.9768134683026695,
+      "sd": 10.633889470140131,
+      "min": 1637.75,
+      "max": 1678.5
     },
     {
       "object_type": "queue",
@@ -3817,11 +2809,11 @@
       "measure": "throughput",
       "unit": "parts/week",
       "n": 20,
-      "mean": 1277.225,
-      "half_width": 5.507993151037193,
-      "sd": 11.768853854672194,
-      "min": 1252.7499999999998,
-      "max": 1298.5
+      "mean": 1313.925,
+      "half_width": 5.464153247060853,
+      "sd": 11.675181729679947,
+      "min": 1293.25,
+      "max": 1331.5000000000002
     },
     {
       "object_type": "queue",
@@ -3925,11 +2917,11 @@
       "measure": "throughput",
       "unit": "parts/week",
       "n": 20,
-      "mean": 700.6875,
-      "half_width": 4.1188757781334315,
-      "sd": 8.800745707040956,
-      "min": 683.4999999999999,
-      "max": 720.9999999999999
+      "mean": 728.35,
+      "half_width": 4.437604589041389,
+      "sd": 9.481769210881527,
+      "min": 706.5000000000001,
+      "max": 747.5
     },
     {
       "object_type": "queue",
@@ -4033,11 +3025,11 @@
       "measure": "throughput",
       "unit": "parts/week",
       "n": 20,
-      "mean": 509.025,
-      "half_width": 3.530554915926852,
-      "sd": 7.543688543551173,
-      "min": 492.5,
-      "max": 520.9999999999999
+      "mean": 537.1375,
+      "half_width": 3.7763974326791634,
+      "sd": 8.068976896601853,
+      "min": 516.5000000000001,
+      "max": 551.5
     },
     {
       "object_type": "queue",
@@ -4141,11 +3133,11 @@
       "measure": "throughput",
       "unit": "parts/week",
       "n": 20,
-      "mean": 215.85,
-      "half_width": 3.0919912336681943,
-      "sd": 6.606615504254254,
-      "min": 204.49999999999997,
-      "max": 228.5
+      "mean": 230.2625,
+      "half_width": 3.1494977141530285,
+      "sd": 6.729488816904458,
+      "min": 220.5,
+      "max": 242.0
     },
     {
       "object_type": "queue",
@@ -4153,11 +3145,11 @@
       "measure": "mean parts",
       "unit": "parts",
       "n": 20,
-      "mean": 0.0010876457104208005,
-      "half_width": 0.00009924236880082196,
-      "sd": 0.00021204981607292242,
-      "min": 0.0006330983312665344,
-      "max": 0.0015149304001322752
+      "mean": 0.0005011992692212302,
+      "half_width": 0.000043352261789217245,
+      "sd": 0.00009263018658088056,
+      "min": 0.00030496138434193124,
+      "max": 0.0006342956812169312
     },
     {
       "object_type": "queue",
@@ -4165,11 +3157,11 @@
       "measure": "max parts",
       "unit": "parts",
       "n": 20,
-      "mean": 2.05,
-      "half_width": 0.1844138052285988,
-      "sd": 0.3940344628262061,
+      "mean": 1.7,
+      "half_width": 0.22004275127558823,
+      "sd": 0.47016234598162715,
       "min": 1.0,
-      "max": 3.0
+      "max": 2.0
     },
     {
       "object_type": "queue",
@@ -4177,11 +3169,11 @@
       "measure": "waiting time",
       "unit": "s",
       "n": 20,
-      "mean": 1.5709848575550898,
-      "half_width": 0.1363001340921143,
-      "sd": 0.29123063782318864,
-      "min": 0.9379004794856092,
-      "max": 2.078797290981281
+      "mean": 0.8412251916958846,
+      "half_width": 0.07275173315960116,
+      "sd": 0.15544763614461393,
+      "min": 0.5126911612230717,
+      "max": 1.0611950982019362
     },
     {
       "object_type": "queue",
@@ -4201,11 +3193,11 @@
       "measure": "longest wait",
       "unit": "s",
       "n": 20,
-      "mean": 136.17687725000002,
-      "half_width": 17.750195829205925,
-      "sd": 37.926601373206005,
-      "min": 87.103068,
-      "max": 254.084107
+      "mean": 101.8051915,
+      "half_width": 13.547864838586579,
+      "sd": 28.947538051704615,
+      "min": 63.745101,
+      "max": 159.456578
     },
     {
       "object_type": "queue",
@@ -4213,11 +3205,11 @@
       "measure": "waiting time of basket",
       "unit": "s",
       "n": 20,
-      "mean": 1.6425914395651255,
-      "half_width": 0.1815625601216959,
-      "sd": 0.38794224628801544,
-      "min": 1.0047198148854963,
-      "max": 2.2429874553014555
+      "mean": 0.8055530840350829,
+      "half_width": 0.16114016193502295,
+      "sd": 0.3443059865777765,
+      "min": 0.11041817142857144,
+      "max": 1.4282206392405064
     },
     {
       "object_type": "queue",
@@ -4225,11 +3217,11 @@
       "measure": "waiting time of small_cart",
       "unit": "s",
       "n": 20,
-      "mean": 1.5462411375799965,
-      "half_width": 0.14923393188995743,
-      "sd": 0.31886610720281805,
-      "min": 0.8630453223570191,
-      "max": 2.2289763741830058
+      "mean": 0.8536214374471255,
+      "half_width": 0.0732696958237764,
+      "sd": 0.1565543599058276,
+      "min": 0.6311515725264168,
+      "max": 1.0483567240110392
     },
     {
       "object_type": "queue",
@@ -4249,11 +3241,11 @@
       "measure": "throughput",
       "unit": "parts/week",
       "n": 20,
-      "mean": 418.1375,
-      "half_width": 3.970412850588572,
-      "sd": 8.483526994308313,
-      "min": 405.5,
-      "max": 440.75
+      "mean": 360.375,
+      "half_width": 3.449961960307761,
+      "sd": 7.371486674306191,
+      "min": 344.25,
+      "max": 373.0
     },
     {
       "object_type": "queue",
@@ -4357,11 +3349,11 @@
       "measure": "throughput",
       "unit": "parts/week",
       "n": 20,
-      "mean": 418.1375,
-      "half_width": 3.970412850588572,
-      "sd": 8.483526994308313,
-      "min": 405.5,
-      "max": 440.75
+      "mean": 360.375,
+      "half_width": 3.449961960307761,
+      "sd": 7.371486674306191,
+      "min": 344.25,
+      "max": 373.0
     },
     {
       "object_type": "queue",
@@ -4465,11 +3457,11 @@
       "measure": "throughput",
       "unit": "parts/week",
       "n": 20,
-      "mean": 1977.0125,
-      "half_width": 11.017482376109715,
-      "sd": 23.540904350334085,
-      "min": 1932.9999999999998,
-      "max": 2021.5
+      "mean": 1623.4125,
+      "half_width": 8.165253927538348,
+      "sd": 17.446586719410043,
+      "min": 1590.75,
+      "max": 1659.25
     },
     {
       "object_type": "sink",
@@ -4477,11 +3469,11 @@
       "measure": "throughput",
       "unit": "parts/week",
       "n": 20,
-      "mean": 8845.3375,
-      "half_width": 23.783433961110887,
-      "sd": 50.81773901586164,
-      "min": 8746.25,
-      "max": 8947.000000000002
+      "mean": 8842.95,
+      "half_width": 23.701019921467697,
+      "sd": 50.641646061216036,
+      "min": 8744.75,
+      "max": 8946.25
     },
     {
       "object_type": "sink",
@@ -4489,11 +3481,11 @@
       "measure": "time in system",
       "unit": "s",
       "n": 20,
-      "mean": 172.76584212543995,
-      "half_width": 1.5239734065428365,
-      "sd": 3.2562531957092604,
-      "min": 166.4859126071453,
-      "max": 179.4925613448645
+      "mean": 187.3471476490584,
+      "half_width": 1.5101931141395615,
+      "sd": 3.2268090328496433,
+      "min": 181.02529028730095,
+      "max": 192.2863132114248
     },
     {
       "object_type": "sink",
@@ -4513,11 +3505,11 @@
       "measure": "time in system of basket",
       "unit": "s",
       "n": 20,
-      "mean": 85.35804040817149,
-      "half_width": 0.11994608091539982,
-      "sd": 0.2562871554167069,
-      "min": 84.79231629293521,
-      "max": 85.75685998877934
+      "mean": 95.6683299100542,
+      "half_width": 0.30657045370732233,
+      "sd": 0.6550449078105002,
+      "min": 94.84027105942428,
+      "max": 96.95886790420255
     },
     {
       "object_type": "sink",
@@ -4525,11 +3517,11 @@
       "measure": "throughput of small_cart",
       "unit": "parts/week",
       "n": 20,
-      "mean": 3089.2875,
-      "half_width": 11.104107694500573,
-      "sd": 23.72599548685165,
-      "min": 3043.25,
-      "max": 3127.7500000000005
+      "mean": 3087.9875,
+      "half_width": 11.298062652001017,
+      "sd": 24.14041639962676,
+      "min": 3039.25,
+      "max": 3127.0
     },
     {
       "object_type": "sink",
@@ -4537,11 +3529,11 @@
       "measure": "time in system of small_cart",
       "unit": "s",
       "n": 20,
-      "mean": 172.38233928699916,
-      "half_width": 1.5632716766996095,
-      "sd": 3.340221273652385,
-      "min": 165.478522067722,
-      "max": 178.82803010862855
+      "mean": 187.69928101567592,
+      "half_width": 1.5939069297366557,
+      "sd": 3.4056792010512247,
+      "min": 181.18706085678699,
+      "max": 192.49094395142487
     },
     {
       "object_type": "sink",
@@ -4549,11 +3541,11 @@
       "measure": "throughput of big_cart",
       "unit": "parts/week",
       "n": 20,
-      "mean": 1918.2,
-      "half_width": 7.890461808522322,
-      "sd": 16.859442145981095,
-      "min": 1891.25,
-      "max": 1940.25
+      "mean": 1917.1125,
+      "half_width": 7.836665058653176,
+      "sd": 16.744495364148747,
+      "min": 1890.25,
+      "max": 1939.5
     },
     {
       "object_type": "sink",
@@ -4561,11 +3553,11 @@
       "measure": "time in system of big_cart",
       "unit": "s",
       "n": 20,
-      "mean": 348.27973801307166,
-      "half_width": 4.9153434460423355,
-      "sd": 10.502547311828062,
-      "min": 331.68491176206743,
-      "max": 373.5543513989743
+      "mean": 370.334421056464,
+      "half_width": 4.932859812812144,
+      "sd": 10.539974293838725,
+      "min": 353.1724127870355,
+      "max": 391.9753041345751
     },
     {
       "object_type": "sink",
@@ -4573,11 +3565,11 @@
       "measure": "throughput",
       "unit": "parts/week",
       "n": 20,
-      "mean": 14.475,
-      "half_width": 1.2323586847496104,
-      "sd": 2.633163996331969,
-      "min": 8.5,
-      "max": 18.75
+      "mean": 16.8625,
+      "half_width": 0.9425299566962406,
+      "sd": 2.013890905423471,
+      "min": 12.5,
+      "max": 21.0
     },
     {
       "object_type": "sink",
@@ -4621,11 +3613,11 @@
       "measure": "throughput of small_cart",
       "unit": "parts/week",
       "n": 20,
-      "mean": 7.725,
-      "half_width": 0.8893732096037245,
-      "sd": 1.900311608796388,
-      "min": 4.5,
-      "max": 11.250000000000002
+      "mean": 9.025,
+      "half_width": 0.7778759870656308,
+      "sd": 1.6620770138594656,
+      "min": 5.750000000000001,
+      "max": 13.25
     },
     {
       "object_type": "sink",
@@ -4645,11 +3637,11 @@
       "measure": "throughput of big_cart",
       "unit": "parts/week",
       "n": 20,
-      "mean": 6.75,
-      "half_width": 0.6167929360109635,
-      "sd": 1.3178930553209383,
-      "min": 4.0,
-      "max": 8.75
+      "mean": 7.8375,
+      "half_width": 0.5304699059405564,
+      "sd": 1.133447814135446,
+      "min": 5.25,
+      "max": 10.0
     },
     {
       "object_type": "sink",
@@ -4669,11 +3661,11 @@
       "measure": "mean",
       "unit": "count",
       "n": 20,
-      "mean": 11876.627815533464,
-      "half_width": 4.4777551775933135,
-      "sd": 9.567558425916713,
-      "min": 11852.959067274798,
-      "max": 11893.623910067878
+      "mean": 11921.5609086515,
+      "half_width": 4.832378050229928,
+      "sd": 10.325276281974405,
+      "min": 11895.113872227443,
+      "max": 11937.79681776158
     },
     {
       "object_type": "measure",
@@ -4705,11 +3697,11 @@
       "measure": "mean",
       "unit": "count",
       "n": 20,
-      "mean": 1.3886127243759494,
-      "half_width": 0.0037581704412158598,
-      "sd": 0.008030031532499215,
-      "min": 1.3692103424520616,
-      "max": 1.4020162395353717
+      "mean": 1.4728218936661879,
+      "half_width": 0.0046692070326792194,
+      "sd": 0.009976630993896871,
+      "min": 1.453793019802004,
+      "max": 1.4890322185610836
     },
     {
       "object_type": "measure",
@@ -4729,9 +3721,9 @@
       "measure": "maximum",
       "unit": "count",
       "n": 20,
-      "mean": 6.85,
-      "half_width": 0.17145593046984167,
-      "sd": 0.36634754853252327,
+      "mean": 6.95,
+      "half_width": 0.10465120272041546,
+      "sd": 0.22360679774997894,
       "min": 6.0,
       "max": 7.0
     },
@@ -4905,30 +3897,6 @@
     },
     {
       "object_type": "variable",
-      "object": "self_stations",
-      "measure": "mean",
-      "unit": "count",
-      "n": 20,
-      "mean": 4.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 4.0,
-      "max": 4.0
-    },
-    {
-      "object_type": "variable",
-      "object": "self_stations",
-      "measure": "maximum",
-      "unit": "count",
-      "n": 20,
-      "mean": 4.0,
-      "half_width": 0.0,
-      "sd": 0.0,
-      "min": 4.0,
-      "max": 4.0
-    },
-    {
-      "object_type": "variable",
       "object": "attendants",
       "measure": "mean",
       "unit": "count",
@@ -5022,259 +3990,67 @@
       "sd": 0.0,
       "min": 22.0,
       "max": 22.0
-    },
-    {
-      "object_type": "variable",
-      "object": "n_express",
-      "measure": "mean",
-      "unit": "count",
-      "n": 20,
-      "mean": 0.24193686453507376,
-      "half_width": 0.0008569208552233811,
-      "sd": 0.0018309711057366896,
-      "min": 0.23698942830687816,
-      "max": 0.24555778440806872
-    },
-    {
-      "object_type": "variable",
-      "object": "n_express",
-      "measure": "maximum",
-      "unit": "count",
-      "n": 20,
-      "mean": 2.6,
-      "half_width": 0.23523559591896176,
-      "sd": 0.5026246899500347,
-      "min": 2.0,
-      "max": 3.0
-    },
-    {
-      "object_type": "variable",
-      "object": "n_self",
-      "measure": "mean",
-      "unit": "count",
-      "n": 20,
-      "mean": 0.49826536085460116,
-      "half_width": 0.0024851175499429894,
-      "sd": 0.005309916780025891,
-      "min": 0.4883411717199904,
-      "max": 0.5100167684395651
-    },
-    {
-      "object_type": "variable",
-      "object": "n_self",
-      "measure": "maximum",
-      "unit": "count",
-      "n": 20,
-      "mean": 9.05,
-      "half_width": 0.514367791409525,
-      "sd": 1.09904264559757,
-      "min": 8.0,
-      "max": 12.0
-    },
-    {
-      "object_type": "variable",
-      "object": "n_lane_1",
-      "measure": "mean",
-      "unit": "count",
-      "n": 20,
-      "mean": 0.7179850608589411,
-      "half_width": 0.006390407843216889,
-      "sd": 0.013654297294180254,
-      "min": 0.693108241352102,
-      "max": 0.747456493517277
-    },
-    {
-      "object_type": "variable",
-      "object": "n_lane_1",
-      "measure": "maximum",
-      "unit": "count",
-      "n": 20,
-      "mean": 16.45,
-      "half_width": 1.274720474141361,
-      "sd": 2.723677854048011,
-      "min": 12.0,
-      "max": 23.0
-    },
-    {
-      "object_type": "variable",
-      "object": "n_lane_2",
-      "measure": "mean",
-      "unit": "count",
-      "n": 20,
-      "mean": 0.45611285024351006,
-      "half_width": 0.0051110919258745835,
-      "sd": 0.010920800419311713,
-      "min": 0.4348273768229154,
-      "max": 0.47592405242559355
-    },
-    {
-      "object_type": "variable",
-      "object": "n_lane_2",
-      "measure": "maximum",
-      "unit": "count",
-      "n": 20,
-      "mean": 14.8,
-      "half_width": 1.3966339684949862,
-      "sd": 2.9841687549290405,
-      "min": 10.0,
-      "max": 21.0
-    },
-    {
-      "object_type": "variable",
-      "object": "n_lane_3",
-      "measure": "mean",
-      "unit": "count",
-      "n": 20,
-      "mean": 0.19318435407729828,
-      "half_width": 0.002370096231812659,
-      "sd": 0.005064152298094262,
-      "min": 0.1854631040331515,
-      "max": 0.2072455457870373
-    },
-    {
-      "object_type": "variable",
-      "object": "n_lane_3",
-      "measure": "maximum",
-      "unit": "count",
-      "n": 20,
-      "mean": 7.4,
-      "half_width": 0.7345229128329852,
-      "sd": 1.569445091341791,
-      "min": 5.0,
-      "max": 11.0
-    },
-    {
-      "object_type": "variable",
-      "object": "n_lane_4",
-      "measure": "mean",
-      "unit": "count",
-      "n": 20,
-      "mean": 0.13538293708490406,
-      "half_width": 0.0021352424538052814,
-      "sd": 0.004562343433269152,
-      "min": 0.12914601807787693,
-      "max": 0.14798381810267833
-    },
-    {
-      "object_type": "variable",
-      "object": "n_lane_4",
-      "measure": "maximum",
-      "unit": "count",
-      "n": 20,
-      "mean": 7.2,
-      "half_width": 0.721857775198275,
-      "sd": 1.5423836644690752,
-      "min": 5.0,
-      "max": 11.0
-    },
-    {
-      "object_type": "variable",
-      "object": "n_lane_5",
-      "measure": "mean",
-      "unit": "count",
-      "n": 20,
-      "mean": 0.04933473346930804,
-      "half_width": 0.0007132989263812589,
-      "sd": 0.0015240960889166748,
-      "min": 0.04633016155629964,
-      "max": 0.05188077410135582
-    },
-    {
-      "object_type": "variable",
-      "object": "n_lane_5",
-      "measure": "maximum",
-      "unit": "count",
-      "n": 20,
-      "mean": 2.05,
-      "half_width": 0.10465120272041545,
-      "sd": 0.2236067977499789,
-      "min": 2.0,
-      "max": 3.0
-    },
-    {
-      "object_type": "variable",
-      "object": "n_lane_6",
-      "measure": "mean",
-      "unit": "count",
-      "n": 20,
-      "mean": 0.2023795608429026,
-      "half_width": 0.008185553520482702,
-      "sd": 0.017489960582833683,
-      "min": 0.16979819905216578,
-      "max": 0.23426221640542333
-    },
-    {
-      "object_type": "variable",
-      "object": "n_lane_6",
-      "measure": "maximum",
-      "unit": "count",
-      "n": 20,
-      "mean": 16.85,
-      "half_width": 1.1886091770540073,
-      "sd": 2.5396850198400585,
-      "min": 13.0,
-      "max": 23.0
     }
   ],
   "warmup_check": {
     "response": "parts in the system",
     "bin": 86400.0,
     "mean": [
-      1.9799674867847226,
-      2.0082729048483765,
-      2.0377814647673618,
-      1.9928269759305568,
-      2.360070878704857,
-      5.159615648069443,
-      2.1020960478055626,
-      2.032502885804978,
-      2.007931571153934,
-      2.0167220014363396,
-      2.0516676782719907,
-      2.421411157500575,
-      4.892236875145248,
-      2.10509117265625,
-      1.9917874908541833,
-      2.016163997074647,
-      1.9925946819455913,
-      1.9818711327980327,
-      2.3955423291550924,
-      5.218565626920717,
-      2.0627688354635296,
-      1.9949281269265018,
-      2.0198138134218726,
-      2.0084072817708374,
-      2.030658272300924,
-      2.415456478561363,
-      5.297059997962947,
-      2.1543970128564744
+      2.1078629868148155,
+      2.1102119288559016,
+      2.1667339713998848,
+      2.1001404881024266,
+      2.5202304735595993,
+      5.80420064103067,
+      2.379186565267364,
+      2.15028810651331,
+      2.1186650857731513,
+      2.117337490958911,
+      2.185708593637153,
+      2.61402778614872,
+      5.398768524212965,
+      2.456373297519095,
+      2.1068654955873845,
+      2.14219215402256,
+      2.0992863843454788,
+      2.1110596383888955,
+      2.584347730024885,
+      5.7023342888298725,
+      2.366166863028929,
+      2.1186090698987448,
+      2.140303357726853,
+      2.1267927334334553,
+      2.138278901336789,
+      2.59551095177719,
+      5.770334245605291,
+      2.4667978240428234
     ],
     "smoothed": [
       null,
       null,
       null,
-      2.5200902009872688,
-      2.527595257990162,
-      2.527546496033813,
-      2.5245380012722385,
-      2.5329438158924438,
-      2.5417067128632604,
-      2.503509745302661,
-      2.5039376202813304,
-      2.4981211352883603,
-      2.4992971961341763,
-      2.495850436206926,
-      2.4858795011392183,
-      2.482183954232721,
-      2.5288023473435017,
-      2.5227562991731136,
-      2.523204961469159,
-      2.5237263638044767,
-      2.525985306636655,
-      2.532954897994211,
-      2.535799776480821,
-      2.547013258058282,
-      2.5601029976858456,
+      2.7412238650043803,
+      2.747284596389879,
+      2.748492190235201,
+      2.7414355501722047,
+      2.7536595652485936,
+      2.7670591813327543,
+      2.7091403075016536,
+      2.7201669835376143,
+      2.71396375340534,
+      2.717324763155255,
+      2.714746033639051,
+      2.7040818971750142,
+      2.699841889157323,
+      2.7432084269597388,
+      2.730321793461144,
+      2.7319994469341955,
+      2.7317296188919515,
+      2.735659097333091,
+      2.7395475634685047,
+      2.741142309433119,
+      2.7508565889724643,
+      2.7652324405458786,
       null,
       null,
       null
@@ -5294,7 +4070,7 @@
         "object": "paid",
         "measure": "throughput",
         "scale": "relative",
-        "half_width": 0.002688810230374012,
+        "half_width": 0.0026802164347268383,
         "wanted": 0.05,
         "enough": true,
         "replications_needed": null
@@ -5305,7 +4081,7 @@
         "object": "paid",
         "measure": "time in system",
         "scale": "relative",
-        "half_width": 0.008821034226408751,
+        "half_width": 0.00806093465040887,
         "wanted": 0.05,
         "enough": true,
         "replications_needed": null
@@ -5316,10 +4092,10 @@
         "object": "walked_out",
         "measure": "throughput",
         "scale": "relative",
-        "half_width": 0.08513704212432542,
+        "half_width": 0.05589503078999203,
         "wanted": 0.05,
         "enough": false,
-        "replications_needed": 58
+        "replications_needed": 25
       }
     ]
   }
