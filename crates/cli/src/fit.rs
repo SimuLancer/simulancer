@@ -6,7 +6,11 @@
 use std::fs;
 use std::path::Path;
 
-pub use simulancer_model::fitting::{fit, short};
+pub use simulancer_model::fitting::{Candidate, fit, short};
+
+/// Above this many values, `empirical(...)` would make the model unreadable:
+/// the page and `fit --json` offer only the fitted distributions.
+pub const EMPIRICAL_MAX: usize = 1000;
 
 /// The values of one column of a CSV file (or a plain list, one per line),
 /// or of a workbook's sheet: `times.xlsx` (the first sheet) or
@@ -68,4 +72,22 @@ pub fn empirical(values: &[f64], unit: &str) -> String {
         .map(|v| format!("{} {unit}", short(*v)))
         .collect();
     format!("empirical({})", items.join(", "))
+}
+
+/// What to tell about a fit: the best candidate far from the data, too few
+/// values to tell distributions apart.
+pub fn warnings(candidates: &[Candidate], count: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    if candidates.first().is_some_and(|best| best.p < 0.05) {
+        out.push(
+            "even the best fit is far from the data (p < 0.05): consider `--empirical`, which uses the values as they are"
+                .to_string(),
+        );
+    }
+    if count < 30 {
+        out.push(format!(
+            "{count} values are few for telling distributions apart; collect more if you can"
+        ));
+    }
+    out
 }
