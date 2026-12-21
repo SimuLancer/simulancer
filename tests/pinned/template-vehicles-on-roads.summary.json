@@ -20,6 +20,18 @@
       "max": 0.0
     },
     {
+      "object_type": "source",
+      "object": "store",
+      "measure": "held back",
+      "unit": "count",
+      "n": 30,
+      "mean": 0.0,
+      "half_width": 0.0,
+      "sd": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    {
       "object_type": "transport",
       "object": "road_a",
       "measure": "mean parts",

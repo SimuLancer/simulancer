@@ -433,9 +433,20 @@ fn collect_selected(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult
                 });
             }
             match s.when_blocked {
-                WhenBlocked::Wait => add("source", &s.name, "blocked", Unit::Fraction, &|r| {
-                    r.sources[i].blocked
-                }),
+                WhenBlocked::Wait => {
+                    add("source", &s.name, "blocked", Unit::Fraction, &|r| {
+                        r.sources[i].blocked
+                    });
+                    // The arrivals that didn't happen while it waited, at its rate (#318).
+                    if matches!(
+                        s.arrivals,
+                        Arrivals::Interarrival(_) | Arrivals::Profile { .. }
+                    ) {
+                        add("source", &s.name, "held back", Unit::Count, &|r| {
+                            r.sources[i].held_back
+                        });
+                    }
+                }
                 WhenBlocked::Drop => add("source", &s.name, "lost", Unit::Fraction, &|r| {
                     r.sources[i].lost as f64 / r.sources[i].created as f64
                 }),

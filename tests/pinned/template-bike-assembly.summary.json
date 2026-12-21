@@ -21,6 +21,18 @@
     },
     {
       "object_type": "source",
+      "object": "frames",
+      "measure": "held back",
+      "unit": "count",
+      "n": 40,
+      "mean": 0.0,
+      "half_width": 0.0,
+      "sd": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    {
+      "object_type": "source",
       "object": "wheels",
       "measure": "blocked",
       "unit": "fraction",
@@ -33,9 +45,33 @@
     },
     {
       "object_type": "source",
+      "object": "wheels",
+      "measure": "held back",
+      "unit": "count",
+      "n": 40,
+      "mean": 2539.594840955472,
+      "half_width": 53.35006994845816,
+      "sd": 166.8151398666125,
+      "min": 2152.923564562505,
+      "max": 2792.2969480103948
+    },
+    {
+      "object_type": "source",
       "object": "oven_timer",
       "measure": "blocked",
       "unit": "fraction",
+      "n": 40,
+      "mean": 0.0,
+      "half_width": 0.0,
+      "sd": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    {
+      "object_type": "source",
+      "object": "oven_timer",
+      "measure": "held back",
+      "unit": "count",
       "n": 40,
       "mean": 0.0,
       "half_width": 0.0,

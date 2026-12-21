@@ -20,6 +20,18 @@
       "max": 0.013253127655092593
     },
     {
+      "object_type": "source",
+      "object": "arrivals",
+      "measure": "held back",
+      "unit": "count",
+      "n": 30,
+      "mean": 36.19718665666701,
+      "half_width": 7.1190300271502025,
+      "sd": 19.065112558024346,
+      "min": 7.4183892833355145,
+      "max": 95.42251911666932
+    },
+    {
       "object_type": "server",
       "object": "mill_a",
       "measure": "idle",

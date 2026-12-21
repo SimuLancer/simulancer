@@ -724,6 +724,25 @@ pub enum OrderQuantity {
 }
 
 impl Arrivals {
+    /// Arrivals a profile expects between two times, in seconds: its
+    /// rate summed over the time.
+    pub fn expected_between(periods: &[(f64, f64, f64)], weekly: bool, from: f64, to: f64) -> f64 {
+        let cycle = if weekly { 7.0 } else { 1.0 } * 24.0 * 3600.0;
+        let first = (from / cycle).floor() as i64;
+        let last = (to / cycle).floor() as i64;
+        let mut sum = 0.0;
+        for k in first..=last {
+            let base = k as f64 * cycle;
+            for &(s, e, rate) in periods {
+                let overlap = (base + e).min(to) - (base + s).max(from);
+                if overlap > 0.0 {
+                    sum += overlap * rate;
+                }
+            }
+        }
+        sum
+    }
+
     /// Parts per second at `t`, for a profile.
     pub fn rate_at(periods: &[(f64, f64, f64)], weekly: bool, t: SimTime) -> f64 {
         let cycle = if weekly { 7.0 } else { 1.0 } * 24.0 * 3600.0;

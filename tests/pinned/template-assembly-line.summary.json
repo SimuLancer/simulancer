@@ -20,6 +20,18 @@
       "max": 0.022996797999338625
     },
     {
+      "object_type": "source",
+      "object": "release",
+      "measure": "held back",
+      "unit": "count",
+      "n": 20,
+      "mean": 61.47227043566661,
+      "half_width": 9.956478621294686,
+      "sd": 21.273872096068267,
+      "min": 34.892358133333694,
+      "max": 135.60182408000003
+    },
+    {
       "object_type": "server",
       "object": "frame",
       "measure": "idle",

@@ -21,6 +21,18 @@
     },
     {
       "object_type": "source",
+      "object": "bars_short",
+      "measure": "held back",
+      "unit": "count",
+      "n": 400,
+      "mean": 0.0,
+      "half_width": 0.0,
+      "sd": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    {
+      "object_type": "source",
       "object": "bars_long",
       "measure": "blocked",
       "unit": "fraction",
@@ -30,6 +42,18 @@
       "sd": 0.0,
       "min": 1.0,
       "max": 1.0
+    },
+    {
+      "object_type": "source",
+      "object": "bars_long",
+      "measure": "held back",
+      "unit": "count",
+      "n": 400,
+      "mean": 0.0,
+      "half_width": 0.0,
+      "sd": 0.0,
+      "min": 0.0,
+      "max": 0.0
     },
     {
       "object_type": "source",
@@ -45,9 +69,33 @@
     },
     {
       "object_type": "source",
+      "object": "short_orders",
+      "measure": "held back",
+      "unit": "count",
+      "n": 400,
+      "mean": 0.0,
+      "half_width": 0.0,
+      "sd": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    {
+      "object_type": "source",
       "object": "long_orders",
       "measure": "blocked",
       "unit": "fraction",
+      "n": 400,
+      "mean": 0.0,
+      "half_width": 0.0,
+      "sd": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    {
+      "object_type": "source",
+      "object": "long_orders",
+      "measure": "held back",
+      "unit": "count",
       "n": 400,
       "mean": 0.0,
       "half_width": 0.0,
