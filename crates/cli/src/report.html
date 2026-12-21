@@ -100,6 +100,8 @@
   .legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 
   .rows { display: grid; gap: 14px; }
+  .series-pick { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; color: var(--ink-2); font-size: 13px; }
+  .series-pick select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 4px 8px; }
   .row-label { font-size: 13px; color: var(--ink-2); margin-bottom: 4px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .row-label strong { color: var(--ink); font-weight: 600; }
   svg { display: block; width: 100%; overflow: visible; }
@@ -786,6 +788,100 @@ function ownMeasures(container) {
       el("tbody", {}, ...rows)))));
 }
 
+// Variables and `track` measures over the whole run (#318): each one's mean
+// in equal bins, warm-up included, averaged across replications.
+function overTime(container) {
+  const o = data.over_time;
+  if (!o || !o.series.length) return;
+  const end = data.warmup + data.run_length;
+  const body = el("div", { class: "card" });
+  let current = 0;
+  const pick = o.series.length > 1
+    ? el("label", { class: "series-pick" }, "Show ",
+        el("select", { "aria-label": "Variable or measure to show" },
+          ...o.series.map((x, i) => el("option", { value: i }, `${x.name} (${x.kind})`))))
+    : null;
+  container.append(el("section", {},
+    el("h2", {}, "Over time"),
+    el("p", { class: "note" },
+      "The model's variables and formulas followed over time (track: in measures), over the whole run with the warm-up shaded: " +
+      "the mean in each " + duration(o.bin) + ", averaged across replications. Gaps are where the formula was undefined in every replication."),
+    ...(pick ? [pick] : []),
+    body));
+  if (pick) pick.querySelector("select").addEventListener("change", e => { current = +e.target.value; draw(); });
+
+  const unit = end >= 172800 ? 86400 : 3600, unitName = unit === 86400 ? "d" : "h";
+  const draw = () => {
+    const series = o.series[current];
+    const values = series.mean;
+    const defined = values.filter(v => v !== null);
+    // Times in the unit that suits their size; shares in percent.
+    let scale = 1, suffix = "";
+    if (series.unit === "share") { scale = 100; suffix = "%"; }
+    if (series.unit === "time") {
+      const top = Math.max(0, ...defined);
+      [scale, suffix] = top >= 7200 ? [1 / 3600, " h"] : top >= 120 ? [1 / 60, " min"] : [1, " s"];
+    }
+    const shown = values.map(v => v === null ? null : v * scale);
+    const lo0 = Math.min(0, ...shown.filter(v => v !== null));
+    const hi0 = Math.max(0, ...shown.filter(v => v !== null));
+    const yt = ticks(lo0, hi0 > lo0 ? hi0 : lo0 + 1, 4);
+    const ymin = yt[0], ymax = yt[yt.length - 1];
+    const label = v => `${+v.toPrecision(6)}${suffix}`;
+    body.replaceChildren();
+    const width = body.clientWidth - 40, height = 250;
+    const left = 56, right = 12, top = 28, bottom = 30;
+    const x = t => left + (t / end) * (width - left - right);
+    const y = v => top + (1 - (v - ymin) / (ymax - ymin)) * (height - top - bottom);
+    const mid = i => Math.min((i + 0.5) * o.bin, end);
+    const chart = svg("svg", { height, viewBox: `0 0 ${width} ${height}`, role: "img",
+      "aria-label": `${series.name} over time, averaged across replications` });
+    if (data.warmup > 0) {
+      chart.append(svg("rect", { x: x(0), y: top, width: x(data.warmup) - x(0), height: height - top - bottom, fill: "var(--grid)", "fill-opacity": 0.6 }));
+      const t = svg("text", { x: x(0), y: top - 10, fill: "var(--ink-2)" });
+      t.textContent = `warm-up ${duration(data.warmup)}`;
+      chart.append(t);
+    }
+    for (const v of yt) {
+      chart.append(svg("line", { x1: left, x2: width - right, y1: y(v), y2: y(v), stroke: v === 0 ? "var(--axis)" : "var(--grid)", "stroke-width": 1 }));
+      const t = svg("text", { x: left - 6, y: y(v) + 4, "text-anchor": "end" });
+      t.textContent = label(v);
+      chart.append(t);
+    }
+    for (const s of ticks(0, end / unit, 6).map(v => v * unit).filter(s => s <= end + 1)) {
+      const t = svg("text", { x: x(s), y: height - 10, "text-anchor": "middle" });
+      t.textContent = `${+(s / unit).toPrecision(6)} ${unitName}`;
+      chart.append(t);
+    }
+    const d = shown.map((v, i) => v === null ? "" : `${i && shown[i - 1] !== null ? "L" : "M"}${x(mid(i)).toFixed(1)},${y(v).toFixed(1)}`).join("");
+    chart.append(svg("path", { d, fill: "none", stroke: "var(--accent)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    const cross = svg("line", { y1: top, y2: height - bottom, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" });
+    const dot = svg("circle", { r: 4, fill: "var(--accent)", stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden" });
+    const hit = svg("rect", { x: left, y: top, width: width - left - right, height: height - top - bottom, fill: "transparent" });
+    chart.append(cross, dot, hit);
+    hit.addEventListener("pointermove", e => {
+      const r = chart.getBoundingClientRect();
+      const px = (e.clientX - r.left) * (width / r.width);
+      const t = Math.min(Math.max(0, (px - left) / (width - left - right) * end), end);
+      const i = Math.min(shown.length - 1, Math.floor(t / o.bin)), cx = x(mid(i));
+      cross.setAttribute("x1", cx); cross.setAttribute("x2", cx); cross.setAttribute("visibility", "visible");
+      const v = shown[i];
+      dot.setAttribute("cx", cx); dot.setAttribute("cy", v === null ? 0 : y(v));
+      dot.setAttribute("visibility", v === null ? "hidden" : "visible");
+      showTooltip(e, [
+        [v === null ? "undefined" : label(+v.toPrecision(4)), series.name, cssVar("--accent")],
+        [`${duration(i * o.bin)} to ${duration(Math.min((i + 1) * o.bin, end))}`],
+      ]);
+    });
+    hit.addEventListener("pointerleave", () => {
+      cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); hideTooltip();
+    });
+    body.append(chart);
+  };
+  draw();
+  addEventListener("resize", draw);
+}
+
 function queues(container) {
   const list = data.conveyors.filter(c => measure("queue", c.name, "mean parts"));
   if (!list.length) return;
@@ -1147,6 +1243,7 @@ warnings();
 expectations();
 observations();
 ownMeasures(app);
+overTime(app);
 serverStates(app);
 vGraph(app);
 valueAdded(app);

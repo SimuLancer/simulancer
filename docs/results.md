@@ -46,6 +46,7 @@ The same model with the same seed gives byte-identical files, whatever the numbe
 
   ![Two warnings at the top of a report](images/run-warnings.webp)
 - **The model's measures:** each of the model's own [measures](definitions/measures.md), with what it measures and its confidence interval.
+- **Over time,** when the model has [variables](definitions/variables.md) or [measures followed over time](definitions/measures.md) (`track`): the path of one of them over the whole run, picked from a list, with the warm-up shaded. Each point is its mean over a stretch of the run (a 120th of it, or a day with shifts, as in the warm-up check), averaged across replications.
 - **Where each server's time goes:** busy, blocked (its output was full), failed and idle (nothing to work on), as shares of its capacity over the measured time (over its shifts, for a server with a schedule).
 - **The line's V-graph**, when the model is a serial line: each machine's rate while working and after failures, the bottleneck at the tip, and the buffers between machines in time of the bottleneck's output, with whether each one covers an average stop of the machine beside it and makes it up before the next. See [The V-graph of a line](methods/v-graph.md).
 - **Where the parts' time goes**, once a server is marked `value_added`: for each sink, a part's time in system split into value-added processing, other processing, travel and waiting, and the value-added share. See [Servers](objects/servers.md#how-it-works).

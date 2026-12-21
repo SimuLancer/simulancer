@@ -208,6 +208,10 @@ pub struct MeasureResult {
     pub mean_parts: f64,
     /// A formula followed over time: its time-weighted mean, min and max.
     pub over_time: OverTime,
+    /// A formula followed over time: its mean in each of
+    /// [`crate::Spec::path_bins`], warm-up included; NaN where it was
+    /// undefined (#318).
+    pub path: Vec<f64>,
 }
 
 /// A value followed over the measured period.
@@ -230,6 +234,8 @@ pub struct VariableResult {
     pub max: f64,
     /// At the end of the run.
     pub last: f64,
+    /// Its mean in each of [`crate::Spec::path_bins`], warm-up included (#318).
+    pub path: Vec<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -453,6 +459,7 @@ impl FloatAverage {
             mean: if span > 0.0 { area / span } else { self.value },
             max: self.max,
             last: self.value,
+            path: Vec::new(),
         }
     }
 }
@@ -522,9 +529,88 @@ impl Tracked {
     }
 }
 
+/// A value's path over the whole run, warm-up included: its time-weighted
+/// mean in equal bins (#318). A bin where it was ever undefined is NaN.
+#[derive(Debug, Clone)]
+pub(crate) struct Path {
+    width: f64,
+    /// Where the last bin ends: the end of the run.
+    end: f64,
+    area: Vec<f64>,
+    value: f64,
+    last: f64,
+}
+
+impl Path {
+    pub fn new((width, bins): (f64, usize), end: SimTime, value: f64) -> Self {
+        Path {
+            width,
+            end: end.as_secs_f64(),
+            area: vec![0.0; bins],
+            value,
+            last: 0.0,
+        }
+    }
+
+    pub fn set(&mut self, now: SimTime, value: f64) {
+        self.advance(now.as_secs_f64());
+        self.value = value;
+    }
+
+    fn advance(&mut self, t: f64) {
+        let t = t.min(self.end);
+        let last_bin = self.area.len() - 1;
+        while self.last < t {
+            let bin = ((self.last / self.width) as usize).min(last_bin);
+            let to = if bin == last_bin {
+                t
+            } else {
+                t.min((bin + 1) as f64 * self.width)
+            };
+            self.area[bin] += self.value * (to - self.last);
+            self.last = to;
+        }
+    }
+
+    /// The mean in each bin up to `now` (the end of the run).
+    pub fn means(&self, now: SimTime) -> Vec<f64> {
+        let mut p = self.clone();
+        p.advance(now.as_secs_f64());
+        p.area
+            .iter()
+            .enumerate()
+            .map(|(i, a)| {
+                let from = i as f64 * p.width;
+                let span = if i + 1 == p.area.len() {
+                    p.end - from
+                } else {
+                    p.width
+                };
+                if span > 0.0 { a / span } else { f64::NAN }
+            })
+            .collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_path_is_the_mean_in_each_bin() {
+        let s = SimTime::from_secs_f64;
+        // Four bins of 10 s: 0 until 5 s, 2 until 25 s, then 4.
+        let mut p = Path::new((10.0, 4), s(40.0), 0.0);
+        p.set(s(5.0), 2.0);
+        p.set(s(25.0), 4.0);
+        assert_eq!(p.means(s(40.0)), [1.0, 2.0, 3.0, 4.0]);
+        // Undefined for a moment: that bin only.
+        p.set(s(32.0), f64::NAN);
+        p.set(s(33.0), 4.0);
+        let m = p.means(s(40.0));
+        assert_eq!(&m[..3], [1.0, 2.0, 3.0]);
+        assert!(m[3].is_nan());
+    }
 
     #[test]
     fn histogram_quantiles_are_within_half_a_percent() {
