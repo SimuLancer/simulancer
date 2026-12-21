@@ -19,6 +19,9 @@ pub const MAX_CARRIED: usize = 4;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Spec {
     pub entities: Vec<String>,
+    /// What one part of each type holds (12 bottles in a case), for results
+    /// per unit (#318): 1 unless the model says. Indexed like `entities`.
+    pub units: Vec<u32>,
     /// Values each part carries, at most [`MAX_ATTRIBUTES`].
     pub attributes: Vec<Attribute>,
     pub sources: Vec<Source>,
