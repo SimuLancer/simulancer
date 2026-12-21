@@ -147,6 +147,7 @@ pub fn execute(model: &Model, options: &RunOptions, out_dir: &Path) -> Result<Ru
     let (results, series): (Vec<_>, Vec<_>) = results.into_iter().unzip();
     let warmup = warmup::check(&spec, &series);
     let warnings = crate::after_run::warnings(&spec, &results, crate::duration);
+    let over_time = crate::over_time::collect(&spec, &results);
     let elapsed = started.elapsed();
 
     let measures: Vec<_> = measures::collect(&spec, &model.outputs, &results)
@@ -186,6 +187,7 @@ pub fn execute(model: &Model, options: &RunOptions, out_dir: &Path) -> Result<Ru
         line: line.as_ref(),
         uncertainty: uncertainty.as_ref(),
         warnings: &warnings,
+        over_time: over_time.as_ref(),
     };
     let mut files = vec![
         write("report.html", &|p| {

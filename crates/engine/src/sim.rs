@@ -90,9 +90,9 @@ use crate::SimTime;
 use crate::events::{Event, EventList};
 use crate::measuring::{NO_STARTS, Starts, Tracker};
 use crate::results::{
-    ConveyorResult, FleetResult, FloatAverage, Histogram, LineResult, ReplicationResult,
+    ConveyorResult, FleetResult, FloatAverage, Histogram, LineResult, Path, ReplicationResult,
     ResourceResult, ServerResult, SinkResult, SourceResult, Tally, TimeAverage, Totals, Tracked,
-    TypeResult,
+    TypeResult, VariableResult,
 };
 use crate::rng::Rng;
 use crate::spec::{
@@ -696,6 +696,11 @@ fn working_share(off_shift: f64) -> f64 {
 }
 
 /// Runs one replication. `replication` (1-based) selects the random streams.
+/// When the run ends: warm-up plus run length.
+fn run_end(spec: &Spec) -> SimTime {
+    spec.experiment.warmup + spec.experiment.run_length
+}
+
 pub fn simulate<O: Observer>(spec: &Spec, replication: u32, observer: &mut O) -> ReplicationResult {
     let mut sim = Sim::new(spec, replication, observer);
     sim.run();
@@ -871,6 +876,10 @@ struct Sim<'a, O: Observer> {
     /// The model's variables, and their averages over time.
     variables: Vec<f64>,
     variable_averages: Vec<FloatAverage>,
+    /// Each variable's path over the whole run (#318).
+    variable_paths: Vec<Path>,
+    /// Each `track` measure's path over the whole run, like `tracks`.
+    track_paths: Vec<Path>,
     /// The measures that follow a formula over time: (measure, its average).
     tracks: Vec<(usize, Tracked)>,
     /// Held queues whose condition reads the objects' state: they look
@@ -1216,6 +1225,17 @@ impl<'a, O: Observer> Sim<'a, O> {
                 .variables
                 .iter()
                 .map(|v| FloatAverage::new(v.initial))
+                .collect(),
+            variable_paths: spec
+                .variables
+                .iter()
+                .map(|v| Path::new(spec.path_bins(), run_end(spec), v.initial))
+                .collect(),
+            track_paths: spec
+                .measures
+                .iter()
+                .filter(|m| matches!(m.kind, MeasureKind::Track { .. }))
+                .map(|_| Path::new(spec.path_bins(), run_end(spec), 0.0))
                 .collect(),
             tracks: spec
                 .measures
@@ -1781,6 +1801,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 SetTarget::Variable(v) => {
                     self.variables[v] = value;
                     self.variable_averages[v].set(self.now, value);
+                    self.variable_paths[v].set(self.now, value);
                     changed = true;
                 }
             }
@@ -5200,6 +5221,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             };
             let v = value.eval(&[], 0, self.now, &self.variables, &mut self.hold_rng);
             self.tracks[k].1.set(self.now, v);
+            self.track_paths[k].set(self.now, v);
         }
     }
 
@@ -5387,15 +5409,20 @@ impl<'a, O: Observer> Sim<'a, O> {
                         .map(|c| c.parts.mean())
                         .collect::<Vec<_>>(),
                 );
-                for (i, t) in &self.tracks {
+                for ((i, t), path) in self.tracks.iter().zip(&self.track_paths) {
                     measures[*i].over_time = t.result(self.now);
+                    measures[*i].path = path.means(self.now);
                 }
                 measures
             },
             variables: self
                 .variable_averages
                 .iter()
-                .map(|v| v.result(self.now))
+                .zip(&self.variable_paths)
+                .map(|(v, path)| VariableResult {
+                    path: path.means(self.now),
+                    ..v.result(self.now)
+                })
                 .collect(),
             totals: Totals {
                 in_system: in_system as u64,

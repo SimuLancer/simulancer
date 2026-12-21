@@ -383,3 +383,46 @@ experiment:
         .replace(", input: { rule: priority, order: [a, b] }", "");
     assert_eq!(hours(&urgent_only), [0.0, 4.0, 8.0]);
 }
+
+/// A variable's and a `track` measure's path over the whole run (#318):
+/// their mean in each of 120 bins, warm-up included.
+#[test]
+fn paths_over_the_run() {
+    let yaml = r#"
+format: simulancer/0.1
+name: counter
+entities: { part: {} }
+variables: { made: 0 }
+sources:
+  door: { creates: part, interarrival: "1 min" }
+servers:
+  stamp: { process_time: "1 s", sets: { made: "made + 1" } }
+queues:
+  q: { from: door, to: stamp }
+  out: { from: stamp, to: done }
+sinks:
+  done: {}
+measures:
+  half: { track: "made / 2" }
+experiment: { replications: 1, warmup: "20 h", run_length: "100 h", seed: 1 }
+"#;
+    let spec = simulancer_model::load_str(yaml)
+        .map_err(|e| e.render("test.yaml", yaml))
+        .unwrap()
+        .spec;
+    assert_eq!(spec.path_bins(), (3600.0, 120));
+    let r = simulate(&spec, 1, &mut simulancer_engine::NoTrace);
+    // One a minute, each counted a second after it arrives: in hour i, made
+    // climbs from 60 i to 60 (i + 1), so its mean is about 60 i + 30.
+    let made = &r.variables[0].path;
+    let half = &r.measures[0].path;
+    assert_eq!((made.len(), half.len()), (120, 120));
+    for (i, (m, h)) in made.iter().zip(half).enumerate() {
+        let expected = 60.0 * i as f64 + 29.5;
+        assert!((m - expected).abs() < 1.0, "hour {i}: {m} vs {expected}");
+        assert!((h - m / 2.0).abs() < 0.5, "hour {i}: {h} vs {m}");
+    }
+    // The measured period's mean is the mean of its bins.
+    let measured: f64 = made[20..].iter().sum::<f64>() / 100.0;
+    assert!((measured - r.variables[0].mean).abs() < 1e-6 * measured);
+}

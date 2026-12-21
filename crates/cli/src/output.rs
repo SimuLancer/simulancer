@@ -85,6 +85,8 @@ pub struct Checks<'a> {
     pub uncertainty: Option<&'a crate::uncertainty::InputUncertainty>,
     /// Mistakes in the model the results show, as sentences.
     pub warnings: &'a [String],
+    /// Variables and `track` measures over the run, for the report's chart.
+    pub over_time: Option<&'a crate::over_time::OverTime>,
 }
 
 /// A self-contained HTML report: the template with the results embedded as
@@ -104,6 +106,7 @@ pub fn write_report(
         line,
         uncertainty,
         warnings,
+        over_time,
     } = *checks;
     let node = |n: Node| match n {
         Node::Source(i) => &spec.sources[i].name,
@@ -122,6 +125,7 @@ pub fn write_report(
         "run_length": e.run_length.as_secs_f64(),
         "confidence": CONFIDENCE,
         "warmup_check": warmup,
+        "over_time": over_time,
         "precision_check": precision,
         "expectations": expectations,
         "observations": observations,
@@ -248,6 +252,7 @@ pub fn write_summary(
         line,
         uncertainty,
         warnings,
+        over_time: _,
     } = *checks;
     let e = &spec.experiment;
     let file = SummaryFile {

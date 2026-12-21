@@ -204,6 +204,7 @@ impl<'a> Tracker<'a> {
                     _ => 0.0,
                 },
                 over_time: Default::default(),
+                path: Vec::new(),
             })
             .collect()
     }

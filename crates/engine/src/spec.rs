@@ -859,6 +859,23 @@ pub struct TypesAt {
 }
 
 impl Spec {
+    /// Equal bins over the whole run, warm-up included, for following a
+    /// value over time (the warm-up check, variables and `track` measures):
+    /// their width in seconds and how many. 120 bins; with shifts, days,
+    /// since the value then follows the week.
+    pub fn path_bins(&self) -> (f64, usize) {
+        const DAY: f64 = 86_400.0;
+        let e = &self.experiment;
+        let end = (e.warmup + e.run_length).as_secs_f64();
+        if self.schedules.is_empty() {
+            (end / 120.0, 120)
+        } else {
+            (DAY, (end / DAY).ceil().max(1.0) as usize)
+        }
+    }
+}
+
+impl Spec {
     /// Where a part of type `e` at `node` can go next: the type it leaves
     /// as (an assembly sends out what it makes, a split what it splits
     /// into) and the conveyors it may take, following `by_type` routes and

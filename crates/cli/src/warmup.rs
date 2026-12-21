@@ -10,8 +10,6 @@ use serde::Serialize;
 use simulancer_engine::spec::Spec;
 use simulancer_engine::{Observer, SimTime, TraceEvent};
 
-/// Bins over warm-up plus run length, without shifts.
-const BINS: usize = 120;
 /// Half-width of the moving average without shifts, in bins.
 const WINDOW: usize = 5;
 const DAY: f64 = 24.0 * 3600.0;
@@ -20,13 +18,7 @@ const MIN_WEEKS: usize = 4;
 
 /// The bins a model's check uses: their width in seconds and how many.
 fn bins(spec: &Spec) -> (f64, usize) {
-    let e = &spec.experiment;
-    let end = (e.warmup.as_micros() + e.run_length.as_micros()) as f64 / 1e6;
-    if spec.schedules.is_empty() {
-        (end / BINS as f64, BINS)
-    } else {
-        (DAY, (end / DAY).ceil().max(1.0) as usize)
-    }
+    spec.path_bins()
 }
 
 /// Counts the parts in the system and integrates the count over time.
@@ -216,7 +208,7 @@ mod tests {
     fn mser_cuts_where_the_start_up_ends() {
         let series: Vec<Vec<f64>> = (0..5)
             .map(|r| {
-                (0..BINS)
+                (0..120)
                     .map(|i| {
                         let noise = (((i * 7 + r * 13) % 11) as f64 - 5.0) * 0.1;
                         (if i < 20 { i as f64 / 2.0 } else { 10.0 }) + noise
@@ -235,7 +227,7 @@ mod tests {
     /// A count that keeps growing never settles.
     #[test]
     fn a_growing_count_never_settles() {
-        let series = vec![(0..BINS).map(|i| i as f64).collect::<Vec<_>>(); 3];
+        let series = vec![(0..120).map(|i| i as f64).collect::<Vec<_>>(); 3];
         let spec = spec(include_str!("../../../examples/two-cells.yaml"));
         assert_eq!(check(&spec, &series).unwrap().settles, Some(false));
     }
