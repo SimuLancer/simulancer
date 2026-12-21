@@ -824,6 +824,19 @@ pub struct Server {
     pub drops_off: Option<usize>,
 }
 
+impl Server {
+    /// The resources it needs or takes, each once, in the model's order.
+    pub fn resources_used(&self) -> Vec<usize> {
+        let mut used: Vec<usize> = Vec::new();
+        for &(r, _) in self.needs.iter().chain(&self.takes) {
+            if !used.contains(&r) {
+                used.push(r);
+            }
+        }
+        used
+    }
+}
+
 /// Where a server's parts pick up others, and how many each carries at most.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PickUp {

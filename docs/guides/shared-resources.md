@@ -61,6 +61,6 @@ experiment:
 ## In the results
 
 - Each resource reports *busy*: the share of its units in use (over its shifts, with a schedule).
-- Each server that needs resources reports *waiting for resources*: the share of its working time a part was ready but the units weren't there. A high value with an idle machine is the classic sign that people, not machines, are the bottleneck. With `walks`, the time a part waits for the operator to get there counts here too.
+- Each server that needs resources reports *waiting for resources*: the share of its working time a part was ready but the units weren't there. A high value with an idle machine is the classic sign that people, not machines, are the bottleneck. With `walks`, the time a part waits for the operator to get there counts here too. A server that needs two or more resources also splits it: *waiting only for* each one, and *waiting for several at once*, which add up to the whole, so an operator who's elsewhere can be told from a machine that's still busy.
 - A resource that walks also reports *walking* (the share of its units' time spent walking) and *meters walked*.
 - Try one more operator, or a different `order`, as [scenarios](../scenarios.md).

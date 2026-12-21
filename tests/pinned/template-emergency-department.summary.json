@@ -345,6 +345,42 @@
     },
     {
       "object_type": "server",
+      "object": "treatment",
+      "measure": "waiting only for nurse",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 0.016489832090925204,
+      "half_width": 0.0008352805910889103,
+      "sd": 0.0022369225057220273,
+      "min": 0.013553421133636669,
+      "max": 0.022806960111763825
+    },
+    {
+      "object_type": "server",
+      "object": "treatment",
+      "measure": "waiting only for bed",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 0.08304183360673921,
+      "half_width": 0.006613286418248927,
+      "sd": 0.01771070629868398,
+      "min": 0.049107054173317295,
+      "max": 0.12173010368055555
+    },
+    {
+      "object_type": "server",
+      "object": "treatment",
+      "measure": "waiting for several at once",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 0.03330360115316886,
+      "half_width": 0.0028795368229908823,
+      "sd": 0.007711541240299182,
+      "min": 0.019291545438693863,
+      "max": 0.053303256571374656
+    },
+    {
+      "object_type": "server",
       "object": "lab",
       "measure": "idle",
       "unit": "fraction",

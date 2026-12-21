@@ -105,6 +105,42 @@
     },
     {
       "object_type": "server",
+      "object": "load_a",
+      "measure": "waiting only for operator",
+      "unit": "fraction",
+      "n": 20,
+      "mean": 0.01826168573346561,
+      "half_width": 0.0019497207348997928,
+      "sd": 0.004165941706397882,
+      "min": 0.012253420434854497,
+      "max": 0.026734768938492064
+    },
+    {
+      "object_type": "server",
+      "object": "load_a",
+      "measure": "waiting only for machine_a",
+      "unit": "fraction",
+      "n": 20,
+      "mean": 0.3111329532547123,
+      "half_width": 0.001195644642489738,
+      "sd": 0.002554717602895671,
+      "min": 0.30696822376818783,
+      "max": 0.3149596703472222
+    },
+    {
+      "object_type": "server",
+      "object": "load_a",
+      "measure": "waiting for several at once",
+      "unit": "fraction",
+      "n": 20,
+      "mean": 0.5121946520598546,
+      "half_width": 0.002416822879434912,
+      "sd": 0.005163992488868919,
+      "min": 0.5010347762218915,
+      "max": 0.520966553125
+    },
+    {
+      "object_type": "server",
       "object": "run_a",
       "measure": "idle",
       "unit": "fraction",
@@ -234,6 +270,42 @@
       "sd": 0.0009629811732970617,
       "min": 0.8404941655076058,
       "max": 0.8440541724024471
+    },
+    {
+      "object_type": "server",
+      "object": "load_b",
+      "measure": "waiting only for operator",
+      "unit": "fraction",
+      "n": 20,
+      "mean": 0.017513896267443783,
+      "half_width": 0.0017462731946964797,
+      "sd": 0.00373123812160957,
+      "min": 0.012220064947089947,
+      "max": 0.02392283742063492
+    },
+    {
+      "object_type": "server",
+      "object": "load_b",
+      "measure": "waiting only for machine_b",
+      "unit": "fraction",
+      "n": 20,
+      "mean": 0.3111329532547123,
+      "half_width": 0.001195644642489738,
+      "sd": 0.002554717602895671,
+      "min": 0.30696822376818783,
+      "max": 0.3149596703472222
+    },
+    {
+      "object_type": "server",
+      "object": "load_b",
+      "measure": "waiting for several at once",
+      "unit": "fraction",
+      "n": 20,
+      "mean": 0.5132638412782738,
+      "half_width": 0.0021697658403208252,
+      "sd": 0.004636109082449977,
+      "min": 0.505235711129299,
+      "max": 0.52014898067791
     },
     {
       "object_type": "server",

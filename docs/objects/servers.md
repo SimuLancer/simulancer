@@ -116,6 +116,7 @@ queues:
 | *scrapped* | With `on_failure: scrap`: parts thrown away. |
 | *off shift*, *overtime per week* | With a schedule or capacity by time of day; overtime with `finish_work`. |
 | *waiting for resources* | With `needs`: the share of time a part waited in its slot for a unit. |
+| *waiting only for* each resource, *waiting for several at once* | With `needs` and `takes` naming two or more resources: *waiting for resources* split by what held the part up, one resource alone (too few units free, off shift, kept for a repair, or walking there) or several at once. The shares add up to *waiting for resources*. |
 | *changeover*, *changeovers* | With `changeover`: the share of time setting up, and how many. |
 | *preempted* | When a [queue preempts](queues.md#how-it-works) it: how many parts were taken out. |
 | *cost*, *mean power (kW)* | With `cost` or `energy`. |
