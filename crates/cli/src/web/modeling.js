@@ -3137,26 +3137,33 @@ function resourcesPanel(tree) {
 }
 
 /** Breaks the units take in turn (#315): a section closed until used. With a
- *  capacity by time of day, the breaks go in its periods instead. */
-function breaksSection(tree, r) {
-  const p = `resources.${r}.breaks`;
-  const breaks = tree.resources[r].breaks;
-  if (!breaks && typeof tree.resources[r].capacity === "object") return null;
+ *  capacity by time of day, the breaks go in its periods instead. For a
+ *  fleet (`kind` "vehicles"), each vehicle takes the break. */
+function breaksSection(tree, r, kind = "resources") {
+  const p = `${kind}.${r}.breaks`;
+  const owner = tree[kind][r];
+  const breaks = owner.breaks;
+  if (!breaks && typeof owner.capacity === "object") return null;
+  const fleet = kind === "vehicles";
+  const id = fleet ? `f-vehicle-breaks-${r}` : `f-breaks-${r}`;
+  const unit = fleet ? "vehicle" : "unit";
   const times = breaks ? [].concat(breaks.at ?? []) : [];
   const error = errorFor(`${p}.at`);
-  return section("resources", "breaks", "Breaks", { used: !!breaks, summary: breaks ? `${breaks.length} at ${times.join(", ")}` : "" },
+  return section(kind, "breaks", "Breaks", { used: !!breaks, summary: breaks ? `${breaks.length} at ${times.join(", ")}` : "" },
     el("label", { class: "check" },
       el("input", {
-        type: "checkbox", id: `f-breaks-${r}`, checked: breaks ? true : null,
+        type: "checkbox", id, checked: breaks ? true : null,
         onchange: e => setChange(p, e.target.checked ? { at: ["12:00"], length: "30 min" } : null),
-      }), say("The units take breaks in turn, one after the other")),
+      }), say(`The ${unit}s take breaks in turn, one after the other`)),
     breaks ? el("div", { class: `field${isChanged(`${p}.at`) ? " changed" : ""}${error ? " error" : ""}` },
-      el("label", { for: `f-breaks-${r}-at` }, "From (times of day, comma-separated)"),
-      el("input", { id: `f-breaks-${r}-at`, value: times.join(", "),
+      el("label", { for: `${id}-at` }, "From (times of day, comma-separated)"),
+      el("input", { id: `${id}-at`, value: times.join(", "),
         onchange: e => setChange(`${p}.at`, e.target.value.split(",").map(x => x.trim()).filter(Boolean)) }),
       error ? el("div", { class: "message" }, error.message) : null) : null,
-    breaks ? field("Each unit's break", `${p}.length`) : null,
-    breaks ? el("p", { class: "hint", style: "margin: 0" }, say("From each time, the first unit goes, then the next when it's back, so the others stay on duty whatever the headcount. A unit busy when its turn comes finishes its part first.")) : null);
+    breaks ? field(`Each ${unit}'s break`, `${p}.length`) : null,
+    breaks ? el("p", { class: "hint", style: "margin: 0" }, say(fleet
+      ? "From each time, the first vehicle goes, then the next when it's back, so the others keep driving whatever the fleet's size. A vehicle on a trip when its turn comes finishes the trip first."
+      : "From each time, the first unit goes, then the next when it's back, so the others stay on duty whatever the headcount. A unit busy when its turn comes finishes its part first.")) : null);
 }
 
 /** Units that walk between the servers that need them (#189): a section closed until used. */
@@ -3337,6 +3344,7 @@ function fleetSections(tree, f) {
       summary: joined(fleet.schedule, failureCount && `${failureCount} failure${failureCount === 1 ? "" : "s"}`) },
       scheduleField(tree, `vehicles.${f}.schedule`, "Works"),
       failures(tree, `vehicles.${f}`, false)),
+    breaksSection(tree, f, "vehicles"),
   ];
 }
 

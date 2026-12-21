@@ -828,9 +828,14 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             schedule,
             fleet_failures,
         ) {
+            let count = f.count.value.max(1);
+            let breaks = f
+                .breaks
+                .as_ref()
+                .and_then(|br| b.breaks("vehicles", name, count, br));
             vehicles.push(Fleet {
                 name: name.value.clone(),
-                count: f.count.value.max(1),
+                count,
                 speed,
                 empty_speed,
                 park_at,
@@ -841,6 +846,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                 waits,
                 schedule,
                 failures,
+                breaks,
             });
         }
     }
@@ -1026,7 +1032,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                     ),
                 );
             } else if capacity > 0 {
-                capacity_by_time = b.breaks(name, capacity, breaks);
+                capacity_by_time = b.breaks("resource", name, capacity, breaks);
             }
         }
         let mut order = Vec::new();
@@ -3317,6 +3323,7 @@ impl Builder<'_> {
     /// break are on duty. Worked out as a capacity by time of day.
     fn breaks(
         &mut self,
+        what: &str,
         name: &Spanned<String>,
         capacity: u32,
         raw: &Spanned<raw::RawBreaks>,
@@ -3330,7 +3337,7 @@ impl Builder<'_> {
             self.error(
                 &raw.value.length,
                 format!(
-                    "resource `{}`: {capacity} breaks of this length in turn last more than a day",
+                    "{what} `{}`: {capacity} breaks of this length in turn last more than a day",
                     name.value
                 ),
             );
@@ -3341,7 +3348,7 @@ impl Builder<'_> {
             self.error(
                 at,
                 format!(
-                    "resource `{}`: `at` lists at least one time of day",
+                    "{what} `{}`: `at` lists at least one time of day",
                     name.value
                 ),
             );

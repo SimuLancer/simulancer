@@ -926,10 +926,18 @@ b.js("[...document.querySelectorAll('#properties button')].find(x => x.textConte
 b.wait("return document.getElementById('f-vehicles-forklifts-failures-0-counts') !== null", 10)
 check(b.js("return [...document.getElementById('f-vehicles-forklifts-failures-0-counts').options].map(o => o.value)") == ["busy_time", "clock_time"], "vehicles' failures count time")
 b.wait("return document.querySelector('.field.error') === null && !document.querySelector('.status:not(.ok)')", 10)
+# Breaks taken in turn, one forklift after the other (#315).
+check(b.js(f"return {section('breaks')}.open") is False, "Breaks starts closed")
+b.js(f"{section('breaks')}.open = true")
+b.js("document.getElementById('f-vehicle-breaks-forklifts').click()")
+b.wait("return document.getElementById('f-vehicle-breaks-forklifts-at')?.value === '12:00'", 10)
+set_value("f-vehicle-breaks-forklifts-at", "10:00, 15:00")
+b.wait(f"return {section('breaks')}.querySelector('summary').textContent === 'Breaks · 30 min at 10:00, 15:00'", 10)
+b.wait("return document.querySelector('.field.error') === null && !document.querySelector('.status:not(.ok)')", 10)
 b.js("document.getElementById('f-vehicles-forklifts-home').scrollIntoView({block: 'start'})")
 time.sleep(0.2)
 b.screenshot(f"{out}/32-vehicle-load.png")
-for _ in range(3):
+for _ in range(5):
     b.js("document.getElementById('undo').click()")
 b.wait("return document.getElementById('f-vehicles-forklifts-waits') === null", 10)
 click_obj("break_pallet")

@@ -83,6 +83,7 @@ Use them when parts are carried, not conveyed, and the carriers can be the bottl
 | `carries` | 1 to 1000 | 1 | Parts one vehicle takes a trip. |
 | `waits` | a time ≥ 0 | `0 s` | The longest a vehicle that isn't full waits for more parts. With `carries: 1` a vehicle is full at once, so it doesn't apply (allowed, for a decision on `carries` that goes down to 1). |
 | `schedule` | a [schedule](schedules.md) | always on | When the fleet works. |
+| `breaks` | `at` (times of day) and `length` | none | Breaks the vehicles take in turn: `breaks: { at: ["12:00"], length: "30 min" }`. See below. |
 | `failures` | a list | none | Breakdowns and charging, as on [servers](../objects/servers.md#failures): `name`, `uptime`, `downtime`, and `counts: busy_time` (the default) or `clock_time`. Never `parts`. |
 | `cost` | `per_hour`, `busy_per_hour` | none | Each vehicle's rate per hour on shift, and on top per hour busy. See [Costs](../models.md#costs). |
 | `energy` | `working`, `idle`, `failed`, `off` | none | Each vehicle's power in each state, in kW. See [Energy](../models.md#energy). |
@@ -111,6 +112,7 @@ A transport's name shares one namespace with sources, servers, conveyors, queues
     - A vehicle on a trip finishes it, then waits where it is for the next shift.
     - One waiting to fill up leaves with what it has.
     - With `finish_work` on the schedule, the fleet also carries the parts that were already waiting when the shift ended, then stops.
+- **Breaks taken in turn** (`breaks: { at: ["10:00", "15:00"], length: "15 min" }`): from each time, the first vehicle goes on break, then the next when it's back, until every vehicle has had one, as a [resource's breaks](resources.md) do. With 3 forklifts, one is away from 10:00 to 10:45 and two keep driving, whatever the fleet's size, so `count` can still be a [decision](../scenarios.md). No more vehicles than those on duty are sent out; a vehicle on a trip when its turn comes finishes the trip first. A break counts in *off shift*, and isn't charged at `per_hour`. On the Modeling page, the fleet's *Breaks* section.
 - **Failures:** each vehicle has its own clocks. `busy_time` counts driving, loading, waiting to fill up and unloading. A vehicle never fails with a load: when its time comes during a trip, it delivers first, then goes down. Off shift, its clocks pause. `on_failure` doesn't apply.
 
 ## Results
@@ -125,7 +127,7 @@ A transport's name shares one namespace with sources, servers, conveyors, queues
 | Fleet | *trips* | Trips made. |
 | Fleet | *parts per trip* | With `carries` above 1. |
 | Fleet | *failed*, *failures* | With `failures`: share of the time on shift down, and how many. |
-| Fleet | *off shift* | With a `schedule`. |
+| Fleet | *off shift* | With a `schedule` or `breaks`: the share of the vehicles' time off duty. |
 | Fleet | *cost*, *mean power (kW)* | With `cost` or `energy`. |
 
 The event log has `vehicle_trip`, `loaded`, `vehicle_failed` and `vehicle_repaired`; see [Results](../results.md).

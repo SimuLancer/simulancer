@@ -852,7 +852,7 @@ fn collect_selected(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult
                     r.vehicles[i].failures as f64
                 });
             }
-            if f.schedule.is_some() {
+            if f.schedule.is_some() || f.breaks.is_some() {
                 add("vehicles", &f.name, "off shift", Unit::Fraction, &|r| {
                     r.vehicles[i].off_shift
                 });

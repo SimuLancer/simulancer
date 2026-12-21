@@ -27,6 +27,10 @@ pub(crate) enum Event {
     ResourceCapacity {
         resource: usize,
     },
+    /// A fleet's vehicles on duty change, for its breaks (#315).
+    FleetCapacity {
+        fleet: usize,
+    },
     /// The head part of a conveyor reaches the end. Stale if `generation`
     /// no longer matches the conveyor's (its head changed).
     ReachEnd {
