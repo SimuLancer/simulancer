@@ -161,7 +161,7 @@ See [Stock and restocking](../guides/restocking.md) for a complete model and how
 | Result | |
 |---|---|
 | *blocked* | With `when_blocked: wait`: the share of time the source waited for room. |
-| *held back* | With `when_blocked: wait`, for a time between arrivals or `arrivals_per_hour`: the parts that would have arrived while it waited (and was on shift), at its rate, over the time measured. An expected number, worked out from the rate rather than drawn, so the model's randomness doesn't change; it says how much demand the full connection turned away without anyone leaving. A source that stands for an endless supply (wheels fed as fast as the line takes them) is blocked by design, so its count is large and means nothing. |
+| *held back* | With `when_blocked: wait`, for a time between arrivals or `arrivals_per_hour`: the parts that would have arrived while it waited (and was on shift), at its rate (times each day's `day_factor`), over the time measured. An expected number, worked out from the rate rather than drawn, so the model's randomness doesn't change; it says how much demand the full connection turned away without anyone leaving. A source that stands for an endless supply (wheels fed as fast as the line takes them) is blocked by design, so its count is large and means nothing. |
 | *lost* | With `when_blocked: drop`: the share of parts dropped. |
 | *orders placed*, *on order* | When restocking: how many orders, and the mean parts ordered and not yet delivered. The queue reports *empty*, the share of time it was out of stock. |
 | *cost* | With `cost`. |
