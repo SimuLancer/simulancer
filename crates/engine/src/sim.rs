@@ -266,6 +266,10 @@ struct ServerState {
     sets_rng: Rng,
     /// Waiting in the resource queue: a part is ready, units aren't.
     waiting_for_resources: bool,
+    /// Per resource it needs or takes (#318): waiting for its units alone
+    /// (short, or walking there), and for several at once.
+    waiting_on: Vec<(usize, TimeAverage)>,
+    waiting_on_several: TimeAverage,
     /// The batch or kit being collected.
     staging: Vec<Part>,
     /// When the batch being collected got its first part.
@@ -970,6 +974,12 @@ impl<'a, O: Observer> Sim<'a, O> {
                     split_rng: stream(format!("server/{}/split", s.name)),
                     sets_rng: stream(format!("server/{}/sets", s.name)),
                     waiting_for_resources: false,
+                    waiting_on: s
+                        .resources_used()
+                        .into_iter()
+                        .map(|r| (r, TimeAverage::default()))
+                        .collect(),
+                    waiting_on_several: TimeAverage::default(),
                     staging: Vec::new(),
                     staged_at: None,
                     kit_group: None,
@@ -4047,6 +4057,16 @@ impl<'a, O: Observer> Sim<'a, O> {
     /// each part it starts (a whole batch).
     fn resources_available(&self, server: usize) -> bool {
         let s = &self.spec.servers[server];
+        s.needs
+            .iter()
+            .chain(&s.takes)
+            .all(|&(r, _)| !self.short_of(server, r))
+    }
+
+    /// Whether resource `r` lacks the units a start at `server` needs of it:
+    /// off shift, kept for a waiting repair, or too few free.
+    fn short_of(&self, server: usize, r: usize) -> bool {
+        let s = &self.spec.servers[server];
         let per_start = if let ServerKind::Batch(n) = s.kind {
             // The batch about to start: a partial one, after its longest wait, takes less.
             match self.servers[server].staging.len() {
@@ -4056,25 +4076,19 @@ impl<'a, O: Observer> Sim<'a, O> {
         } else {
             1
         };
-        let units = |r: usize| -> u32 {
-            let needs: u32 = s.needs.iter().filter(|x| x.0 == r).map(|x| x.1).sum();
-            let takes: u32 = s.takes.iter().filter(|x| x.0 == r).map(|x| x.1).sum();
-            needs + takes * per_start
-        };
+        let needs: u32 = s.needs.iter().filter(|x| x.0 == r).map(|x| x.1).sum();
+        let takes: u32 = s.takes.iter().filter(|x| x.0 == r).map(|x| x.1).sum();
+        let units = needs + takes * per_start;
         // A repair waiting for a resource goes first: parts don't take it meanwhile.
-        let repair_waits = |r: usize| {
-            self.repair_queue.iter().any(|&(server, mode)| {
-                self.spec.servers[server].failures[mode]
-                    .needs
-                    .iter()
-                    .any(|&(x, _)| x == r)
-            })
-        };
-        s.needs.iter().chain(&s.takes).all(|&(r, _)| {
-            !self.resources[r].off_shift
-                && !repair_waits(r)
-                && self.resources[r].in_use + units(r) <= self.resources[r].capacity
-        })
+        let repair_waits = self.repair_queue.iter().any(|&(server, mode)| {
+            self.spec.servers[server].failures[mode]
+                .needs
+                .iter()
+                .any(|&(x, _)| x == r)
+        });
+        self.resources[r].off_shift
+            || repair_waits
+            || self.resources[r].in_use + units > self.resources[r].capacity
     }
 
     /// A part starting at `server` takes the units in its `takes`, and carries them.
@@ -4956,6 +4970,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 .set(now, u64::from(l.waiting_since.is_some() && !off));
             l.on.set(now, u64::from(!off));
         }
+        self.sample_waiting_on();
         self.sample_tracks();
         for f in &mut self.fleets {
             let count =
@@ -4989,6 +5004,51 @@ impl<'a, O: Observer> Sim<'a, O> {
             };
             r.overtime_units
                 .set(now, if r.closing { u64::from(on_duty) } else { 0 });
+        }
+    }
+
+    /// Each server's waiting for each resource it uses (#318): for one alone,
+    /// or for several at once. Every time, not only when marked: another
+    /// server taking units can make one short without touching this one.
+    /// Cheap for a server not waiting.
+    fn sample_waiting_on(&mut self) {
+        let now = self.now;
+        for server in 0..self.servers.len() {
+            let s = &self.servers[server];
+            if s.waiting_on.is_empty() {
+                continue;
+            }
+            let walking = s.is_up() && self.walkers[server].iter().any(|w| !w.is_empty());
+            if !s.waiting_for_resources
+                && !walking
+                && s.waiting_on_several.current() == 0
+                && s.waiting_on.iter().all(|(_, w)| w.current() == 0)
+            {
+                continue;
+            }
+            // The resources holding it up: short, or walking there.
+            let holds = |k: usize| {
+                let r = s.waiting_on[k].0;
+                let walks_here = walking
+                    && self.walkers[server]
+                        .iter()
+                        .flatten()
+                        .any(|&(x, i)| x == r && self.resources[r].units[i].until > now);
+                walks_here || (s.waiting_for_resources && self.short_of(server, r))
+            };
+            let mut count = 0;
+            let mut alone = None;
+            for k in 0..s.waiting_on.len() {
+                if holds(k) {
+                    count += 1;
+                    alone = Some(k);
+                }
+            }
+            let s = &mut self.servers[server];
+            for (k, (_, w)) in s.waiting_on.iter_mut().enumerate() {
+                w.set(now, u64::from(count == 1 && alone == Some(k)));
+            }
+            s.waiting_on_several.set(now, u64::from(count > 1));
         }
     }
 
@@ -5057,6 +5117,10 @@ impl<'a, O: Observer> Sim<'a, O> {
             s.blocked.reset(now);
             s.failed.reset(now);
             s.waiting.reset(now);
+            for (_, w) in &mut s.waiting_on {
+                w.reset(now);
+            }
+            s.waiting_on_several.reset(now);
             s.off.reset(now);
             s.overtime.reset(now);
             s.overtime_units.reset(now);
@@ -5196,6 +5260,12 @@ impl<'a, O: Observer> Sim<'a, O> {
                         scrapped: s.scrapped,
                         mean_stop: (s.stops.count > 0).then(|| s.stops.mean()),
                         waiting_for_resources: s.waiting.mean() / on,
+                        waiting_for: s
+                            .waiting_on
+                            .iter()
+                            .map(|(r, w)| (*r, w.mean() / on))
+                            .collect(),
+                        waiting_for_several: s.waiting_on_several.mean() / on,
                         overtime: s.overtime.mean(),
                         overtime_on_duty: s.overtime_units.mean() / capacity,
                         changeovers: s.changeovers,

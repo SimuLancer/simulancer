@@ -243,3 +243,90 @@ experiment: { replications: 1, run_length: "60 d", seed: 7 }
         tech.off_shift
     );
 }
+
+/// Waiting split by resource (#318). `job` needs a fitter (on 08:00-16:00)
+/// and a welder (on 12:00-20:00), and always has a part waiting: it works
+/// only from 12:00 to 16:00. The rest of the day it waits for both
+/// (20:00-08:00, 12 h), for the welder alone (08:00-12:00) or for the
+/// fitter alone (16:00-20:00).
+#[test]
+fn waiting_split_by_resource() {
+    let s = spec(
+        r#"
+format: simulancer/0.1
+name: split
+entities: { part: {} }
+schedules:
+  early: { shifts: ["08:00-16:00"] }
+  late: { shifts: ["12:00-20:00"] }
+resources:
+  fitter: { capacity: 1, schedule: early }
+  welder: { capacity: 1, schedule: late }
+sources:
+  stock: { creates: part, interarrival: "10 s" }
+servers:
+  job: { process_time: "1 min", needs: { fitter: 1, welder: 1 } }
+queues:
+  line: { from: stock, to: job, capacity: 5 }
+  out: { from: job, to: done }
+sinks:
+  done: {}
+experiment: { replications: 1, warmup: "1 d", run_length: "20 d", seed: 7 }
+"#,
+    );
+    let r = run(&s);
+    let job = &r.servers[0];
+    let (fitter, welder) = (job.waiting_for[0], job.waiting_for[1]);
+    assert_eq!((fitter.0, welder.0), (0, 1));
+    // A minute's part may run past a shift's end: a minute a day at most.
+    let close = |share: f64, hours: f64| (share - hours / 24.0).abs() < 2.0 / 1440.0;
+    assert!(close(fitter.1, 4.0), "only the fitter {}", fitter.1);
+    assert!(close(welder.1, 4.0), "only the welder {}", welder.1);
+    assert!(
+        close(job.waiting_for_several, 12.0),
+        "both {}",
+        job.waiting_for_several
+    );
+    let parts = fitter.1 + welder.1 + job.waiting_for_several;
+    assert!(
+        (parts - job.waiting_for_resources).abs() < 1e-9,
+        "{parts} vs {}",
+        job.waiting_for_resources
+    );
+}
+
+/// A unit walking to a server holds it up for that resource alone.
+#[test]
+fn walking_counts_for_the_resource_that_walks() {
+    let s = spec(
+        r#"
+format: simulancer/0.1
+name: walk_split
+entities: { part: {} }
+resources:
+  operator: { capacity: 1, walks: { speed: "1 m/s", home: a, distances: { a: { b: "30 m" } } } }
+  tool: { capacity: 1 }
+sources:
+  stock: { creates: part, interarrival: "10 min", when_blocked: drop }
+servers:
+  a: { process_time: "1 min", needs: { operator: 1 } }
+  b: { process_time: "1 min", needs: { operator: 1, tool: 1 } }
+queues:
+  q1: { from: stock, to: a }
+  q2: { from: a, to: b }
+  q3: { from: b, to: done }
+sinks:
+  done: {}
+experiment: { replications: 1, run_length: "100 h", seed: 3 }
+"#,
+    );
+    let b = &run(&s).servers[1];
+    // Each 10 minutes, the part waits 30 s at b for the operator to walk there.
+    assert!(
+        (b.waiting_for[0].1 - 30.0 / 600.0).abs() < 1e-3,
+        "{:?}",
+        b.waiting_for
+    );
+    assert_eq!(b.waiting_for[1].1, 0.0);
+    assert_eq!(b.waiting_for_several, 0.0);
+}

@@ -531,6 +531,26 @@ fn collect_selected(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult
                     Unit::Fraction,
                     &|r| r.servers[i].waiting_for_resources,
                 );
+                // Split by resource when it uses several (#318).
+                let used = s.resources_used();
+                if used.len() > 1 {
+                    for (k, &r) in used.iter().enumerate() {
+                        add(
+                            "server",
+                            &s.name,
+                            &format!("waiting only for {}", spec.resources[r].name),
+                            Unit::Fraction,
+                            &|x| x.servers[i].waiting_for[k].1,
+                        );
+                    }
+                    add(
+                        "server",
+                        &s.name,
+                        "waiting for several at once",
+                        Unit::Fraction,
+                        &|x| x.servers[i].waiting_for_several,
+                    );
+                }
             }
             if s.changeover.is_some() {
                 add("server", &s.name, "changeover", Unit::Fraction, &|r| {

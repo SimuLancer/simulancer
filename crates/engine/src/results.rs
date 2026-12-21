@@ -69,6 +69,13 @@ pub struct ServerResult {
     /// Share of working time a part was ready but resource units weren't
     /// (part of `idle`).
     pub waiting_for_resources: f64,
+    /// Per resource it needs or takes, in the order the model gives them
+    /// (`Server::resources_used`): the resource and the share of working
+    /// time a part waited for its units alone (short, or walking there).
+    pub waiting_for: Vec<(usize, f64)>,
+    /// The share of working time a part waited for several resources at
+    /// once. With `waiting_for`, it adds up to `waiting_for_resources`.
+    pub waiting_for_several: f64,
     /// Share of all time worked after a shift ended, finishing the work in
     /// hand (`finish_work`).
     pub overtime: f64,
