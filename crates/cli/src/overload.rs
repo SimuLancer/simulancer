@@ -72,7 +72,14 @@ fn source_rate(spec: &Spec, i: usize) -> Option<f64> {
             let mean = d.mean();
             (mean > 0.0).then(|| 3600.0 / mean)?
         }
-        Arrivals::Profile { periods, weekly } => {
+        // A factor by day changes the rate from day to day: no one figure.
+        Arrivals::Profile {
+            day_factor: Some(_),
+            ..
+        } => return None,
+        Arrivals::Profile {
+            periods, weekly, ..
+        } => {
             let hours = if *weekly { 7.0 * 24.0 } else { 24.0 };
             periods.iter().map(|(a, b, r)| (b - a) * r).sum::<f64>() / hours
         }

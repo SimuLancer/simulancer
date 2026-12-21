@@ -85,16 +85,20 @@ sum        = product, {("+" | "-"), product} ;
 product    = unary, {("*" | "/"), unary} ;
 unary      = "-", unary | atom ;
 atom       = "(", formula, ")" | number, [" ", time-unit] | time-of-day
-           | "now" | "time_of_day" | "weekday" | day | attribute | variable | lookup
+           | "now" | "time_of_day" | "weekday" | day | date
+           | attribute | variable | lookup
            | state | distribution | function ;
 state      = object, ".", ("parts" | "busy" | "free" | "capacity" | "down") ;
 time-of-day = hh, ":", mm ;                 (* 00:00 to 24:00, a time *)
 day        = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun" ;
+date       = "day_of_month" | "month" | "days_in_month" ;  (* with experiment.starts_on *)
 function   = ("if" | "min" | "max" | "floor" | "mod"), "(", formula, {",", formula}, ")" ;
 lookup     = table, ".", column ;
 ```
 
 `now` is the time since the run started, and the run starts on a Monday at 00:00, as [schedules](definitions/schedules.md) do. `time_of_day` is the time since midnight (`mod(now, 1 d)`), so `time_of_day >= 08:00 and time_of_day < 20:00` holds from 8 in the morning to 8 at night on every day of a run. `weekday` is the day of the week as a plain number, 1 for Monday to 7 for Sunday; `mon` ... `sun` are those numbers, so `weekday == sat` and `weekday >= sat` read as they say. A time of day like `08:30` is a time (8.5 h).
+
+When the run has a date (`experiment: { starts_on: 2027-03-01 }`, a Monday), formulas also read the date at `now`: `day_of_month` (1 to 31), `month` (1 for January to 12) and `days_in_month` (28 to 31), so `day_of_month > days_in_month - 3` holds on the last three days of each month. Without a date they're refused. The date counts from the start of the run, warm-up included.
 
 The functions: `if(condition, a, b)` is `a` where the condition holds and `b` otherwise (`a` and `b` of the same kind; only the one it picks is worked out, or draws); `min(a, b)` and `max(a, b)` of two times or two numbers; `floor(x)`, the whole number at or below a plain number (`floor(now / 1 d)` is the day of the run, from 0); `mod(a, b)`, the remainder after dividing by `b`, of two times or two numbers.
 
@@ -119,7 +123,7 @@ A variable is always a plain number. A held queue's `until` reads what a route's
 | `tables` | no | `name: { file, key }`, optional `by` (a plain-number attribute) and `units` (`column: s \| min \| h \| d`): values read from a CSV data file |
 | `sources` | yes | at least one |
 | `servers`, `conveyors`, `queues`, `transports`, `vehicles`, `lines`, `sinks`, `resources`, `schedules` | no | maps of name → object |
-| `experiment` | yes | `replications` (≥ 1), `run_length` (> 0); optional `seed` (1 if left out), `warmup`, `precision`, `input_uncertainty` (`{ resamples }`, 2 to 200) |
+| `experiment` | yes | `replications` (≥ 1), `run_length` (> 0); optional `seed` (1 if left out), `warmup`, `precision`, `input_uncertainty` (`{ resamples }`, 2 to 200), `starts_on` (the run's first date, a Monday: `2027-03-01`, for formulas that read the date) |
 | `energy_price` | no | what a kWh costs, a number of zero or more |
 | `outputs` | no | `event_log`, `summary`, `throughput_per` |
 | `measures` | no | the model's own measures: `name: { from, to }`, `{ count }`, `{ level }`, `{ record, at }` or `{ track }`, optional `of` and `when` (not with `level` or `track`); at most 8 with `from` and `to` |

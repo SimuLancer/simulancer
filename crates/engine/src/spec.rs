@@ -215,6 +215,12 @@ pub enum Expr {
     Reading(usize),
     /// The simulation clock, in seconds.
     Now,
+    /// Something of the date at the clock, for a run with a first date
+    /// (#316): `first_day` is that date in days from 1970-01-01.
+    Calendar {
+        field: CalendarField,
+        first_day: i64,
+    },
     /// A random draw of times (in seconds) or of plain numbers.
     Draw {
         distribution: Distribution,
@@ -237,6 +243,64 @@ pub enum Expr {
     /// the side it picks is evaluated (or draws).
     If(Box<Expr>, Box<Expr>, Box<Expr>),
     Binary(BinaryOp, Box<Expr>, Box<Expr>),
+}
+
+/// What [`Expr::Calendar`] reads of the date.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CalendarField {
+    /// 1 to 31.
+    DayOfMonth,
+    /// 1 for January to 12.
+    Month,
+    /// 28 to 31: how many days the month has.
+    DaysInMonth,
+}
+
+impl CalendarField {
+    /// This field of the date `days` from 1970-01-01.
+    pub fn of(self, days: i64) -> f64 {
+        let (year, month, day) = civil_from_days(days);
+        match self {
+            CalendarField::DayOfMonth => f64::from(day),
+            CalendarField::Month => f64::from(month),
+            CalendarField::DaysInMonth => f64::from(days_in_month(year, month)),
+        }
+    }
+}
+
+/// The year, month (1-12) and day (1-31) `days` from 1970-01-01, in the
+/// proleptic Gregorian calendar (Howard Hinnant's `civil_from_days`).
+pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    (year, month, day)
+}
+
+/// Days from 1970-01-01 to this date (`days_from_civil`).
+pub fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let m = i64::from(month);
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + i64::from(day) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+pub fn days_in_month(year: i64, month: u32) -> u32 {
+    match month {
+        4 | 6 | 9 | 11 => 30,
+        2 if (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 => 29,
+        2 => 28,
+        _ => 31,
+    }
 }
 
 /// How a table finds a part's row.
@@ -290,6 +354,9 @@ impl Expr {
             Expr::Attribute(i) => attributes[*i],
             Expr::Variable(i) | Expr::Reading(i) => variables[*i],
             Expr::Now => now.as_secs_f64(),
+            Expr::Calendar { field, first_day } => {
+                field.of(first_day + (now.as_secs_f64() / 86_400.0).floor() as i64)
+            }
             Expr::Draw { distribution, .. } => rng.sample(distribution),
             Expr::IsType(e) => truth(entity == *e),
             Expr::Lookup { key, values, .. } => match key {
@@ -617,9 +684,13 @@ pub enum Arrivals {
     /// #316): a Poisson process with this rate. Periods are (start, end,
     /// parts per second), in seconds from midnight (from Monday's midnight
     /// when weekly), sorted and not overlapping; the rate is zero outside them.
+    ///
+    /// `day_factor` multiplies the rate all day: a formula of the date and
+    /// the variables' starting values, worked out at each midnight (#316).
     Profile {
         periods: Vec<(f64, f64, f64)>,
         weekly: bool,
+        day_factor: Option<Expr>,
     },
     /// Arrival times replayed from data, in seconds from the start of the
     /// run (warm-up included), sorted. Every replication sees the same
@@ -905,6 +976,7 @@ impl Expr {
             | Expr::Variable(_)
             | Expr::Reading(_)
             | Expr::Now
+            | Expr::Calendar { .. }
             | Expr::Draw { .. }
             | Expr::IsType(_)
             | Expr::Lookup { .. } => Vec::new(),
@@ -1525,5 +1597,32 @@ impl Distribution {
                     .sum()
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod calendar_tests {
+    use super::*;
+
+    #[test]
+    fn dates_and_days_agree() {
+        assert_eq!(days_from_civil(1970, 1, 1), 0);
+        assert_eq!(civil_from_days(0), (1970, 1, 1));
+        // Every day from 1900 to 2100 goes there and back.
+        let start = days_from_civil(1900, 1, 1);
+        for d in start..start + 200 * 366 {
+            let (y, m, day) = civil_from_days(d);
+            assert_eq!(days_from_civil(y, m, day), d);
+            assert!(day <= days_in_month(y, m));
+        }
+        assert_eq!(civil_from_days(days_from_civil(2028, 2, 29)), (2028, 2, 29));
+        assert_eq!(days_in_month(2100, 2), 28);
+        assert_eq!(days_in_month(2000, 2), 29);
+        let first = days_from_civil(2027, 3, 1);
+        let at = |days: i64| first + days;
+        assert_eq!(CalendarField::DayOfMonth.of(at(30)), 31.0);
+        assert_eq!(CalendarField::DayOfMonth.of(at(31)), 1.0);
+        assert_eq!(CalendarField::Month.of(at(31)), 4.0);
+        assert_eq!(CalendarField::DaysInMonth.of(at(31)), 30.0);
     }
 }

@@ -190,6 +190,9 @@ pub struct RawSource {
     /// Arrivals per hour by time of day: `"12:00-14:00": 70`; or from a
     /// file, by weekday: `{ file, periods, column | days }` (#316).
     pub arrivals_per_hour: Option<Spanned<OrderedMap<Spanned<RawRate>>>>,
+    /// Multiplies `arrivals_per_hour` all day: a formula of the date
+    /// (`"if(day_of_month <= 5, 1.4, 1)"`), worked out at each midnight (#316).
+    pub day_factor: Option<Spanned<Scalar>>,
     /// Parts per arrival: `20`, or `{ min: 20, max: 30 }`.
     pub group: Option<Spanned<RawCount>>,
     /// Arrival times replayed from a data file.
@@ -1049,6 +1052,9 @@ pub struct RawExperiment {
     pub replications: Spanned<u32>,
     pub warmup: Option<Spanned<Scalar>>,
     pub run_length: Spanned<Scalar>,
+    /// The date the run starts on (warm-up included), a Monday: `2027-03-01`.
+    /// Formulas then read `day_of_month`, `month` and `days_in_month` (#316).
+    pub starts_on: Option<Spanned<String>>,
     /// Optional: a model without one uses [`DEFAULT_SEED`], so its results
     /// still repeat.
     #[serde(default = "default_seed")]

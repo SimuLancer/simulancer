@@ -3,7 +3,8 @@
 //!
 //! Deliberately small: numbers and times (with units, or a time of day like
 //! `08:30`), attribute names, `now`, `time_of_day`, `weekday` (1 for Monday
-//! to 7, or `mon` ... `sun`), distributions (a random draw), `+ - * /`,
+//! to 7, or `mon` ... `sun`), the date's `day_of_month`, `month` and
+//! `days_in_month` (with `experiment.starts_on`), distributions (a random draw), `+ - * /`,
 //! comparisons, `and`, `or`, `not`, `type == <part type>`, and the functions
 //! `if`, `min`, `max`, `floor` and `mod`. Units are checked: a time can't be
 //! added to a plain number. Plain numbers are always plain numbers here; the
@@ -12,7 +13,7 @@
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use simulancer_engine::spec::{BinaryOp, Expr, LookupKey, Place, Reading};
+use simulancer_engine::spec::{BinaryOp, CalendarField, Expr, LookupKey, Place, Reading};
 
 use crate::expr::{is_distribution, parse_number_distribution, parse_time_distribution};
 use crate::units::{DefaultUnits, Dimension, parse_quantity};
@@ -52,6 +53,9 @@ pub struct Names<'a> {
     /// What the model's formulas read of the objects' state, in the order
     /// first read: `Expr::Reading(variables.len() + i)` is the `i`th.
     pub readings: &'a RefCell<Vec<Reading>>,
+    /// The run's first date, in days from 1970-01-01 (`experiment.starts_on`),
+    /// for `day_of_month`, `month` and `days_in_month`.
+    pub first_day: Option<i64>,
 }
 
 /// An object whose state formulas read.
@@ -120,7 +124,24 @@ pub struct Table {
 
 const TIME_UNITS: &[&str] = &["ms", "s", "min", "h", "d"];
 const LENGTH_UNITS: &[&str] = &["mm", "cm", "m", "km"];
-const WORDS: &[&str] = &["now", "type", "and", "or", "not", "time_of_day", "weekday"];
+const WORDS: &[&str] = &[
+    "now",
+    "type",
+    "and",
+    "or",
+    "not",
+    "time_of_day",
+    "weekday",
+    "day_of_month",
+    "month",
+    "days_in_month",
+];
+/// What formulas read of the date: they need `experiment.starts_on`.
+const DATE_WORDS: &[(&str, CalendarField)] = &[
+    ("day_of_month", CalendarField::DayOfMonth),
+    ("month", CalendarField::Month),
+    ("days_in_month", CalendarField::DaysInMonth),
+];
 /// Functions, written `name(a, b)`. (`min` is also a unit.)
 const FUNCTIONS: &[&str] = &["if", "min", "max", "floor", "mod"];
 /// The days of the week, as `weekday` gives them: Monday is 1. Time 0 is
@@ -495,6 +516,15 @@ impl Parser<'_> {
                 Box::new(Expr::Value(1.0)),
             );
             return Ok((weekday, Kind::Number));
+        }
+        if let Some(&(_, field)) = DATE_WORDS.iter().find(|(w, _)| *w == word) {
+            let Some(first_day) = self.names.first_day else {
+                return Err(format!(
+                    "`{word}` in `{}` needs a date for the run to start on: `experiment: {{ starts_on: 2027-03-01 }}` (a Monday)",
+                    self.whole()
+                ));
+            };
+            return Ok((Expr::Calendar { field, first_day }, Kind::Number));
         }
         if let Some(i) = DAYS.iter().position(|d| *d == word) {
             return Ok((Expr::Value(i as f64 + 1.0), Kind::Number));
@@ -901,6 +931,7 @@ mod tests {
             tables: &[],
             objects: OBJECTS,
             readings: &readings,
+            first_day: None,
         })
     }
 
@@ -1078,8 +1109,37 @@ mod tests {
     }
 
     #[test]
+    fn the_date() {
+        let err = error("day_of_month <= 5");
+        assert!(err.contains("needs a date for the run"), "{err}");
+        let readings = RefCell::new(Vec::new());
+        // 2027-03-01, a Monday.
+        let first = simulancer_engine::spec::days_from_civil(2027, 3, 1);
+        let names = Names {
+            attributes: ATTRIBUTES,
+            entities: &[],
+            variables: &[],
+            tables: &[],
+            objects: &[],
+            readings: &readings,
+            first_day: Some(first),
+        };
+        let (expr, kind) =
+            parse("day_of_month > days_in_month - 3 or month == 12", &names).unwrap();
+        assert_eq!(kind, Kind::Truth);
+        assert!(expr.any(&mut |x| matches!(
+            x,
+            Expr::Calendar {
+                field: CalendarField::DaysInMonth,
+                first_day
+            } if *first_day == first
+        )));
+    }
+
+    #[test]
     fn reserved_names() {
         assert!(reserved("weekday").is_some());
+        assert!(reserved("month").is_some());
         assert!(reserved("sat").is_some());
         assert!(reserved("max").is_some());
 

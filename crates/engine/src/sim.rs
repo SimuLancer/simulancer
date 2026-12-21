@@ -161,6 +161,8 @@ struct SourceState {
     type_rng: Rng,
     /// Accepts or rejects candidate arrivals, for rate profiles (thinning).
     thinning_rng: Rng,
+    /// A rate profile's `day_factor` on each day of the run, from day 0.
+    day_factors: Vec<f64>,
     /// Draws how many parts arrive together (`group`).
     group_rng: Rng,
     /// Draws in the formulas of `sets`.
@@ -495,6 +497,44 @@ fn time_for(timing: &Timing, part: &Part, now: SimTime, values: &[f64], rng: &mu
     }
 }
 
+/// A rate profile's `day_factor` on each day of the run (none without
+/// one): worked out once, at each midnight, with the variables' starting
+/// values. Below zero counts as zero.
+fn day_factors(spec: &Spec, source: &crate::spec::Source) -> Vec<f64> {
+    let Arrivals::Profile {
+        day_factor: Some(factor),
+        ..
+    } = &source.arrivals
+    else {
+        return Vec::new();
+    };
+    let variables: Vec<f64> = spec
+        .variables
+        .iter()
+        .map(|v| v.initial)
+        .chain(spec.readings.iter().map(|_| 0.0))
+        .collect();
+    // The formula never draws (the model refuses it), so this stream is never used.
+    let mut rng = Rng::stream(spec.experiment.seed, 0, "unused");
+    let end = spec.experiment.warmup + spec.experiment.run_length;
+    let days = (end.as_secs_f64() / 86_400.0).ceil() as u64 + 1;
+    (0..days)
+        .map(|d| {
+            let midnight = SimTime::from_micros((d * 86_400_000_000) as i64);
+            factor.eval(&[], 0, midnight, &variables, &mut rng).max(0.0)
+        })
+        .collect()
+}
+
+/// The factor on the day of `t`: 1 without a `day_factor`.
+fn factor_on(factors: &[f64], t: SimTime) -> f64 {
+    if factors.is_empty() {
+        return 1.0;
+    }
+    let day = (t.as_secs_f64() / 86_400.0).floor() as usize;
+    factors[day.min(factors.len() - 1)]
+}
+
 /// Whether a held queue's condition can change without a variable
 /// changing: it reads the clock, the part at the front, or the objects'
 /// state.
@@ -503,6 +543,7 @@ fn live_condition(e: &Expr) -> bool {
         matches!(
             x,
             Expr::Now
+                | Expr::Calendar { .. }
                 | Expr::Attribute(_)
                 | Expr::IsType(_)
                 | Expr::Lookup { .. }
@@ -813,6 +854,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 routing_rng: stream(format!("source/{}/routing", s.name)),
                 type_rng: stream(format!("source/{}/type", s.name)),
                 thinning_rng: stream(format!("source/{}/thinning", s.name)),
+                day_factors: day_factors(spec, s),
                 group_rng: stream(format!("source/{}/group", s.name)),
                 sets_rng: stream(format!("source/{}/sets", s.name)),
                 next_output: 0,
@@ -1134,7 +1176,9 @@ impl<'a, O: Observer> Sim<'a, O> {
                 .conveyors
                 .iter()
                 .map(|c| match &c.hold {
-                    Some(Hold::Condition(e)) => e.any(&mut |x| matches!(x, Expr::Now)),
+                    Some(Hold::Condition(e)) => {
+                        e.any(&mut |x| matches!(x, Expr::Now | Expr::Calendar { .. }))
+                    }
                     _ => false,
                 })
                 .collect(),
@@ -1907,15 +1951,22 @@ impl<'a, O: Observer> Sim<'a, O> {
                 s.trace_due = Some(at);
                 at
             }
-            Arrivals::Profile { periods, weekly } => {
+            Arrivals::Profile {
+                periods, weekly, ..
+            } => {
                 // Thinning: candidates at the highest rate, each kept with
                 // probability rate(t) / highest rate.
-                let max = periods.iter().map(|p| p.2).fold(0.0, f64::max);
+                let s = &mut self.sources[source];
+                let busiest = if s.day_factors.is_empty() {
+                    1.0
+                } else {
+                    s.day_factors.iter().copied().fold(0.0, f64::max)
+                };
+                let max = periods.iter().map(|p| p.2).fold(0.0, f64::max) * busiest;
                 if max <= 0.0 {
                     return; // never any arrivals
                 }
                 let candidate = Distribution::Exponential { mean: 1.0 / max };
-                let s = &mut self.sources[source];
                 let mut t = self.now;
                 loop {
                     t += duration(s.rng.sample(&candidate));
@@ -1923,7 +1974,9 @@ impl<'a, O: Observer> Sim<'a, O> {
                         return;
                     }
                     let u = 1.0 - s.thinning_rng.open01(); // [0, 1)
-                    if u * max < Arrivals::rate_at(periods, *weekly, t) {
+                    if u * max
+                        < Arrivals::rate_at(periods, *weekly, t) * factor_on(&s.day_factors, t)
+                    {
                         break t;
                     }
                 }
@@ -2154,9 +2207,13 @@ impl<'a, O: Observer> Sim<'a, O> {
                         // of day sends only while the rate is above zero.
                         let sending = match &self.spec.sources[src].arrivals {
                             Arrivals::Trace(_) => source.trace_due.is_some_and(|t| t <= self.now),
-                            Arrivals::Profile { periods, weekly } => {
+                            Arrivals::Profile {
+                                periods, weekly, ..
+                            } => {
                                 !source.off_shift
-                                    && Arrivals::rate_at(periods, *weekly, self.now) > 0.0
+                                    && Arrivals::rate_at(periods, *weekly, self.now)
+                                        * factor_on(&source.day_factors, self.now)
+                                        > 0.0
                             }
                             _ => !source.off_shift,
                         };

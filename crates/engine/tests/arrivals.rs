@@ -386,3 +386,115 @@ mod rates_from_a_file {
         assert!(e.contains("ends by midnight"), "{e}");
     }
 }
+
+/// Rates that change with the date: `experiment.starts_on` and a source's
+/// `day_factor` (#316).
+mod by_the_date {
+    use super::{arrival_hours, model};
+
+    /// The arrivals model, starting on Monday 2027-03-01.
+    fn dated(arrivals: &str, starts_on: &str) -> Result<simulancer_engine::Spec, String> {
+        let yaml = model(arrivals, "").replace(
+            "run_length: \"28 d\"",
+            &format!("run_length: \"28 d\"\n  starts_on: {starts_on}"),
+        );
+        simulancer_model::load_str(&yaml)
+            .map(|m| m.spec)
+            .map_err(|e| e.diagnostics()[0].message.clone())
+    }
+
+    const RATES: &str = r#"arrivals_per_hour: { "08:00-10:00": 60, "10:00-12:00": 120 }"#;
+
+    #[test]
+    fn a_payday_peak() {
+        let spec = dated(
+            &format!(r#"{RATES}, day_factor: "if(day_of_month <= 5, 2, 1)""#),
+            "2027-03-01",
+        )
+        .unwrap();
+        // 5 replications of 28 days, March 1 to 28: twice the 360 a day on the 1st to 5th.
+        let mut days = [0.0; 28];
+        for h in arrival_hours(&spec) {
+            days[(h / 24.0) as usize] += 1.0 / 5.0;
+        }
+        for (d, n) in days.iter().enumerate() {
+            let expected = if d < 5 { 720.0 } else { 360.0 };
+            // 4 sd of a mean of 5 Poisson counts.
+            let sd = (expected / 5.0_f64).sqrt();
+            assert!((n - expected).abs() < 4.0 * sd, "March {}: {n}", d + 1);
+        }
+    }
+
+    #[test]
+    fn a_factor_of_one_changes_nothing() {
+        let plain = dated(RATES, "2027-03-01").unwrap();
+        let one = dated(&format!(r#"{RATES}, day_factor: 1"#), "2027-03-01").unwrap();
+        assert_eq!(arrival_hours(&plain), arrival_hours(&one));
+    }
+
+    #[test]
+    fn the_end_of_the_month_and_the_month() {
+        // February 2027 has 28 days: from Monday 2027-02-01, the last three
+        // days of the month are run days 25-27, and March starts on day 28.
+        let spec = dated(
+            &format!(
+                r#"{RATES}, day_factor: "if(day_of_month > days_in_month - 3 and month == 2, 1, 0)""#
+            ),
+            "2027-02-01",
+        )
+        .unwrap();
+        let hours = arrival_hours(&spec);
+        assert!(!hours.is_empty());
+        assert!(
+            hours.iter().all(|h| (25.0..28.0).contains(&(h / 24.0))),
+            "only on the 26th to the 28th of February"
+        );
+    }
+
+    #[test]
+    fn mistakes_are_named() {
+        let e = dated(RATES, "2027-03-03").unwrap_err();
+        assert!(
+            e.contains("must be a Monday")
+                && e.contains("Wednesday")
+                && e.contains("2027-03-01 is the Monday before"),
+            "{e}"
+        );
+        let e = dated(RATES, "2027-02-30").unwrap_err();
+        assert!(e.contains("year-month-day"), "{e}");
+        let e = dated(r#"interarrival: "1 min", day_factor: 2"#, "2027-03-01").unwrap_err();
+        assert!(
+            e.contains("multiplies the rates of `arrivals_per_hour`"),
+            "{e}"
+        );
+        let e = dated(
+            &format!(r#"{RATES}, day_factor: "if(time_of_day > 12:00, 2, 1)""#),
+            "2027-03-01",
+        )
+        .unwrap_err();
+        assert!(e.contains("once a day, at midnight"), "{e}");
+        let e = dated(
+            &format!(r#"{RATES}, day_factor: "uniform(1, 2)""#),
+            "2027-03-01",
+        )
+        .unwrap_err();
+        assert!(e.contains("can't draw at random"), "{e}");
+        let e = dated(
+            &format!(r#"{RATES}, day_factor: "day_of_month > 5""#),
+            "2027-03-01",
+        )
+        .unwrap_err();
+        assert!(e.contains("is a plain number"), "{e}");
+        let yaml = model(
+            &format!(r#"{RATES}, day_factor: "if(day_of_month <= 5, 2, 1)""#),
+            "",
+        );
+        let e = simulancer_model::load_str(&yaml)
+            .map(|_| ())
+            .unwrap_err()
+            .diagnostics()[0]
+            .message
+            .clone();
+        assert!(e.contains("needs a date for the run to start on"), "{e}");
+    }
+}

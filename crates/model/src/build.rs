@@ -79,6 +79,13 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         }
     }
 
+    // The run's first date (#316), before any formula reads it.
+    let first_day = raw
+        .experiment
+        .starts_on
+        .as_ref()
+        .and_then(|d| b.first_day(d));
+
     // Named distributions, before anything uses them. Each is read where it's
     // defined, so a mistake in one is reported once, at its own line.
     for (name, value) in &raw.distributions.0 {
@@ -302,6 +309,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         tables: &tables,
         objects: &readable,
         readings: &readings,
+        first_day,
     };
 
     // Conveyors first, so sources and servers can find their connections.
@@ -882,6 +890,15 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
     for (i, (name, s)) in raw.sources.0.iter().enumerate() {
         let creates = b.creates(name, &s.creates, &types);
         let mut replay = None;
+        if let (Some(f), None) = (&s.day_factor, &s.arrivals_per_hour) {
+            b.error(
+                f,
+                format!(
+                    "source `{}`: `day_factor` multiplies the rates of `arrivals_per_hour`, which this source doesn't have",
+                    name.value
+                ),
+            );
+        }
         let interarrival = match (&s.interarrival, &s.arrivals_per_hour) {
             _ if s.restocks.is_some() => b.restock(name, s, &raw).map(Arrivals::Restock),
             _ if s.arrival_times.is_some() => b
@@ -891,9 +908,19 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                     Arrivals::Trace(times)
                 }),
             (Some(gap), None) => b.distribution(gap).map(Arrivals::Interarrival),
-            (None, Some(profile)) => b
-                .arrival_profile(name, profile)
-                .map(|(periods, weekly)| Arrivals::Profile { periods, weekly }),
+            (None, Some(profile)) => {
+                let day_factor = match &s.day_factor {
+                    Some(f) => b.day_factor(name, f, &names).map(Some),
+                    None => Some(None),
+                };
+                b.arrival_profile(name, profile).zip(day_factor).map(
+                    |((periods, weekly), day_factor)| Arrivals::Profile {
+                        periods,
+                        weekly,
+                        day_factor,
+                    },
+                )
+            }
             (Some(gap), Some(_)) => {
                 b.error(
                     gap,
@@ -1669,7 +1696,7 @@ fn reads_a_part(e: &Expr) -> bool {
 }
 
 fn reads_now(e: &Expr) -> bool {
-    e.any(&mut |x| matches!(x, Expr::Now))
+    e.any(&mut |x| matches!(x, Expr::Now | Expr::Calendar { .. }))
 }
 
 /// The `cost:` of each object: only the rates that apply to it, each a
@@ -2608,7 +2635,9 @@ impl Builder<'_> {
                 "follows the model over time, so it reads variables and the parts in objects (`press_in.parts`), not a part's attributes, type or table values",
             )
         } else if reads_now(&expr) {
-            Some("can't read `now`: it's followed between events, when what it reads changes")
+            Some(
+                "can't read `now` or the date: it's followed between events, when what it reads changes",
+            )
         } else {
             None
         };
@@ -6106,6 +6135,148 @@ impl Builder<'_> {
                 Some((inputs.to_vec(), InputRule::RoundRobin))
             }
         }
+    }
+
+    /// `experiment.starts_on`: a date, `2027-03-01`, that is a Monday (runs
+    /// start on a Monday at 00:00, as schedules and `weekday` read them), in
+    /// days from 1970-01-01.
+    fn first_day(&mut self, date: &Spanned<String>) -> Option<i64> {
+        use simulancer_engine::spec::{civil_from_days, days_from_civil, days_in_month};
+        let text = date.value.trim();
+        let parts: Vec<&str> = text.split('-').collect();
+        let parsed = match parts.as_slice() {
+            [y, m, d] if y.len() == 4 && m.len() == 2 && d.len() == 2 => {
+                match (y.parse::<i64>(), m.parse::<u32>(), d.parse::<u32>()) {
+                    (Ok(y), Ok(m), Ok(d))
+                        if (1..=12).contains(&m) && d >= 1 && d <= days_in_month(y, m) =>
+                    {
+                        Some(days_from_civil(y, m, d))
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        let Some(days) = parsed else {
+            self.error(
+                date,
+                format!(
+                    "`starts_on` is a date written year-month-day, like `2027-03-01`, not `{text}`"
+                ),
+            );
+            return None;
+        };
+        // 1970-01-01 was a Thursday: Monday is 0 here.
+        let weekday = (days + 3).rem_euclid(7);
+        if weekday != 0 {
+            let show = |d: i64| {
+                let (y, m, d) = civil_from_days(d);
+                format!("{y:04}-{m:02}-{d:02}")
+            };
+            const NAMES: [&str; 7] = [
+                "Monday",
+                "Tuesday",
+                "Wednesday",
+                "Thursday",
+                "Friday",
+                "Saturday",
+                "Sunday",
+            ];
+            self.error(
+                date,
+                format!(
+                    "`starts_on` must be a Monday, since a run starts on Monday at 00:00 (schedules and `weekday` count from it); {text} is a {}: {} is the Monday before, {} the one after",
+                    NAMES[weekday as usize],
+                    show(days - weekday),
+                    show(days - weekday + 7)
+                ),
+            );
+            return None;
+        }
+        Some(days)
+    }
+
+    /// A source's `day_factor`: a plain-number formula of the date, the
+    /// weekday and the variables' starting values, worked out at midnight.
+    fn day_factor(
+        &mut self,
+        source: &Spanned<String>,
+        raw: &Spanned<Scalar>,
+        names: &Names,
+    ) -> Option<Expr> {
+        let text = match &raw.value {
+            Scalar::Number(n) => n.to_string(),
+            Scalar::Text(t) => t.clone(),
+        };
+        let what = format!("source `{}`: `day_factor`", source.value);
+        // It's worked out once a day, for no part: what changes within a
+        // day, or belongs to a part or an object, has no place in it.
+        let no_part = Names {
+            attributes: &[],
+            entities: &[],
+            variables: names.variables,
+            tables: &[],
+            objects: &[],
+            readings: names.readings,
+            first_day: names.first_day,
+        };
+        let words: Vec<&str> = text
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .collect();
+        if let Some(w) = ["now", "time_of_day"].iter().find(|w| words.contains(w)) {
+            self.error(
+                raw,
+                format!(
+                    "{what} is worked out once a day, at midnight, so it can't read `{w}`: for rates by time of day, use the periods of `arrivals_per_hour`"
+                ),
+            );
+            return None;
+        }
+        let (expr, kind) = match formula::parse(&text, &no_part) {
+            Ok(parsed) => parsed,
+            Err(message) => {
+                self.error(
+                    raw,
+                    format!(
+                        "{what}: {message} (it reads the date, `weekday` and the variables, not a part or an object)"
+                    ),
+                );
+                return None;
+            }
+        };
+        if kind != FormulaKind::Number {
+            self.error(
+                raw,
+                format!(
+                    "{what} is a plain number that multiplies the rates, like `\"if(day_of_month <= 5, 1.4, 1)\"`, not {}",
+                    kind.describe()
+                ),
+            );
+            return None;
+        }
+        if draws(&expr) {
+            self.error(
+                raw,
+                format!("{what} can't draw at random: it's the same in every replication"),
+            );
+            return None;
+        }
+        // A variable some `sets` changes has no one value at midnight.
+        for (i, name) in names.variables.iter().enumerate() {
+            if expr.any(&mut |x| *x == Expr::Variable(i))
+                && let Some(Err(object)) = self.constants.get(*name)
+            {
+                let object = object.clone();
+                self.error(
+                    raw,
+                    format!(
+                        "{what} reads the variable `{name}`, which `{object}` changes as the model runs: it can only read a variable's starting value"
+                    ),
+                );
+                return None;
+            }
+        }
+        Some(expr)
     }
 
     fn experiment(&mut self, e: &raw::RawExperiment) -> Option<Experiment> {
