@@ -776,6 +776,12 @@ struct FleetState {
     /// The shift ended then, but it's still carrying the parts that were
     /// waiting for it at that moment.
     closing: Option<SimTime>,
+    /// Vehicles on duty now: all, or fewer during breaks taken in turn
+    /// (#315). No more than these are sent out; one on a trip when its
+    /// break comes finishes the trip first.
+    on_duty: usize,
+    /// Vehicles on break while on shift.
+    on_break: TimeAverage,
     busy: TimeAverage,
     empty: TimeAverage,
     failed: TimeAverage,
@@ -1191,6 +1197,8 @@ impl<'a, O: Observer> Sim<'a, O> {
                     failure_count: 0,
                     off_shift: false,
                     closing: None,
+                    on_duty: f.breaks.as_ref().map_or(f.count, |p| p.at(SimTime::ZERO)) as usize,
+                    on_break: TimeAverage::default(),
                     busy: TimeAverage::default(),
                     empty: TimeAverage::default(),
                     failed: TimeAverage::default(),
@@ -1330,6 +1338,11 @@ impl<'a, O: Observer> Sim<'a, O> {
                     .schedule(at, Event::ResourceCapacity { resource });
             }
         }
+        for (fleet, f) in self.spec.vehicles.iter().enumerate() {
+            if let Some(at) = f.breaks.as_ref().and_then(|p| p.next_change(SimTime::ZERO)) {
+                self.events.schedule(at, Event::FleetCapacity { fleet });
+            }
+        }
         self.stock_queues();
         for source in 0..self.spec.sources.len() {
             if let Arrivals::Restock(r) = &self.spec.sources[source].arrivals {
@@ -1396,6 +1409,21 @@ impl<'a, O: Observer> Sim<'a, O> {
                     }
                     if self.refresh_resource_capacity(resource) {
                         self.serve_resource_queue();
+                    }
+                }
+                Event::FleetCapacity { fleet } => {
+                    let profile = self.spec.vehicles[fleet]
+                        .breaks
+                        .as_ref()
+                        .expect("only fleets with breaks change");
+                    if let Some(at) = profile.next_change(self.now) {
+                        self.events.schedule(at, Event::FleetCapacity { fleet });
+                    }
+                    let on_duty = profile.at(self.now) as usize;
+                    let rose = on_duty > self.fleets[fleet].on_duty;
+                    self.fleets[fleet].on_duty = on_duty;
+                    if rose {
+                        self.dispatch(fleet);
                     }
                 }
                 Event::ReachEnd {
@@ -3025,6 +3053,11 @@ impl<'a, O: Observer> Sim<'a, O> {
             let Some((vehicle, empty)) = nearest else {
                 return; // all busy: the next one free comes back here
             };
+            // The rest are on break.
+            let f = &self.fleets[fleet];
+            if f.vehicles.iter().filter(|v| v.busy()).count() >= f.on_duty {
+                return;
+            }
             let speed = spec.vehicles[fleet].empty_speed;
             let until = self.now + duration(empty / speed);
             let v = &mut self.fleets[fleet].vehicles[vehicle];
@@ -5002,6 +5035,14 @@ impl<'a, O: Observer> Sim<'a, O> {
                 .set(now, count(Phase::ToPickup) + count(Phase::Parking));
             f.failed.set(now, count(Phase::Down));
             f.off.set(now, u64::from(f.off_shift));
+            // On break: those not on duty, less those finishing a trip.
+            let working = f.vehicles.iter().filter(|v| v.busy()).count();
+            let on_break = if f.off_shift {
+                0
+            } else {
+                f.vehicles.len() - f.on_duty.max(working).min(f.vehicles.len())
+            };
+            f.on_break.set(now, on_break as u64);
         }
         for (r, spec) in self.resources.iter_mut().zip(&self.spec.resources) {
             // Units held off shift (a part paused on the bench overnight)
@@ -5162,6 +5203,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             f.empty.reset(now);
             f.failed.reset(now);
             f.off.reset(now);
+            f.on_break.reset(now);
         }
         for r in &mut self.resources {
             r.busy.reset(now);
@@ -5383,7 +5425,8 @@ impl<'a, O: Observer> Sim<'a, O> {
                 .map(|f| {
                     let n = f.vehicles.len().max(1) as f64;
                     // Shares of the time on shift (all of it without a schedule).
-                    let off_shift = f.off.mean();
+                    // Breaks count as off shift.
+                    let off_shift = f.off.mean() + f.on_break.mean() / n;
                     let on = working_share(off_shift);
                     FleetResult {
                         busy: f.busy.mean() / n / on,

@@ -447,3 +447,42 @@ experiment:
         );
     }
 }
+
+/// Breaks taken in turn (#315): from 12:00, one forklift goes for an hour,
+/// then the other. A part a minute needs both, so from 12:00 to 14:00 the
+/// one on duty makes half the trips.
+#[test]
+fn breaks_taken_in_turn() {
+    let with_breaks = model(2, "1 min", "").replace(
+        r#"home: press }"#,
+        r#"home: press, breaks: { at: ["12:00"], length: "1 h" } }"#,
+    );
+    let s = spec(&with_breaks);
+    let mut trace: Vec<(SimTime, TraceEvent)> = Vec::new();
+    let r = simulate(&s, 1, &mut trace);
+    conserved(&r);
+    // Off duty an hour a day each, less the end of a trip: 1/24 of the time.
+    let f = &r.vehicles[0];
+    assert!((f.off_shift - 1.0 / 24.0).abs() < 2e-3, "{}", f.off_shift);
+    // Trips sent out per hour, by the hour of day.
+    let mut by_hour = [0.0; 24];
+    for (t, e) in &trace {
+        if let TraceEvent::VehicleTrip { part: None, .. } = e {
+            by_hour[((t.as_secs_f64() / 3600.0) % 24.0) as usize] += 1.0;
+        }
+    }
+    let both: f64 = by_hour[2..12].iter().sum::<f64>() / 10.0;
+    let one: f64 = (by_hour[12] + by_hour[13]) / 2.0;
+    assert!((one / both - 0.5).abs() < 0.05, "{one} vs {both} an hour");
+    // Without breaks, nothing is off shift.
+    assert_eq!(run(&model(2, "1 min", "")).vehicles[0].off_shift, 0.0);
+    // Breaks in turn that don't fit in a day are refused.
+    let long = with_breaks.replace(r#"length: "1 h""#, r#"length: "13 h""#);
+    let e = simulancer_model::load_str(&long).unwrap_err().diagnostics()[0]
+        .message
+        .clone();
+    assert!(
+        e.contains("vehicles `forklifts`: 2 breaks of this length in turn last more than a day"),
+        "{e}"
+    );
+}

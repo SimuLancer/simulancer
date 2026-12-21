@@ -1462,6 +1462,9 @@ pub struct Fleet {
     pub schedule: Option<usize>,
     /// Counted in time only, per vehicle.
     pub failures: Vec<Failure>,
+    /// Breaks taken in turn (#315): how many vehicles are on duty at each
+    /// time of day. `None`: all of them.
+    pub breaks: Option<CapacityProfile>,
 }
 
 impl Conveyor {

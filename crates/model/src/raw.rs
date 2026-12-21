@@ -894,6 +894,8 @@ pub struct RawFleet {
     /// The longest a vehicle that isn't full waits for more parts where it loads.
     pub waits: Option<Spanned<Scalar>>,
     pub schedule: Option<Spanned<String>>,
+    /// Breaks the vehicles take in turn (#315).
+    pub breaks: Option<Spanned<RawBreaks>>,
     #[serde(default)]
     pub failures: Vec<RawFailure>,
     /// Power per state, per vehicle.
