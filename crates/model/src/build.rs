@@ -86,6 +86,27 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         .as_ref()
         .and_then(|d| b.first_day(d));
 
+    // What one part of each type holds, for results per unit (#318).
+    let units: Vec<u32> = raw
+        .entities
+        .0
+        .iter()
+        .map(|(name, e)| match &e.units {
+            None => 1,
+            Some(u) if u.value >= 1 => u.value,
+            Some(u) => {
+                b.error(
+                    u,
+                    format!(
+                        "part type `{}`: `units` is how many units one part holds, 1 or more",
+                        name.value
+                    ),
+                );
+                1
+            }
+        })
+        .collect();
+
     // Named distributions, before anything uses them. Each is read where it's
     // defined, so a mistake in one is reported once, at its own line.
     for (name, value) in &raw.distributions.0 {
@@ -1523,6 +1544,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             .iter()
             .map(|(n, _)| n.value.clone())
             .collect(),
+        units,
         attributes,
         sources,
         servers,

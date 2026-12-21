@@ -123,6 +123,26 @@ fn per_period(spec: &Spec, outputs: &Outputs) -> (f64, Unit, Unit) {
 /// One replication's value of a measure.
 type Of<'a> = Box<dyn Fn(&ReplicationResult) -> f64 + 'a>;
 
+/// Whether a part type holds several units (`units: 12`), so results per
+/// unit mean something (#318).
+fn has_units(spec: &Spec) -> bool {
+    spec.units.iter().any(|u| *u != 1)
+}
+
+/// Units in the parts that left through this sink.
+fn units_out(spec: &Spec, sink: &simulancer_engine::results::SinkResult) -> f64 {
+    sink.by_type
+        .iter()
+        .zip(&spec.units)
+        .map(|(t, u)| t.exited as f64 * f64::from(*u))
+        .sum()
+}
+
+/// Units in every part shipped.
+fn units_shipped(spec: &Spec, r: &ReplicationResult) -> f64 {
+    r.sinks.iter().map(|s| units_out(spec, s)).sum()
+}
+
 /// What each object with `cost:` rates cost, and the model's total and cost
 /// per part shipped, over each replication's measured period.
 /// Each server's and fleet's mean power (kW) from the share of time in each
@@ -203,6 +223,18 @@ fn energy(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult]) -> Vec<
             })
             .collect(),
     });
+    if has_units(spec) {
+        out.push(Measure {
+            object_type: "model",
+            object: "model".into(),
+            name: "energy per unit (kWh)".into(),
+            unit: Unit::Count,
+            values: results
+                .iter()
+                .map(|r| total(r) * r.measured / 3600.0 / units_shipped(spec, r))
+                .collect(),
+        });
+    }
     out
 }
 
@@ -401,6 +433,18 @@ fn costs(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult]) -> Vec<M
             })
             .collect(),
     });
+    if has_units(spec) {
+        out.push(Measure {
+            object_type: "model",
+            object: "model".into(),
+            name: "cost per unit".into(),
+            unit: Unit::Money,
+            values: results
+                .iter()
+                .map(|r| total(r) / units_shipped(spec, r))
+                .collect(),
+        });
+    }
     out
 }
 
@@ -819,6 +863,12 @@ fn collect_selected(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult
             add("sink", &s.name, "throughput", per_unit, &|r| {
                 rate(r.sinks[i].exited, r)
             });
+            // Parts that hold several units: the units too (#318).
+            if has_units(spec) {
+                add("sink", &s.name, "units throughput", per_unit, &|r| {
+                    units_out(spec, &r.sinks[i]) / r.measured * 3600.0 * hours
+                });
+            }
         }
         if wants(SummaryItem::TimeInSystem) {
             add("sink", &s.name, "time in system", Unit::Seconds, &|r| {
@@ -1147,6 +1197,40 @@ experiment: { replications: 1, warmup: "1 h", run_length: "10 h", seed: 1 }
             (cost / (wait * 100.0 / 3600.0) - 1.0).abs() < 0.02,
             "{cost} for {wait} s"
         );
+    }
+
+    #[test]
+    fn results_per_unit() {
+        // Half the arrivals are cases of 12, half single bottles (#318).
+        let yaml = COSTED
+            .replace(
+                "entities: { part: {} }",
+                "entities: { part: {}, case: { units: 12 } }",
+            )
+            .replace("creates: part,", "creates: [part, case],");
+        let model = simulancer_model::load_str(&yaml).unwrap();
+        let result = simulancer_engine::simulate(&model.spec, 1, &mut simulancer_engine::NoTrace);
+        let by_type = &result.sinks[0].by_type;
+        let parts = (by_type[0].exited + by_type[1].exited) as f64;
+        let units = by_type[0].exited as f64 + 12.0 * by_type[1].exited as f64;
+        let measures = collect(&model.spec, &model.outputs, &[result]);
+        let per_part = value(&measures, "model", "cost per part");
+        let per_unit = value(&measures, "model", "cost per unit");
+        assert!(
+            (per_unit - per_part * parts / units).abs() < 1e-9,
+            "{per_unit} vs {per_part}"
+        );
+        // About 60 parts an hour, 6.5 units each.
+        let throughput = value(&measures, "done", "units throughput");
+        assert!((throughput - 6.5 * 60.0).abs() < 40.0, "{throughput}");
+        // Without units, no results per unit.
+        let plain = simulancer_model::load_str(COSTED).unwrap();
+        let names = collect(&plain.spec, &plain.outputs, &[]);
+        assert!(names.iter().all(|m| !m.name.contains("unit")));
+        let e = simulancer_model::load_str(&COSTED.replace("part: {}", "part: { units: 0 }"))
+            .map(|_| ())
+            .unwrap_err();
+        assert!(e.diagnostics()[0].message.contains("1 or more"));
     }
 
     #[test]

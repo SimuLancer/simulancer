@@ -3479,9 +3479,25 @@ function partTypesPanel(tree) {
     ...types.map(t => el("div", { class: "row", style: "margin-bottom: 6px; align-items: center" },
       el("input", { value: t, "aria-label": `part type ${t}`, "data-type": t, onchange: e => renamePartType(t, e.target.value.trim()) }),
       typeLookSelect(t),
+      unitsInput(tree, t),
       el("button", { style: "flex: 0", disabled: types.length < 2 ? true : null, onclick: () => deletePartType(t),
         title: types.length < 2 ? say("A model needs at least one part type") : `Remove ${t}` }, "Remove"))),
     el("button", { id: "add-part-type", onclick: () => setChange(`entities.${freeTypeName(types)}`, {}) }, say("+ Part type")));
+}
+
+/** Units in one part of a type (#318): 12 bottles in a case, for results per unit. */
+function unitsInput(tree, t) {
+  const path = `entities.${t}.units`;
+  const value = tree.entities?.[t]?.units;
+  return el("input", {
+    id: `f-units-${t}`, inputmode: "numeric", value: value ?? "", placeholder: "1", style: "flex: 0 0 5em",
+    class: errorFor(path) ? "error" : null,
+    "aria-label": `Units in one ${t}`, title: errorFor(path)?.message || say("Units in one part, for results per unit (12 bottles in a case). Blank is 1."),
+    onchange: e => {
+      const raw = e.target.value.trim();
+      setChange(path, raw === "" || raw === "1" ? null : /^\d+$/.test(raw) ? Number(raw) : raw);
+    },
+  });
 }
 
 /** What flows through the model, in people's words: customers, orders, boxes. */

@@ -171,7 +171,10 @@ pub struct RawUnits {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct RawEntity {}
+pub struct RawEntity {
+    /// What one part holds, for results per unit: `12` bottles in a case (#318).
+    pub units: Option<Spanned<u32>>,
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
