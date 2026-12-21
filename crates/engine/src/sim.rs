@@ -544,9 +544,33 @@ fn factor_on(factors: &[f64], t: SimTime) -> f64 {
 
 /// Parts a source would be expected to send between two times at its rate,
 /// with nothing in its way: the mean time between arrivals, or the rate
-/// by time of day, times the mean group. None for restocking and replayed
-/// times (a replayed arrival comes late, it isn't lost).
-fn expected_arrivals(source: &crate::spec::Source, from: SimTime, to: SimTime) -> f64 {
+/// by time of day times the day's `day_factor`, times the mean group. None
+/// for restocking and replayed times (a replayed arrival comes late, it
+/// isn't lost).
+fn expected_arrivals(
+    source: &crate::spec::Source,
+    factors: &[f64],
+    from: SimTime,
+    to: SimTime,
+) -> f64 {
+    if factors.is_empty() {
+        return expected_at_rate(source, from, to);
+    }
+    // Day by day, each at its own factor.
+    const DAY: i64 = 86_400_000_000;
+    let mut total = 0.0;
+    let mut t = from;
+    while t < to {
+        let midnight = SimTime::from_micros((t.as_micros().div_euclid(DAY) + 1) * DAY);
+        let until = midnight.min(to);
+        total += expected_at_rate(source, t, until) * factor_on(factors, t);
+        t = until;
+    }
+    total
+}
+
+/// [`expected_arrivals`] without a `day_factor`.
+fn expected_at_rate(source: &crate::spec::Source, from: SimTime, to: SimTime) -> f64 {
     let (from, to) = (from.as_secs_f64(), to.as_secs_f64());
     let arrivals = match &source.arrivals {
         Arrivals::Interarrival(d) => {
@@ -4893,7 +4917,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             s.blocked.set(now, u64::from(!s.held.is_empty()));
             s.on_order_avg.set(now, s.on_order);
             if s.holding && now > s.held_since {
-                s.held_back += expected_arrivals(spec, s.held_since, now);
+                s.held_back += expected_arrivals(spec, &s.day_factors, s.held_since, now);
             }
             s.holding = !s.held.is_empty() && !s.off_shift;
             s.held_since = now;

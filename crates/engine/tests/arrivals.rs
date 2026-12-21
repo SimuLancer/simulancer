@@ -505,6 +505,15 @@ mod held_back {
     use simulancer_engine::{NoTrace, simulate};
 
     fn run(arrivals: &str, schedule: &str) -> simulancer_engine::results::SourceResult {
+        run_from(arrivals, schedule, "")
+    }
+
+    /// With `experiment` lines added, such as `starts_on`.
+    fn run_from(
+        arrivals: &str,
+        schedule: &str,
+        experiment: &str,
+    ) -> simulancer_engine::results::SourceResult {
         let yaml = format!(
             r#"
 format: simulancer/0.1
@@ -526,7 +535,7 @@ experiment:
   replications: 1
   warmup: "1 d"
   run_length: "7 d"
-"#
+{experiment}"#
         );
         let spec = simulancer_model::load_str(&yaml)
             .map_err(|e| e.render("test.yaml", &yaml))
@@ -559,5 +568,19 @@ experiment:
         let shifts = run(r#"interarrival: "1 min""#, ", schedule: days");
         let per_day = (shifts.created as f64 + shifts.held_back) / 7.0;
         assert!((per_day - 480.0).abs() < 3.0, "{per_day}");
+    }
+
+    #[test]
+    fn at_each_days_factor() {
+        // From Monday 2027-03-01, after a day of warmup: March 2 and 3 at
+        // twice the 480 a day, March 4 to 8 at 480.
+        let s = run_from(
+            r#"arrivals_per_hour: { "08:00-16:00": 60 }, day_factor: "if(day_of_month <= 3, 2, 1)""#,
+            "",
+            "  starts_on: 2027-03-01\n",
+        );
+        let total = s.created as f64 + s.held_back;
+        let expected = 2.0 * 960.0 + 5.0 * 480.0;
+        assert!((total - expected).abs() < 60.0, "{total} vs {expected}");
     }
 }
