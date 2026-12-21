@@ -187,6 +187,13 @@ struct SourceState {
     created_total: u64,
     lost: u64,
     blocked: TimeAverage,
+    /// Parts expected to have arrived while it held a part and was on
+    /// shift (`when_blocked: wait`): the arrivals it held back (#318).
+    held_back: f64,
+    /// Whether it held a part and was on shift since `held_since`, the
+    /// last time `held_back` was brought up to date.
+    holding: bool,
+    held_since: SimTime,
     /// Restocking: parts ordered and not yet delivered.
     on_order: u64,
     on_order_avg: TimeAverage,
@@ -535,6 +542,25 @@ fn factor_on(factors: &[f64], t: SimTime) -> f64 {
     factors[day.min(factors.len() - 1)]
 }
 
+/// Parts a source would be expected to send between two times at its rate,
+/// with nothing in its way: the mean time between arrivals, or the rate
+/// by time of day, times the mean group. None for restocking and replayed
+/// times (a replayed arrival comes late, it isn't lost).
+fn expected_arrivals(source: &crate::spec::Source, from: SimTime, to: SimTime) -> f64 {
+    let (from, to) = (from.as_secs_f64(), to.as_secs_f64());
+    let arrivals = match &source.arrivals {
+        Arrivals::Interarrival(d) => {
+            let mean = d.mean();
+            if mean > 0.0 { (to - from) / mean } else { 0.0 }
+        }
+        Arrivals::Profile {
+            periods, weekly, ..
+        } => Arrivals::expected_between(periods, *weekly, from, to),
+        Arrivals::Restock(_) | Arrivals::Trace(_) => 0.0,
+    };
+    arrivals * source.group.as_ref().map_or(1.0, |g| g.mean())
+}
+
 /// Whether a held queue's condition can change without a variable
 /// changing: it reads the clock, the part at the front, or the objects'
 /// state.
@@ -868,6 +894,9 @@ impl<'a, O: Observer> Sim<'a, O> {
                 created_total: 0,
                 lost: 0,
                 blocked: TimeAverage::default(),
+                held_back: 0.0,
+                holding: false,
+                held_since: SimTime::ZERO,
                 on_order: 0,
                 on_order_avg: TimeAverage::default(),
                 orders: 0,
@@ -4860,9 +4889,14 @@ impl<'a, O: Observer> Sim<'a, O> {
     /// exact (integer) area whether it's set again or not.
     fn sample_state(&mut self) {
         let now = self.now;
-        for s in &mut self.sources {
+        for (s, spec) in self.sources.iter_mut().zip(&self.spec.sources) {
             s.blocked.set(now, u64::from(!s.held.is_empty()));
             s.on_order_avg.set(now, s.on_order);
+            if s.holding && now > s.held_since {
+                s.held_back += expected_arrivals(spec, s.held_since, now);
+            }
+            s.holding = !s.held.is_empty() && !s.off_shift;
+            s.held_since = now;
         }
         let all = std::mem::take(&mut self.dirty.all);
         if all {
@@ -4983,6 +5017,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             s.created = 0;
             s.lost = 0;
             s.orders = 0;
+            s.held_back = 0.0;
             s.blocked.reset(now);
             s.on_order_avg.reset(now);
         }
@@ -5107,6 +5142,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                     created: s.created,
                     lost: s.lost,
                     blocked: s.blocked.mean(),
+                    held_back: s.held_back,
                     orders: s.orders,
                     on_order: s.on_order_avg.mean(),
                 })

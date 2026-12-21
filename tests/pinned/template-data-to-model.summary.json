@@ -20,6 +20,18 @@
       "max": 0.0
     },
     {
+      "object_type": "source",
+      "object": "door",
+      "measure": "held back",
+      "unit": "count",
+      "n": 120,
+      "mean": 0.0,
+      "half_width": 0.0,
+      "sd": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    {
       "object_type": "server",
       "object": "desk",
       "measure": "idle",
@@ -769,6 +781,15 @@
         "object_type": "source",
         "object": "door",
         "measure": "blocked",
+        "simulation_half_width": 0.0,
+        "input_sd": 0.0,
+        "half_width": 0.0,
+        "input_share": 0.0
+      },
+      {
+        "object_type": "source",
+        "object": "door",
+        "measure": "held back",
         "simulation_half_width": 0.0,
         "input_sd": 0.0,
         "half_width": 0.0,

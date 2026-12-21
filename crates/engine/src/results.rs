@@ -32,6 +32,9 @@ pub struct SourceResult {
     pub lost: u64,
     /// Fraction of time the source was stopped by a full conveyor (`when_blocked: wait`).
     pub blocked: f64,
+    /// Parts expected to have arrived while it was stopped (and on shift),
+    /// at its rate: the arrivals it held back (#318).
+    pub held_back: f64,
     /// Restocking sources: orders placed, and the mean parts on order.
     pub orders: u64,
     pub on_order: f64,

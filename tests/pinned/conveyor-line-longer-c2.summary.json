@@ -20,6 +20,18 @@
       "max": 0.0810785055
     },
     {
+      "object_type": "source",
+      "object": "arrivals",
+      "measure": "held back",
+      "unit": "count",
+      "n": 30,
+      "mean": 384.78431997499933,
+      "half_width": 34.43933252255785,
+      "sd": 92.2302263737791,
+      "min": 165.68739505000178,
+      "max": 583.7652395999893
+    },
+    {
       "object_type": "server",
       "object": "lathe",
       "measure": "idle",

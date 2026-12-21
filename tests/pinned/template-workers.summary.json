@@ -21,6 +21,18 @@
     },
     {
       "object_type": "source",
+      "object": "stock_a",
+      "measure": "held back",
+      "unit": "count",
+      "n": 20,
+      "mean": 828.62292674335,
+      "half_width": 3.0040119716187994,
+      "sd": 6.418631414784887,
+      "min": 816.1632794500179,
+      "max": 840.1962082083503
+    },
+    {
+      "object_type": "source",
       "object": "stock_b",
       "measure": "blocked",
       "unit": "fraction",
@@ -30,6 +42,18 @@
       "sd": 0.0028884612999365896,
       "min": 0.3217916338045635,
       "max": 0.33523044312169314
+    },
+    {
+      "object_type": "source",
+      "object": "stock_b",
+      "measure": "held back",
+      "unit": "count",
+      "n": 20,
+      "mean": 829.5223752775173,
+      "half_width": 3.406640581907311,
+      "sd": 7.2789224758409405,
+      "min": 810.9149171875164,
+      "max": 844.7807166666842
     },
     {
       "object_type": "server",

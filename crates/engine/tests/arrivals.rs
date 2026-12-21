@@ -498,3 +498,66 @@ mod by_the_date {
         assert!(e.contains("needs a date for the run to start on"), "{e}");
     }
 }
+
+/// The arrivals a waiting source held back (#318): expected at its rate
+/// while it waited and was on shift.
+mod held_back {
+    use simulancer_engine::{NoTrace, simulate};
+
+    fn run(arrivals: &str, schedule: &str) -> simulancer_engine::results::SourceResult {
+        let yaml = format!(
+            r#"
+format: simulancer/0.1
+name: held_back
+entities:
+  part: {{}}
+schedules:
+  days: {{ shifts: ["08:00-16:00"] }}
+sources:
+  door: {{ creates: part, {arrivals}{schedule} }}
+queues:
+  q: {{ from: door, to: press, capacity: 1 }}
+  done: {{ from: press, to: out }}
+servers:
+  press: {{ process_time: "2 min" }}
+sinks:
+  out: {{}}
+experiment:
+  replications: 1
+  warmup: "1 d"
+  run_length: "7 d"
+"#
+        );
+        let spec = simulancer_model::load_str(&yaml)
+            .map_err(|e| e.render("test.yaml", &yaml))
+            .unwrap()
+            .spec;
+        simulate(&spec, 1, &mut NoTrace).sources[0].clone()
+    }
+
+    #[test]
+    fn what_came_and_what_was_held_back_add_up_to_the_rate() {
+        // One a minute, served one every 2 minutes: half come, half are held back.
+        let s = run(r#"interarrival: "1 min""#, "");
+        let minutes = 7.0 * 24.0 * 60.0;
+        assert!(
+            (s.created as f64 + s.held_back - minutes).abs() < 3.0,
+            "created {} + held back {} vs {minutes}",
+            s.created,
+            s.held_back
+        );
+        assert!((s.held_back - minutes / 2.0).abs() < 3.0, "{}", s.held_back);
+    }
+
+    #[test]
+    fn only_while_it_could_have_arrived() {
+        // 60 an hour from 08:00 to 16:00: 480 a day, of which the press takes 240.
+        let rate = run(r#"arrivals_per_hour: { "08:00-16:00": 60 }"#, "");
+        let per_day = (rate.created as f64 + rate.held_back) / 7.0;
+        assert!((per_day - 480.0).abs() < 20.0, "{per_day}");
+        // The same with a schedule: none held back off shift.
+        let shifts = run(r#"interarrival: "1 min""#, ", schedule: days");
+        let per_day = (shifts.created as f64 + shifts.held_back) / 7.0;
+        assert!((per_day - 480.0).abs() < 3.0, "{per_day}");
+    }
+}

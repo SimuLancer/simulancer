@@ -21,6 +21,18 @@
     },
     {
       "object_type": "source",
+      "object": "steady",
+      "measure": "held back",
+      "unit": "count",
+      "n": 20,
+      "mean": 6.150481816667077,
+      "half_width": 0.25887386430423737,
+      "sd": 0.5531322556595963,
+      "min": 5.402485200002527,
+      "max": 8.019975216663969
+    },
+    {
+      "object_type": "source",
       "object": "by_hour",
       "measure": "blocked",
       "unit": "fraction",
@@ -33,6 +45,18 @@
     },
     {
       "object_type": "source",
+      "object": "by_hour",
+      "measure": "held back",
+      "unit": "count",
+      "n": 20,
+      "mean": 0.47177870166685854,
+      "half_width": 0.04390422585758062,
+      "sd": 0.09380956067875425,
+      "min": 0.1853545944449252,
+      "max": 0.6103728027796023
+    },
+    {
+      "object_type": "source",
       "object": "trucks",
       "measure": "blocked",
       "unit": "fraction",
@@ -42,6 +66,18 @@
       "sd": 0.003489052614411558,
       "min": 0.030722223601851853,
       "max": 0.04433333539814815
+    },
+    {
+      "object_type": "source",
+      "object": "trucks",
+      "measure": "held back",
+      "unit": "count",
+      "n": 20,
+      "mean": 55.05336738116663,
+      "half_width": 2.351414719154504,
+      "sd": 5.024235764752779,
+      "min": 44.24000198666617,
+      "max": 63.840002973333505
     },
     {
       "object_type": "source",

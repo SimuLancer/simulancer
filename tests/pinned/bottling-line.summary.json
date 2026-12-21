@@ -20,6 +20,18 @@
       "max": 0.16983633674537038
     },
     {
+      "object_type": "source",
+      "object": "depalletizer",
+      "measure": "held back",
+      "unit": "count",
+      "n": 30,
+      "mean": 1446.265737432522,
+      "half_width": 54.70916556056289,
+      "sd": 146.51383620940496,
+      "min": 1182.4771323750026,
+      "max": 1834.232436850066
+    },
+    {
       "object_type": "server",
       "object": "rinser",
       "measure": "idle",
