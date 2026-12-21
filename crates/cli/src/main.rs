@@ -37,9 +37,9 @@ use std::time::Instant;
 
 use clap::{Args, Parser, Subcommand};
 use simulancer_engine::spec::{
-    Arrivals, BinaryOp, CapacityProfile, Changeover, Count, Distribution, Expr, Hold, InputRule,
-    Node, OrderQuantity, PerType, Place, QueueOrder, Reading, Routing, ServerKind, SetTarget, Spec,
-    Timing, Uptime,
+    Arrivals, BinaryOp, CalendarField, CapacityProfile, Changeover, Count, Distribution, Expr,
+    Hold, InputRule, Node, OrderQuantity, PerType, Place, QueueOrder, Reading, Routing, ServerKind,
+    SetTarget, Spec, Timing, Uptime,
 };
 use simulancer_engine::{NoTrace, SimTime, parallel_replications, simulate};
 use simulancer_model::Model;
@@ -882,7 +882,11 @@ fn describe(path: &Path, model: &Model) -> String {
                 duration(times[0]),
                 duration(times[times.len() - 1])
             ),
-            Arrivals::Profile { periods, weekly } => {
+            Arrivals::Profile {
+                periods,
+                weekly,
+                day_factor,
+            } => {
                 let clock = |t: f64| {
                     format!(
                         "{:02}:{:02}",
@@ -891,7 +895,7 @@ fn describe(path: &Path, model: &Model) -> String {
                     )
                 };
                 let day = 24.0 * 3600.0;
-                if *weekly {
+                let rates = if *weekly {
                     const DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
                     let per_day: Vec<f64> = (0..7)
                         .map(|d| {
@@ -928,6 +932,10 @@ fn describe(path: &Path, model: &Model) -> String {
                             .collect::<Vec<_>>()
                             .join(", ")
                     )
+                };
+                match day_factor {
+                    Some(f) => format!("{rates}, times {} each day", formula(spec, f)),
+                    None => rates,
                 }
             }
         };
@@ -1582,6 +1590,12 @@ fn formula(spec: &Spec, f: &Expr) -> String {
         Expr::Variable(v) => spec.variables[*v].name.clone(),
         Expr::Reading(i) => reading(spec, spec.readings[*i - spec.variables.len()]),
         Expr::Now => "now".into(),
+        Expr::Calendar { field, .. } => match field {
+            CalendarField::DayOfMonth => "day_of_month",
+            CalendarField::Month => "month",
+            CalendarField::DaysInMonth => "days_in_month",
+        }
+        .into(),
         Expr::Draw { distribution, time } => {
             let value = |v: f64| if *time { duration(v) } else { v.to_string() };
             dist_body(distribution, value)

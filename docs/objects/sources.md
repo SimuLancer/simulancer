@@ -41,6 +41,7 @@ Where parts come into the model: orders, raw material, trucks at a dock, custome
 | `creates` | a [part type](../definitions/part-types.md), a list (`[frame, wheel]`), or shares of several (`{ frame: 0.25, wheel: 0.75 }`) | required | What it creates. Shares add up to 1, and each arrival's type is drawn with them; a list is equal shares. With a `type` column in `arrival_times`, the types the file may name. |
 | `interarrival` | a time or a [distribution](../definitions/distributions.md) | | The time between arrivals. |
 | `arrivals_per_hour` | `{ "10:00-12:00": 40, ... }`, or `{ file, periods, column }` or `{ file, periods, days }` | | A rate for each period of the day, instead of `interarrival`; or the rates from a data file, the same every day or by weekday. |
+| `day_factor` | a [formula](../format.md#formulas) giving a plain number | 1 | Multiplies `arrivals_per_hour` all day, worked out at each midnight: `"if(day_of_month <= 5, 1.4, 1)"`. |
 | `arrival_times` | `{ file, column, unit }`, and optionally `type`, `quantity`, `attributes` | | The arrival times in a data file, replayed, instead of `interarrival`; each row may also give its part type, number of parts and attributes. |
 | `group` | a count: `20`, `{ min: 20, max: 30 }` or `"discrete(10: 20%, 20: 80%)"` | 1 | Parts per arrival, like a truck of pallets. |
 | `schedule` | a [schedule](../definitions/schedules.md) | always on | When parts arrive. |
@@ -81,6 +82,22 @@ Where parts come into the model: orders, raw material, trucks at a dock, custome
     ```
 
     By weekday, a period ends by midnight (`22:00-24:00`, then the next day's `00:00-02:00`). The rates are a plan, so [input uncertainty](../methods/input-uncertainty.md) doesn't resample them. On the Modeling page it's *How parts arrive › By time of day and weekday, from a data file*.
+
+- **Busier on some days:** `day_factor` multiplies a source's `arrivals_per_hour` all day. It's a [formula](../format.md#formulas) worked out at each midnight, from the date, `weekday` and the variables' starting values; with a date for the run (`experiment.starts_on`, a Monday), it reads the day of the month, for a payday peak:
+
+    ```yaml
+    sources:
+      door:
+        creates: customer
+        arrivals_per_hour: { "10:00-12:00": 40, "12:00-14:00": 70, "14:00-16:00": 45 }
+        day_factor: "if(day_of_month <= 5, 1.4, 1)"     # 40% more on the 1st to the 5th
+    experiment:
+      replications: 20
+      run_length: "35 d"
+      starts_on: 2027-03-01                             # a Monday
+    ```
+
+    It can't read the time of day (the periods already say that), a part, or an object's state, and it never draws. A factor below zero counts as zero. On the Modeling page it's *Rates on each day, times* under the rates, and *Starts on* under *Run*.
 
 - **Arrival times from a data file** replay the arrivals that happened, from a column of times. `file`, `column` and `unit` work as for [a distribution from a data file](../definitions/data-files.md#using-observed-data).
 
@@ -171,7 +188,7 @@ sources:
 
 ## Notes and limits
 
-- **A rate that changes within the day** is `arrivals_per_hour`; one that also changes between days of the week reads its rates from a file, a column for each weekday. A rate that changes with the day of the month (a payday peak) isn't modeled; make it a decision instead.
+- **A rate that changes within the day** is `arrivals_per_hour`; one that also changes between days of the week reads its rates from a file, a column for each weekday. A rate that changes with the day of the month (a payday peak) or the month multiplies the rates by a `day_factor`.
 - **Correlated arrivals** (one order bringing others) aren't modeled; replay real arrival times instead.
 
 **In other tools:**

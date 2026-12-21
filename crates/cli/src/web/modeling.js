@@ -2578,7 +2578,7 @@ function arrivalsField(tree, p) {
     el("select", {
       id: "f-arrivals-mode",
       onchange: e => batch(() => {
-        for (const f of ["interarrival", "arrivals_per_hour", "arrival_times", "group", ...RESTOCK_FIELDS]) setChange(`${p}.${f}`, null);
+        for (const f of ["interarrival", "arrivals_per_hour", "day_factor", "arrival_times", "group", ...RESTOCK_FIELDS]) setChange(`${p}.${f}`, null);
         if (e.target.value === "replay") {
           // The file says when parts come, so the source has no shifts of its own.
           const { file, column, unit } = newFileArgs();
@@ -2619,7 +2619,7 @@ function arrivalsField(tree, p) {
         replayColumns(tree, path, replay),
         error ? el("div", { class: "message" }, error.message) : null));
   }
-  if (current === "rates") return el("div", {}, mode, rateFileFields(`${p}.arrivals_per_hour`, profile));
+  if (current === "rates") return el("div", {}, mode, rateFileFields(`${p}.arrivals_per_hour`, profile), dayFactorField(tree, p));
   if (!profile) return el("div", {}, mode, distField("Time between arrivals", `${p}.interarrival`));
   const path = `${p}.arrivals_per_hour`;
   const rows = Object.entries(profile);
@@ -2629,7 +2629,19 @@ function arrivalsField(tree, p) {
       path, rows, id: "profile", addId: "add-period", error: errorFor(path) || errorFor(p),
       label: "Arrivals per hour, by time of day (every day)", valueLabel: "Arrivals per hour",
       newValue: 30, hint: say(`About ${Math.round(perDay)} parts a day. Outside these periods, none arrive.`),
-    }));
+    }),
+    dayFactorField(tree, p));
+}
+
+/** A source's `day_factor` (#316): a formula of the date that multiplies its rates all day,
+ *  such as a payday peak. */
+function dayFactorField(tree, p) {
+  const dated = Boolean(tree.experiment?.starts_on);
+  return el("div", {},
+    field("Rates on each day, times", `${p}.day_factor`, "text", [], "1"),
+    el("div", { class: "hint" }, say(dated
+      ? "A formula worked out at each midnight: if(day_of_month <= 5, 1.4, 1) brings 40% more on the 1st to the 5th. It reads day_of_month, month, days_in_month, weekday and the variables."
+      : "A formula worked out at each midnight, such as if(weekday == fri, 1.2, 1). Give the run a date (Run: Starts on) to read day_of_month, month and days_in_month.")));
 }
 
 const WEEKDAYS = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
@@ -2983,6 +2995,7 @@ function experimentPanel(tree) {
     field("Replications", "experiment.replications", "int"),
     field("Warm-up", "experiment.warmup", "text", [], "none"),
     field("Run length (after warm-up)", "experiment.run_length"),
+    field("Starts on (a Monday, like 2027-03-01)", "experiment.starts_on", "text", [], "no date"),
     field("Seed", "experiment.seed", "int"),
     field("Precision of key results (±)", "experiment.precision", "text", [], "5%"),
     inputUncertaintySection(tree),
@@ -3554,7 +3567,7 @@ function renamePartType(oldName, newName) {
 
 const attributesOf = tree => Object.keys(tree.attributes || {});
 /** Words formulas use, which can't name an attribute. */
-const FORMULA_WORDS = ["now", "type", "and", "or", "not", "time_of_day", "weekday", "if", "max", "floor", "mod",
+const FORMULA_WORDS = ["now", "type", "and", "or", "not", "time_of_day", "weekday", "day_of_month", "month", "days_in_month", "if", "max", "floor", "mod",
   "mon", "tue", "wed", "thu", "fri", "sat", "sun", "ms", "s", "min", "h", "d", "mm", "cm", "m", "km", ...Object.keys(DISTRIBUTIONS)];
 
 function attributesPanel(tree) {
