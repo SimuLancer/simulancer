@@ -71,6 +71,7 @@ A run plays the model's experiment: its replications, each for the run length af
 | `report.html` | The report, a single file that works offline: headline results, where each server's time goes, the warm-up check, the full table. |
 | `summary.json` | Every measure with its mean, interval, standard deviation, minimum and maximum, in standard units, and the checks. |
 | `replications.csv`, `replications.parquet` | One row per replication and measure. |
+| `over_time.json` | Variables and `track` measures over the run, when the model has any. |
 | `events.jsonl`, `events.parquet` | The event log of one replication, when the model asks for one: what the animation replays. |
 | `model.yaml` | The exact model that ran (web app and HTTP API). |
 

@@ -35,6 +35,7 @@ Scenario files work anywhere a model does (`validate`, `run`, `compare`). Errors
 - `report.html`: a self-contained report with charts that works offline.
 - `summary.json`: every measure with its confidence interval, and the warm-up check (parts in the system over time).
 - `replications.csv` and `replications.parquet`: raw values per replication.
+- `over_time.json`: the model's variables and `track` measures over the run, if it has any.
 - `events.jsonl` (for the animation) or `events.parquet` (for analysis): an event log, if the model asks for one. See `simulancer run --help` for options.
 
 ## Server and HTTP API

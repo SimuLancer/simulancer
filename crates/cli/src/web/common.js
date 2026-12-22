@@ -689,7 +689,7 @@ function runResults(container, run, view, onView) {
     class: view === name ? "primary" : null, title, "aria-pressed": String(view === name),
     onclick: () => { stopAnimation(); onView(name); },
   }, label);
-  const downloads = ["summary.json", "replications.csv", "replications.parquet", "events.jsonl", "events.parquet", "layout.json", "model.yaml"]
+  const downloads = ["summary.json", "replications.csv", "replications.parquet", "over_time.json", "events.jsonl", "events.parquet", "layout.json", "model.yaml"]
     .filter(f => run.files.includes(f))
     .map(f => el("a", { href: file(f), download: f }, f));
   // Made on request from the results: key results, every measure and replication.

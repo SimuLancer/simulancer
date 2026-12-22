@@ -292,6 +292,19 @@ pub fn write_summary(
     fs::write(path, text)
 }
 
+/// `over_time.json`: each variable's and `track` measure's mean per bin,
+/// averaged across replications, as the report's *Over time* chart draws it.
+pub fn write_over_time(path: &Path, over_time: &crate::over_time::OverTime) -> io::Result<()> {
+    let mut text = serde_json::to_string_pretty(&json!({
+        "format": "simulancer-over-time/0.1",
+        "bin": over_time.bin,
+        "series": over_time.series,
+    }))
+    .map_err(io::Error::other)?;
+    text.push('\n');
+    fs::write(path, text)
+}
+
 /// Base vs scenario for every shared measure, in standard units.
 pub fn write_comparison(
     path: &Path,
