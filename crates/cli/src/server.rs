@@ -2735,6 +2735,7 @@ const RUN_FILES: &[(&str, &str)] = &[
     ("summary.json", "application/json"),
     ("replications.csv", "text/csv; charset=utf-8"),
     ("replications.parquet", "application/vnd.apache.parquet"),
+    ("over_time.json", "application/json"),
     ("events.jsonl", "application/x-ndjson"),
     ("events.parquet", "application/vnd.apache.parquet"),
     ("layout.json", "application/json"),

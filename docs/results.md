@@ -8,6 +8,7 @@
 | `summary.json` | Every measure with its confidence interval, and the warm-up check. |
 | `replications.csv` | The raw value of every measure in every replication. |
 | `replications.parquet` | The same values in [Parquet](https://parquet.apache.org), typed, for pandas, R, DuckDB or Power BI. |
+| `over_time.json` | The numbers behind the report's *Over time* chart, when the model has [variables](definitions/variables.md) or [measures followed over time](definitions/measures.md) (`track`). See [Over time](#over-time). |
 | `events.jsonl` | The event log behind the animation, for one replication, when the model asks for it (`outputs.event_log: jsonl`). |
 | `events.parquet` | The same events in Parquet, for analysis, when the model asks for it (`outputs.event_log: parquet`). |
 | `layout.json` | The drawing the animation uses, when the model has a layout file. |
@@ -32,6 +33,7 @@ The same model with the same seed gives byte-identical files, whatever the numbe
     results.measures        # summary.json's measures, one row each
     results.replications    # replications.parquet
     results.events          # the event log, when the model asks for one
+    results.over_time       # over_time.json, one row per series and stretch of the run
     results.report          # the path of report.html
     ```
 
@@ -46,7 +48,7 @@ The same model with the same seed gives byte-identical files, whatever the numbe
 
   ![Two warnings at the top of a report](images/run-warnings.webp)
 - **The model's measures:** each of the model's own [measures](definitions/measures.md), with what it measures and its confidence interval.
-- **Over time,** when the model has [variables](definitions/variables.md) or [measures followed over time](definitions/measures.md) (`track`): the path of one of them over the whole run, picked from a list, with the warm-up shaded. Each point is its mean over a stretch of the run (a 120th of it, or a day with shifts, as in the warm-up check), averaged across replications.
+- **Over time,** when the model has [variables](definitions/variables.md) or [measures followed over time](definitions/measures.md) (`track`): the path of one of them over the whole run, picked from a list, with the warm-up shaded. Each point is its mean over a stretch of the run (a 120th of it, or a day with shifts, as in the warm-up check), averaged across replications. The same numbers are in [`over_time.json`](#over-time).
 - **Where each server's time goes:** busy, blocked (its output was full), failed and idle (nothing to work on), as shares of its capacity over the measured time (over its shifts, for a server with a schedule).
 - **The line's V-graph**, when the model is a serial line: each machine's rate while working and after failures, the bottleneck at the tip, and the buffers between machines in time of the bottleneck's output, with whether each one covers an average stop of the machine beside it and makes it up before the next. See [The V-graph of a line](methods/v-graph.md).
 - **Where the parts' time goes**, once a server is marked `value_added`: for each sink, a part's time in system split into value-added processing, other processing, travel and waiting, and the value-added share. See [Servers](objects/servers.md#how-it-works).
@@ -137,6 +139,25 @@ import pandas as pd
 values = pd.read_parquet("results/conveyor-line/replications.parquet")
 values.groupby(["object", "measure"])["value"].mean()
 ```
+
+## Over time
+
+`over_time.json` is written when the model has [variables](definitions/variables.md) or [measures followed over time](definitions/measures.md) (`track`). It holds what the report's *Over time* chart draws: the whole run, warm-up included, cut into equal stretches (a 120th of it, or a day with shifts), and each series' mean in each stretch, averaged across the replications.
+
+```json
+{
+  "format": "simulancer-over-time/0.1",
+  "bin": 1440.0,
+  "series": [
+    { "kind": "variable", "name": "open", "unit": "number", "mean": [1.2, 2.8, 3.1] },
+    { "kind": "measure", "name": "over_limit", "unit": "share", "mean": [0.0, 0.21, null] }
+  ]
+}
+```
+
+- `bin` is the length of each stretch, in seconds; the first starts at time 0, so the warm-up (`warmup` in `summary.json`) covers the first ones.
+- `kind` is `variable` or `measure` (a `track` measure); `unit` is `number`, `share` (a condition: 1 while it holds) or `time` (seconds).
+- `mean` has one value per stretch, `null` where the series was never defined, as a division by zero.
 
 ## The event log
 

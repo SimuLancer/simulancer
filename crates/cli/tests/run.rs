@@ -595,3 +595,58 @@ fn run_compares_with_observed_values() {
         assert!(stderr.contains(message), "{to}: {stderr}");
     }
 }
+
+/// Variables and `track` measures over the run go to over_time.json, the
+/// numbers behind the report's *Over time* chart; a model without either
+/// writes no such file.
+#[test]
+fn variables_and_tracks_over_time_in_their_own_file() {
+    let dir = temp_dir("over-time");
+    let model = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/templates/logic-without-code/model.yaml");
+    run(&[
+        "run",
+        model.to_str().unwrap(),
+        "--replications",
+        "3",
+        "--output-dir",
+        dir.to_str().unwrap(),
+    ]);
+    let file: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(dir.join("over_time.json")).unwrap()).unwrap();
+    assert_eq!(file["format"], "simulancer-over-time/0.1");
+    let summary: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(dir.join("summary.json")).unwrap()).unwrap();
+    let span = summary["warmup"].as_f64().unwrap() + summary["run_length"].as_f64().unwrap();
+    let bin = file["bin"].as_f64().unwrap();
+    let series = file["series"].as_array().unwrap();
+    let over_limit = series
+        .iter()
+        .find(|s| s["name"] == "over_limit")
+        .expect("the track measure");
+    assert_eq!(over_limit["kind"], "measure");
+    assert_eq!(over_limit["unit"], "share");
+    let means = over_limit["mean"].as_array().unwrap();
+    assert!((means.len() as f64 * bin - span).abs() < 1e-6 * span);
+    assert!(
+        means
+            .iter()
+            .flat_map(|m| m.as_f64())
+            .all(|m| (0.0..=1.0).contains(&m))
+    );
+    assert!(series.iter().any(|s| s["kind"] == "variable"));
+    fs::remove_dir_all(&dir).unwrap();
+
+    let dir = temp_dir("no-over-time");
+    run(&[
+        "run",
+        example().to_str().unwrap(),
+        "--replications",
+        "2",
+        "--output-dir",
+        dir.to_str().unwrap(),
+    ]);
+    assert!(dir.join("summary.json").exists());
+    assert!(!dir.join("over_time.json").exists());
+    fs::remove_dir_all(dir).unwrap();
+}

@@ -203,6 +203,11 @@ pub fn execute(model: &Model, options: &RunOptions, out_dir: &Path) -> Result<Ru
             columnar::write_replications(BufWriter::new(File::create(p)?), &model.name, &measures)
         })?,
     ];
+    if let Some(over_time) = &over_time {
+        files.push(write("over_time.json", &|p| {
+            output::write_over_time(p, over_time)
+        })?);
+    }
     if log_events && event_log.jsonl {
         files.push(events_path);
     }

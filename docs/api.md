@@ -411,6 +411,7 @@ The answer is `{ "survivors": [{ "name", "mean", "meets" }], "dropped": [], "nex
 | `summary.json` | Every measure with mean, 95% CI, sd, min, max, in standard units; `warmup_check`: parts in the system per time bin (mean across replications and smoothed), and the warm-up the MSER rule suggests (`suggested`, seconds; `settles`); `precision_check`: whether the project's results (or the sinks') are as precise as the model asks, and the replications they need. |
 | `replications.csv` | One row per replication × measure. |
 | `replications.parquet` | The same rows, in Parquet. |
+| `over_time.json` | Each variable's and `track` measure's mean per stretch of the run, averaged across replications, when the model has any: see [Results](results.md#over-time). |
 | `events.jsonl` | Event log of replication 1, if the model asks for one (`outputs.event_log: jsonl`). |
 | `events.parquet` | The same events in Parquet, if the model asks for them (`outputs.event_log: parquet`). |
 | `layout.json` | The layout, if the model has one. |
