@@ -62,6 +62,21 @@ def test_warnings_say_what_only_the_results_show(line, engine):
     assert warnings[0].startswith("measure `ratio` (`buffer.parts / press.parts`) was undefined")
 
 
+def test_variables_and_tracks_over_time(line, engine):
+    if simulancer._engine._parse(engine.version) < (0, 10):
+        pytest.skip("over_time.json comes from SimuLancer 0.10.0")
+    assert line.run(replications=2, engine=engine).over_time is None
+    tracked = line.add("measures.press_idle", {"track": "press.parts == 0"})
+    over_time = tracked.run(replications=2, engine=engine).over_time
+    assert list(over_time.columns) == ["kind", "name", "unit", "start", "end", "mean"]
+    assert set(over_time["name"]) == {"press_idle"}
+    assert (over_time["unit"] == "share").all()
+    # The whole run, warm-up included, in equal stretches: 2 h + 1 d.
+    assert over_time["start"].iloc[0] == 0
+    assert over_time["end"].iloc[-1] == pytest.approx(26 * 3600)
+    assert over_time["mean"].between(0, 1).all()
+
+
 def test_excel_workbooks_come_when_asked_for(line, engine):
     if not simulancer._engine.supports(engine, "run", "--excel"):
         with pytest.raises(simulancer.EngineError, match="Excel"):

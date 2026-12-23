@@ -105,6 +105,36 @@ class Results:
             return pd.DataFrame([json.loads(x) for x in lines[1:] if x.strip()])
         return None
 
+    @cached_property
+    def over_time(self) -> pd.DataFrame | None:
+        """The model's variables and ``track`` measures over the whole run, warm-up
+        included, as the report's *Over time* chart draws them: one row per series and
+        stretch of the run (a 120th of it, or a day with shifts), with ``start`` and
+        ``end`` in seconds and ``mean``, the series' mean in that stretch averaged across
+        replications (NaN where it was never defined). ``kind`` is ``variable`` or
+        ``measure``; ``unit`` is ``number``, ``share`` (a condition: 1 while it holds) or
+        ``time`` (seconds). ``None`` when the model has neither, and with SimuLancer
+        before 0.10.0, which doesn't write ``over_time.json``."""
+        path = self.output_dir / "over_time.json"
+        if not path.is_file():
+            return None
+        data = json.loads(path.read_text(encoding="utf-8"))
+        width = data["bin"]
+        rows = [
+            {
+                "kind": s["kind"],
+                "name": s["name"],
+                "unit": s["unit"],
+                "start": i * width,
+                "end": (i + 1) * width,
+                "mean": float("nan") if mean is None else mean,
+            }
+            for s in data["series"]
+            for i, mean in enumerate(s["mean"])
+        ]
+        columns = ["kind", "name", "unit", "start", "end", "mean"]
+        return pd.DataFrame(rows, columns=columns)
+
     @property
     def report(self) -> Path:
         """The HTML report, to open in a browser."""

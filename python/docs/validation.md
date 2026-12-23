@@ -20,11 +20,11 @@ results.warmup_check  # Welch's method and the MSER rule, as in the report
 results.warnings  # what only the results show: a match that never ran, a division by zero
 ```
 
-`results.warnings` is a list of sentences, empty when all is well (SimuLancer 0.9.0 or later writes them). The verdicts are *consistent*, *close* or *off*; see [Validating your model](https://simulancer.github.io/simulancer/methods/model-validation/).
+`results.warnings` is a list of sentences, empty when all is well (SimuLancer 0.9.0 or later writes them). The verdicts are *consistent*, *close* or *off*; see [Validating your model](https://simulancer.github.io/simulancer/docs/methods/model-validation/).
 
 ## How much the data adds
 
-With `experiment.input_uncertainty`, SimuLancer resamples the observed data files and says how much each interval widens because the data is short. `results.input_uncertainty` is that table, or `None` when the experiment doesn't ask for it. See [How much the data adds](https://simulancer.github.io/simulancer/methods/input-uncertainty/).
+With `experiment.input_uncertainty`, SimuLancer resamples the observed data files and says how much each interval widens because the data is short. `results.input_uncertainty` is that table, or `None` when the experiment doesn't ask for it. See [How much the data adds](https://simulancer.github.io/simulancer/docs/methods/input-uncertainty/).
 
 ## The event log
 
@@ -44,4 +44,4 @@ calibration.observed  # each observed result: the model's mean before and after,
 calibration.model.run()  # the model with the calibrated values
 ```
 
-A calibrated model matches the period it was tuned to: check it against a period it wasn't calibrated on before trusting it. See [Calibrating](https://simulancer.github.io/simulancer/methods/model-validation/#calibrating).
+A calibrated model matches the period it was tuned to: check it against a period it wasn't calibrated on before trusting it. See [Calibrating](https://simulancer.github.io/simulancer/docs/methods/model-validation/#calibrating).

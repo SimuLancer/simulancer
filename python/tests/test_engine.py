@@ -10,7 +10,9 @@ from simulancer import _install
 
 def test_finds_the_engine_and_its_version(engine):
     assert engine.version == simulancer.find_engine(engine.path).version
-    assert engine.version >= simulancer.MIN_VERSION
+    assert simulancer._engine._parse(engine.version) >= simulancer._engine._parse(
+        simulancer.MIN_VERSION
+    )
 
 
 def test_simulancer_bin_wins(monkeypatch, engine):

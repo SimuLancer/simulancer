@@ -12,7 +12,7 @@ class Line:
     """The V-graph of a serial line: machines in order, the bottleneck, the buffers.
 
     SimuLancer computes everything; this only reads it. See SimuLancer's
-    `The V-graph of a line <https://simulancer.github.io/simulancer/methods/v-graph/>`_
+    `The V-graph of a line <https://simulancer.github.io/simulancer/docs/methods/v-graph/>`_
     for what each number means. Rates are in parts per hour and times in seconds.
 
     Attributes

@@ -1,6 +1,6 @@
 # Building models
 
-A model can come from a file, from a dict, or from nothing, and gain or lose objects from Python: a line of twenty stations written in a loop, a fleet added to try it, a queue replaced by a transport. The paths are the model file's, as a [scenario](https://simulancer.github.io/simulancer/scenarios/) writes them.
+A model can come from a file, from a dict, or from nothing, and gain or lose objects from Python: a line of twenty stations written in a loop, a fleet added to try it, a queue replaced by a transport. The paths are the model file's, as a [scenario](https://simulancer.github.io/simulancer/docs/scenarios/) writes them.
 
 !!! note "SimuLancer 0.7.0 or later"
     Running a model built or reduced from Python needs the binary's `--data-dir`, from SimuLancer 0.7.0. With an older binary, a model from a file can still change its values (`set`, `with_changes`), which run as a scenario of the file.
