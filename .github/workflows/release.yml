@@ -68,25 +68,36 @@ jobs:
     needs: docs-site
     strategy:
       matrix:
+        # `builds` lists target:name pairs. Both macOS binaries come from one
+        # Apple silicon runner (Intel by cross-compiling): v0.10.0's Intel job,
+        # on a runner of its own, was never picked up and had to be left out.
         include:
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, name: x86_64-linux, archive: tar.gz }
-          - { os: windows-latest, target: x86_64-pc-windows-msvc, name: x86_64-windows, archive: zip }
-          - { os: macos-latest, target: aarch64-apple-darwin, name: aarch64-macos, archive: tar.gz }
-          - { os: macos-latest, target: x86_64-apple-darwin, name: x86_64-macos, archive: tar.gz }
+          - { os: ubuntu-latest, builds: "x86_64-unknown-linux-musl:x86_64-linux", archive: tar.gz, artifact: binaries-linux }
+          - { os: windows-latest, builds: "x86_64-pc-windows-msvc:x86_64-windows", archive: zip, artifact: binaries-windows }
+          - { os: macos-latest, builds: "aarch64-apple-darwin:aarch64-macos x86_64-apple-darwin:x86_64-macos", archive: tar.gz, artifact: binaries-macos }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+      - name: Targets
+        shell: bash
+        run: |
+          targets=""
+          for build in ${{ matrix.builds }}; do targets="$targets,${build%%:*}"; done
+          echo "TARGETS=${targets#,}" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
-      - if: matrix.target == 'x86_64-unknown-linux-musl'
+          targets: ${{ env.TARGETS }}
+      - if: matrix.os == 'ubuntu-latest'
         run: sudo apt-get install -y musl-tools
       - name: Build
         shell: bash
         run: |
-          # Windows: link the C runtime statically, so the .exe needs no installer.
-          if [ "${{ matrix.target }}" = x86_64-pc-windows-msvc ]; then export RUSTFLAGS="-C target-feature=+crt-static"; fi
-          cargo build --release --locked --target ${{ matrix.target }} -p simulancer
+          for build in ${{ matrix.builds }}; do
+            target="${build%%:*}"
+            # Windows: link the C runtime statically, so the .exe needs no installer.
+            if [ "$target" = x86_64-pc-windows-msvc ]; then export RUSTFLAGS="-C target-feature=+crt-static"; fi
+            cargo build --release --locked --target "$target" -p simulancer
+          done
       - uses: actions/download-artifact@v4
         with:
           name: docs-site
@@ -97,30 +108,32 @@ jobs:
           # In a pull request there's no tag: name the build after the commit.
           version="${GITHUB_REF_NAME}"
           [ "$GITHUB_REF_TYPE" = tag ] || version="${GITHUB_SHA::7}"
-          name="simulancer-${version}-${{ matrix.name }}"
-          mkdir "$name"
-          exe=target/${{ matrix.target }}/release/simulancer
-          [ -f "$exe.exe" ] && exe="$exe.exe"
-          cp "$exe" README.md LICENSE-MIT LICENSE-APACHE "$name/"
-          cp -r examples deploy "$name/"
-          # Next to the binary, where `serve` looks for it.
-          cp -r site "$name/docs"
-          if [ "${{ matrix.archive }}" = zip ]; then
-            7z a -tzip "$name.zip" "$name" > /dev/null
-            file="$name.zip"
-          else
-            tar czf "$name.tar.gz" "$name"
-            file="$name.tar.gz"
-          fi
-          if command -v sha256sum > /dev/null; then sha256sum "$file" > "$file.sha256"; else shasum -a 256 "$file" > "$file.sha256"; fi
+          mkdir dist
+          for build in ${{ matrix.builds }}; do
+            target="${build%%:*}"
+            name="simulancer-${version}-${build#*:}"
+            mkdir "$name"
+            exe=target/$target/release/simulancer
+            [ -f "$exe.exe" ] && exe="$exe.exe"
+            cp "$exe" README.md LICENSE-MIT LICENSE-APACHE "$name/"
+            cp -r examples deploy "$name/"
+            # Next to the binary, where `serve` looks for it.
+            cp -r site "$name/docs"
+            if [ "${{ matrix.archive }}" = zip ]; then
+              7z a -tzip "dist/$name.zip" "$name" > /dev/null
+              file="$name.zip"
+            else
+              tar czf "dist/$name.tar.gz" "$name"
+              file="$name.tar.gz"
+            fi
+            (cd dist && if command -v sha256sum > /dev/null; then sha256sum "$file" > "$file.sha256"; else shasum -a 256 "$file" > "$file.sha256"; fi)
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.name }}
-          # The archive and its checksum, not the folder it was packed from.
-          path: |
-            simulancer-*.tar.gz
-            simulancer-*.zip
-            simulancer-*.sha256
+          # Named after a platform, so the release job takes it.
+          name: ${{ matrix.artifact }}
+          # The archives and their checksums, not the folders they were packed from.
+          path: dist/*
 
   release:
     # Nothing is published unless Windows and macOS pass their tests.
