@@ -1485,7 +1485,7 @@ function diagram(tree) {
     if (!layout.positions[v?.home]) continue;
     const look = artFor("vehicles", layout.fleets?.[fleet]);
     const [sx, sz] = stopAt(graph, layout, v.home);
-    const n = Math.min(Math.max(1, Math.floor(Number(v.count)) || 1), 9);
+    const n = Math.min(Math.max(1, Math.floor(numberOf(v.count, tree)) || 1), 9);
     const g = svg("g", {
       class: "vehicles", "data-vehicles": fleet, "data-model": look.kind,
       onclick: e => {
@@ -1660,7 +1660,7 @@ function diagramObstacles(tree, graph, layout) {
     if (!layout.positions[v?.home]) continue;
     const look = artFor("vehicles", layout.fleets?.[fleet]);
     const [sx, sz] = stopAt(graph, layout, v.home);
-    const n = Math.min(Math.max(1, Math.floor(Number(v.count)) || 1), 9);
+    const n = Math.min(Math.max(1, Math.floor(numberOf(v.count, tree)) || 1), 9);
     for (let i = 0; i < n; i++) {
       const [dx, dz] = parkOffset(look, i, n);
       add(artBox(look, sx + dx, sz + dz));
@@ -1904,7 +1904,7 @@ function field(label, path, kind = "text", options = [], placeholder = null, als
         const raw = e.target.value.trim();
         // An optional field (one with a placeholder) left empty goes back to its default.
         if (raw === "" && placeholder !== null) setChange(path, null);
-        else setChange(path, kind === "int" && /^\d+$/.test(raw) ? Number(raw) : raw);
+        else setChange(path, kind === "int" && /^\d+$/.test(raw) ? Number(raw) : kind === "number" ? numberOrFormula(raw) : raw);
       },
     });
   }
@@ -2297,13 +2297,20 @@ function dataPanel(tree) {
       tableControls(tree, f),
       el("pre", { class: "data-preview" }, f.preview.join("\n") + (f.rows > f.preview.length - 1 ? "\n…" : "")));
   };
+  // Tables written in the model, with no file (#314).
+  const written = Object.entries(tree.tables || {}).filter(([, t]) => !t.file).map(([name, t]) =>
+    el("div", { class: "option data-file", "data-table": name },
+      el("p", {}, "Table ", el("b", {}, name), ", written in the model. Formulas read ",
+        ...tableHeader(t).flatMap((c, i) => [i ? ", " : "", el("code", {}, `${name}.${c}`)]), "."),
+      tableCells(tree, name, t, tableHeader(t))));
   return el("div", { class: "data-files" },
     el("button", { class: "primary", id: "data-add", onclick: () => addDataFile() }, "Add a CSV file…"),
     state.data.length
       ? el("div", { class: "stack" }, ...state.data.map(card))
       : el("div", { class: "data-empty", id: "data-empty" },
         el("p", {}, "No data files yet. Add one to use observed values as they are, instead of a fitted distribution, or to replay arrivals as they happened."),
-        el("p", { class: "hint" }, "One value per row, in a column with a name in the first row. Separated by commas, semicolons or tabs; a decimal comma is fine with semicolons.")));
+        el("p", { class: "hint" }, "One value per row, in a column with a name in the first row. Separated by commas, semicolons or tabs; a decimal comma is fine with semicolons.")),
+    ...written);
 }
 
 /** A data file used as a table (`tables:`): its key column and how rows are found, or a
@@ -2334,14 +2341,61 @@ function tableControls(tree, f) {
     el("p", { class: "hint" }, t.by
       ? say(`The last row whose key is at or below the part's ${t.by}.`)
       : say("The row whose key column names the part's type. A time column (a unit in its header, like cut_time [min]) can be a process time per part type.")),
+    tableCells(tree, name, t, values, f),
     el("button", { class: "link danger", onclick: () => setChange(Object.keys(tree.tables).length > 1 ? p : "tables", null) }, "Stop using it as a table"));
+}
+
+/** The columns a table's `rows` name. */
+const tableHeader = t => [...new Set(Object.values(t.rows || {}).flatMap(row => Object.keys(row || {})))];
+
+/** A table's values written in the model (#314), each of which can be a
+ *  decision, and a row of controls to write another. Over a file (`f`), they
+ *  replace the file's. */
+function tableCells(tree, name, t, columns, f = null) {
+  const p = `tables.${name}.rows`;
+  const cells = Object.entries(t.rows || {}).flatMap(([row, values]) => Object.keys(values || {}).map(c => [row, c]));
+  const write = (row, column, value) => setChange(p, { ...t.rows, [row]: { ...t.rows?.[row], [column]: value } });
+  const drop = (row, column) => {
+    const rows = clone(t.rows);
+    delete rows[row][column];
+    if (!Object.keys(rows[row]).length) delete rows[row];
+    setChange(p, Object.keys(rows).length ? rows : null);
+  };
+  // What the file has there, if its first lines show it.
+  const inFile = (row, column) => {
+    // The separator the header uses most, as when the file is read: `0,8;0,9` has decimal commas.
+    const first = f?.preview?.[0] ?? "";
+    const separator = [",", ";", "\t"].reduce((a, b) => first.split(b).length > first.split(a).length ? b : a);
+    const lines = (f?.preview || []).map(l => l.split(separator).map(x => x.trim().replace(/^"(.*)"$/, "$1")));
+    const header = (lines[0] || []).map(h => h.replace(/\s*\[.*\]\s*$/, ""));
+    const line = lines.slice(1).find(l => l[header.indexOf(t.key)] === row);
+    return line?.[header.indexOf(column)] ?? "";
+  };
+  const rowInput = t.by
+    ? el("input", { "data-cell-row": name, "aria-label": `Row (${t.by})`, placeholder: t.by, inputmode: "decimal", style: "max-width: 90px" })
+    : el("select", { "data-cell-row": name, "aria-label": "Row" }, typesOf(tree).map(x => el("option", { value: x }, x)));
+  const columnInput = el("select", { "data-cell-column": name, "aria-label": "Column" }, columns.map(c => el("option", { value: c }, c)));
+  const add = () => {
+    const row = rowInput.value.trim(), column = columnInput.value;
+    if (row && column) write(row, column, numberOrFormula(String(t.rows?.[row]?.[column] ?? inFile(row, column))));
+  };
+  const error = errorFor(p);
+  return el("div", { class: "table-cells" },
+    // A key with a dot in it (a row at 2.5) can't be a path of its own.
+    ...cells.map(([row, c]) => el("div", { class: "row", style: "align-items: end" },
+      row.includes(".") ? el("p", {}, `${row}, ${c}: ${t.rows[row][c]}`) : field(`${row}, ${c}`, `${p}.${row}.${c}`, "number"),
+      f ? el("button", { style: "flex: 0", title: `Use the file's ${c} for ${row}`, "data-cell-drop": `${row}.${c}`, onclick: () => drop(row, c) }, "Use the file's") : null)),
+    f && columns.length ? el("div", { class: "row", style: "align-items: center" }, rowInput, columnInput,
+      el("button", { class: "link", "data-cell-add": name, onclick: add }, "Change this value")) : null,
+    f ? el("p", { class: "hint" }, "A value changed here replaces the file's, and can be a decision.") : null,
+    error && !cells.some(([row, c]) => errorFor(`${p}.${row}.${c}`)) ? el("div", { class: "message" }, error.message) : null);
 }
 
 /** `table.column` for the columns of the model's tables found by `by` ("type" or an
  *  attribute), from the project's data files (the key column left out). */
 function tableColumns(tree, by) {
   return Object.entries(tree.tables || {}).filter(([, t]) => by === "type" ? !t.by : t.by === by).flatMap(([name, t]) => {
-    const f = state.data.find(d => d.path === t.file);
+    const f = t.file ? state.data.find(d => d.path === t.file) : { columns: tableHeader(t) };
     return (f?.columns || []).map(c => c.replace(/\s*\[.*\]\s*$/, "")).filter(c => c !== t.key).map(c => `${name}.${c}`);
   });
 }
@@ -2454,10 +2508,10 @@ function panel(tree) {
     case "servers": {
       const sec = (id, title, opts, ...fields) => section("servers", id, title, opts, ...fields);
       const time = node.process_time;
-      const capacity = node.capacity && typeof node.capacity === "object" ? "capacity by time of day" : node.capacity > 1 ? `capacity ${node.capacity}` : "";
+      const capacity = node.capacity && typeof node.capacity === "object" ? "capacity by time of day" : maxCapacity(node.capacity) > 1 ? `capacity ${node.capacity}` : "";
       const works = node.assembles ? say(`makes ${node.makes}`) : node.batch ? `batches of ${node.batch}` : capacity;
       const units = { ...node.needs };
-      for (const [r, n] of Object.entries(node.takes || {})) units[r] = (units[r] || 0) + n;
+      for (const [r, n] of Object.entries(node.takes || {})) units[r] = (numberOf(units[r], tree) || 0) + (numberOf(n, tree) ?? 1);
       const failureCount = (node.failures || []).length;
       // A pickup queue isn't one of its inputs, nor a drop-off queue an output (#223).
       const ins = inputs.filter(n => n !== node.picks_up?.from);
@@ -2623,7 +2677,7 @@ function arrivalsField(tree, p) {
   if (!profile) return el("div", {}, mode, distField("Time between arrivals", `${p}.interarrival`));
   const path = `${p}.arrivals_per_hour`;
   const rows = Object.entries(profile);
-  const perDay = rows.reduce((sum, [period, rate]) => sum + periodHours(period) * Number(rate), 0);
+  const perDay = rows.reduce((sum, [period, rate]) => sum + periodHours(period) * (numberOf(rate, tree) ?? 0), 0);
   return el("div", {}, mode,
     periodsField({
       path, rows, id: "profile", addId: "add-period", error: errorFor(path) || errorFor(p),
@@ -2707,7 +2761,7 @@ function periodsField({ path, rows, id, addId, error, label, valueLabel, newValu
         el("input", { value: period, "aria-label": "Period", "data-period": i,
           onchange: e => write(rows.map(([k, v], j) => j === i ? [e.target.value.trim(), v] : [k, v])) }),
         el("input", { value, inputmode: "decimal", "aria-label": valueLabel, "data-value": i, style: "max-width: 90px",
-          onchange: e => write(rows.map(([k, v], j) => j === i ? [k, Number(e.target.value)] : [k, v])) }),
+          onchange: e => write(rows.map(([k, v], j) => j === i ? [k, numberOrFormula(e.target.value)] : [k, v])) }),
         el("button", { style: "flex: 0", disabled: rows.length < 2 ? true : null, onclick: () => write(rows.filter((_, j) => j !== i)) }, "Remove")),
       expose && !period.includes(".") ? exposeButton(`${expose} ${period}`, `${path}.${period}`, value, null) : null)),
     el("button", { class: "link", id: addId, style: "padding: 2px 0",
@@ -2721,13 +2775,20 @@ function periodsField({ path, rows, id, addId, error, label, valueLabel, newValu
     error ? el("div", { class: "message" }, error.message) : null);
 }
 
+/** What was typed where a plain number goes: a number, or the text of a
+ *  formula over the model's variables (#314). Nothing is zero. */
+function numberOrFormula(text) {
+  const t = text.trim(), n = Number(t.replace(",", "."));
+  return Number.isFinite(n) ? n : t;
+}
+
 /** The most a capacity ever is: the number, or the largest of its periods. */
 function maxCapacity(value, fallback = 1) {
   if (value && typeof value === "object") {
-    const values = Object.values(value).map(Number).filter(n => Number.isFinite(n));
+    const values = Object.values(eachNumber(value, currentTree())).filter(n => Number.isFinite(n));
     return values.length ? Math.max(...values) : fallback;
   }
-  return Number(value) || fallback;
+  return numberOf(value, currentTree()) || fallback;
 }
 
 /** A server's or resource's capacity: one number, or one per period of the
@@ -3331,7 +3392,7 @@ function parkField(tree, f, places) {
 /** How much a vehicle carries a trip, and when the fleet works: sections closed until used. */
 function fleetSections(tree, f) {
   const fleet = tree.vehicles[f];
-  const carries = Number(fleet.carries) || 1;
+  const carries = numberOf(fleet.carries, tree) || 1;
   const failureCount = (fleet.failures || []).length;
   const joined = (...parts) => parts.filter(Boolean).join(" · ");
   return [
@@ -3581,6 +3642,9 @@ function renamePartType(oldName, newName) {
     for (const [m, measure] of Object.entries(tree.measures || {})) {
       if (measure.of !== undefined && [].concat(measure.of).includes(oldName)) setChange(`measures.${m}.of`, [].concat(measure.of).map(t => t === oldName ? newName : t));
     }
+    for (const [t, table] of Object.entries(tree.tables || {})) {
+      if (!table.by && table.rows && oldName in table.rows) setChange(`tables.${t}.rows`, renameKey(table.rows));
+    }
     // Formulas name types in `type == <type>`.
     const escaped = oldName.replace(/[-]/g, "\\-");
     rewriteFormulas(tree, text => text.replace(new RegExp(`(type\\s*[!=]=\\s*)${escaped}(?![\\w-])`, "g"), `$1${newName}`));
@@ -3686,7 +3750,7 @@ function variablesPanel(tree) {
       el("div", { class: "row", style: "align-items: center" },
         el("input", { value: v, "aria-label": `variable ${v}`, "data-variable": v, onchange: e => renameVariable(v, e.target.value.trim()) }),
         el("button", { style: "flex: 0", onclick: () => deleteVariable(v), title: `Remove ${v}` }, "Remove")),
-      field("Starts at", `variables.${v}`))),
+      field("Starts at", `variables.${v}`, "number"))),
     el("button", { id: "add-variable", onclick: () => setChange(`variables.${freeVariableName(tree)}`, 0) }, "+ Variable"));
 }
 
@@ -3708,6 +3772,7 @@ function renameVariable(oldName, newName) {
     setChange("variables", Object.fromEntries(Object.entries(tree.variables).map(([k, v]) => [k === oldName ? newName : k, v])));
     rewriteFormulas(tree, text => text.replace(word, newName), k => k === oldName ? newName : k);
     renameInDistributions(tree, oldName, newName);
+    renameInNumbers(tree, word, newName);
     renameInDraft(`variables.${oldName}`, `variables.${newName}`, oldName, newName);
   });
 }
@@ -3734,6 +3799,32 @@ function renameInDistributions(tree, oldName, newName) {
   };
   for (const section of sections) {
     for (const [name, node] of Object.entries(tree[section] || {})) walk(node, `${section}.${name}`);
+  }
+}
+
+/** A variable read by a number of the model (#314), like a capacity of
+ *  `lanes * 2`, follows its rename. */
+function renameInNumbers(tree, word, newName) {
+  // Numbers by their key, wherever it is, and the maps whose values are numbers.
+  const KEYS = ["capacity", "batch", "min_batch", "group", "reorder_point", "order_up_to", "up_to", "count", "carries", "units", "energy_price",
+    "per_hour", "busy_per_hour", "overtime_per_hour", "per_part", "per_order", "per_part_hour"];
+  const MAPS = ["capacity", "needs", "takes", "creates", "weights", "arrivals_per_hour", "splits_into"];
+  const walk = (value, path) => {
+    const keys = path.split(".");
+    const key = keys.at(-1);
+    if (typeof value === "string") {
+      const number = KEYS.includes(key) || MAPS.includes(keys.at(-2)) || (keys[0] === "sources" && key === "order")
+        || (keys[0] === "tables" && keys[2] === "rows");
+      if (!number || /^\s*discrete\b/.test(value)) return;
+      const next = value.replace(word, newName);
+      if (next !== value) setChange(path, next);
+    } else if (value && typeof value === "object") {
+      if (key === "arrivals_per_hour" && value.file) return;
+      for (const [k, v] of Object.entries(value)) if (!["sets", "hold", "routes", "attributes"].includes(k)) walk(v, path ? `${path}.${k}` : k);
+    }
+  };
+  for (const section of ["entities", "tables", "sources", "servers", "conveyors", "queues", "transports", "vehicles", "resources", "energy_price"]) {
+    if (tree[section] !== undefined) walk(tree[section], section);
   }
 }
 
@@ -4214,8 +4305,8 @@ function createsField(tree, p) {
           value: value[t] ?? "", inputmode: "decimal", placeholder: "0", "aria-label": `share of ${t}`, "data-share": t,
           onchange: e => {
             const shares = { ...value };
-            const n = Number(e.target.value);
-            if (e.target.value.trim() === "" || n === 0) delete shares[t]; else shares[t] = n;
+            const n = numberOrFormula(e.target.value);
+            if (n === 0) delete shares[t]; else shares[t] = n;
             setChange(path, shares);
           },
         }))),
@@ -4350,7 +4441,7 @@ function outputRule(tree, p, outputs) {
       value: value.weights?.[o] ?? "", inputmode: "decimal", "aria-label": `weight of ${o}`,
       onchange: e => {
         const updated = clone(value);
-        updated.weights = { ...updated.weights, [o]: Number(e.target.value) };
+        updated.weights = { ...updated.weights, [o]: numberOrFormula(e.target.value) };
         setChange(path, updated);
       },
     }))) : [];

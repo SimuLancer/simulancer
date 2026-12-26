@@ -244,7 +244,7 @@ pub fn load_resampled(source: &str, data: &dyn DataFiles, b: u32) -> Result<Mode
         .tables
         .0
         .iter()
-        .map(|(_, t)| t.file.value.clone())
+        .filter_map(|(_, t)| Some(t.file.as_ref()?.value.clone()))
         .collect();
     for (_, s) in &raw.sources.0 {
         if let Some(a) = &s.arrival_times {

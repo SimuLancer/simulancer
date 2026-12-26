@@ -120,7 +120,7 @@ A variable is always a plain number. A held queue's `until` reads what a route's
 | `attributes` | no | `name: { default }`, at most 8 |
 | `variables` | no | `name: starting value` (a plain number) |
 | `distributions` | no | `name: distribution`: time distributions with a name, used by that name in any time field |
-| `tables` | no | `name: { file, key }`, optional `by` (a plain-number attribute) and `units` (`column: s \| min \| h \| d`): values read from a CSV data file |
+| `tables` | no | `name: { file, key }`, or `{ rows }` (`key: { column: number }`), or all three; optional `by` (a plain-number attribute) and `units` (`column: s \| min \| h \| d`): values read from a CSV data file, written in the model, or both |
 | `sources` | yes | at least one |
 | `servers`, `conveyors`, `queues`, `transports`, `vehicles`, `lines`, `sinks`, `resources`, `schedules` | no | maps of name → object |
 | `experiment` | yes | `replications` (≥ 1), `run_length` (> 0); optional `seed` (1 if left out), `warmup`, `precision`, `input_uncertainty` (`{ resamples }`, 2 to 200), `starts_on` (the run's first date, a Monday: `2027-03-01`, for formulas that read the date) |
@@ -141,12 +141,13 @@ Each object's keys are on its page: [sources](objects/sources.md), [servers](obj
 - **Measures name what they can measure:** `from` isn't a sink, `level` lists only servers and connections, and `when` is a condition that draws nothing.
 - **Values are in range:** probabilities add up to 1, percentages are between 0 and 100, times aren't negative.
 - **Periods of the day** (`arrivals_per_hour`, a `capacity` by time of day) are written `"HH:MM-HH:MM"`, don't overlap, and have at least one value above zero; a capacity's values are whole numbers. A batch server's or a paced line station's capacity is a number.
+- **Plain numbers worked out from variables** (`capacity: "lanes * 2"`; [where](definitions/variables.md#numbers-that-follow-a-variable)) read only variables no `sets` changes, draw nothing, and are whole where a whole number goes.
 - **Named distributions** are time distributions; a field that names one must name a distribution the model defines. A distribution written out always has parentheses or a number, so a name can't be mistaken for one.
 - **Failures** counting parts (`counts: parts`) are only on servers, and their `uptime` is a [count](#counts). Vehicles' failures count `busy_time` or `clock_time`.
 - **Vehicles:** `carries` is a whole number ≥ 1 and `waits` a time of zero or more; `schedule` names a schedule.
 - **Preemption** (`preempts: true` on a queue, with optional `on_preempt: resume | restart`): the queue's `order` ranks parts (by an attribute or by type), it has no `patience`, and it feeds a server that takes one part at a time per slot (not a batch, a kit or a paced line's station).
 - **Units that walk** (`walks` on a resource: `speed`, `home`, optional `distance` and `distances`): `home` is a server; every pair of servers that need it, and its home, has a distance (under `distances`, either way, or `distance`), none negative; parts don't carry (`takes`) a resource that walks.
-- **Tables:** a table's name isn't an attribute's or a variable's; its file has a header and at least one row, `key` is one of its columns, and keys don't repeat. Columns' units are times. By an attribute, keys are numbers. A formula's `table.column` names a table and a column, and a table by part type used in a formula has a row for every part type. A `process_time` written `table.column` reads a time column of a table by part type.
+- **Tables:** a table's name isn't an attribute's or a variable's; its file has a header and at least one row, `key` is one of its columns, and keys don't repeat. `rows` replace the file's values or add whole rows, and need no `key` without a file. Columns' units are times. By an attribute, keys are numbers. A formula's `table.column` names a table and a column, and a table by part type used in a formula has a row for every part type. A `process_time` written `table.column` reads a time column of a table by part type.
 - **Measures recording a formula** (`record`) have `at`, an object parts leave or a sink, and the formula draws nothing.
 - **Energy** (`energy` on servers and vehicles: `working`, `idle`, `failed`, `off`): each a power of zero or more, a plain number in kW or a string with `kW` or `W`.
 - **Costs** (`cost` on sources, servers, queues, vehicles and resources) are numbers of zero or more, and only the rates that kind of object takes.

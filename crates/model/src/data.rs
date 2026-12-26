@@ -192,7 +192,8 @@ pub fn read_column(
 pub struct TableText {
     pub header: Vec<String>,
     pub rows: Vec<Vec<String>>,
-    comma: bool,
+    /// Decimals have a point only (the file's separator is a comma).
+    pub comma: bool,
 }
 
 impl TableText {

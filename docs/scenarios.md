@@ -54,6 +54,7 @@ A scenario is a model with a few changes: a second packer, a longer buffer, fast
 ## Changes
 
 - **Each change replaces the value at a dotted path:** `conveyors.c2.length`, or `servers.mill.failures.0.downtime` for an item of a list (by index). The last part of the path can also be a key the base doesn't set yet, such as `servers.lathe.capacity`.
+- **One change can reach several numbers:** make them [formulas over a variable](definitions/variables.md#numbers-that-follow-a-variable), and change the variable.
 - `format`, `name` and `description` go at the top of a scenario file, not among the changes.
 - **Errors point at the change that caused them,** at its line in the scenario file: "with this change: unknown variant `round_robn`, expected one of ...". A wrong path says what exists: "`servers` has no `mil_b` (it has: mill_a, mill_b, inspect)".
 - **Objects can't be removed by a scenario.** To change the structure of a model, copy it, or change it from Python.

@@ -351,7 +351,7 @@ mod rates_from_a_file {
         let e = load(r#"arrivals_per_hour: { file: data/rates.csv, periods: hour, days: { sun: saturday }, rows: 2 }"#).unwrap_err();
         assert!(e.contains("`rows` isn't one of them"), "{e}");
         let e = load(r#"arrivals_per_hour: { "08:00-10:00": fast }"#).unwrap_err();
-        assert!(e.contains("is a number of arrivals per hour"), "{e}");
+        assert!(e.contains("this is a number of arrivals per hour"), "{e}");
     }
 
     #[test]

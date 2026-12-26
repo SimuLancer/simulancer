@@ -33,7 +33,7 @@ pub struct RawModel {
     #[serde(default)]
     pub tables: OrderedMap<RawTable>,
     /// What a kWh costs, in the model's currency (with `energy:` on objects).
-    pub energy_price: Option<Spanned<f64>>,
+    pub energy_price: Option<Spanned<Plain>>,
     #[serde(default)]
     pub sources: OrderedMap<RawSource>,
     #[serde(default)]
@@ -173,7 +173,7 @@ pub struct RawUnits {
 #[serde(deny_unknown_fields)]
 pub struct RawEntity {
     /// What one part holds, for results per unit: `12` bottles in a case (#318).
-    pub units: Option<Spanned<u32>>,
+    pub units: Option<Spanned<Whole>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -202,10 +202,10 @@ pub struct RawSource {
     pub arrival_times: Option<Spanned<RawArrivalTimes>>,
     /// Restocking instead of arrivals: the queue this source keeps stocked.
     pub restocks: Option<Spanned<String>>,
-    pub reorder_point: Option<Spanned<u32>>,
+    pub reorder_point: Option<Spanned<Whole>>,
     /// Parts per order; or `order_up_to`.
-    pub order: Option<Spanned<u32>>,
-    pub order_up_to: Option<Spanned<u32>>,
+    pub order: Option<Spanned<Whole>>,
+    pub order_up_to: Option<Spanned<Whole>>,
     pub lead_time: Option<Spanned<Scalar>>,
     pub review_every: Option<Spanned<Scalar>>,
     #[serde(default)]
@@ -238,6 +238,269 @@ pub struct RawArrivalTimes {
     /// Attribute -> the column with its value for each row.
     #[serde(default)]
     pub attributes: OrderedMap<String>,
+}
+
+/// A plain number, or a formula over the model's variables (`"lanes * 2"`,
+/// #314), which [`RawModel::numbers`] works out before anything reads `n`.
+#[derive(Debug, Clone)]
+pub struct Num<T> {
+    pub n: T,
+    formula: Option<String>,
+}
+
+/// A whole number: a capacity, a count, a batch.
+pub type Whole = Num<u32>;
+/// Any plain number: a rate, a share, a cost.
+pub type Plain = Num<f64>;
+
+impl<T> std::ops::Deref for Num<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.n
+    }
+}
+
+impl<T: fmt::Display> fmt::Display for Num<T> {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        self.n.fmt(f)
+    }
+}
+
+impl<'de> Deserialize<'de> for Whole {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct V;
+        impl Visitor<'_> for V {
+            type Value = Whole;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a whole number, or a formula over the model's variables")
+            }
+            fn visit_u64<E: serde::de::Error>(self, n: u64) -> Result<Whole, E> {
+                // The reader's own words, which `messages` rewrites.
+                let n = u32::try_from(n).map_err(|_| E::custom("invalid u32"))?;
+                Ok(Num { n, formula: None })
+            }
+            fn visit_i64<E: serde::de::Error>(self, n: i64) -> Result<Whole, E> {
+                self.visit_u64(u64::try_from(n).map_err(|_| E::custom("invalid u32"))?)
+            }
+            fn visit_f64<E: serde::de::Error>(self, _: f64) -> Result<Whole, E> {
+                Err(E::custom("invalid u32"))
+            }
+            fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<Whole, E> {
+                // 1 until worked out: never an error of its own.
+                Ok(Num {
+                    n: 1,
+                    formula: Some(text.to_string()),
+                })
+            }
+        }
+        deserializer.deserialize_any(V)
+    }
+}
+
+impl<'de> Deserialize<'de> for Plain {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct V;
+        impl Visitor<'_> for V {
+            type Value = Plain;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a number, or a formula over the model's variables")
+            }
+            fn visit_f64<E: serde::de::Error>(self, n: f64) -> Result<Plain, E> {
+                Ok(Num { n, formula: None })
+            }
+            fn visit_u64<E: serde::de::Error>(self, n: u64) -> Result<Plain, E> {
+                self.visit_f64(n as f64)
+            }
+            fn visit_i64<E: serde::de::Error>(self, n: i64) -> Result<Plain, E> {
+                self.visit_f64(n as f64)
+            }
+            fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<Plain, E> {
+                Ok(Num {
+                    n: 1.0,
+                    formula: Some(text.to_string()),
+                })
+            }
+        }
+        deserializer.deserialize_any(V)
+    }
+}
+
+/// Works out formulas over the model's variables, reporting mistakes where
+/// they're written: `None` for one with a mistake.
+pub trait Formulas {
+    /// `what` says how the number is written out, for messages.
+    fn whole(&mut self, at: serde_saphyr::Location, text: &str, what: &str) -> Option<u32>;
+    fn plain(&mut self, at: serde_saphyr::Location, text: &str, what: &str) -> Option<f64>;
+}
+
+fn whole(at: &mut Spanned<Whole>, f: &mut dyn Formulas) {
+    if let Some(text) = at.value.formula.take()
+        && let Some(n) = f.whole(at.referenced, &text, "a whole number")
+    {
+        at.value.n = n;
+    }
+}
+
+fn plain(number: &mut Plain, at: serde_saphyr::Location, f: &mut dyn Formulas) {
+    if let Some(text) = number.formula.take()
+        && let Some(n) = f.plain(at, &text, "a number")
+    {
+        number.n = n;
+    }
+}
+
+fn capacity(at: &mut Spanned<RawCapacity>, f: &mut dyn Formulas) {
+    match &mut at.value {
+        RawCapacity::Formula(text) => {
+            let n = f
+                .whole(
+                    at.referenced,
+                    text,
+                    "a whole number, or periods of the day with a number each",
+                )
+                .map_or(1, u64::from);
+            at.value = RawCapacity::Fixed(n);
+        }
+        RawCapacity::ByTime(periods) => {
+            for (period, n) in periods {
+                plain(n, period.referenced, f);
+            }
+        }
+        RawCapacity::Fixed(_) => {}
+    }
+}
+
+fn count(value: &mut RawCount, at: serde_saphyr::Location, f: &mut dyn Formulas) {
+    if let RawCount::Text(text) = value
+        && !text.trim_start().starts_with("discrete")
+    {
+        *value = RawCount::Fixed(
+            f.whole(
+                at,
+                text,
+                "a whole number, `{ min, max }` or `discrete(1: 30%, 2: 70%)`",
+            )
+            .map_or(1, u64::from),
+        );
+    }
+}
+
+fn cost(cost: &mut Option<RawCost>, f: &mut dyn Formulas) {
+    let Some(c) = cost else { return };
+    for rate in [
+        &mut c.per_hour,
+        &mut c.busy_per_hour,
+        &mut c.overtime_per_hour,
+        &mut c.per_part,
+        &mut c.per_order,
+        &mut c.per_part_hour,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        plain(&mut rate.value, rate.referenced, f);
+    }
+}
+
+impl RawModel {
+    /// Works out every number written as a formula over the variables (#314).
+    /// Not the experiment's: every scenario runs the same one.
+    pub fn numbers(&mut self, f: &mut dyn Formulas) {
+        if let Some(price) = &mut self.energy_price {
+            plain(&mut price.value, price.referenced, f);
+        }
+        for (_, e) in &mut self.entities.0 {
+            e.units.iter_mut().for_each(|n| whole(n, f));
+        }
+        for (_, t) in &mut self.tables.0 {
+            for (_, row) in t.rows.iter_mut().flat_map(|r| &mut r.value.0) {
+                for (_, cell) in &mut row.0 {
+                    plain(&mut cell.value, cell.referenced, f);
+                }
+            }
+        }
+        for (_, s) in &mut self.sources.0 {
+            if let RawCreates::Mix(mix) = &mut s.creates.value {
+                for (_, share) in mix {
+                    plain(share, s.creates.referenced, f);
+                }
+            }
+            if let Some(rates) = &mut s.arrivals_per_hour
+                && !rates.value.0.iter().any(|(k, _)| k.value == "file")
+            {
+                for (_, rate) in &mut rates.value.0 {
+                    if let RawRate::Text(text) = &rate.value {
+                        let n = f
+                            .plain(rate.referenced, text, "a number of arrivals per hour")
+                            .unwrap_or(1.0);
+                        rate.value = RawRate::Number(n);
+                    }
+                }
+            }
+            if let Some(group) = &mut s.group {
+                count(&mut group.value, group.referenced, f);
+            }
+            for n in [&mut s.reorder_point, &mut s.order, &mut s.order_up_to]
+                .into_iter()
+                .flatten()
+            {
+                whole(n, f);
+            }
+            output(&mut s.output, f);
+            cost(&mut s.cost, f);
+        }
+        for (_, s) in &mut self.servers.0 {
+            s.capacity.iter_mut().for_each(|c| capacity(c, f));
+            for (_, n) in s.needs.0.iter_mut().chain(&mut s.takes.0) {
+                whole(n, f);
+            }
+            for n in [&mut s.batch, &mut s.min_batch].into_iter().flatten() {
+                whole(n, f);
+            }
+            if let Some(split) = &mut s.splits_into {
+                for (name, n) in &mut split.value.0 {
+                    count(n, name.referenced, f);
+                }
+            }
+            for failure in &mut s.failures {
+                for (_, n) in &mut failure.needs.0 {
+                    whole(n, f);
+                }
+            }
+            if let Some(p) = &mut s.picks_up {
+                p.value.up_to.iter_mut().for_each(|n| whole(n, f));
+            }
+            output(&mut s.output, f);
+            cost(&mut s.cost, f);
+        }
+        for (_, c) in &mut self.conveyors.0 {
+            cost(&mut c.cost, f);
+        }
+        for (_, q) in &mut self.queues.0 {
+            q.capacity.iter_mut().for_each(|n| whole(n, f));
+            cost(&mut q.cost, f);
+        }
+        for (_, t) in &mut self.transports.0 {
+            t.capacity.iter_mut().for_each(|n| whole(n, f));
+        }
+        for (_, v) in &mut self.vehicles.0 {
+            whole(&mut v.count, f);
+            v.carries.iter_mut().for_each(|n| whole(n, f));
+            cost(&mut v.cost, f);
+        }
+        for (_, r) in &mut self.resources.0 {
+            capacity(&mut r.capacity, f);
+            cost(&mut r.cost, f);
+        }
+    }
+}
+
+fn output(output: &mut Option<Spanned<RawOutputRule>>, f: &mut dyn Formulas) {
+    if let Some(weights) = output.as_mut().and_then(|o| o.value.weights.as_mut()) {
+        for (_, w) in &mut weights.0 {
+            plain(&mut w.value, w.referenced, f);
+        }
+    }
 }
 
 /// A whole number of parts: `20`, `{ min: 20, max: 30 }` (each value
@@ -307,7 +570,10 @@ impl<'de> Deserialize<'de> for RawCount {
 #[derive(Debug)]
 pub enum RawCapacity {
     Fixed(u64),
-    ByTime(Vec<(Spanned<String>, f64)>),
+    ByTime(Vec<(Spanned<String>, Plain)>),
+    /// A formula over the model's variables, until [`RawModel::numbers`]
+    /// works it out.
+    Formula(String),
 }
 
 impl RawCapacity {
@@ -315,10 +581,11 @@ impl RawCapacity {
     pub fn max(&self) -> u64 {
         match self {
             RawCapacity::Fixed(n) => *n,
+            RawCapacity::Formula(_) => 0,
             RawCapacity::ByTime(periods) => periods
                 .iter()
-                .filter(|(_, v)| v.is_finite() && *v >= 0.0 && v.fract() == 0.0)
-                .map(|(_, v)| *v as u64)
+                .filter(|(_, v)| v.is_finite() && v.n >= 0.0 && v.fract() == 0.0)
+                .map(|(_, v)| v.n as u64)
                 .max()
                 .unwrap_or(0),
         }
@@ -341,9 +608,12 @@ impl<'de> Deserialize<'de> for RawCapacity {
                     .map(RawCapacity::Fixed)
                     .map_err(|_| E::custom("a capacity can't be negative"))
             }
+            fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<RawCapacity, E> {
+                Ok(RawCapacity::Formula(text.to_string()))
+            }
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<RawCapacity, A::Error> {
                 let mut entries = Vec::new();
-                while let Some(entry) = map.next_entry::<Spanned<String>, f64>()? {
+                while let Some(entry) = map.next_entry::<Spanned<String>, Plain>()? {
                     entries.push(entry);
                 }
                 Ok(RawCapacity::ByTime(entries))
@@ -359,7 +629,7 @@ impl<'de> Deserialize<'de> for RawCapacity {
 #[derive(Debug)]
 pub enum RawCreates {
     One(String),
-    Mix(Vec<(String, f64)>),
+    Mix(Vec<(String, Plain)>),
     /// Several types, equally likely (or the types a plan file names).
     List(Vec<String>),
 }
@@ -370,7 +640,7 @@ pub enum RawCreates {
 pub struct RawPickUp {
     pub from: Spanned<String>,
     /// The most a part carries; no limit when absent.
-    pub up_to: Option<Spanned<u32>>,
+    pub up_to: Option<Spanned<Whole>>,
 }
 
 /// A value in `arrivals_per_hour`: a rate, or (with `file:`) a file, a
@@ -470,7 +740,7 @@ impl<'de> Deserialize<'de> for RawCreates {
             }
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<RawCreates, A::Error> {
                 let mut entries = Vec::new();
-                while let Some(entry) = map.next_entry::<String, f64>()? {
+                while let Some(entry) = map.next_entry::<String, Plain>()? {
                     entries.push(entry);
                 }
                 Ok(RawCreates::Mix(entries))
@@ -518,7 +788,7 @@ impl<'de> Deserialize<'de> for RawPerType {
 pub struct RawOutputRule {
     pub rule: Spanned<OutputRuleKind>,
     /// Conveyor name -> weight, for `probability`.
-    pub weights: Option<OrderedMap<Spanned<f64>>>,
+    pub weights: Option<OrderedMap<Spanned<Plain>>>,
     /// Part type -> conveyor name, for `by_type`; a list of
     /// `{ when, to }`, for `by_condition`, `first_available` and
     /// `shortest_queue`.
@@ -690,19 +960,19 @@ pub struct RawServer {
     pub process_time: Spanned<RawPerType>,
     /// Resource name -> units held while processing.
     #[serde(default)]
-    pub needs: OrderedMap<Spanned<u32>>,
+    pub needs: OrderedMap<Spanned<Whole>>,
     /// Resource name -> units each part takes here and carries on.
     #[serde(default)]
-    pub takes: OrderedMap<Spanned<u32>>,
+    pub takes: OrderedMap<Spanned<Whole>>,
     /// Resources whose carried units a part gives back when done here.
     pub gives_back: Option<Spanned<Vec<Spanned<String>>>>,
     pub schedule: Option<Spanned<String>>,
     /// Process this many parts together.
-    pub batch: Option<Spanned<u32>>,
+    pub batch: Option<Spanned<Whole>>,
     /// A batch starts with what it has once its first part has waited this long.
     pub max_wait: Option<Spanned<Scalar>>,
     /// The fewest parts a batch starts with after `max_wait` (default 1).
-    pub min_batch: Option<Spanned<u32>>,
+    pub min_batch: Option<Spanned<Whole>>,
     /// Part type -> count: the kit an assembly server collects; or `group`,
     /// the parts one split made (#321).
     pub assembles: Option<Spanned<RawAssembles>>,
@@ -752,10 +1022,13 @@ pub struct RawEnergy {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RawTable {
-    /// A CSV file kept with the model, with a header.
-    pub file: Spanned<String>,
-    /// The column that names each row's part type, or holds its key.
-    pub key: Spanned<String>,
+    /// A CSV file kept with the model, with a header; or `rows`.
+    pub file: Option<Spanned<String>>,
+    /// The file's column that names each row's part type, or holds its key.
+    pub key: Option<Spanned<String>>,
+    /// Rows written in the model: key -> column -> value. Without a file,
+    /// the whole table; with one, cells that replace the file's (#314).
+    pub rows: Option<Spanned<OrderedMap<OrderedMap<Spanned<Plain>>>>>,
     /// A plain-number attribute to find rows by, instead of the part type.
     pub by: Option<Spanned<String>>,
     /// Units of time columns: column -> `s`, `min`, `h` or `d`.
@@ -774,7 +1047,7 @@ pub struct RawFailure {
     pub on_failure: OnFailure,
     /// Resource -> units the repair holds (servers only).
     #[serde(default)]
-    pub needs: OrderedMap<Spanned<u32>>,
+    pub needs: OrderedMap<Spanned<Whole>>,
 }
 
 #[derive(Debug, Default, Clone, Copy, Deserialize)]
@@ -828,7 +1101,7 @@ pub struct RawQueue {
     pub from: Spanned<String>,
     pub to: Spanned<String>,
     /// Parts it can hold; unlimited when absent.
-    pub capacity: Option<Spanned<u32>>,
+    pub capacity: Option<Spanned<Whole>>,
     /// A service level: the share of parts that waited at most this long.
     pub target_wait: Option<Spanned<Scalar>>,
     /// Parts in it when the run starts: `150`, or `{ pallet: 150 }`.
@@ -859,7 +1132,7 @@ pub struct RawTransport {
     pub by: Spanned<String>,
     pub distance: Spanned<Scalar>,
     /// Parts waiting, carried and delivered at once; unlimited when absent.
-    pub capacity: Option<Spanned<u32>>,
+    pub capacity: Option<Spanned<Whole>>,
     /// The wait for pickup that counts as on time.
     pub target_wait: Option<Spanned<Scalar>>,
 }
@@ -877,7 +1150,7 @@ pub struct RawLine {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RawFleet {
-    pub count: Spanned<u32>,
+    pub count: Spanned<Whole>,
     /// Carrying parts, and empty unless `empty_speed` says otherwise.
     pub speed: Spanned<Scalar>,
     pub empty_speed: Option<Spanned<Scalar>>,
@@ -890,7 +1163,7 @@ pub struct RawFleet {
     /// Cost rates per vehicle.
     pub cost: Option<RawCost>,
     /// Parts one vehicle carries on a trip (1 by default).
-    pub carries: Option<Spanned<u32>>,
+    pub carries: Option<Spanned<Whole>>,
     /// The longest a vehicle that isn't full waits for more parts where it loads.
     pub waits: Option<Spanned<Scalar>>,
     pub schedule: Option<Spanned<String>>,
@@ -980,17 +1253,17 @@ pub enum RawReleases {
 #[serde(deny_unknown_fields)]
 pub struct RawCost {
     /// Each unit (or vehicle), per hour it's available: on shift, busy or not.
-    pub per_hour: Option<Spanned<f64>>,
+    pub per_hour: Option<Spanned<Plain>>,
     /// On top of `per_hour`, per hour a unit is busy.
-    pub busy_per_hour: Option<Spanned<f64>>,
+    pub busy_per_hour: Option<Spanned<Plain>>,
     /// Each unit, per hour of overtime (`finish_work`); `per_hour` if absent.
-    pub overtime_per_hour: Option<Spanned<f64>>,
+    pub overtime_per_hour: Option<Spanned<Plain>>,
     /// Sources: each part created (or delivered, when restocking).
-    pub per_part: Option<Spanned<f64>>,
+    pub per_part: Option<Spanned<Plain>>,
     /// Restocking sources: each order placed.
-    pub per_order: Option<Spanned<f64>>,
+    pub per_order: Option<Spanned<Plain>>,
     /// Queues: each part waiting, per hour.
-    pub per_part_hour: Option<Spanned<f64>>,
+    pub per_part_hour: Option<Spanned<Plain>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1260,6 +1533,6 @@ mod tests {
         let RawCreates::Mix(d) = &t.d.value else {
             panic!()
         };
-        assert_eq!(d[0], ("x".to_string(), 0.25));
+        assert_eq!((d[0].0.as_str(), d[0].1.n), ("x", 0.25));
     }
 }
