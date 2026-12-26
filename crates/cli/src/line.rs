@@ -204,8 +204,8 @@ pub fn check(spec: &Spec, measures: &[(Measure, Summary)]) -> Option<LineCheck> 
                 nominal_rate,
                 availability,
                 effective_rate: nominal_rate.map(|r| r * availability),
-                mean_repair: (rate > 0.0).then(|| down / rate),
-                between_stops: (rate > 0.0).then(|| 1.0 / rate),
+                mean_repair: (rate > 0.0).then_some(down / rate),
+                between_stops: (rate > 0.0).then_some(1.0 / rate),
                 busy: measured(measures, &s.name, "busy"),
                 blocked: measured(measures, &s.name, "blocked"),
                 failed: measured(measures, &s.name, "failed"),
@@ -252,7 +252,7 @@ pub fn check(spec: &Spec, measures: &[(Measure, Summary)]) -> Option<LineCheck> 
                 let needed = m.mean_repair.unwrap_or(0.0) * r / 3600.0;
                 let faster = m.effective_rate? - r;
                 let taken = capacity.map_or(needed, |n| needed.min(f64::from(n)));
-                let recovery = (faster > 1e-9 && taken > 0.0).then(|| taken * 3600.0 / faster);
+                let recovery = (faster > 1e-9 && taken > 0.0).then_some(taken * 3600.0 / faster);
                 Some(Protection {
                     side,
                     machine: m.name.clone(),
