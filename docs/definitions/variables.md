@@ -47,4 +47,4 @@ resources:
 - **When the model loads,** from the variables' starting values, once. A variable that some `sets` changes can't be read this way, as in distributions. A number that has to be whole, like a capacity, is an error when it isn't (`lanes * 1.5` with 3 lanes): use `floor(...)` to round.
 - **Not in `experiment`:** every scenario runs the same one.
 - Lengths, speeds and other values with a unit are written out; times read a variable as [distributions](distributions.md) do (`"gap min"`).
-- **On the Modeling page,** type the formula where the number goes.
+- **On the Modeling page,** type the formula where the number goes; the field suggests the variables it can read.

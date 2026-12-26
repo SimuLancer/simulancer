@@ -68,13 +68,14 @@ results:
 ## Model errors
 
 ```json
-{ "ok": false, "errors": [ { "change": "conveyors.c_a.speed", "file": null, "line": null, "column": null,
+{ "ok": false, "errors": [ { "change": "conveyors.c_a.speed", "path": "conveyors.c_a.speed", "file": null, "line": null, "column": null,
                               "message": "`5 min` is a time, but a speed is expected here" } ] }
 ```
 
 | Field | Meaning |
 |---|---|
-| `change` | The change path the error comes from: the field a UI should mark. |
+| `change` | The change path the error comes from. |
+| `path` | The value in the model the error is about, when it's known: inside `change` when that sets several values (`servers.mill_b.sets.due`). It's the field a UI should mark. |
 | `file`, `line`, `column` | Set instead when the error is in a file (the model or its layout). |
 | `message` | What's wrong, worded for people. |
 

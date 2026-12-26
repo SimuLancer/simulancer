@@ -23,10 +23,7 @@ pub(super) fn check_rates(spec: &Spec, raw: &RawModel) -> Result<(), Vec<Diagnos
         };
         let name = &name.value;
         let mut error = |at: &serde_saphyr::Location, message: String| {
-            diagnostics.push(Diagnostic {
-                position: Position::from_location(at),
-                message,
-            });
+            diagnostics.push(Diagnostic::new(Position::from_location(at), message));
         };
         const TOO_FAST: &str =
             "more than one arrival per microsecond, the shortest time the clock measures";
@@ -76,10 +73,10 @@ pub(super) fn check_rates(spec: &Spec, raw: &RawModel) -> Result<(), Vec<Diagnos
 pub(super) fn check_carried(spec: &Spec, raw: &RawModel) -> Result<(), Vec<Diagnostic>> {
     let mut diagnostics = Vec::new();
     let mut report = |at: &Spanned<String>, message: String| {
-        diagnostics.push(Diagnostic {
-            position: Position::from_location(&at.referenced),
+        diagnostics.push(Diagnostic::new(
+            Position::from_location(&at.referenced),
             message,
-        })
+        ))
     };
     let taken = |r: usize| {
         spec.servers
@@ -220,10 +217,7 @@ pub(super) fn check_carried(spec: &Spec, raw: &RawModel) -> Result<(), Vec<Diagn
 pub(super) fn check_stock(spec: &mut Spec, raw: &RawModel) -> Result<(), Vec<Diagnostic>> {
     let mut diagnostics = Vec::new();
     let mut error = |at: &serde_saphyr::Location, message: String| {
-        diagnostics.push(Diagnostic {
-            position: Position::from_location(at),
-            message,
-        })
+        diagnostics.push(Diagnostic::new(Position::from_location(at), message))
     };
     let types_at = spec.types_at();
     for (j, (name, q)) in raw.queues.0.iter().enumerate() {
@@ -359,26 +353,26 @@ pub(super) fn check_reachability(spec: &Spec, raw: &RawModel) -> Result<(), Vec<
     let mut diagnostics = Vec::new();
     for (s, (name, _)) in raw.servers.0.iter().enumerate() {
         if !fed[s] {
-            diagnostics.push(Diagnostic {
-                position: Position::from_location(&name.referenced),
-                message: format!("server `{}` can't be reached from any source", name.value),
-            });
+            diagnostics.push(Diagnostic::new(
+                Position::from_location(&name.referenced),
+                format!("server `{}` can't be reached from any source", name.value),
+            ));
         } else if !drains(Node::Server(s)) {
-            diagnostics.push(Diagnostic {
-                position: Position::from_location(&name.referenced),
-                message: format!(
+            diagnostics.push(Diagnostic::new(
+                Position::from_location(&name.referenced),
+                format!(
                     "parts at server `{}` can never reach a sink: every path from it loops back",
                     name.value
                 ),
-            });
+            ));
         }
     }
     for (s, (name, _)) in raw.sources.0.iter().enumerate() {
         if !drains(Node::Source(s)) {
-            diagnostics.push(Diagnostic {
-                position: Position::from_location(&name.referenced),
-                message: format!("parts from source `{}` can never reach a sink", name.value),
-            });
+            diagnostics.push(Diagnostic::new(
+                Position::from_location(&name.referenced),
+                format!("parts from source `{}` can never reach a sink", name.value),
+            ));
         }
     }
     if diagnostics.is_empty() {
@@ -397,10 +391,10 @@ pub(super) fn check_part_types(spec: &Spec, raw: &RawModel) -> Result<(), Vec<Di
     let (at_server, at_source) = (&reach.servers, &reach.sources);
     let mut diagnostics = Vec::new();
     let mut report = |name: &Spanned<String>, message: String| {
-        diagnostics.push(Diagnostic {
-            position: Position::from_location(&name.referenced),
+        diagnostics.push(Diagnostic::new(
+            Position::from_location(&name.referenced),
             message,
-        })
+        ))
     };
     let missing = |arrives: &[bool], has: &dyn Fn(usize) -> bool| -> Vec<String> {
         (0..n)

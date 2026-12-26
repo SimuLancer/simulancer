@@ -8,12 +8,9 @@ function capacityField(path) {
   return el("div", { class: `field${isChanged(path) ? " changed" : ""}${error ? " error" : ""}` },
     el("label", { for: "f-capacity" }, say("Capacity (parts that can wait)"),
       isChanged(path) ? el("button", { class: "reset", onclick: () => resetChange(path), title: "Back to the base model's value" }, "reset") : null),
-    el("input", {
-      id: "f-capacity", value: value ?? "", placeholder: "no limit", inputmode: "numeric",
-      onchange: e => {
-        const raw = e.target.value.trim();
-        setChange(path, raw === "" ? null : /^\d+$/.test(raw) ? Number(raw) : raw);
-      },
+    numberInput(path, {
+      id: "f-capacity", value, placeholder: "no limit", inputmode: "numeric",
+      write: text => text === "" ? null : /^\d+$/.test(text) ? Number(text) : text,
     }),
     exposeButton("Capacity", path, value, "no limit"),
     error ? el("div", { class: "message" }, error.message) : null);
@@ -48,8 +45,7 @@ function queueOrderField(tree, p) {
     el("select", { id: "f-queue-order", onchange: e => choose(e.target.value) },
       options.map(([v, text]) => el("option", { value: v, selected: v === current ? true : null }, text))),
     ...orderList(listed, o => setChange(path, { by_type: o })),
-    formula !== null ? el("input", { id: "f-queue-order-formula", value: formula, spellcheck: "false", placeholder: "due - now",
-      onchange: e => setChange(path, { [ranked]: e.target.value.trim() }) }) : null,
+    formula !== null ? formulaInput(path, "order", { id: "f-queue-order-formula", value: formula, placeholder: "due - now", write: text => ({ [ranked]: text }) }) : null,
     formula !== null ? el("p", { class: "hint" }, say("Worked out for each part as it joins, from its attributes and the variables. A condition, like rush == 1, puts the parts it holds for first.")) : null,
     error ? el("div", { class: "message" }, error.message) : null);
 }
@@ -223,8 +219,7 @@ function holdField(tree, p) {
         : "Tick the queues to match with: a part goes on from each when every one has a part waiting.")));
   } else if (current === "condition") {
     parts.push(
-      el("input", { id: "f-hold-until", value: hold.until, spellcheck: "false", placeholder: "inside < 5",
-        onchange: e => setChange(path, { until: e.target.value.trim() }) }),
+      formulaInput(path, "condition", { id: "f-hold-until", value: hold.until, placeholder: "inside < 5", write: text => ({ until: text }) }),
       el("p", { class: "hint" }, `Parts wait while it's false. It reads the clock (time_of_day >= 08:00, weekday <= fri), the front part (type == urgent, its attributes)${variablesOf(tree).length ? ` and the variables: ${variablesOf(tree).join(", ")}` : ""}.`));
   }
   if (error) parts.push(el("div", { class: "message" }, error.message));

@@ -255,10 +255,7 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
     let mut errors = Vec::new();
     let mut warnings = Vec::new();
     let error = |errors: &mut Vec<Diagnostic>, at: Option<Position>, message: String| {
-        errors.push(Diagnostic {
-            position: at,
-            message,
-        })
+        errors.push(Diagnostic::new(at, message))
     };
     let pos = |s: &serde_saphyr::Location| Position::from_location(s);
 
@@ -279,10 +276,10 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
 
     let point = |errors: &mut Vec<Diagnostic>, values: &[f64], at: Option<Position>, what: &str| {
         if values.len() != 3 || values.iter().any(|v| !v.is_finite()) {
-            errors.push(Diagnostic {
-                position: at,
-                message: format!("{what} must be three numbers [x, y, z]"),
-            });
+            errors.push(Diagnostic::new(
+                at,
+                format!("{what} must be three numbers [x, y, z]"),
+            ));
             None
         } else {
             Some([values[0] * scale, values[1] * scale, values[2] * scale])
@@ -346,13 +343,13 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
                     ),
                 );
             } else {
-                warnings.push(Diagnostic {
-                    position: pos(&name.referenced),
-                    message: format!(
+                warnings.push(Diagnostic::new(
+                    pos(&name.referenced),
+                    format!(
                         "`{}` isn't a source, server or sink in the model; it's left out",
                         name.value
                     ),
-                });
+                ));
             }
         }
     }
@@ -411,18 +408,15 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
                         // From object to object, so only roughly the road's length.
                         let drawn = placed.path_length();
                         if (drawn - distance).abs() > 0.25 * distance + 2.0 {
-                            warnings.push(Diagnostic {
-                                position: raw
+                            warnings.push(Diagnostic::new(raw
                                     .connections
                                     .0
                                     .iter()
                                     .find(|(n, _)| n.value == c.name)
-                                    .and_then(|(n, _)| pos(&n.referenced)),
-                                message: format!(
+                                    .and_then(|(n, _)| pos(&n.referenced)), format!(
                                     "transport `{}` is drawn about {:.0} m long but is {:.0} m in the model; vehicles take the model's distance",
                                     c.name, drawn, distance
-                                ),
-                            });
+                                )));
                         }
                         placed.path
                     }
@@ -482,25 +476,22 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
         let drawn = placed.path_length();
         // A path with only a travel time has no length to match (#322).
         if c.spacing > 0.0 && (drawn - c.length).abs() > 0.01 * c.length {
-            warnings.push(Diagnostic {
-                position: pos(&name.referenced),
-                message: format!(
+            warnings.push(Diagnostic::new(pos(&name.referenced), format!(
                     "conveyor `{}` is drawn {:.2} m long but is {:.2} m in the model; the animation will stretch to fit",
                     c.name, drawn, c.length
-                ),
-            });
+                )));
         }
         conveyors.push(placed);
     }
     for (name, _) in &raw.conveyors.0 {
         if !spec.conveyors.iter().any(|c| c.name == name.value) {
-            warnings.push(Diagnostic {
-                position: pos(&name.referenced),
-                message: format!(
+            warnings.push(Diagnostic::new(
+                pos(&name.referenced),
+                format!(
                     "`{}` isn't a conveyor in the model; it's left out",
                     name.value
                 ),
-            });
+            ));
         }
     }
 
@@ -520,10 +511,10 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
         }
         for (name, _) in &raw.0 {
             if !names.contains(&name.value.as_str()) {
-                warnings.push(Diagnostic {
-                    position: pos(&name.referenced),
-                    message: format!("`{}` isn't {what} in the model; it's ignored", name.value),
-                });
+                warnings.push(Diagnostic::new(
+                    pos(&name.referenced),
+                    format!("`{}` isn't {what} in the model; it's ignored", name.value),
+                ));
             }
         }
         placed
@@ -566,13 +557,13 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
     }
     for (name, _) in &raw.resources.0 {
         if !spec.resources.iter().any(|r| r.name == name.value) {
-            warnings.push(Diagnostic {
-                position: pos(&name.referenced),
-                message: format!(
+            warnings.push(Diagnostic::new(
+                pos(&name.referenced),
+                format!(
                     "`{}` isn't a resource in the model; it's ignored",
                     name.value
                 ),
-            });
+            ));
         }
     }
 
@@ -581,13 +572,13 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
     let mut connections = Vec::new();
     for (name, drawn) in &raw.connections.0 {
         let Some(c) = spec.conveyors.iter().find(|c| c.name == name.value) else {
-            warnings.push(Diagnostic {
-                position: pos(&name.referenced),
-                message: format!(
+            warnings.push(Diagnostic::new(
+                pos(&name.referenced),
+                format!(
                     "`{}` isn't a conveyor, queue or transport in the model; it's ignored",
                     name.value
                 ),
-            });
+            ));
             continue;
         };
         let kind = if c.transport_by().is_some() {
@@ -600,14 +591,11 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
         if let Some(via) = &drawn.via
             && kind != "transport"
         {
-            warnings.push(Diagnostic {
-                position: pos(&via.referenced),
-                message: format!(
+            warnings.push(Diagnostic::new(pos(&via.referenced), format!(
                     "only a transport's road bends: {kind} `{}` is drawn {}, and its `via` is ignored",
                     name.value,
                     if kind == "queue" { "straight between its objects" } else { "along its `path`" }
-                ),
-            });
+                )));
         }
         let Some(look) = &drawn.model else { continue };
         let looks = CONNECTION_LOOKS
@@ -621,16 +609,16 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
                 model: look.value.clone(),
             });
         } else {
-            warnings.push(Diagnostic {
-                position: pos(&look.referenced),
-                message: format!(
+            warnings.push(Diagnostic::new(
+                pos(&look.referenced),
+                format!(
                     "{kind} `{}` can't be drawn as `{}` (it can be {}); it's drawn as a {}",
                     name.value,
                     look.value,
                     looks.join(", "),
                     looks[0]
                 ),
-            });
+            ));
         }
     }
     // The floor: a look it doesn't know is a warning, and draws plain.
@@ -639,14 +627,14 @@ pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnosti
             (f.model.value != "plain").then(|| f.model.value.clone())
         }
         Some(f) => {
-            warnings.push(Diagnostic {
-                position: pos(&f.model.referenced),
-                message: format!(
+            warnings.push(Diagnostic::new(
+                pos(&f.model.referenced),
+                format!(
                     "the floor can't be drawn as `{}` (it can be {}); it's drawn plain",
                     f.model.value,
                     FLOORS.join(", ")
                 ),
-            });
+            ));
             None
         }
         None => None,
@@ -728,9 +716,9 @@ fn check_look(warnings: &mut Vec<Diagnostic>, name: &str, section: &str, look: &
         "resources" => ("resource", "its units"),
         _ => (&section[..section.len() - 1], "it"),
     };
-    warnings.push(Diagnostic {
-        position: Position::from_location(&look.referenced),
-        message: format!(
+    warnings.push(Diagnostic::new(
+        Position::from_location(&look.referenced),
+        format!(
             "`{}` can't be drawn as `{}`; {} will look like a {}. A {} can be drawn as: {}",
             name,
             look.value,
@@ -739,5 +727,5 @@ fn check_look(warnings: &mut Vec<Diagnostic>, name: &str, section: &str, look: &
             kind,
             known.join(", ")
         ),
-    });
+    ));
 }

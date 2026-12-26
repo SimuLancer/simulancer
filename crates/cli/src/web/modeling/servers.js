@@ -47,15 +47,15 @@ function kindField(tree, p) {
         say(" The parts one split made, back together")),
       ...(group ? [] : types).map(t => el("div", { class: "row", style: "margin-bottom: 6px; align-items: center" },
         el("span", {}, t),
-        el("input", {
-          value: recipe[t] ?? "", placeholder: "0", "aria-label": `${t} per kit`, "data-kit": t,
+        formulaInput(path, "part", {
+          value: recipe[t], placeholder: "0", "aria-label": `${t} per kit`, "data-kit": t, at: `${path}.${t}`,
           title: say("A number, or a formula over the attributes of the part the kit is timed from, like cartons"),
-          onchange: e => {
+          write: text => {
             // A number, or a formula read from the kit's timed part (#316): `cartons`.
-            const text = e.target.value.trim(), n = Number(text);
+            const n = Number(text);
             const next = { ...recipe };
             if (!text || n === 0) delete next[t]; else next[t] = Number.isFinite(n) ? n : text;
-            setChange(path, next);
+            return next;
           },
         }))),
       error ? el("div", { class: "message" }, error.message) : null),

@@ -2,9 +2,6 @@
 // Part attributes, variables, and the formulas that read them.
 
 const attributesOf = tree => Object.keys(tree.attributes || {});
-/** Words formulas use, which can't name an attribute. */
-const FORMULA_WORDS = ["now", "type", "and", "or", "not", "time_of_day", "weekday", "day_of_month", "month", "days_in_month", "if", "max", "floor", "mod",
-  "mon", "tue", "wed", "thu", "fri", "sat", "sun", "ms", "s", "min", "h", "d", "mm", "cm", "m", "km", ...Object.keys(DISTRIBUTIONS)];
 
 function attributesPanel(tree) {
   const names = attributesOf(tree);
@@ -98,7 +95,7 @@ function setsField(tree, p, when, variablesOnly = false) {
             onchange: e => update(Object.fromEntries(Object.entries(sets).map(([k, v]) => [k === a ? e.target.value : k, v]))),
           }, [a, ...unset].map(n => el("option", { value: n, selected: n === a ? true : null }, n))),
           el("button", { style: "flex: 0", onclick: () => { const next = { ...sets }; delete next[a]; update(next); }, title: `Stop setting ${a}` }, "Remove")),
-        el("input", { value: formula, "data-set": a, "aria-label": `formula for ${a}`, spellcheck: "false", onchange: e => update({ ...sets, [a]: e.target.value.trim() || a }) }),
+        formulaInput(path, "part", { value: formula, "data-set": a, "aria-label": `formula for ${a}`, at: `${path}.${a}`, write: text => ({ ...sets, [a]: text || a }) }),
         error ? el("div", { class: "message" }, error.message) : null);
     }),
     unset.length ? el("button", { id: "add-set", onclick: () => update({ ...sets, [unset[0]]: unset[0] }) },

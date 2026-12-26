@@ -33,13 +33,9 @@ function outputRule(tree, p, outputs) {
     }, outputs.map(o => el("option", { value: o, selected: value.routes?.[t] === o }, o))))) : [];
   const weights = value.rule === "probability" ? outputs.map(o => el("div", { class: "row field", style: "margin-bottom: 6px; align-items: center" },
     el("span", {}, o),
-    el("input", {
-      value: value.weights?.[o] ?? "", inputmode: "decimal", "aria-label": `weight of ${o}`,
-      onchange: e => {
-        const updated = clone(value);
-        updated.weights = { ...updated.weights, [o]: numberOrFormula(e.target.value) };
-        setChange(path, updated);
-      },
+    numberInput(path, {
+      value: value.weights?.[o], inputmode: "decimal", "aria-label": `weight of ${o}`, at: `${path}.weights.${o}`,
+      write: text => ({ ...value, weights: { ...value.weights, [o]: numberOrFormula(text) } }),
     }))) : [];
   return el("div", { class: `group field${isChanged(path) ? " changed" : ""}${error ? " error" : ""}` },
     el("label", { for: `f-${path}-rule` }, say("Sends parts to ") + outputs.join(", "),
@@ -53,22 +49,22 @@ function outputRule(tree, p, outputs) {
 function openRoutes(path, value, outputs) {
   const listed = Array.isArray(value.routes) ? value.routes : [];
   const whenOf = o => listed.find(r => r.to === o)?.when ?? "";
-  const update = (o, when) => {
+  const withWhen = (o, when) => {
     const routes = outputs.map(x => {
       const w = x === o ? when : whenOf(x);
       return w ? { to: x, when: w } : { to: x };
     });
     const next = { ...value, routes };
     if (routes.every(r => !r.when)) delete next.routes;
-    setChange(path, next);
+    return next;
   };
   const rows = outputs.map((o, i) => {
     const error = errorFor(`${path}.routes.${listed.findIndex(r => r.to === o)}`);
     return el("div", { class: `row field${error ? " error" : ""}`, style: "margin-bottom: 6px; align-items: center" },
       el("span", { style: "flex: 0 0 auto" }, o, " when"),
-      el("input", {
-        value: whenOf(o), "data-open-when": o, "aria-label": `${o} is open to the parts where`, spellcheck: "false", placeholder: "every part",
-        onchange: e => update(o, e.target.value.trim()),
+      formulaInput(path, "condition", {
+        value: whenOf(o), "data-open-when": o, "aria-label": `${o} is open to the parts where`, placeholder: "every part",
+        at: `${path}.routes.${i}`, write: text => withWhen(o, text),
       }),
       error && i >= 0 ? el("div", { class: "message" }, error.message) : null);
   });
@@ -101,9 +97,9 @@ function conditionRoutes(path, value, outputs) {
       return el("div", { class: `route${error ? " error" : ""}` },
         el("div", { class: "row", style: "align-items: center; margin-bottom: 4px" },
           el("span", { style: "flex: 0 0 auto" }, i === 0 ? "When" : "Else when"),
-          el("input", {
-            value: route.when ?? "", "data-when": i, "aria-label": `condition ${i + 1}`, spellcheck: "false",
-            onchange: e => update(routes.map((r, k) => k === i ? { ...r, when: e.target.value.trim() } : r)),
+          formulaInput(path, "part", {
+            value: route.when, "data-when": i, "aria-label": `condition ${i + 1}`,
+            at: `${path}.routes.${i}`, write: text => ({ ...value, routes: routes.map((r, k) => k === i ? { ...r, when: text } : r) }),
           })),
         el("div", { class: "row", style: "align-items: center; margin-bottom: 8px" },
           el("span", { style: "flex: 0 0 auto" }, "go to"), to(route, i),

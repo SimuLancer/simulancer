@@ -31,13 +31,13 @@ function createsField(tree, p) {
     body = [
       ...types.map(t => el("div", { class: "row", style: "margin-bottom: 6px; align-items: center" },
         el("span", {}, t),
-        el("input", {
-          value: value[t] ?? "", inputmode: "decimal", placeholder: "0", "aria-label": `share of ${t}`, "data-share": t,
-          onchange: e => {
+        numberInput(path, {
+          value: value[t], inputmode: "decimal", placeholder: "0", "aria-label": `share of ${t}`, "data-share": t, at: `${path}.${t}`,
+          write: text => {
             const shares = { ...value };
-            const n = numberOrFormula(e.target.value);
+            const n = numberOrFormula(text);
             if (n === 0) delete shares[t]; else shares[t] = n;
-            setChange(path, shares);
+            return shares;
           },
         }))),
       el("div", { class: "hint", style: "margin: 0" }, "Shares of the arrivals; they must add up to 1."),
@@ -123,7 +123,7 @@ function arrivalsField(tree, p) {
 function dayFactorField(tree, p) {
   const dated = Boolean(tree.experiment?.starts_on);
   return el("div", {},
-    field("Rates on each day, times", `${p}.day_factor`, "text", [], "1"),
+    field("Rates on each day, times", `${p}.day_factor`, "formula", "day", "1"),
     el("div", { class: "hint" }, say(dated
       ? "A formula worked out at each midnight: if(day_of_month <= 5, 1.4, 1) brings 40% more on the 1st to the 5th. It reads day_of_month, month, days_in_month, weekday and the variables."
       : "A formula worked out at each midnight, such as if(weekday == fri, 1.2, 1). Give the run a date (Run: Starts on) to read day_of_month, month and days_in_month.")));

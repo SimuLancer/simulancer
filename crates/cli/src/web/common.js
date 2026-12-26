@@ -1447,6 +1447,18 @@ function closeSelectList(focus = true) {
   if (focus && open.select.isConnected) open.select.focus();
 }
 
+/** Puts a list below its field, or above it when there's more room there. */
+function placeList(list, field) {
+  const r = field.getBoundingClientRect();
+  const below = window.innerHeight - r.bottom - 8, above = r.top - 8;
+  const up = below < Math.min(list.scrollHeight, 240) && above > below;
+  list.style.minWidth = `${r.width}px`;
+  list.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - list.offsetWidth - 8))}px`;
+  list.style.maxHeight = `${Math.max(120, Math.min(320, up ? above : below))}px`;
+  list.style.bottom = up ? `${window.innerHeight - r.top + 4}px` : "";
+  list.style.top = up ? "" : `${r.bottom + 4}px`;
+}
+
 function openSelectList(select) {
   closeSelectList(false);
   const rows = [];
@@ -1492,15 +1504,7 @@ function openSelectList(select) {
     rows[k].classList.add("active");
     rows[k].scrollIntoView({ block: "nearest" });
   };
-  // Below the field, or above it when there's more room there.
-  const r = select.getBoundingClientRect();
-  const below = window.innerHeight - r.bottom - 8, above = r.top - 8;
-  const up = below < Math.min(list.scrollHeight, 240) && above > below;
-  list.style.minWidth = `${r.width}px`;
-  list.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - list.offsetWidth - 8))}px`;
-  list.style.maxHeight = `${Math.max(120, Math.min(320, up ? above : below))}px`;
-  if (up) list.style.bottom = `${window.innerHeight - r.top + 4}px`;
-  else list.style.top = `${r.bottom + 4}px`;
+  placeList(list, select);
   select.setAttribute("aria-expanded", "true");
   SELECT_LIST.open = { select, list, rows, pick: () => rows[active] && pick(rows[active].index), activate, active: () => active };
   activate(Math.max(0, rows.findIndex(row => row.index === select.selectedIndex)));
@@ -1514,7 +1518,11 @@ document.addEventListener("mousedown", e => {
     e.preventDefault();
     if (open?.select === select) return closeSelectList();
     select.focus();
-    openSelectList(select);
+    // Leaving a field may draw the page again: the same list, in its new place.
+    const now = select.isConnected ? select : select.id && document.getElementById(select.id);
+    if (!now) return;
+    if (now !== select) now.focus();
+    openSelectList(now);
   } else if (open) closeSelectList(false);
 }, true);
 

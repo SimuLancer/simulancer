@@ -38,11 +38,11 @@ function measureEditor(tree, m) {
     : kind === "count"
       ? [placesChoice(`${p}.count`, say("Parts leaving (or reaching a sink) any of"), objects)]
       : kind === "record"
-        ? [field("Value", `${p}.record`),
+        ? [field("Value", `${p}.record`, "formula", "condition"),
           el("p", { class: "hint", style: "margin: -4px 0 8px" }, say("A formula of the part's attributes, the model's variables and now, like now - due; its mean, lowest and highest are reported.")),
           objectChoice(`${p}.at`, say("For each part leaving (or reaching a sink)"), objects)]
         : kind === "track"
-          ? [field("Formula", `${p}.track`),
+          ? [field("Formula", `${p}.track`, "formula", "track"),
             // The examples stay as code: `.parts` is the formula's word, whatever the model calls them.
             el("p", { class: "hint", style: "margin: -4px 0 8px" }, say("Followed over time: the model's variables and the parts in servers and connections, like "),
               el("code", {}, "line_a.parts + line_b.parts"), ", or a condition like ", el("code", {}, "press_in.parts > 5"),
@@ -55,7 +55,7 @@ function measureEditor(tree, m) {
     kindChoice,
     ...fields,
     kind === "level" || kind === "track" ? null : partTypesChoice(tree, `${p}.of`),
-    kind === "level" || kind === "track" ? null : field(say("Only parts for which this holds"), `${p}.when`, "text", [], say("every part")));
+    kind === "level" || kind === "track" ? null : field(say("Only parts for which this holds"), `${p}.when`, "formula", "condition", say("every part")));
 }
 
 /** A new measure of `kind`, keeping the part types and condition of the one it replaces. */
