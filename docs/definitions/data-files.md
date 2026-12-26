@@ -53,3 +53,26 @@ fork;1,5;20                         3,8
 - **As a time per part type,** a time column of a table by part type stands in for a process time: `process_time: products.cut_time` is the same as `{ frame: "2.5 min", fork: "1.5 min" }`. Types without a row have no time, which is an error if they get to the server.
 - **Read once,** when the model loads, and copied into each run as data files are, so results can be traced to the data. Nothing writes to a table during a run: the event log and the result files carry what a run produces.
 - **On the Modeling page:** under **Definitions › Data files**, **Use as a table…** turns a file into a table, with its key column and how rows are found. A server's process time offers **A table's column, per part type**.
+
+### Values written in the model
+
+`rows` writes a table's values in the model: a row's key, then its columns. With a file, they replace the file's, one value at a time; without one, they're the whole table:
+
+```yaml
+tables:
+  products:
+    file: data/products.csv
+    key: product
+    rows: { frame: { cut_time: 2.5 } }      # the file's value, written here to be a decision
+  allowance:
+    by: priority
+    rows: { 1: { hours: 4 }, 3: { hours: 8 }, 5: { hours: 24 } }
+  setups:
+    units: { time: min }
+    rows: { frame: { time: 5 }, fork: { time: 3 } }
+```
+
+- **A value written here has a path,** `tables.products.rows.frame.cut_time`, so it can be a decision, a scenario's change or a value to calibrate.
+- **Plain numbers, in the column's unit:** 2.5 above is 2.5 minutes, because the file's column is `cut_time [min]`. Without a file, `units` says so. A value can also be a [formula over the variables](variables.md#numbers-that-follow-a-variable).
+- **Rows** are named by part type, or by number with `by`. One the file lacks is added, and then needs every column.
+- **On the Modeling page:** in the file's card under **Definitions › Data files**, pick a row and a column, then **Change this value**. **⚑ Make this a decision** is under each value changed.

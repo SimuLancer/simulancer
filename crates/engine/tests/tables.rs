@@ -170,3 +170,112 @@ fn a_process_time_reads_a_table_by_an_attribute() {
     }
     assert_eq!(took.into_iter().collect::<Vec<_>>(), [240, 480, 1440]);
 }
+
+/// Rows written in the model (#314): cells over a file's, or a whole table.
+mod rows {
+    use super::{FILES, MODEL};
+    use simulancer_engine::Spec;
+
+    fn load(yaml: &str) -> Result<Spec, String> {
+        simulancer_model::load_with_data(yaml, &FILES)
+            .map(|m| m.spec)
+            .map_err(|e| {
+                e.diagnostics()
+                    .iter()
+                    .map(|d| d.message.clone())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+    }
+
+    const FILE: &str = "products: { file: data/products.csv, key: product }";
+
+    fn with(products: &str) -> Result<Spec, String> {
+        assert!(MODEL.contains(FILE));
+        load(&MODEL.replace(FILE, products))
+    }
+
+    #[test]
+    fn a_cell_replaces_the_files() {
+        let base = with(FILE).unwrap();
+        // The file's own value changes nothing; another is that of the time written out.
+        let same = with(
+            "products: { file: data/products.csv, key: product, rows: { frame: { cut_time: 2.5 } } }",
+        );
+        assert_eq!(same.unwrap(), base);
+        let changed = with(
+            "products: { file: data/products.csv, key: product, rows: { frame: { cut_time: 4 } } }",
+        )
+        .unwrap();
+        let times = MODEL.replace(
+            "process_time: products.cut_time",
+            "process_time: { frame: \"4 min\", fork: \"1.5 min\" }",
+        );
+        assert_eq!(changed.servers, load(&times).unwrap().servers);
+    }
+
+    #[test]
+    fn a_table_written_in_the_model_is_the_files() {
+        let written = with(
+            "products: { units: { cut_time: min }, rows: { frame: { cut_time: 2.5, batch: 10, bin: 1 }, fork: { cut_time: 1.5, batch: 20, bin: 2 } } }",
+        );
+        assert_eq!(written.unwrap(), with(FILE).unwrap());
+        // By an attribute, the keys are numbers.
+        let by_class = MODEL.replace(
+            "allowance: { file: data/allowance.csv, key: class, by: class }",
+            "allowance: { by: class, rows: { 5: { hours: 24 }, 1: { hours: 4 }, 3: { hours: 8 } } }",
+        );
+        assert_eq!(load(&by_class).unwrap(), load(MODEL).unwrap());
+    }
+
+    #[test]
+    fn a_cell_reads_a_variable() {
+        let yaml = MODEL
+            .replace("sources:", "variables: { blade: 2 }\nsources:")
+            .replace(
+                FILE,
+                "products: { file: data/products.csv, key: product, rows: { frame: { cut_time: \"6 - blade\" } } }",
+            );
+        let four = with(
+            "products: { file: data/products.csv, key: product, rows: { frame: { cut_time: 4 } } }",
+        );
+        assert_eq!(load(&yaml).unwrap().servers, four.unwrap().servers);
+    }
+
+    #[test]
+    fn mistakes() {
+        for (products, says) in [
+            ("products: {}", "needs `file` and `key`, or its `rows`"),
+            (
+                "products: { file: data/products.csv }",
+                "needs `key`: the column that names each row's part type",
+            ),
+            (
+                "products: { key: product, rows: { frame: { cut_time: 1 } } }",
+                "`key` names the file's column",
+            ),
+            (
+                "products: { file: data/products.csv, key: product, rows: { frme: { cut_time: 1 } } }",
+                "a row for `frme`, which isn't one of the model's part types",
+            ),
+            (
+                "products: { file: data/products.csv, key: product, rows: { frame: { cut: 1 } } }",
+                "has no column `cut` (columns: product, cut_time [min], batch, bin)",
+            ),
+            (
+                "products: { units: { cut_time: min }, rows: { frame: { cut_time: 1, bin: 1 }, fork: { cut_time: 1 } } }",
+                "the row for `fork` needs a value for `bin`",
+            ),
+            ("products: { rows: {} }", "`rows` are empty"),
+        ] {
+            let e = with(products).unwrap_err();
+            assert!(e.contains(says), "{products}: {e}");
+        }
+        let e = load(&MODEL.replace(
+            "allowance: { file: data/allowance.csv, key: class, by: class }",
+            "allowance: { by: class, rows: { gold: { hours: 1 } } }",
+        ))
+        .unwrap_err();
+        assert!(e.contains("their keys are numbers, not `gold`"), "{e}");
+    }
+}

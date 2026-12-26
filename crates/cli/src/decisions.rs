@@ -471,6 +471,15 @@ fn current_number(tree: &Value, path: &str, unit: Option<&str>) -> Result<f64, S
                 )),
             }
         }
+        // Worked out from variables (#314): one of them is the number to decide.
+        (Value::String(s), None)
+            if !s.trim_start().starts_with(|c: char| c.is_ascii_digit())
+                || s.contains(['*', '+', '/']) =>
+        {
+            Err(format!(
+                "`{path}` is worked out in the model (`{s}`): make the decision about a variable it reads, like `path: variables.<name>`"
+            ))
+        }
         (Value::String(s), None) => Err(format!(
             "`{path}` is `{s}` in the model; give the decision a `unit` to match it"
         )),
@@ -684,6 +693,13 @@ decisions:
 results:
   - { label: Parts per hour, object: shipping, measure: throughput, better: higher }
 "#;
+
+    #[test]
+    fn a_number_worked_out_from_variables_points_to_them() {
+        let tree = yaml("servers:\n  inspect: { capacity: lanes * 2 }\n");
+        let e = current_number(&tree, "servers.inspect.capacity", None).unwrap_err();
+        assert!(e.contains("make the decision about a variable"), "{e}");
+    }
 
     #[test]
     fn reads_choices_numbers_and_results() {

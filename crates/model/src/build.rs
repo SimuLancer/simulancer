@@ -1,9 +1,10 @@
 //! Validation: turns a [`RawModel`] into an engine [`Spec`], collecting every
 //! problem instead of stopping at the first one.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 
-use serde_saphyr::Spanned;
+use serde_saphyr::{Location, Spanned};
 use simulancer_engine::SimTime;
 use simulancer_engine::spec::{
     Arrivals, Attribute, BatchWait, CapacityProfile, Changeover, ConnectionKind, Conveyor, Count,
@@ -15,7 +16,7 @@ use simulancer_engine::spec::{
 };
 
 use crate::ThroughputPer;
-use crate::data::{DataFiles, FileArgs, frequencies, read_column, read_table};
+use crate::data::{DataFiles, FileArgs, TableText, frequencies, read_column, read_table};
 use crate::diagnostic::{Diagnostic, Position};
 use crate::expr::{constant, parse_time_distribution_with};
 use crate::formula::{self, Kind as FormulaKind, Names};
@@ -23,13 +24,151 @@ use crate::raw::{self, RawModel, Scalar};
 use crate::units::{DefaultUnits, Dimension, convert_number, parse_quantity};
 use crate::{Costs, FORMAT, Model, Outputs, PartCost, TimeCost, Words};
 
+/// Numbers written as formulas over the model's variables (#314), worked out
+/// when it loads from the variables' starting values.
+struct VariableFormulas<'a, 'b> {
+    b: &'a mut Builder<'b>,
+    variables: &'a [String],
+}
+
+impl VariableFormulas<'_, '_> {
+    fn value(&self, text: &str, what: &str) -> Result<f64, String> {
+        let variables: Vec<&str> = self.variables.iter().map(String::as_str).collect();
+        let readings = RefCell::new(Vec::new());
+        let names = Names {
+            attributes: &[],
+            entities: &[],
+            variables: &variables,
+            tables: &[],
+            objects: &[],
+            readings: &readings,
+            first_day: None,
+        };
+        let here = format!(
+            "this is {what}, written out or worked out from the model's variables when it loads, like `\"lanes * 2\"`"
+        );
+        let (expr, kind) = formula::parse(text, &names).map_err(|message| {
+            // A name that means nothing here: no part's attributes, no objects.
+            let unknown = text
+                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .find(|w| message.starts_with(&format!("`{w}` in ")));
+            match unknown {
+                Some(w) if variables.is_empty() => {
+                    format!("`{w}` isn't a variable of the model, which has none: {here}")
+                }
+                Some(w) => format!(
+                    "`{w}` isn't a variable of the model (it has: {}): {here}",
+                    variables.join(", ")
+                ),
+                // `mill.capacity`, `woods.saw`: what formulas elsewhere read.
+                None if text.contains(|c: char| c.is_alphabetic() || c == '_')
+                    && message.contains(" is called `") =>
+                {
+                    format!("`{text}` reads an object or a table, which change as the model runs or by part: {here}")
+                }
+                None => format!("{message}: {here}"),
+            }
+        })?;
+        if kind != FormulaKind::Number {
+            return Err(format!(
+                "`{text}` is {}, and this is {what}",
+                kind.describe()
+            ));
+        }
+        let mut values = Vec::new();
+        for (i, name) in variables.iter().enumerate() {
+            values.push(match self.b.constants.get(*name) {
+                Some(Ok(v)) => *v,
+                Some(Err(object)) if expr.any(&mut |x| *x == Expr::Variable(i)) => {
+                    return Err(format!(
+                        "`{name}` is changed by the `sets` of `{object}`, so a number of the model can't read it: these are fixed when the model loads, from the variables' starting values"
+                    ));
+                }
+                _ => f64::NAN,
+            });
+        }
+        let value = expr
+            .constant(&values)
+            .ok_or_else(|| format!("`{text}` changes as the model runs, and {here}"))?;
+        if !value.is_finite() {
+            return Err(format!(
+                "`{text}` isn't a number with the variables' starting values"
+            ));
+        }
+        Ok(value)
+    }
+
+    fn report<T>(&mut self, at: Location, result: Result<T, String>) -> Option<T> {
+        result
+            .map_err(|message| {
+                self.b.diagnostics.push(Diagnostic {
+                    position: Position::from_location(&at),
+                    message,
+                })
+            })
+            .ok()
+    }
+}
+
+impl raw::Formulas for VariableFormulas<'_, '_> {
+    fn whole(&mut self, at: Location, text: &str, what: &str) -> Option<u32> {
+        let result = self.value(text, what).and_then(|v| {
+            let n = v.round();
+            if (v - n).abs() > 1e-9 || !(0.0..=f64::from(u32::MAX)).contains(&n) {
+                return Err(format!(
+                    "`{text}` is {} with the variables' starting values, and this takes a whole number, zero or more",
+                    (v * 1e6).round() / 1e6
+                ));
+            }
+            Ok(n as u32)
+        });
+        self.report(at, result)
+    }
+
+    fn plain(&mut self, at: Location, text: &str, what: &str) -> Option<f64> {
+        let result = self.value(text, what);
+        self.report(at, result)
+    }
+}
+
+/// A table's columns, for messages (the keys' of a written one has no name).
+fn shown(header: &[String]) -> String {
+    let names: Vec<&str> = header
+        .iter()
+        .map(String::as_str)
+        .filter(|h| !h.is_empty())
+        .collect();
+    names.join(", ")
+}
+
+/// A table with no file: the columns its rows name, in the order they first
+/// come, still without the rows, which [`Builder::table_cells`] adds.
+fn written_table(
+    rows: &Spanned<raw::OrderedMap<raw::OrderedMap<Spanned<raw::Plain>>>>,
+) -> TableText {
+    // The keys' column has no name of its own.
+    let mut header = vec![String::new()];
+    for (_, cells) in &rows.value.0 {
+        for (column, _) in &cells.0 {
+            if !header.contains(&column.value) {
+                header.push(column.value.clone());
+            }
+        }
+    }
+    TableText {
+        header,
+        rows: Vec::new(),
+        comma: true,
+    }
+}
+
 /// Periods of the day as (start, end, value, where it's written), in
 /// seconds from midnight.
 type DayPeriods<'a> = Vec<(f64, f64, f64, &'a Spanned<String>)>;
 /// Arrival rates by period (start, end, parts per second), and whether they repeat weekly.
 type RateProfile = (Vec<(f64, f64, f64)>, bool);
 
-pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Diagnostic>> {
+pub(crate) fn build(mut raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Diagnostic>> {
     let mut b = Builder {
         defaults: DefaultUnits::default(),
         diagnostics: Vec::new(),
@@ -79,6 +218,13 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         }
     }
 
+    // Then the numbers written as formulas over them.
+    let variables: Vec<String> = (raw.variables.0.iter().map(|(n, _)| n.value.clone())).collect();
+    raw.numbers(&mut VariableFormulas {
+        b: &mut b,
+        variables: &variables,
+    });
+
     // The run's first date (#316), before any formula reads it.
     let first_day = raw
         .experiment
@@ -93,7 +239,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         .iter()
         .map(|(name, e)| match &e.units {
             None => 1,
-            Some(u) if u.value >= 1 => u.value,
+            Some(u) if u.value.n >= 1 => u.value.n,
             Some(u) => {
                 b.error(
                     u,
@@ -495,7 +641,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             _ => {}
         }
         let capacity = match &q.capacity {
-            Some(c) if c.value == 0 => {
+            Some(c) if c.value.n == 0 => {
                 b.error(
                     c,
                     format!(
@@ -505,7 +651,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                 );
                 None
             }
-            Some(c) => Some(Some(c.value)),
+            Some(c) => Some(Some(c.value.n)),
             None => Some(None),
         };
         let target_wait = match &q.target_wait {
@@ -700,7 +846,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
     // Vehicles: where they start, how fast, how long to load and unload.
     let mut vehicles = Vec::new();
     for (name, f) in &raw.vehicles.0 {
-        if f.count.value == 0 {
+        if f.count.value.n == 0 {
             b.error(
                 &f.count,
                 format!("vehicles `{}` need a count of at least 1", name.value),
@@ -720,7 +866,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         let unload_time = b.distribution(f.unload_time.as_ref().unwrap_or(&zero));
         let carries = match &f.carries {
             None => Some(1),
-            Some(n) if (1..=1000).contains(&n.value) => Some(n.value),
+            Some(n) if (1..=1000).contains(&n.value.n) => Some(n.value.n),
             Some(n) => {
                 b.error(
                     n,
@@ -877,11 +1023,11 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                 .map(Some),
         };
         let capacity = match &t.capacity {
-            Some(c) if c.value == 0 => {
+            Some(c) if c.value.n == 0 => {
                 b.error(c, format!("transport `{}` needs room for at least one part; leave `capacity` out for no limit", name.value));
                 None
             }
-            Some(c) => Some(Some(c.value)),
+            Some(c) => Some(Some(c.value.n)),
             None => Some(None),
         };
         if let (
@@ -1238,12 +1384,12 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
                 carrying_ok = false;
             }
             let up_to = match &p.value.up_to {
-                Some(n) if n.value == 0 => {
+                Some(n) if n.value.n == 0 => {
                     b.error(n, "`up_to` is the most a part carries: at least 1".to_string());
                     carrying_ok = false;
                     0
                 }
-                Some(n) => n.value,
+                Some(n) => n.value.n,
                 None => u32::MAX,
             };
             Some(PickUp { from: index, up_to })
@@ -1640,8 +1786,8 @@ fn energy(b: &mut Builder, raw: &RawModel) -> crate::Energy {
         })
         .collect();
     let price = raw.energy_price.as_ref().and_then(|p| {
-        if p.value.is_finite() && p.value >= 0.0 {
-            Some(p.value)
+        if p.value.is_finite() && p.value.n >= 0.0 {
+            Some(p.value.n)
         } else {
             b.error(
                 p,
@@ -1721,7 +1867,7 @@ fn costs(b: &mut Builder, raw: &RawModel) -> Costs {
     const TIME: &[&str] = &["per_hour", "busy_per_hour", "overtime_per_hour"];
     // Vehicles have no schedule, so no overtime.
     const FLEET: &[&str] = &["per_hour", "busy_per_hour"];
-    fn rates(c: &RawCost) -> [(&'static str, &Option<Spanned<f64>>); 6] {
+    fn rates(c: &RawCost) -> [(&'static str, &Option<Spanned<raw::Plain>>); 6] {
         [
             ("per_hour", &c.per_hour),
             ("busy_per_hour", &c.busy_per_hour),
@@ -1749,7 +1895,7 @@ fn costs(b: &mut Builder, raw: &RawModel) -> Costs {
                     ),
                 );
                 ok = false;
-            } else if !(rate.value.is_finite() && rate.value >= 0.0) {
+            } else if !(rate.value.is_finite() && rate.value.n >= 0.0) {
                 b.error(
                     rate,
                     format!("{what} `{name}`: `{key}` is a cost, a number of zero or more"),
@@ -1760,11 +1906,11 @@ fn costs(b: &mut Builder, raw: &RawModel) -> Costs {
         ok
     };
     let time_cost = |c: &RawCost| {
-        let per_hour = c.per_hour.as_ref().map_or(0.0, |r| r.value);
+        let per_hour = c.per_hour.as_ref().map_or(0.0, |r| r.value.n);
         TimeCost {
             per_hour,
-            busy_per_hour: c.busy_per_hour.as_ref().map_or(0.0, |r| r.value),
-            overtime_per_hour: c.overtime_per_hour.as_ref().map_or(per_hour, |r| r.value),
+            busy_per_hour: c.busy_per_hour.as_ref().map_or(0.0, |r| r.value.n),
+            overtime_per_hour: c.overtime_per_hour.as_ref().map_or(per_hour, |r| r.value.n),
         }
     };
     let mut costs = Costs::default();
@@ -1776,8 +1922,8 @@ fn costs(b: &mut Builder, raw: &RawModel) -> Costs {
         };
         costs.sources.push(s.cost.as_ref().and_then(|c| {
             read(b, "source", &name.value, c, allowed).then(|| PartCost {
-                per_part: c.per_part.as_ref().map_or(0.0, |r| r.value),
-                per_order: c.per_order.as_ref().map_or(0.0, |r| r.value),
+                per_part: c.per_part.as_ref().map_or(0.0, |r| r.value.n),
+                per_order: c.per_order.as_ref().map_or(0.0, |r| r.value.n),
             })
         }));
     }
@@ -1818,7 +1964,7 @@ fn costs(b: &mut Builder, raw: &RawModel) -> Costs {
         }
     }
     // Conveyors, then queues, then transports, as in `Spec::conveyors`.
-    let rate = |r: &Option<Spanned<f64>>| r.as_ref().map_or(0.0, |r| r.value);
+    let rate = |r: &Option<Spanned<raw::Plain>>| r.as_ref().map_or(0.0, |r| r.value.n);
     for (name, c) in &raw.conveyors.0 {
         costs.conveyors.push(c.cost.as_ref().and_then(|c| {
             read(
@@ -3101,7 +3247,7 @@ impl Builder<'_> {
                     b,
                     format!(
                         "{file} has no column `{name}` (columns: {})",
-                        text.header.join(", ")
+                        shown(&text.header)
                     ),
                 );
             }
@@ -3272,6 +3418,7 @@ impl Builder<'_> {
                 };
             }
             raw::RawCapacity::ByTime(periods) => periods,
+            raw::RawCapacity::Formula(_) => unreachable!("worked out by `RawModel::numbers`"),
         };
         if periods.is_empty() {
             self.error(
@@ -3282,7 +3429,7 @@ impl Builder<'_> {
             );
             return None;
         }
-        let periods = self.day_periods(periods.iter().map(|(p, v)| (p, *v)), |period, n| {
+        let periods = self.day_periods(periods.iter().map(|(p, v)| (p, v.n)), |period, n| {
             (!(n.is_finite() && n >= 0.0 && n.fract() == 0.0 && n <= f64::from(u32::MAX))).then(
                 || format!("the capacity for `{period}` must be a whole number, zero or more"),
             )
@@ -3533,7 +3680,7 @@ impl Builder<'_> {
         &mut self,
         server: &Spanned<String>,
         verb: &str,
-        map: &raw::OrderedMap<Spanned<u32>>,
+        map: &raw::OrderedMap<Spanned<raw::Whole>>,
         objects: &HashMap<&str, Object>,
         raw: &RawModel,
     ) -> Option<Vec<(usize, u32)>> {
@@ -3546,7 +3693,7 @@ impl Builder<'_> {
                     index,
                 }) => {
                     let capacity = raw.resources.0[*index].1.capacity.value.max();
-                    if n.value == 0 {
+                    if n.value.n == 0 {
                         self.error(
                             n,
                             format!(
@@ -3555,7 +3702,7 @@ impl Builder<'_> {
                             ),
                         );
                         ok = false;
-                    } else if u64::from(n.value) > capacity {
+                    } else if u64::from(n.value.n) > capacity {
                         self.error(
                             n,
                             format!(
@@ -3565,7 +3712,7 @@ impl Builder<'_> {
                         );
                         ok = false;
                     }
-                    units.push((*index, n.value));
+                    units.push((*index, n.value.n));
                 }
                 _ => {
                     let known: Vec<String> = raw
@@ -4078,7 +4225,7 @@ impl Builder<'_> {
         let max_wait = self.duration(max_wait, true, "`max_wait`")?;
         let min = match &s.min_batch {
             None => 1,
-            Some(min) if min.value == 0 || min.value > batch.value => {
+            Some(min) if min.value.n == 0 || min.value.n > batch.value.n => {
                 self.error(
                     min,
                     format!(
@@ -4088,7 +4235,7 @@ impl Builder<'_> {
                 );
                 return None;
             }
-            Some(min) => min.value,
+            Some(min) => min.value.n,
         };
         Some(Some(BatchWait { max_wait, min }))
     }
@@ -4113,14 +4260,14 @@ impl Builder<'_> {
                     self.error(makes, "`makes` goes with `assembles`".to_string());
                     return None;
                 }
-                if batch.value == 0 {
+                if batch.value.n == 0 {
                     self.error(
                         batch,
                         format!("server `{}` needs a batch of at least 1", name.value),
                     );
                     return None;
                 }
-                Some(ServerKind::Batch(batch.value))
+                Some(ServerKind::Batch(batch.value.n))
             }
             (None, Some(assembles), makes) => {
                 let recipe = match &assembles.value {
@@ -4393,7 +4540,112 @@ impl Builder<'_> {
         })
     }
 
-    /// The model's tables (`tables:`), read from their files. A table with an
+    /// A table's `rows` (#314): a file's cells replaced, and rows it lacks
+    /// added. Says whether they were all right.
+    fn table_cells(
+        &mut self,
+        table: &Spanned<String>,
+        rows: &Spanned<raw::OrderedMap<raw::OrderedMap<Spanned<raw::Plain>>>>,
+        text: &mut TableText,
+        key_column: usize,
+        by_type: bool,
+        entities: &[&str],
+    ) -> bool {
+        let mut ok = true;
+        if rows.value.0.is_empty() {
+            self.error(
+                rows,
+                format!(
+                    "table `{}`'s `rows` are empty: a row is its key and its values, like `oak: {{ cut_time: 6 }}`",
+                    table.value
+                ),
+            );
+            return false;
+        }
+        for (key, cells) in &rows.value.0 {
+            let number = key
+                .value
+                .trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|k| k.is_finite());
+            if by_type && !entities.contains(&key.value.as_str()) {
+                self.error(
+                    key,
+                    format!(
+                        "table `{}` has a row for `{}`, which isn't one of the model's part types",
+                        table.value, key.value
+                    ),
+                );
+                ok = false;
+                continue;
+            }
+            if !by_type && number.is_none() {
+                self.error(
+                    key,
+                    format!(
+                        "table `{}`: rows are found by an attribute, so their keys are numbers, not `{}`",
+                        table.value, key.value
+                    ),
+                );
+                ok = false;
+                continue;
+            }
+            let found = text.rows.iter().position(|row| {
+                let field = row.get(key_column).map_or("", |f| f.as_str());
+                if by_type {
+                    field == key.value
+                } else {
+                    text.number(field) == number
+                }
+            });
+            let row = found.unwrap_or_else(|| {
+                let mut row = vec![String::new(); text.header.len()];
+                row[key_column] = key.value.clone();
+                text.rows.push(row);
+                text.rows.len() - 1
+            });
+            for (column, cell) in &cells.0 {
+                let Some(c) = (0..text.header.len())
+                    .find(|&c| c != key_column && column_name(&text.header[c]).0 == column.value)
+                else {
+                    self.error(
+                        column,
+                        format!(
+                            "table `{}` has no column `{}` (columns: {})",
+                            table.value,
+                            column.value,
+                            shown(&text.header)
+                        ),
+                    );
+                    ok = false;
+                    continue;
+                };
+                if text.rows[row].len() <= c {
+                    text.rows[row].resize(c + 1, String::new());
+                }
+                text.rows[row][c] = cell.value.n.to_string();
+            }
+            // A row the file lacks has to be whole.
+            for (c, header) in text.header.iter().enumerate() {
+                if found.is_none() && c != key_column && text.rows[row][c].is_empty() {
+                    self.error(
+                        key,
+                        format!(
+                            "table `{}`: the row for `{}` needs a value for `{}`",
+                            table.value,
+                            key.value,
+                            column_name(header).0
+                        ),
+                    );
+                    ok = false;
+                }
+            }
+        }
+        ok
+    }
+
+    /// The model's tables (`tables:`), read from their files or written in it. A table with an
     /// error is left out, so formulas naming it fail too.
     fn tables(
         &mut self,
@@ -4418,29 +4670,80 @@ impl Builder<'_> {
                 );
                 continue;
             }
-            let text = match read_table(self.data, &t.file.value) {
-                Ok(text) => text,
-                Err(message) => {
-                    self.error(&t.file, message);
+            // Mistakes in the file are reported where it's named.
+            let at = t.file.as_ref().unwrap_or(name);
+            let mut text = match &t.file {
+                Some(file) => match read_table(self.data, &file.value) {
+                    Ok(text) => text,
+                    Err(message) => {
+                        self.error(file, message);
+                        continue;
+                    }
+                },
+                None => match &t.rows {
+                    Some(rows) => written_table(rows),
+                    None => {
+                        self.error(
+                            name,
+                            format!(
+                                "table `{}` needs `file` and `key`, or its `rows` written here",
+                                name.value
+                            ),
+                        );
+                        continue;
+                    }
+                },
+            };
+            let label = match &t.file {
+                Some(file) => file.value.clone(),
+                None => format!("table `{}`", name.value),
+            };
+            let file = &label;
+            let key_column = match (&t.file, &t.key) {
+                // Written in the model: the keys are the rows' names.
+                (None, None) => 0,
+                (None, Some(key)) => {
+                    self.error(
+                        key,
+                        "`key` names the file's column with the keys: a table without a `file` has them as the names of its `rows`".to_string(),
+                    );
                     continue;
                 }
+                (Some(at), None) => {
+                    self.error(
+                        at,
+                        format!(
+                            "table `{}` needs `key`: the column that names each row's part type, or holds its key (columns: {})",
+                            name.value,
+                            shown(&text.header)
+                        ),
+                    );
+                    continue;
+                }
+                (Some(_), Some(key)) => {
+                    let found = text
+                        .header
+                        .iter()
+                        .position(|h| column_name(h).0 == key.value);
+                    let Some(column) = found else {
+                        self.error(
+                            key,
+                            format!(
+                                "{file} has no column `{}` (columns: {})",
+                                key.value,
+                                shown(&text.header)
+                            ),
+                        );
+                        continue;
+                    };
+                    column
+                }
             };
-            let file = &t.file.value;
-            let Some(key_column) = text
-                .header
-                .iter()
-                .position(|h| column_name(h).0 == t.key.value)
-            else {
-                self.error(
-                    &t.key,
-                    format!(
-                        "{file} has no column `{}` (columns: {})",
-                        t.key.value,
-                        text.header.join(", ")
-                    ),
-                );
+            if let Some(rows) = &t.rows
+                && !self.table_cells(name, rows, &mut text, key_column, t.by.is_none(), entities)
+            {
                 continue;
-            };
+            }
             // Each value column's name and unit: `cut_time [min]`, or `units`.
             let units = t.units.as_ref().map(|u| &u.value.0);
             let mut columns = Vec::new();
@@ -4467,7 +4770,7 @@ impl Builder<'_> {
                         Ok(s) => Some(s),
                         Err(_) => {
                             self.error(
-                                &t.file,
+                                at,
                                 format!("{file}: the unit of `{column}` is `{u}`, and a table's units are times: s, min, h or d"),
                             );
                             ok = false;
@@ -4527,7 +4830,7 @@ impl Builder<'_> {
                         if let Some(e) = entities.iter().position(|e| *e == field) {
                             if rows.iter().any(|(k, _)| *k == e as f64) {
                                 self.error(
-                                    &t.file,
+                                    at,
                                     format!(
                                         "{file}, row {line}: part type `{field}` has a row already"
                                     ),
@@ -4541,7 +4844,7 @@ impl Builder<'_> {
                         Some(k) => {
                             if rows.iter().any(|(x, _)| *x == k) {
                                 self.error(
-                                    &t.file,
+                                    at,
                                     format!("{file}, row {line}: key {k} has a row already"),
                                 );
                                 ok = false;
@@ -4550,7 +4853,7 @@ impl Builder<'_> {
                         }
                         None => {
                             self.error(
-                                &t.file,
+                                at,
                                 format!("{file}, row {line}: the key `{field}` isn't a number"),
                             );
                             ok = false;
@@ -4559,7 +4862,7 @@ impl Builder<'_> {
                 }
             }
             if key.is_some() && rows.is_empty() {
-                self.error(&t.file, format!("{file} has no rows"));
+                self.error(at, format!("{file} has no rows"));
                 ok = false;
             }
             rows.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -4572,7 +4875,7 @@ impl Builder<'_> {
                         Some(v) => values.push(v * scale.unwrap_or(1.0)),
                         None => {
                             self.error(
-                                &t.file,
+                                at,
                                 format!(
                                     "{file}, row {}: `{field}` in `{column}` isn't a number",
                                     r + 2
@@ -5190,7 +5493,7 @@ impl Builder<'_> {
             }
         };
         let reorder_point = match &s.reorder_point {
-            Some(p) => Some(p.value),
+            Some(p) => Some(p.value.n),
             None => {
                 self.error(
                     name,
@@ -5203,20 +5506,20 @@ impl Builder<'_> {
             }
         };
         let quantity = match (&s.order, &s.order_up_to) {
-            (Some(q), None) if q.value >= 1 => Some(OrderQuantity::Fixed(q.value)),
+            (Some(q), None) if q.value.n >= 1 => Some(OrderQuantity::Fixed(q.value.n)),
             (Some(q), None) => {
                 self.error(q, "`order` is at least 1 part".to_string());
                 None
             }
             (None, Some(level)) => match reorder_point {
-                Some(p) if level.value <= p => {
+                Some(p) if level.value.n <= p => {
                     self.error(
                         level,
                         format!("`order_up_to` must be above the reorder point ({p})"),
                     );
                     None
                 }
-                _ => Some(OrderQuantity::UpTo(level.value)),
+                _ => Some(OrderQuantity::UpTo(level.value.n)),
             },
             (Some(q), Some(_)) => {
                 self.error(
@@ -5392,10 +5695,10 @@ impl Builder<'_> {
                             self.error(creates, format!("`{name}` is listed twice"));
                             ok = false;
                         }
-                        Some(e) => out.push((e, *share)),
+                        Some(e) => out.push((e, share.n)),
                         None => ok = false,
                     }
-                    if !(share.is_finite() && *share > 0.0) {
+                    if !(share.is_finite() && share.n > 0.0) {
                         self.error(
                             creates,
                             format!("the share of `{name}` must be greater than zero"),
@@ -6011,11 +6314,11 @@ impl Builder<'_> {
                         ok = false;
                         continue;
                     };
-                    if !(weight.value.is_finite() && weight.value > 0.0) {
+                    if !(weight.value.is_finite() && weight.value.n > 0.0) {
                         self.error(weight, "weights must be greater than zero".to_string());
                         ok = false;
                     }
-                    found[k] = Some(weight.value);
+                    found[k] = Some(weight.value.n);
                 }
                 let missing: Vec<usize> = outputs
                     .iter()

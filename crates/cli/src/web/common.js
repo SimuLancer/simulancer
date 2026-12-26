@@ -240,9 +240,48 @@ function graphOf(tree) {
     servers: Object.keys(tree.servers || {}),
     sinks: Object.keys(tree.sinks || {}),
     conveyors: [...connections("conveyors"), ...connections("queues"), ...connections("transports")],
-    units: Object.fromEntries(Object.entries(tree.servers || {}).map(([n, s]) => [n, unitsOf(s?.capacity, s?.batch)])),
+    units: Object.fromEntries(Object.entries(tree.servers || {}).map(([n, s]) => [n, unitsOf(eachNumber(s?.capacity, tree), numberOf(s?.batch, tree))])),
   };
 }
+
+/** A number of the model, for drawing and summaries: as written, or worked
+ *  out from the variables' starting values when it's a formula over them
+ *  (`"lanes * 2"`, #314). Undefined for what this doesn't read (conditions,
+ *  say): the server works those out, and says what's wrong with a mistake. */
+function numberOf(value, tree) {
+  if (typeof value !== "string") return value ?? undefined;
+  const tokens = value.match(/\d+(?:\.\d+)?|[A-Za-z_]\w*|\S/g) || [];
+  const functions = { min: Math.min, max: Math.max, floor: Math.floor, mod: (a, b) => a - b * Math.floor(a / b) };
+  let i = 0;
+  const atom = () => {
+    const t = tokens[i++];
+    if (t === "-") return -atom();
+    if (t === "(") { const v = sum(); return tokens[i++] === ")" ? v : NaN; }
+    if (/^\d/.test(t || "")) return Number(t);
+    if (functions[t] && tokens[i] === "(") {
+      const args = [];
+      do { i++; args.push(sum()); } while (tokens[i] === ",");
+      return tokens[i++] === ")" ? functions[t](...args) : NaN;
+    }
+    const v = Object.hasOwn(tree?.variables || {}, t) ? tree.variables[t] : NaN;
+    return typeof v === "number" ? v : NaN;
+  };
+  const product = () => {
+    let v = atom();
+    while (tokens[i] === "*" || tokens[i] === "/") v = tokens[i++] === "*" ? v * atom() : v / atom();
+    return v;
+  };
+  const sum = () => {
+    let v = product();
+    while (tokens[i] === "+" || tokens[i] === "-") v = tokens[i++] === "+" ? v + product() : v - product();
+    return v;
+  };
+  const v = sum();
+  return i === tokens.length && Number.isFinite(v) ? v : undefined;
+}
+/** A capacity's numbers: one, or one per period of the day. */
+const eachNumber = (value, tree) => value && typeof value === "object"
+  ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, numberOf(v, tree)])) : numberOf(value, tree);
 
 /** How many units a server is drawn as: one per batch (or part) it works on at
  *  once; with a capacity by time of day, the most it ever has. A capacity

@@ -341,6 +341,24 @@ pub enum BinaryOp {
 }
 
 impl Expr {
+    /// The value with these variables, for a formula that reads nothing else
+    /// (no part, clock, table, object or draw): `None` for one that does.
+    pub fn constant(&self, variables: &[f64]) -> Option<f64> {
+        let varies = self.any(&mut |x| {
+            matches!(
+                x,
+                Expr::Attribute(_)
+                    | Expr::Reading(_)
+                    | Expr::Now
+                    | Expr::Calendar { .. }
+                    | Expr::Draw { .. }
+                    | Expr::IsType(_)
+                    | Expr::Lookup { .. }
+            )
+        });
+        (!varies).then(|| self.eval(&[], 0, SimTime::ZERO, variables, &mut Rng::from_seed(0)))
+    }
+
     /// The value for a part with these attributes and type, at `now`, with
     /// the model's variables as they are.
     pub(crate) fn eval(
