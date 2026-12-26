@@ -3305,6 +3305,33 @@ impl Builder<'_> {
         Some((max, Some(profile)))
     }
 
+    /// The fleets a transport's `by` names, in its order.
+    fn fleets(&mut self, by: &Spanned<raw::Names>, raw: &RawModel) -> Option<Vec<usize>> {
+        let mut fleets = Vec::new();
+        let mut ok = true;
+        for name in &by.value.0 {
+            match raw.vehicles.0.iter().position(|(n, _)| n.value == *name) {
+                None => {
+                    self.error(
+                        by,
+                        format!("`by` names vehicles, and there are no vehicles `{name}`"),
+                    );
+                    ok = false;
+                }
+                Some(f) if fleets.contains(&f) => {
+                    self.error(by, format!("`by` lists `{name}` twice"));
+                    ok = false;
+                }
+                Some(f) => fleets.push(f),
+            }
+        }
+        if by.value.0.is_empty() {
+            self.error(by, "`by` names at least one fleet of vehicles".to_string());
+            ok = false;
+        }
+        ok.then_some(fleets)
+    }
+
     /// Breaks taken in turn (#315): from each time in `at`, the units go one
     /// after the other, each for `length`, so `capacity` minus those on
     /// break are on duty. Worked out as a capacity by time of day.
@@ -4364,33 +4391,6 @@ impl Builder<'_> {
             home: home.expect("checked"),
             distances,
         })
-    }
-
-    /// The fleets a transport's `by` names, in its order.
-    fn fleets(&mut self, by: &Spanned<raw::Names>, raw: &RawModel) -> Option<Vec<usize>> {
-        let mut fleets = Vec::new();
-        let mut ok = true;
-        for name in &by.value.0 {
-            match raw.vehicles.0.iter().position(|(n, _)| n.value == *name) {
-                None => {
-                    self.error(
-                        by,
-                        format!("`by` names vehicles, and there are no vehicles `{name}`"),
-                    );
-                    ok = false;
-                }
-                Some(f) if fleets.contains(&f) => {
-                    self.error(by, format!("`by` lists `{name}` twice"));
-                    ok = false;
-                }
-                Some(f) => fleets.push(f),
-            }
-        }
-        if by.value.0.is_empty() {
-            self.error(by, "`by` names at least one fleet of vehicles".to_string());
-            ok = false;
-        }
-        ok.then_some(fleets)
     }
 
     /// The model's tables (`tables:`), read from their files. A table with an
