@@ -36,7 +36,7 @@ Turns text into a `Spec`, or into a list of problems with their line and column.
 | Module | What it does |
 |---|---|
 | `raw` | The YAML as written, one-to-one; unknown keys are errors. |
-| `build` | Checks everything (names, connections, units, reachability, part types, stock, carried resources) and builds the `Spec`, collecting every problem instead of stopping at the first. |
+| `build` | Checks everything (names, connections, units, reachability, part types, stock, carried resources) and builds the `Spec`, collecting every problem instead of stopping at the first. `build.rs` has the order of the steps; each kind of object and shared notion is a file in `build/` (`servers`, `queues`, `sources`, `routing`, `times`...), and `build/checks` has the checks that need the whole model. |
 | `units` | Quantities with units, converted once, at load time. The only place that knows about units. |
 | `expr`, `formula` | Distribution expressions (`triangular(1 min, 2 min, 4 min)`) and attribute formulas (`rework >= 2 and type == frame`). |
 | `scenario` | Scenario files: a base model plus changes at dotted paths, with errors pointing at the change. |
