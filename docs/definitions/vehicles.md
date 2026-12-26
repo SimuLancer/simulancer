@@ -9,7 +9,7 @@ Use them when parts are carried, not conveyed, and the carriers can be the bottl
 === "Modeling page"
 
     1. **The fleet:** in the bar on the left, open *Definitions › Vehicles* and click **+ Vehicles**. Give it *How many*, *Speed*, *Load time* and *Unload time*, and where the vehicles *Start at*.
-    2. **The transport:** drag from the handle of the object parts leave to the object they go to, and choose **Transport** in the menu. In its properties, choose the fleet that carries them (*Carried by*), and give the *Distance* and, if there's a limit, the *Capacity*.
+    2. **The transport:** drag from the handle of the object parts leave to the object they go to, and choose **Transport** in the menu. In its properties, choose the fleet that carries them (*Carried by*; with several fleets in the model, tick those that share the work), and give the *Distance* and, if there's a limit, the *Capacity*.
     3. **The rest is in sections** of the fleet, closed until used: *Load* (parts per trip, and how long to wait for more), *Availability* (a schedule and failures) and *Cost*. *Drawn as* picks the animation's vehicle.
 
     [![The Vehicles definition of the warehouse template: three forklifts at 2 m/s, 20 s to load and unload, starting at unload](../images/definitions/vehicles.webp)](../images/definitions/vehicles.webp)
@@ -94,7 +94,7 @@ Use them when parts are carried, not conveyed, and the carriers can be the bottl
 |---|---|---|---|
 | `from` | a source or server | required | Where parts leave from. |
 | `to` | a server or sink | required | Where they're taken. |
-| `by` | a fleet | required | The vehicles that carry them. |
+| `by` | a fleet, or a list of fleets | required | The vehicles that carry them: `by: forklifts`, or `by: [day_crew, night_crew]` for fleets that share the work. See below. |
 | `distance` | a length (`"60 m"`) | required | How far a loaded trip drives. |
 | `capacity` | a whole number | unlimited | Parts waiting, carried and delivered at once. When it's full, the object feeding the transport is blocked. |
 | `target_wait` | a time, zero or more | none | The wait for pickup that counts as on time, for a service level; `"0 s"` counts parts a vehicle was already there for. |
@@ -113,6 +113,7 @@ A transport's name shares one namespace with sources, servers, conveyors, queues
     - One waiting to fill up leaves with what it has.
     - With `finish_work` on the schedule, the fleet also carries the parts that were already waiting when the shift ended, then stops.
 - **Breaks taken in turn** (`breaks: { at: ["10:00", "15:00"], length: "15 min" }`): from each time, the first vehicle goes on break, then the next when it's back, until every vehicle has had one, as a [resource's breaks](resources.md) do. With 3 forklifts, one is away from 10:00 to 10:45 and two keep driving, whatever the fleet's size, so `count` can still be a [decision](../scenarios.md). No more vehicles than those on duty are sent out; a vehicle on a trip when its turn comes finishes the trip first. A break counts in *off shift*, and isn't charged at `per_hour`. On the Modeling page, the fleet's *Breaks* section.
+- **Several fleets on one transport** (`by: [forklifts, reach_trucks]`): each part goes with the vehicle that gets to it first, whichever fleet it's from; on a tie, the fleet listed first. A vehicle already waiting there to fill up takes it before any other is sent. Each fleet keeps its own speed, load, schedule, breaks and costs, so one can drive days and the other nights, or two can take lunch at different times on the same road. A fleet may also carry other transports of its own.
 - **Failures:** each vehicle has its own clocks. `busy_time` counts driving, loading, waiting to fill up and unloading. A vehicle never fails with a load: when its time comes during a trip, it delivers first, then goes down. Off shift, its clocks pause. `on_failure` doesn't apply.
 
 ## Results

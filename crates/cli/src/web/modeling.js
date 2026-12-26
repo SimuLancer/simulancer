@@ -1456,7 +1456,7 @@ function diagram(tree) {
     root.append(reachable(svg("polyline", { points, fill: "none", stroke: "transparent", "stroke-width": 1.4, class: "hit", onclick: select(c.section, c.name), "data-connection": c.name },
       svg("title", {}, what)), c.section, c.name, what, halfway(path, lift)));
     const node = tree[c.section][c.name];
-    const text = (c.transport ? `${c.name} · ${node.by}, ${node.distance}`
+    const text = (c.transport ? `${c.name} · ${fleetsOf(node).join(" or ")}, ${node.distance}`
       : c.queue ? `${c.name} · ${node.capacity ?? "∞"}` : c.name) + (changedObj(c.section, c.name) ? " •" : "");
     // Where no spot along it is clear (machines side by side on a short belt),
     // the label shows only while the connection is selected; its name is in
@@ -2515,7 +2515,7 @@ function panel(tree) {
     case "transports":
       return el("div", {}, header,
         el("p", { class: "hint", style: "margin: 0 0 12px" }, say(`${node.from} → ${node.to}. A vehicle fetches each part, loads it, carries it and unloads it.`)),
-        field("Carried by", `${p}.by`, "select", Object.keys(tree.vehicles || {})),
+        carriedByField(tree, p),
         field("Distance", `${p}.distance`),
         capacityField(`${p}.capacity`),
         field(say("Target wait for pickup (for a service level)"), `${p}.target_wait`, "text", [], "none, e.g. 5 min"));
@@ -3359,11 +3359,41 @@ function fleetLookField(f) {
     }, ...artChoices("vehicles").map(([k, label]) => el("option", { value: k, selected: k === look.kind || null }, label))));
 }
 
-/** Removes vehicles and the transports they carry. */
+/** The fleets that carry a transport's parts: `by` is a name or a list (#315). */
+const fleetsOf = transport => [transport.by ?? []].flat();
+const asBy = fleets => fleets.length === 1 ? fleets[0] : fleets;
+
+/** Which fleet carries a transport's parts; several share it, ticked. */
+function carriedByField(tree, p) {
+  const path = `${p}.by`;
+  const fleets = Object.keys(tree.vehicles || {});
+  const chosen = fleetsOf(getAt(tree, p));
+  if (fleets.length < 2 && chosen.length < 2) return field("Carried by", path, "select", fleets);
+  const error = errorFor(path);
+  return el("div", { class: `field${isChanged(path) ? " changed" : ""}${error ? " error" : ""}` },
+    el("label", {}, "Carried by"),
+    el("div", { class: "checks" }, ...fleets.map(f => el("label", { class: "check" },
+      el("input", {
+        type: "checkbox", "data-carried-by": f, checked: chosen.includes(f) || null,
+        // Some fleet has to carry them.
+        disabled: chosen.length === 1 && chosen[0] === f || null,
+        onchange: e => setChange(path, asBy(fleets.filter(x => x === f ? e.target.checked : chosen.includes(x)))),
+      }), f))),
+    el("p", { class: "hint", style: "margin: 4px 0 0" }, chosen.length > 1
+      ? say("Each part goes with the vehicle that gets to it first.")
+      : "Tick another fleet to share the work; tick it first to change fleets."),
+    error ? el("div", { class: "message" }, error.message) : null);
+}
+
+/** Removes vehicles and the transports only they carry. */
 function deleteFleet(name) {
   const tree = currentTree();
   batch(() => {
-    for (const [t, tr] of Object.entries(tree.transports || {})) if (tr.by === name) deleteConveyor(currentTree(), t);
+    for (const [t, tr] of Object.entries(tree.transports || {})) {
+      const by = fleetsOf(tr), rest = by.filter(f => f !== name);
+      if (!rest.length) deleteConveyor(currentTree(), t);
+      else if (rest.length < by.length) setChange(`transports.${t}.by`, asBy(rest));
+    }
     setChange(`vehicles.${name}`, null);
     if (state.layout.fleets?.[name]) { delete state.layout.fleets[name]; state.layoutChanged = true; }
   });
@@ -3380,7 +3410,10 @@ function renameFleet(oldName, newName) {
     setChange(`vehicles.${oldName}`, null);
     setChange(`vehicles.${newName}`, clone(tree.vehicles[oldName]));
     renameInDocs(`vehicles.${oldName}`, `vehicles.${newName}`);
-    for (const [t, tr] of Object.entries(tree.transports || {})) if (tr.by === oldName) setChange(`transports.${t}.by`, newName);
+    for (const [t, tr] of Object.entries(tree.transports || {})) {
+      const by = fleetsOf(tr);
+      if (by.includes(oldName)) setChange(`transports.${t}.by`, asBy(by.map(f => f === oldName ? newName : f)));
+    }
     if (state.layout.fleets?.[oldName]) {
       state.layout.fleets[newName] = state.layout.fleets[oldName];
       delete state.layout.fleets[oldName];

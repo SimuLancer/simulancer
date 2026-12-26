@@ -855,13 +855,43 @@ pub struct RawQueue {
 pub struct RawTransport {
     pub from: Spanned<String>,
     pub to: Spanned<String>,
-    /// The fleet that carries them.
-    pub by: Spanned<String>,
+    /// The fleet that carries them, or a list of fleets.
+    pub by: Spanned<Names>,
     pub distance: Spanned<Scalar>,
     /// Parts waiting, carried and delivered at once; unlimited when absent.
     pub capacity: Option<Spanned<u32>>,
     /// The wait for pickup that counts as on time.
     pub target_wait: Option<Spanned<Scalar>>,
+}
+
+/// One name, or a list of them. Read by hand, for its message.
+#[derive(Debug)]
+pub struct Names(pub Vec<String>);
+
+impl<'de> Deserialize<'de> for Names {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> serde::de::Visitor<'de> for V {
+            type Value = Names;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a name or a list of names")
+            }
+            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Names, E> {
+                Ok(Names(vec![v.to_string()]))
+            }
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(
+                self,
+                mut seq: A,
+            ) -> Result<Names, A::Error> {
+                let mut names = Vec::new();
+                while let Some(name) = seq.next_element()? {
+                    names.push(name);
+                }
+                Ok(Names(names))
+            }
+        }
+        d.deserialize_any(V)
+    }
 }
 
 /// A paced line: stations that move their parts on together every takt.

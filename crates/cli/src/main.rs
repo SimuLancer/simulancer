@@ -1250,10 +1250,16 @@ fn describe(path: &Path, model: &Model) -> String {
         out += "\ntransports\n";
         for c in transports {
             let route = format!("{} -> {}", node_name(spec, c.from), node_name(spec, c.to));
-            let (fleet, distance) = c.transport_by().expect("a transport");
+            let (fleets, distance) = c.transport_by().expect("a transport");
+            let fleets: Vec<&str> = fleets
+                .iter()
+                .map(|&f| spec.vehicles[f].name.as_str())
+                .collect();
             out += &format!(
                 "  {:<12} {:<20} by {}, {distance} m\n",
-                c.name, route, spec.vehicles[fleet].name
+                c.name,
+                route,
+                fleets.join(" or ")
             );
         }
     }

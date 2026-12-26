@@ -486,3 +486,149 @@ fn breaks_taken_in_turn() {
         "{e}"
     );
 }
+
+/// Several fleets on one transport (#315): `by` is a list, and each part
+/// goes with the vehicle that gets to it first.
+mod several_fleets {
+    use super::{conserved, model, run, spec};
+    use simulancer_engine::{SimTime, TraceEvent, simulate};
+
+    /// The trip of [`model`] carried by fleets `a` and `b`, one vehicle each,
+    /// with more settings on each.
+    fn two(a: &str, b: &str, interarrival: &str) -> String {
+        let fleet = |name: &str, settings: &str| {
+            format!(
+                r#"  {name}: {{ count: 1, speed: "1 m/s", load_time: "10 s", unload_time: "10 s", home: press{settings} }}
+"#
+            )
+        };
+        let yaml = model(1, interarrival, "").replace("by: forklifts", "by: [a, b]");
+        let old = yaml
+            .lines()
+            .find(|l| l.contains("forklifts:"))
+            .unwrap()
+            .to_string()
+            + "\n";
+        yaml.replace(&old, &(fleet("a", a) + &fleet("b", b)))
+    }
+
+    #[test]
+    fn two_equal_fleets_work_as_one() {
+        for gap in ["1 min", "90 s", "3 min", "10 min"] {
+            let one = run(&model(2, gap, ""));
+            let both = run(&two("", "", gap));
+            conserved(&both);
+            assert_eq!(one.sinks[0].exited, both.sinks[0].exited, "{gap}");
+            assert!(
+                (one.conveyors[1].pickup_wait.mean() - both.conveyors[1].pickup_wait.mean()).abs()
+                    < 1e-9,
+                "{gap}"
+            );
+            let trips: u64 = both.vehicles.iter().map(|f| f.trips).sum();
+            assert_eq!(trips, one.vehicles[0].trips, "{gap}");
+        }
+    }
+
+    #[test]
+    fn each_keeps_its_own_shift() {
+        // Days and nights: someone always comes, and neither works the
+        // other's hours.
+        let shifts = |yaml: String| {
+            yaml.replace(
+                "sinks:",
+                "schedules:\n  days: { shifts: [\"06:00-18:00\"] }\n  nights: { shifts: [\"18:00-06:00\"] }\nsinks:",
+            )
+        };
+        let covered = shifts(two(", schedule: days", ", schedule: nights", "10 min"));
+        let mut trace: Vec<(SimTime, TraceEvent)> = Vec::new();
+        let r = simulate(&spec(&covered), 1, &mut trace);
+        conserved(&r);
+        assert!(
+            r.conveyors[1].pickup_wait.mean() < 61.0,
+            "{}",
+            r.conveyors[1].pickup_wait.mean()
+        );
+        for (t, e) in &trace {
+            if let TraceEvent::VehicleTrip {
+                fleet, part: None, ..
+            } = e
+            {
+                let hour = (t.as_secs_f64() / 3600.0) % 24.0;
+                assert_eq!(*fleet == 0, (6.0..18.0).contains(&hour), "at {hour}");
+            }
+        }
+        // Both on days, parts wait for the morning.
+        let nights_off = run(&shifts(two(
+            ", schedule: days",
+            ", schedule: days",
+            "10 min",
+        )));
+        assert!(nights_off.conveyors[1].pickup_wait.mean() > 3600.0);
+    }
+
+    #[test]
+    fn the_first_to_get_there_goes() {
+        // The slow one, listed first, only goes when it's as near: with a
+        // part every 10 minutes both are back at the store, and the fast
+        // one gets to the press sooner every time after the first.
+        let r = run(&two(", empty_speed: \"0.5 m/s\"", "", "10 min"));
+        conserved(&r);
+        assert_eq!(r.vehicles[0].trips, 1);
+        assert_eq!(r.vehicles[1].trips, r.sinks[0].exited - 1);
+        // Its time on the road is its own speed's.
+        let fast = two("", "", "10 min").replacen(
+            "b: { count: 1, speed: \"1 m/s\"",
+            "b: { count: 1, speed: \"6 m/s\"",
+            1,
+        );
+        let r = run(&fast);
+        let (a, b) = (r.vehicles[0].trips as f64, r.vehicles[1].trips as f64);
+        assert!(a > 0.0 && b > a, "{a} and {b}");
+        let travel = r.sinks[0].travel.mean();
+        let expected = (a * 60.0 + b * 10.0) / (a + b);
+        assert!((travel - expected).abs() < 1e-6, "{travel} vs {expected}");
+    }
+
+    #[test]
+    fn a_fleet_finishing_its_work_stops_when_another_took_the_last() {
+        // `a` works until 16:00 and carries what waits then, but breaks down
+        // at 15:50 for four hours; `b` alone clears what waited by 18:47, so
+        // `a` is off from then, not from its repair at 19:50.
+        let yaml = two(
+            ", schedule: day, failures: [{ name: battery, uptime: \"470 min\", downtime: \"4 h\", counts: clock_time }]",
+            "",
+            "1 min",
+        )
+        .replace(
+            "interarrival: \"1 min\" }",
+            "interarrival: \"1 min\", schedule: all_day }",
+        )
+        .replace(
+            "sinks:",
+            "schedules:\n  day: { shifts: [\"08:00-16:00\"], finish_work: true }\n  all_day: { shifts: [\"08:00-16:00\"] }\nsinks:",
+        )
+        .replace("run_length: \"100 h\"", "run_length: \"24 h\"");
+        let r = run(&yaml);
+        conserved(&r);
+        let on = (1.0 - r.vehicles[0].off_shift) * 24.0;
+        assert!((10.7..10.9).contains(&on), "on shift {on} h");
+    }
+
+    #[test]
+    fn errors() {
+        let error = |by: &str| {
+            let yaml = two("", "", "1 min").replace("by: [a, b]", by);
+            simulancer_model::load_str(&yaml).unwrap_err().diagnostics()[0]
+                .message
+                .clone()
+        };
+        assert!(error("by: [a, carts]").contains("there are no vehicles `carts`"));
+        assert!(error("by: [a, a]").contains("lists `a` twice"));
+        assert!(error("by: []").contains("at least one fleet"));
+        assert!(
+            error("by: 3").contains("a name or a list of names"),
+            "{}",
+            error("by: 3")
+        );
+    }
+}
