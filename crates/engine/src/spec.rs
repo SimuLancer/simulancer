@@ -1414,14 +1414,14 @@ pub struct Conveyor {
     pub preempts: Option<OnFailure>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ConnectionKind {
     Conveyor,
     Queue,
-    /// Carried by a vehicle of `fleet` (an index into [`Spec::vehicles`]),
-    /// `distance` meters.
+    /// Carried `distance` meters by a vehicle of one of these `fleets`
+    /// (indices into [`Spec::vehicles`], at least one).
     Transport {
-        fleet: usize,
+        fleets: Vec<usize>,
         distance: f64,
     },
 }
@@ -1496,17 +1496,17 @@ impl Conveyor {
         }
     }
 
-    /// A transport between two objects, carried by a vehicle of `fleet`.
+    /// A transport between two objects, carried by a vehicle of one of `fleets`.
     pub fn transport(
         name: String,
         from: Node,
         to: Node,
         capacity: Option<u32>,
-        fleet: usize,
+        fleets: Vec<usize>,
         distance: f64,
     ) -> Conveyor {
         Conveyor {
-            kind: ConnectionKind::Transport { fleet, distance },
+            kind: ConnectionKind::Transport { fleets, distance },
             ..Conveyor::queue(name, from, to, capacity, None)
         }
     }
@@ -1515,10 +1515,10 @@ impl Conveyor {
         self.kind == ConnectionKind::Queue
     }
 
-    /// The fleet and distance of a transport.
-    pub fn transport_by(&self) -> Option<(usize, f64)> {
-        match self.kind {
-            ConnectionKind::Transport { fleet, distance } => Some((fleet, distance)),
+    /// The fleets and distance of a transport.
+    pub fn transport_by(&self) -> Option<(&[usize], f64)> {
+        match &self.kind {
+            ConnectionKind::Transport { fleets, distance } => Some((fleets, *distance)),
             _ => None,
         }
     }

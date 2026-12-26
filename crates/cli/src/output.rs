@@ -6,8 +6,8 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use serde::Serialize;
-use serde_json::json;
-use simulancer_engine::spec::{Arrivals, Node, ServerKind, Spec, WhenBlocked};
+use serde_json::{Value, json};
+use simulancer_engine::spec::{Arrivals, Conveyor, Node, ServerKind, Spec, WhenBlocked};
 use simulancer_engine::stats::Summary;
 use simulancer_engine::{Observer, SimTime, TraceEvent};
 use simulancer_model::{DrawnAs, Layout, Model};
@@ -153,7 +153,7 @@ pub fn write_report(
         "conveyors": spec.conveyors.iter().map(|c| json!({
             "name": c.name,
             "queue": c.is_queue(),
-            "transport": c.transport_by().map(|(f, d)| json!({ "by": spec.vehicles[f].name, "distance": d })),
+            "transport": transport(spec, c),
             "from": node(c.from),
             "to": node(c.to),
             "capacity": (c.capacity != u32::MAX).then_some(c.capacity),
@@ -292,6 +292,20 @@ pub fn write_summary(
     fs::write(path, text)
 }
 
+/// A transport's fleet (or fleets, as a list) and distance.
+fn transport(spec: &Spec, c: &Conveyor) -> Option<Value> {
+    let (fleets, distance) = c.transport_by()?;
+    let names: Vec<&str> = fleets
+        .iter()
+        .map(|&f| spec.vehicles[f].name.as_str())
+        .collect();
+    let by = match names[..] {
+        [only] => json!(only),
+        _ => json!(names),
+    };
+    Some(json!({ "by": by, "distance": distance }))
+}
+
 /// `over_time.json`: each variable's and `track` measure's mean per bin,
 /// averaged across replications, as the report's *Over time* chart draws it.
 pub fn write_over_time(path: &Path, over_time: &crate::over_time::OverTime) -> io::Result<()> {
@@ -411,7 +425,7 @@ pub fn event_log_header(model_name: &str, spec: &Spec, replication: u32) -> serd
         "conveyors": spec.conveyors.iter().map(|c| json!({
             "name": c.name,
             "queue": c.is_queue(),
-            "transport": c.transport_by().map(|(f, d)| json!({ "by": spec.vehicles[f].name, "distance": d })),
+            "transport": transport(spec, c),
             "from": node(c.from),
             "to": node(c.to),
             "length": c.length,

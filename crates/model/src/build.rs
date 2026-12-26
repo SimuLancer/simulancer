@@ -867,20 +867,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
             Some(Node::Sink(s)) => sink_inputs[s].push(i),
             _ => {}
         }
-        let fleet = raw
-            .vehicles
-            .0
-            .iter()
-            .position(|(n, _)| n.value == t.by.value);
-        if fleet.is_none() {
-            b.error(
-                &t.by,
-                format!(
-                    "`by` names vehicles, and there are no vehicles `{}`",
-                    t.by.value
-                ),
-            );
-        }
+        let fleets = b.fleets(&t.by, &raw);
         let distance = b.positive_quantity(&t.distance, Dimension::Length, "distance");
         let target_wait = match &t.target_wait {
             None => Some(None),
@@ -900,15 +887,15 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
         if let (
             Some(from),
             Some(to),
-            Some(fleet),
+            Some(fleets),
             Some(distance),
             Some(capacity),
             Some(target_wait),
-        ) = (from, to, fleet, distance, capacity, target_wait)
+        ) = (from, to, fleets, distance, capacity, target_wait)
         {
             conveyors.push(Conveyor {
                 target_wait,
-                ..Conveyor::transport(name.value.clone(), from, to, capacity, fleet, distance)
+                ..Conveyor::transport(name.value.clone(), from, to, capacity, fleets, distance)
             });
         }
     }
@@ -3316,6 +3303,33 @@ impl Builder<'_> {
                 .collect(),
         };
         Some((max, Some(profile)))
+    }
+
+    /// The fleets a transport's `by` names, in its order.
+    fn fleets(&mut self, by: &Spanned<raw::Names>, raw: &RawModel) -> Option<Vec<usize>> {
+        let mut fleets = Vec::new();
+        let mut ok = true;
+        for name in &by.value.0 {
+            match raw.vehicles.0.iter().position(|(n, _)| n.value == *name) {
+                None => {
+                    self.error(
+                        by,
+                        format!("`by` names vehicles, and there are no vehicles `{name}`"),
+                    );
+                    ok = false;
+                }
+                Some(f) if fleets.contains(&f) => {
+                    self.error(by, format!("`by` lists `{name}` twice"));
+                    ok = false;
+                }
+                Some(f) => fleets.push(f),
+            }
+        }
+        if by.value.0.is_empty() {
+            self.error(by, "`by` names at least one fleet of vehicles".to_string());
+            ok = false;
+        }
+        ok.then_some(fleets)
     }
 
     /// Breaks taken in turn (#315): from each time in `at`, the units go one

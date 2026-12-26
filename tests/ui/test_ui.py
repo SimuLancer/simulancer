@@ -940,6 +940,25 @@ b.screenshot(f"{out}/32-vehicle-load.png")
 for _ in range(5):
     b.js("document.getElementById('undo').click()")
 b.wait("return document.getElementById('f-vehicles-forklifts-waits') === null", 10)
+# A second fleet can share the transport (#315): ticked, listed, renamed and removed with it.
+b.js("document.getElementById('add-vehicles').click()")
+b.wait("return document.querySelectorAll('#vehicles [data-fleet]').length === 2", 10)
+rename = "const i = [...document.querySelectorAll('#vehicles [data-fleet]')].at(-1); i.value = 'trucks_b'; i.dispatchEvent(new Event('change'))"
+b.js("document.querySelector('[data-connection=to_racks]').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
+b.wait("return document.querySelectorAll('[data-carried-by]').length === 2", 10)
+check(b.js("return [...document.querySelectorAll('[data-carried-by]')].map(i => [i.checked, i.disabled])") == [[True, True], [False, False]], "one fleet always carries it")
+b.js("[...document.querySelectorAll('[data-carried-by]')].at(-1).click()")
+b.wait("return document.querySelector('.diagram > svg').textContent.includes('to_racks · forklifts or ')", 10)
+b.wait("return document.querySelector('.field.error') === null && !document.querySelector('.status:not(.ok)')", 10)
+b.js("document.querySelector('[data-vehicles=forklifts]').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
+b.wait("return document.querySelectorAll('#vehicles [data-fleet]').length === 2", 10)
+b.js(rename)
+b.wait("return document.querySelector('.diagram > svg').textContent.includes('to_racks · forklifts or trucks_b, 60 m')", 10)
+b.js("[...document.querySelectorAll('#vehicles button')].find(x => x.title === 'Remove trucks_b').click()")
+b.wait("return document.querySelector('.diagram > svg').textContent.includes('to_racks · forklifts, 60 m')", 10)
+for _ in range(4):
+    b.js("document.getElementById('undo').click()")
+b.wait("return document.querySelectorAll('[data-vehicles]').length === 1", 10)
 click_obj("break_pallet")
 b.wait("return document.getElementById('f-split-type')?.value === 'carton' && document.getElementById('f-split-count').value === '10'")
 # Into another type too: one group (#321); the second may be none.

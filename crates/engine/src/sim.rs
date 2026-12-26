@@ -361,6 +361,8 @@ struct OnBelt {
     since: SimTime,
     /// When it got on.
     entered: SimTime,
+    /// On a transport, the fleet that carried it (0 elsewhere).
+    fleet: usize,
 }
 
 struct ConveyorState {
@@ -1643,6 +1645,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                     pos: 0.0,
                     since: self.now,
                     entered: self.now,
+                    fleet: 0,
                 });
                 self.conveyors[conveyor].entered += 1;
             }
@@ -2518,7 +2521,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         let left = (!self.rerouting).then(|| place(c.from));
         self.passed(&mut part, left, Some(Place::Conveyor(conveyor)));
         let state = &mut self.conveyors[conveyor];
-        if let Some((fleet, _)) = c.transport_by() {
+        if c.transport_by().is_some() {
             // Waits where it is for a vehicle.
             state.pickup.push_back((part, self.now, false));
             state.entered += 1;
@@ -2529,7 +2532,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                     conveyor,
                 },
             );
-            self.dispatch(fleet);
+            self.call_vehicle(conveyor);
             return true;
         }
         // Where it goes in line: at the back, unless a queue's order puts it ahead.
@@ -2567,6 +2570,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 pos: 0.0,
                 since: self.now,
                 entered: self.now,
+                fleet: 0,
             },
         );
         state.entered += 1;
@@ -2811,7 +2815,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         // Traveling: the belt's length at its speed, or a vehicle's trip; the
         // rest of the time on it (stopped, queued) is waiting.
         let travel = match c.transport_by() {
-            Some((fleet, distance)) => distance / self.spec.vehicles[fleet].speed,
+            Some((_, distance)) => distance / self.spec.vehicles[head.fleet].speed,
             None if c.is_queue() => 0.0,
             None => (c.length / c.speed).min(time),
         };
@@ -3009,6 +3013,51 @@ impl<'a, O: Observer> Sim<'a, O> {
             .unwrap_or(fallback)
     }
 
+    /// Calls a vehicle for a part that just came to a transport. With several
+    /// fleets, one waiting there to fill up takes it, or else the vehicle
+    /// that gets there first; the fleet listed first on a tie. With none
+    /// free, the part waits for whichever fleet comes back first.
+    fn call_vehicle(&mut self, conveyor: usize) {
+        let spec = self.spec;
+        let c = &spec.conveyors[conveyor];
+        let (fleets, distance) = c.transport_by().expect("a transport");
+        if let &[only] = fleets {
+            return self.dispatch(only);
+        }
+        let mut first: Option<(f64, usize)> = None;
+        for &fleet in fleets {
+            let fs = &self.fleets[fleet];
+            if fs.off_shift || !self.in_hand(fleet, self.now) {
+                continue;
+            }
+            let filling = fs.vehicles.iter().any(|v| {
+                v.phase == Phase::Waiting && v.job.as_ref().is_some_and(|j| j.conveyor == conveyor)
+            });
+            let on_break = fs.vehicles.iter().filter(|v| v.busy()).count() >= fs.on_duty;
+            let away = if filling {
+                Some(-1.0)
+            } else if on_break {
+                None
+            } else {
+                fs.vehicles
+                    .iter()
+                    .filter(|v| v.phase == Phase::Idle)
+                    .map(|v| {
+                        self.distance(v.at, c.from, distance) / spec.vehicles[fleet].empty_speed
+                    })
+                    .min_by(f64::total_cmp)
+            };
+            if let Some(away) = away
+                && first.is_none_or(|(best, _)| away < best)
+            {
+                first = Some((away, fleet));
+            }
+        }
+        if let Some((_, fleet)) = first {
+            self.dispatch(fleet);
+        }
+    }
+
     /// Sends idle vehicles to the parts that have waited longest, each to
     /// the nearest idle vehicle, which claims as many more waiting at the
     /// same transport as it carries. Vehicles waiting for more parts get
@@ -3028,7 +3077,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         // Parts no vehicle is coming for yet, oldest first.
         let mut pending: Vec<(SimTime, usize, usize)> = Vec::new();
         for (i, c) in spec.conveyors.iter().enumerate() {
-            if c.transport_by().is_some_and(|(f, _)| f == fleet) {
+            if c.transport_by().is_some_and(|(f, _)| f.contains(&fleet)) {
                 for (k, &(_, since, assigned)) in self.conveyors[i].pickup.iter().enumerate() {
                     if !assigned && self.in_hand(fleet, since) {
                         pending.push((since, i, k));
@@ -3106,8 +3155,9 @@ impl<'a, O: Observer> Sim<'a, O> {
             .job
             .as_mut()
             .expect("a vehicle claiming parts has a job");
+        let conveyor = job.conveyor;
         let mut claimed = 0;
-        for (part, since, assigned) in self.conveyors[job.conveyor].pickup.iter_mut() {
+        for (part, since, assigned) in self.conveyors[conveyor].pickup.iter_mut() {
             if job.parts.len() >= carries {
                 break;
             }
@@ -3115,6 +3165,15 @@ impl<'a, O: Observer> Sim<'a, O> {
                 *assigned = true;
                 job.parts.push((*part, *since));
                 claimed += 1;
+            }
+        }
+        // Another fleet finishing its shift's work may have waited for these.
+        let (fleets, _) = self.spec.conveyors[conveyor]
+            .transport_by()
+            .expect("a transport");
+        if claimed > 0 {
+            for &other in fleets.iter().filter(|&&f| f != fleet) {
+                self.close_fleet(other);
             }
         }
         claimed
@@ -3279,6 +3338,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                     pos: 0.0,
                     since: self.now,
                     entered: since,
+                    fleet,
                 });
                 self.observer.record(
                     self.now,
@@ -3394,11 +3454,12 @@ impl<'a, O: Observer> Sim<'a, O> {
             return;
         }
         let waiting = self.spec.conveyors.iter().enumerate().any(|(i, c)| {
-            c.transport_by().is_some_and(|(f, _)| f == fleet)
+            c.transport_by().is_some_and(|(f, _)| f.contains(&fleet))
                 && self.conveyors[i]
                     .pickup
                     .iter()
-                    .any(|&(_, since, _)| since <= end)
+                    // One claimed is another fleet's: this one has no vehicle out.
+                    .any(|&(_, since, claimed)| !claimed && since <= end)
         });
         if waiting {
             return;
@@ -3645,6 +3706,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 pos: 0.0,
                 since: self.now,
                 entered: self.now,
+                fleet: 0,
             },
         );
         self.observer.record(
