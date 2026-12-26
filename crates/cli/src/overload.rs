@@ -70,7 +70,7 @@ fn source_rate(spec: &Spec, i: usize) -> Option<f64> {
     let per_hour = match &s.arrivals {
         Arrivals::Interarrival(d) => {
             let mean = d.mean();
-            (mean > 0.0).then(|| 3600.0 / mean)?
+            (mean > 0.0).then_some(3600.0 / mean)?
         }
         // A factor by day changes the rate from day to day: no one figure.
         Arrivals::Profile {
