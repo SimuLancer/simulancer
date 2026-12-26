@@ -91,18 +91,18 @@ fn other_tools_terms_match_their_pages() {
 }
 
 /// The ? in the title of each definition's editor on the Modeling page
-/// (`DEFINITION_HELP` in modeling.js) opens that definition's docs page, or a
+/// (`DEFINITION_HELP` in doc-links.js) opens that definition's docs page, or a
 /// section of one: the page must exist and the section be a heading on it, as
 /// MkDocs names it (lower case, words joined by `-`, punctuation dropped).
 #[test]
 fn definition_help_links_point_at_pages() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let js = fs::read_to_string(root.join("src/web/modeling.js")).unwrap();
+    let js = fs::read_to_string(root.join("src/web/modeling/doc-links.js")).unwrap();
     let block = js
         .split("const DEFINITION_HELP = {")
         .nth(1)
         .and_then(|rest| rest.split("\n};").next())
-        .expect("DEFINITION_HELP in modeling.js");
+        .expect("DEFINITION_HELP in doc-links.js");
     let slug = |heading: &str| {
         let kept: String = heading
             .to_lowercase()

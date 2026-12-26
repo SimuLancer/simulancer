@@ -356,22 +356,19 @@ async fn shutdown_signal() {
 }
 
 pub fn router(state: Arc<AppState>) -> Router {
-    Router::new()
+    // The pages' scripts, styles and icons, each at its own name.
+    let assets = WEB
+        .iter()
+        .filter(|(name, _, _)| !name.ends_with(".html"))
+        .fold(Router::new(), |router, (name, _, _)| {
+            router.route(&format!("/{name}"), get(asset(name)))
+        });
+    assets
         .route("/", get(page("index.html")))
         .route("/modeling", get(page("modeling.html")))
         .route("/simulation", get(page("simulation.html")))
         .route("/documentation", get(page("documentation.html")))
-        .route("/common.css", get(asset("common.css")))
-        .route("/art.js", get(asset("art.js")))
-        .route("/common.js", get(asset("common.js")))
-        .route("/theme.js", get(asset("theme.js")))
-        .route("/index.js", get(asset("index.js")))
-        .route("/modeling.js", get(asset("modeling.js")))
-        .route("/simulation.js", get(asset("simulation.js")))
-        .route("/documentation.js", get(asset("documentation.js")))
-        .route("/favicon-32.png", get(asset("favicon-32.png")))
         .route("/favicon.ico", get(asset("favicon-32.png")))
-        .route("/icon-180.png", get(asset("icon-180.png")))
         .route("/docs", get(docs_folder))
         .route("/docs/", get(docs_home))
         .route("/docs/{*path}", get(docs_page))
@@ -533,78 +530,65 @@ async fn docs_page(
 
 // --- web pages: plain HTML/CSS/JS and the icon, compiled into the binary -----
 
-const WEB: &[(&str, &str, &[u8])] = &[
-    (
+/// Files of `web/`: (name, media type, contents).
+macro_rules! web_files {
+    ($($media:ident: $($name:literal),+;)+) => {
+        &[$($(($name, $media, include_bytes!(concat!("web/", $name))),)+)+]
+    };
+}
+
+const HTML: &str = "text/html; charset=utf-8";
+const CSS: &str = "text/css; charset=utf-8";
+const JS: &str = "text/javascript; charset=utf-8";
+const PNG: &str = "image/png";
+
+const WEB: &[(&str, &str, &[u8])] = web_files! {
+    HTML:
         "index.html",
-        "text/html; charset=utf-8",
-        include_bytes!("web/index.html"),
-    ),
-    (
         "modeling.html",
-        "text/html; charset=utf-8",
-        include_bytes!("web/modeling.html"),
-    ),
-    (
         "simulation.html",
-        "text/html; charset=utf-8",
-        include_bytes!("web/simulation.html"),
-    ),
-    (
-        "documentation.html",
-        "text/html; charset=utf-8",
-        include_bytes!("web/documentation.html"),
-    ),
-    (
-        "common.css",
-        "text/css; charset=utf-8",
-        include_bytes!("web/common.css"),
-    ),
-    (
+        "documentation.html";
+    CSS:
+        "common.css";
+    JS:
         "art.js",
-        "text/javascript; charset=utf-8",
-        include_bytes!("web/art.js"),
-    ),
-    (
         "common.js",
-        "text/javascript; charset=utf-8",
-        include_bytes!("web/common.js"),
-    ),
-    (
         "theme.js",
-        "text/javascript; charset=utf-8",
-        include_bytes!("web/theme.js"),
-    ),
-    (
         "index.js",
-        "text/javascript; charset=utf-8",
-        include_bytes!("web/index.js"),
-    ),
-    (
-        "modeling.js",
-        "text/javascript; charset=utf-8",
-        include_bytes!("web/modeling.js"),
-    ),
-    (
+        "modeling/state.js",
+        "modeling/project.js",
+        "modeling/runs.js",
+        "modeling/page.js",
+        "modeling/objects.js",
+        "modeling/doc-links.js",
+        "modeling/layout.js",
+        "modeling/diagram.js",
+        "modeling/zoom.js",
+        "modeling/drag.js",
+        "modeling/fields.js",
+        "modeling/distributions.js",
+        "modeling/data.js",
+        "modeling/properties.js",
+        "modeling/sources.js",
+        "modeling/servers.js",
+        "modeling/queues.js",
+        "modeling/routing.js",
+        "modeling/costs.js",
+        "modeling/part-types.js",
+        "modeling/attributes.js",
+        "modeling/resources.js",
+        "modeling/vehicles.js",
+        "modeling/schedules.js",
+        "modeling/measures.js",
+        "modeling/definitions.js",
+        "modeling/decisions.js",
+        "modeling/start.js",
         "simulation.js",
-        "text/javascript; charset=utf-8",
-        include_bytes!("web/simulation.js"),
-    ),
-    (
-        "documentation.js",
-        "text/javascript; charset=utf-8",
-        include_bytes!("web/documentation.js"),
-    ),
-    (
+        "documentation.js";
+    PNG:
         "favicon-32.png",
-        "image/png",
-        include_bytes!("web/favicon-32.png"),
-    ),
-    (
-        "icon-180.png",
-        "image/png",
-        include_bytes!("web/icon-180.png"),
-    ),
-];
+        "icon-180.png";
+};
 
 fn serve_web(name: &str) -> Response {
     let (_, media_type, body) = WEB.iter().find(|(n, _, _)| *n == name).expect("known file");
@@ -5999,7 +5983,7 @@ mod tests {
         for (uri, marker) in [
             ("/", "<script src=\"index.js\">"),
             ("/index.js", "modeling?project="),
-            ("/modeling", "<script src=\"modeling.js\">"),
+            ("/modeling", "<script src=\"modeling/state.js\">"),
             ("/simulation", "<script src=\"simulation.js\">"),
             ("/common.js", "const API"),
         ] {
@@ -6013,6 +5997,43 @@ mod tests {
             assert!(String::from_utf8_lossy(&body).contains(marker), "{uri}");
         }
         fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A file of `web/` that isn't in the binary, or a script a page names
+    /// that isn't there, would only show in the browser.
+    #[test]
+    fn every_file_of_the_pages_is_in_the_binary() {
+        fn files(dir: &std::path::Path, prefix: &str, found: &mut Vec<String>) {
+            for entry in fs::read_dir(dir).unwrap() {
+                let entry = entry.unwrap();
+                let name = format!("{prefix}{}", entry.file_name().to_str().unwrap());
+                if entry.path().is_dir() {
+                    files(&entry.path(), &format!("{name}/"), found);
+                } else {
+                    found.push(name);
+                }
+            }
+        }
+        let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/web");
+        let mut on_disk = Vec::new();
+        files(&web, "", &mut on_disk);
+        on_disk.sort();
+        let mut served: Vec<&str> = WEB.iter().map(|(name, _, _)| *name).collect();
+        served.sort_unstable();
+        assert_eq!(served, on_disk);
+
+        for (page, _, body) in WEB.iter().filter(|(name, _, _)| name.ends_with(".html")) {
+            let html = std::str::from_utf8(body).unwrap();
+            for script in html.split("<script src=\"").skip(1) {
+                let script = script.split('"').next().unwrap();
+                assert!(served.contains(&script), "{page}: {script}");
+            }
+        }
+        // Every script of the Modeling page is on it.
+        let modeling = fs::read_to_string(web.join("modeling.html")).unwrap();
+        for script in served.iter().filter(|name| name.starts_with("modeling/")) {
+            assert!(modeling.contains(&format!("src=\"{script}\"")), "{script}");
+        }
     }
 
     #[tokio::test]
