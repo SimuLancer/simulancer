@@ -1,0 +1,227 @@
+"use strict";
+// The page around the diagram: the bar on the left, the actions above, the panel on the right.
+
+function render() {
+  const main = document.getElementById("main");
+  if (!state.detail) return;
+  const results = state.tab === "results" && state.run;
+  // The model's name is in the top bar, and it's renamed and described on the projects page:
+  // the diagram takes the whole body. A run's report keeps a title, to say which run it is.
+  main.classList.toggle("canvas", !results);
+  main.replaceChildren(...[
+    results ? el("div", { class: "head" },
+      el("div", { class: "titles" },
+        el("h2", {}, state.run.label),
+        el("p", {}, `Run of ${runDate(state.run)}`)),
+      // A run's report stays open until it's closed (or the model is picked): hiding the side
+      // panel doesn't close it, so a report can be read at full width.
+      el("button", { id: "close-run", class: "close-run", onclick: closeRun, title: "Close the report and go back to the model (Esc)" },
+        svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: "M6 6l12 12M18 6 6 18" })), "Back to the model"),
+    ) : null,
+    el("div", { id: "content" }),
+  ].filter(Boolean));
+  if (results) {
+    renderProperties();
+    runResults(document.getElementById("content"), state.run, state.view, v => { state.view = v; render(); });
+  } else {
+    renderEditor();
+  }
+}
+
+function renderEditor() {
+  // Redrawing the side bar keeps the focus on the same button.
+  const sideFocus = document.activeElement?.closest?.("#side") && document.activeElement.id;
+  renderSide();
+  if (sideFocus) document.getElementById(sideFocus)?.focus({ preventScroll: true });
+  // Before the diagram: the panel may fall back to the experiment when the selection is gone.
+  renderProperties();
+  const content = document.getElementById("content");
+  if (!content || state.tab !== "model") return;
+  if (!state.baseTree) {
+    content.replaceChildren(statusBox());
+    return;
+  }
+  const tree = currentTree();
+  const general = state.errors.filter(e => !e.change);
+  // Redrawing replaces the diagram: the focus stays on the same object or connection.
+  const focused = document.activeElement?.closest?.(".diagram [data-key]")?.dataset.key;
+  content.replaceChildren(...[
+    actionsBar(),
+    state.offer ? offerForm() : null,
+    statusBox(general),
+    // What the model alone says will go wrong when it runs (a server more parts reach than it takes).
+    state.warnings?.length && !general.length
+      ? el("div", { class: "status warn", role: "note" }, ...state.warnings.map(w => el("div", {}, ...withCode(say(w)))))
+      : null,
+    // Down to the bottom of the window. While connecting, a line says what to click next.
+    el("div", { class: "card diagram" }, diagramToolbar(), diagram(tree),
+      state.connect ? el("p", { class: "hint" }, state.connect.from
+        ? say(`Now click where parts go from ${state.connect.from} (or press Enter on it).`) : say("Click the object parts come from (or press Enter on it).")) : null),
+  ].filter(Boolean));
+  if (focused) {
+    const again = content.querySelector(`.diagram [data-key="${CSS.escape(focused)}"]`) || content.querySelector(".diagram [data-key][tabindex='0']");
+    again?.focus({ preventScroll: true });
+  }
+}
+
+/** The properties panel, docked on the right like an editor's secondary side bar: shown on the
+ *  Model tab unless closed, with its title and a close button on top. */
+function renderProperties() {
+  const aside = document.getElementById("properties");
+  const toggle = document.getElementById("panel-toggle");
+  const model = state.tab === "model" && !!state.baseTree;
+  toggle.disabled = !model;
+  toggle.setAttribute("aria-expanded", String(model && !state.panelClosed));
+  aside.hidden = !model || state.panelClosed;
+  if (aside.hidden) return aside.replaceChildren();
+  aside.replaceChildren(
+    el("div", { class: "pane-head" },
+      el("h2", {}, "Properties"),
+      el("button", { id: "panel-close", class: "pane-action", onclick: () => setPanel(false), title: "Close the properties panel (double-click an object to bring it back)", "aria-label": "Close the properties panel" },
+        svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: "M6 6l12 12M18 6 6 18" })))),
+    el("div", { class: "panel" }, panel(currentTree()), documentedIn()));
+}
+
+/** Save, publish, run, above the diagram. */
+function actionsBar() {
+  const modelChanges = Object.keys(state.changes).length;
+  const changed = unsaved();
+  const history = state.detail.history || [];
+  const lastSaved = history[0];
+  const problems = state.exposed?.decision_problems || [];
+  const canPublish = changed === 0 && lastSaved && !lastSaved.published && state.detail.valid && !problems.length;
+  const describe = () => {
+    if (!changed) return "all changes saved";
+    const parts = [];
+    if (modelChanges) parts.push(`${modelChanges} unsaved change${modelChanges === 1 ? "" : "s"}`);
+    if (draftChanged()) parts.push("unsaved decision edits");
+    if (state.layoutChanged && !modelChanges) parts.push("unsaved layout");
+    return parts.join(", ");
+  };
+  return el("div", { class: "actions" },
+    el("input", {
+      id: "save-message", placeholder: "What changed?", title: "What changed, for the version's history (e.g. Faster mill B)", value: state.saveMessage,
+      oninput: e => { state.saveMessage = e.target.value; }, "aria-label": "Version message",
+    }),
+    el("button", { id: "save", class: changed ? "unsaved" : null, onclick: saveVersion, disabled: changed === 0 }, "Save version"),
+    el("button", { id: "publish", onclick: publishVersion, disabled: !canPublish,
+      title: canPublish ? "Make the last saved version available on the Simulation page"
+        : problems.length ? "Fix the problems listed under Decisions, in the bar on the left, first"
+        : "Save your changes first; already-published versions can't be published again" }, "Publish"),
+    el("button", { class: "primary", id: "run", onclick: startRun }, "▶ Run"),
+    state.tab === "model" && Object.keys(state.changes).some(p => !state.written.has(p)) && !state.offer
+      ? el("button", { id: "offer", onclick: startOffer, title: "Instead of saving these changes into the model, offer them as an option on the Simulation page" }, "Offer as an option…")
+      : null,
+    el("span", { class: "hint", id: "pending", style: "margin: 0" }, describe()));
+}
+
+/** The saved versions, in History (the bar on the left), newest first. */
+function versionsList() {
+  const history = state.detail?.history || [];
+  return [
+    ...history.slice(0, 12).map(c => el("div", { class: "item" },
+      c.message, " ", c.published ? el("span", { class: "pill" }, `published ${c.published}`) : null,
+      el("span", { class: "sub" }, `${new Date(c.date).toLocaleString()} · ${c.short}`))),
+    el("p", { class: "hint" }, "Saving keeps a version of the model; publishing makes the last saved version available on the Simulation page."),
+  ];
+}
+
+function statusBox(general = []) {
+  const m = state.message;
+  announceMessage(m);
+  const lines = [...(m?.list || []), ...general.map(e => e.message)];
+  if (!m && !lines.length) return el("div");
+  return el("div", { class: m?.kind === "ok" ? "status ok" : "status" },
+    m?.text || "Problems with these changes:",
+    m?.progress !== undefined ? el("div", { class: "progress" }, el("div", { style: `width: ${m.progress * 100}%` })) : null,
+    m?.cancel ? el("button", { class: "cancel-run", onclick: () => cancelRun(m.cancel) }, "Cancel") : null,
+    lines.length ? el("ul", {}, lines.map(l => el("li", {}, l))) : null);
+}
+
+function cross() {
+  return svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" },
+    svg("path", { d: "M6 6l12 12M18 6L6 18" }));
+}
+
+function trash() {
+  return svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" },
+    svg("path", { d: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" }));
+}
+
+/** Whether the properties panel on the right is closed, remembered in this browser. At first,
+ *  open on a wide screen and closed on a phone, where it covers the diagram. While closed, a
+ *  click in the diagram only selects; a double click opens the panel. */
+state.panelClosed = (() => {
+  const first = matchMedia("(max-width: 760px)").matches;
+  try { const saved = localStorage.getItem("modeling.panel"); return saved === null ? first : saved === "closed"; } catch { return first; }
+})();
+
+document.getElementById("panel-toggle").addEventListener("click", () => setPanel(state.panelClosed));
+
+function setPanel(open, render = true) {
+  state.panelClosed = !open;
+  try { localStorage.setItem("modeling.panel", open ? "open" : "closed"); } catch { /* not remembered */ }
+  if (render) renderEditor();
+}
+
+/** The second click of a double click on something in the diagram opens a closed panel. */
+function openPanelOnDoubleClick(e) {
+  if (e.detail >= 2 && state.panelClosed) setPanel(true, false);
+}
+
+/** The open panel ("components", "definitions", "appearance", "decisions", "runs" or null), remembered in this browser. At first,
+ *  Components on a wide screen; none on a phone, where the panel covers the diagram. */
+state.side = (() => {
+  const first = matchMedia("(max-width: 760px)").matches ? null : "components";
+  try { const saved = localStorage.getItem("modeling.side"); return saved === null ? first : saved || null; } catch { return first; }
+})();
+
+function toggleSide(name) {
+  showSide(state.side === name ? null : name);
+}
+
+function showSide(name) {
+  state.side = name;
+  try { localStorage.setItem("modeling.side", state.side || ""); } catch { /* not remembered */ }
+  renderSide();
+}
+
+/** Picking a definition or a decision in the bar on the left: its editor opens in the panel on
+ *  the right, which shows only with the diagram. On a phone the bar covers the diagram, so it closes. */
+function pickInPanel(selected) {
+  if (matchMedia("(max-width: 760px)").matches) state.side = null;
+  state.selected = selected;
+  state.connect = null;
+  // Its editor has nowhere else to show.
+  if (state.panelClosed) setPanel(true, false);
+  if (state.tab !== "model") { state.tab = "model"; render(); } else renderEditor();
+}
+
+for (const b of document.querySelectorAll(".activity button")) b.addEventListener("click", () => toggleSide(b.dataset.side));
+
+function renderSide() {
+  document.getElementById("side").hidden = !state.side;
+  for (const b of document.querySelectorAll(".activity button")) {
+    b.classList.toggle("current", b.dataset.side === state.side);
+    b.setAttribute("aria-expanded", String(b.dataset.side === state.side));
+  }
+  document.getElementById("side-runs").hidden = state.side !== "runs";
+  document.getElementById("versions").replaceChildren(...versionsList());
+  const panel = document.getElementById("side-components");
+  panel.hidden = state.side !== "components";
+  panel.replaceChildren(...componentsPanel());
+  const definitions = document.getElementById("side-definitions");
+  definitions.hidden = state.side !== "definitions";
+  definitions.replaceChildren(...definitionsPanel());
+  const appearance = document.getElementById("side-appearance");
+  appearance.hidden = state.side !== "appearance";
+  appearance.replaceChildren(...appearancePanel());
+  const decisions = document.getElementById("side-decisions");
+  decisions.hidden = state.side !== "decisions";
+  decisions.replaceChildren(...decisionsPanel());
+  // Problems that stop publishing show on the icon too, whichever panel is open.
+  const problems = (state.exposed?.decision_problems || []).length;
+  const icon = document.getElementById("show-decisions");
+  icon.classList.toggle("alert", problems > 0);
+  icon.title = problems ? "Decisions: fix the problems listed here before publishing" : "Decisions: what the Simulation page lets people change";
+}
