@@ -42,7 +42,7 @@ use simulancer_engine::spec::{
     Hold, InputRule, Node, OrderQuantity, PerType, Place, QueueOrder, Reading, Routing, ServerKind,
     SetTarget, Spec, Timing, Uptime,
 };
-use simulancer_engine::{NoTrace, SimTime, parallel_replications, simulate};
+use simulancer_engine::{Limits, MOST_PARTS, SimTime};
 use simulancer_model::Model;
 
 // The static Linux build links musl, whose allocator serializes threads, so
@@ -93,6 +93,24 @@ enum Command {
     Calibrate(CalibrateArgs),
 }
 
+/// How far a run may go: shared by the commands that run models.
+#[derive(Args)]
+struct LimitArgs {
+    /// The most parts in the model at once: a run that passes it stops with
+    /// an error, before parts piling up without end take all the memory.
+    #[arg(long, default_value_t = MOST_PARTS, value_name = "N")]
+    max_parts: u64,
+}
+
+impl LimitArgs {
+    fn engine(&self) -> Limits<'static> {
+        Limits {
+            parts: self.max_parts,
+            cancel: None,
+        }
+    }
+}
+
 #[derive(Args)]
 struct CalibrateArgs {
     /// The model, with `observed:` values.
@@ -118,6 +136,8 @@ struct CalibrateArgs {
     /// model's folder, or a scenario's base's].
     #[arg(long)]
     data_dir: Option<PathBuf>,
+    #[command(flatten)]
+    limits: LimitArgs,
 }
 
 #[derive(Args)]
@@ -138,6 +158,8 @@ struct TestArgs {
     /// model's folder, or a scenario's base's].
     #[arg(long)]
     data_dir: Option<PathBuf>,
+    #[command(flatten)]
+    limits: LimitArgs,
 }
 
 #[derive(Args)]
@@ -186,6 +208,8 @@ struct CompareArgs {
     /// model's folder, or a scenario's base's].
     #[arg(long)]
     data_dir: Option<PathBuf>,
+    #[command(flatten)]
+    limits: LimitArgs,
 }
 
 #[derive(Args)]
@@ -215,6 +239,8 @@ struct RunArgs {
     /// model's folder, or a scenario's base's].
     #[arg(long)]
     data_dir: Option<PathBuf>,
+    #[command(flatten)]
+    limits: LimitArgs,
 }
 
 fn main() -> ExitCode {
@@ -365,9 +391,12 @@ fn compare_scenarios(args: &CompareArgs) -> Result<(), String> {
 
     let started = Instant::now();
     let n = e.replications;
-    let base_results = parallel_replications(n, threads, |r| simulate(&base_spec, r, &mut NoTrace));
-    let scenario_results =
-        parallel_replications(n, threads, |r| simulate(&scenario_spec, r, &mut NoTrace));
+    let limits = args.limits.engine();
+    let run = |spec: &Spec, name: &str| {
+        runner::replicate(spec, n, 0, threads, &limits, None).map_err(|e| format!("{name}: {e}"))
+    };
+    let base_results = run(&base_spec, &base.name)?;
+    let scenario_results = run(&scenario_spec, &scenario.name)?;
     let elapsed = started.elapsed();
 
     let comparisons = compare::compare(
@@ -442,7 +471,7 @@ fn test_models(args: &TestArgs) -> Result<bool, String> {
                 log_replication: 1,
                 layout: layout.as_ref().map(|l| &l.layout),
                 progress: None,
-                cancel: None,
+                limits: args.limits.engine(),
                 key_results: &[],
                 // Tests check expected results; they don't resample the data.
                 resampled: None,
@@ -595,6 +624,7 @@ fn calibrate_command(args: &CalibrateArgs) -> Result<(), String> {
         &params,
         args.replications,
         thread_count(args.threads),
+        &args.limits.engine(),
     )?;
     println!(
         "calibrated {} in {} runs: distance to the observed values {:.4} -> {:.4} (sum of squared relative errors)\n",
@@ -729,7 +759,7 @@ fn run(args: &RunArgs) -> Result<(), String> {
             log_replication: args.log_replication,
             layout: layout.as_ref().map(|l| &l.layout),
             progress: None,
-            cancel: None,
+            limits: args.limits.engine(),
             key_results: &[],
             resampled: Some(&resample),
         },

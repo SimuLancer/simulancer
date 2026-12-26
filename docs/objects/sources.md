@@ -41,7 +41,7 @@ Where parts come into the model: orders, raw material, trucks at a dock, custome
 | `creates` | a [part type](../definitions/part-types.md), a list (`[frame, wheel]`), or shares of several (`{ frame: 0.25, wheel: 0.75 }`) | required | What it creates. Shares add up to 1, and each arrival's type is drawn with them; a list is equal shares. With a `type` column in `arrival_times`, the types the file may name. |
 | `interarrival` | a time or a [distribution](../definitions/distributions.md) | | The time between arrivals. |
 | `arrivals_per_hour` | `{ "10:00-12:00": 40, ... }`, or `{ file, periods, column }` or `{ file, periods, days }` | | A rate for each period of the day, instead of `interarrival`; or the rates from a data file, the same every day or by weekday. |
-| `day_factor` | a [formula](../format.md#formulas) giving a plain number | 1 | Multiplies `arrivals_per_hour` all day, worked out at each midnight: `"if(day_of_month <= 5, 1.4, 1)"`. |
+| `day_factor` | a [formula](../format.md#formulas) giving a plain number | 1 | Multiplies `arrivals_per_hour` all day, worked out at each midnight: `"if(day_of_month <= 5, 1.4, 1)"`. Below zero counts as zero; a division by zero is an error. |
 | `arrival_times` | `{ file, column, unit }`, and optionally `type`, `quantity`, `attributes` | | The arrival times in a data file, replayed, instead of `interarrival`; each row may also give its part type, number of parts and attributes. |
 | `group` | a count: `20`, `{ min: 20, max: 30 }` or `"discrete(10: 20%, 20: 80%)"` | 1 | Parts per arrival, like a truck of pallets. |
 | `schedule` | a [schedule](../definitions/schedules.md) | always on | When parts arrive. |

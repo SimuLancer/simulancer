@@ -13,11 +13,9 @@
 //! half-width² = (simulation half-width)² + (t · σ_input)², t at B − 1 degrees
 //! of freedom.
 
-use std::sync::atomic::{AtomicU32, Ordering};
-
 use serde::Serialize;
 use simulancer_engine::stats::{Summary, t_quantile};
-use simulancer_engine::{NoTrace, Spec, parallel_replications, simulate};
+use simulancer_engine::{ReplicationResult, Spec};
 use simulancer_model::Model;
 
 use crate::measures::{self, Measure};
@@ -43,6 +41,9 @@ pub struct InputUncertainty {
     pub rows: Vec<Row>,
 }
 
+/// Runs a model's replications, numbered from the second argument plus one.
+type Replicate<'a> = dyn Fn(&Spec, u32) -> Result<Vec<ReplicationResult>, String> + 'a;
+
 /// Runs the resamples (`resampled(b)` is the model's spec with its data
 /// resampled for b, 1-based) and works out each measure's input share.
 pub fn assess(
@@ -51,8 +52,7 @@ pub fn assess(
     main: &[(Measure, Summary)],
     resamples: u32,
     resampled: &dyn Fn(u32) -> Result<Spec, String>,
-    threads: usize,
-    progress: Option<&AtomicU32>,
+    replicate: &Replicate,
 ) -> Result<InputUncertainty, String> {
     let r = spec.experiment.replications;
     // Per resample, each measure's mean and variance over its replications.
@@ -60,14 +60,8 @@ pub fn assess(
     for b in 1..=resamples {
         let mut spec_b = resampled(b)?;
         spec_b.experiment.replications = r;
-        let results = parallel_replications(r, threads, |k| {
-            // Replications no other resample (or the main run) uses.
-            let result = simulate(&spec_b, b * r + k, &mut NoTrace);
-            if let Some(p) = progress {
-                p.fetch_add(1, Ordering::Relaxed);
-            }
-            result
-        });
+        // Replications no other resample (or the main run) uses.
+        let results = replicate(&spec_b, b * r)?;
         let measures = measures::collect(&spec_b, &model.outputs, &results);
         per_resample.push(
             main.iter()
@@ -133,6 +127,7 @@ pub fn assess(
 mod tests {
     use super::*;
     use crate::files::{MemData, resampled};
+    use simulancer_engine::{Limits, NoTrace, simulate};
 
     /// A desk serving from observed times, `n` of them spread from 30 to 90 s.
     fn share(n: usize) -> f64 {
@@ -177,8 +172,7 @@ experiment: { replications: 10, warmup: "2 h", run_length: "40 h", seed: 5, inpu
             &main,
             12,
             &|b| resampled(source, &mem, b),
-            2,
-            None,
+            &|spec, after| crate::runner::replicate(spec, 10, after, 2, &Limits::default(), None),
         )
         .unwrap();
         assert_eq!((u.resamples, u.replications), (12, 10));

@@ -178,6 +178,26 @@ pub enum TraceEvent {
     },
 }
 
+impl TraceEvent {
+    /// How it changes the number of parts in the model: 1, -1 or 0.
+    #[inline]
+    pub fn parts_in_model(&self) -> i32 {
+        match self {
+            TraceEvent::Created { .. }
+            | TraceEvent::Stocked { .. }
+            | TraceEvent::Split { .. }
+            | TraceEvent::Assembled { .. } => 1,
+            TraceEvent::Exited { .. }
+            | TraceEvent::Lost { .. }
+            | TraceEvent::GaveUp { to: None, .. }
+            | TraceEvent::DroppedOff { conveyor: None, .. }
+            | TraceEvent::Scrapped { .. }
+            | TraceEvent::Consumed { .. } => -1,
+            _ => 0,
+        }
+    }
+}
+
 pub trait Observer {
     fn record(&mut self, time: SimTime, event: TraceEvent);
 }

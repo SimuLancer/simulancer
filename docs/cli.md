@@ -57,6 +57,8 @@ Options:
           Layout file for the animation [default: <model>.layout.yaml next to the model, if present]
       --data-dir <DATA_DIR>
           Folder the model's data files (`file:`) are read from [default: the model's folder, or a scenario's base's]
+      --max-parts <N>
+          The most parts in the model at once: a run that passes it stops with an error, before parts piling up without end take all the memory [default: 1000000]
   -h, --help
           Print help
 ```
@@ -78,6 +80,7 @@ Options:
   -o, --output-dir <OUTPUT_DIR>      Where to write comparison.json [default: results/<base>-vs-<scenario>]
       --excel                        Also write comparison.xlsx: every measure of both, their difference and its interval, as an Excel workbook
       --data-dir <DATA_DIR>          Folder both models' data files (`file:`) are read from [default: each model's folder, or a scenario's base's]
+      --max-parts <N>                The most parts in the model at once: a run that passes it stops with an error, before parts piling up without end take all the memory [default: 1000000]
   -h, --help                         Print help
 ```
 
@@ -96,6 +99,7 @@ Options:
   -t, --threads <THREADS>            Threads to run replications on [default: all CPU cores]
   -o, --output-dir <OUTPUT_DIR>      Where to write each model's result files [default: results/<model name>]
       --data-dir <DATA_DIR>          Folder the model's data files (`file:`) are read from [default: the model's folder, or a scenario's base's]
+      --max-parts <N>                The most parts in the model at once: a run that passes it stops with an error, before parts piling up without end take all the memory [default: 1000000]
   -h, --help                         Print help
 ```
 
@@ -130,6 +134,7 @@ Options:
       --modelers <MODELERS>        The groups, in the role header, of people who build models (comma-separated) [default: modeler]
       --max-replications <N>       The most replications a run may ask for, resampling included; a bigger one is refused, so a typo can't hold the server for days [default: 10000]
       --max-simulated-days <DAYS>  The longest a replication may simulate, warm-up included, in days [default: 3650]
+      --max-parts <N>              The most parts in a model at once: a run that passes it stops with an error, before parts piling up without end take all the memory [default: 1000000]
   -h, --help                       Print help
 ```
 
@@ -209,6 +214,7 @@ Options:
       --write <WRITE>                Write a scenario file with the calibrated values
   -o, --output-dir <OUTPUT_DIR>      Write calibration.json (the values, the distances and the observed results before and after) in this folder
       --data-dir <DATA_DIR>          Folder the model's data files (`file:`) are read from [default: the model's folder, or a scenario's base's]
+      --max-parts <N>                The most parts in the model at once: a run that passes it stops with an error, before parts piling up without end take all the memory [default: 1000000]
   -h, --help                         Print help
 ```
 

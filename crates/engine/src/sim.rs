@@ -84,10 +84,13 @@
 //! - Events at the same time run in the order they were scheduled. Events at
 //!   exactly the end of the run are not processed.
 
-use std::collections::VecDeque;
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::SimTime;
 use crate::events::{Event, EventList};
+use crate::limits::{Limits, MOST_AT_ONCE, Stopped};
 use crate::measuring::{NO_STARTS, Starts, Tracker};
 use crate::results::{
     ConveyorResult, FleetResult, FloatAverage, Histogram, LineResult, Path, ReplicationResult,
@@ -227,6 +230,77 @@ enum Slot {
     },
 }
 
+/// A server's slots, counted by what they do, so an event costs the same
+/// with 10 parts in service or 10,000 (#374).
+///
+/// A slot is made when a part first needs it, so time and memory follow the
+/// parts a server holds, not its capacity: the rest are idle.
+#[derive(Default)]
+struct Slots {
+    slots: Vec<Slot>,
+    busy: usize,
+    suspended: usize,
+    blocked: usize,
+    /// The idle ones among `slots`, the first on top.
+    idle: BinaryHeap<Reverse<usize>>,
+}
+
+impl std::ops::Deref for Slots {
+    type Target = [Slot];
+
+    fn deref(&self) -> &[Slot] {
+        &self.slots
+    }
+}
+
+impl Slots {
+    /// Slots with a part.
+    fn in_use(&self) -> usize {
+        self.busy + self.suspended + self.blocked
+    }
+
+    /// The first idle slot, a new one if all are in use.
+    fn first_idle(&mut self) -> usize {
+        if self.idle.is_empty() {
+            self.idle.push(Reverse(self.slots.len()));
+            self.slots.push(Slot::Idle);
+        }
+        self.idle.peek().expect("just made one").0
+    }
+
+    /// A part only goes in the first idle slot.
+    fn set(&mut self, slot: usize, to: Slot) {
+        let was_idle = matches!(self.slots[slot], Slot::Idle);
+        if let Some(n) = self.count(self.slots[slot]) {
+            *n -= 1;
+        }
+        self.slots[slot] = to;
+        let is_idle = match self.count(to) {
+            Some(n) => {
+                *n += 1;
+                false
+            }
+            None => true,
+        };
+        if was_idle && !is_idle {
+            let first = self.idle.pop();
+            debug_assert_eq!(first, Some(Reverse(slot)));
+        } else if is_idle && !was_idle {
+            self.idle.push(Reverse(slot));
+        }
+    }
+
+    /// The count a slot is in; none when idle.
+    fn count(&mut self, slot: Slot) -> Option<&mut usize> {
+        match slot {
+            Slot::Idle => None,
+            Slot::Busy { .. } => Some(&mut self.busy),
+            Slot::Suspended { .. } => Some(&mut self.suspended),
+            Slot::Blocked { .. } => Some(&mut self.blocked),
+        }
+    }
+}
+
 struct FailureState {
     uptime_rng: Rng,
     downtime_rng: Rng,
@@ -248,7 +322,8 @@ struct ServerState {
     next_input: usize,
     /// A `Pull` event is scheduled.
     pull_pending: bool,
-    slots: Vec<Slot>,
+    slots: Slots,
+    capacity: usize,
     slot_generation: Vec<u64>,
     /// Slots holding finished parts, in the order they finished.
     blocked_order: VecDeque<usize>,
@@ -257,6 +332,8 @@ struct ServerState {
     /// Per slot: the part type it's set up for (the last it started).
     set_up_for: Vec<Option<usize>>,
     changeover_rng: Rng,
+    /// Process times that came out below zero (see [`time_for`]).
+    not_times: u64,
     changeovers: u64,
     /// Seconds of setup started since the warm-up.
     setup_time: f64,
@@ -328,26 +405,30 @@ impl ServerState {
             .any(|f| f.by_parts && f.parts_left == 0)
     }
 
-    /// A slot for a new part, if fewer than the open slots are in use.
-    fn idle_slot(&self) -> Option<usize> {
+    /// A slot for a new part, the first idle one, if fewer than the open
+    /// slots are in use.
+    fn idle_slot(&mut self) -> Option<usize> {
         if self.free_slots() == 0 {
             return None;
         }
-        self.slots.iter().position(|s| matches!(s, Slot::Idle))
+        let slot = self.slots.first_idle();
+        if slot == self.slot_generation.len() {
+            self.slot_generation.push(0);
+            self.split_rest.push(VecDeque::new());
+            self.set_up_for.push(None);
+        }
+        Some(slot)
     }
 
     /// How many more parts it can start now: idle slots, within the open ones.
     fn free_slots(&self) -> usize {
-        let idle = self
-            .slots
-            .iter()
-            .filter(|s| matches!(s, Slot::Idle))
-            .count();
-        idle.min(self.open.saturating_sub(self.slots.len() - idle))
+        self.open
+            .min(self.capacity)
+            .saturating_sub(self.slots.in_use())
     }
 
     fn any_busy(&self) -> bool {
-        self.slots.iter().any(|s| matches!(s, Slot::Busy { .. }))
+        self.slots.busy > 0
     }
 }
 
@@ -387,6 +468,8 @@ struct ConveyorState {
     gave_up_by_type: Vec<u64>,
     /// Draws how long each part waits before giving up.
     patience_rng: Rng,
+    /// Patiences that came out below zero (see [`time_for`]).
+    not_times: u64,
     /// Parts that left over the whole run (not reset after the warm-up).
     departed_total: u64,
     /// Transports: parts waiting for a vehicle, with when they got on and
@@ -496,45 +579,28 @@ impl ConveyorState {
     }
 }
 
-/// A time for `part`, in seconds: drawn, or worked out by a formula (below
-/// zero, or undefined, counts as zero).
-fn time_for(timing: &Timing, part: &Part, now: SimTime, values: &[f64], rng: &mut Rng) -> f64 {
+/// The seconds a [`Timing`] gives a part. A formula that comes out below
+/// zero, or isn't a number, gives zero, and `not_times` counts it.
+fn time_for(
+    timing: &Timing,
+    part: &Part,
+    now: SimTime,
+    values: &[f64],
+    rng: &mut Rng,
+    not_times: &mut u64,
+) -> f64 {
     match timing {
         Timing::Draw(d) => rng.sample(d),
         Timing::Formula(e) => {
             let v = e.eval(&part.attributes, part.entity, now, values, rng);
-            if v > 0.0 { v } else { 0.0 }
+            if v >= 0.0 {
+                v
+            } else {
+                *not_times += 1;
+                0.0
+            }
         }
     }
-}
-
-/// A rate profile's `day_factor` on each day of the run (none without
-/// one): worked out once, at each midnight, with the variables' starting
-/// values. Below zero counts as zero.
-fn day_factors(spec: &Spec, source: &crate::spec::Source) -> Vec<f64> {
-    let Arrivals::Profile {
-        day_factor: Some(factor),
-        ..
-    } = &source.arrivals
-    else {
-        return Vec::new();
-    };
-    let variables: Vec<f64> = spec
-        .variables
-        .iter()
-        .map(|v| v.initial)
-        .chain(spec.readings.iter().map(|_| 0.0))
-        .collect();
-    // The formula never draws (the model refuses it), so this stream is never used.
-    let mut rng = Rng::stream(spec.experiment.seed, 0, "unused");
-    let end = spec.experiment.warmup + spec.experiment.run_length;
-    let days = (end.as_secs_f64() / 86_400.0).ceil() as u64 + 1;
-    (0..days)
-        .map(|d| {
-            let midnight = SimTime::from_micros((d * 86_400_000_000) as i64);
-            factor.eval(&[], 0, midnight, &variables, &mut rng).max(0.0)
-        })
-        .collect()
 }
 
 /// The factor on the day of `t`: 1 without a `day_factor`.
@@ -695,16 +761,55 @@ fn working_share(off_shift: f64) -> f64 {
     (1.0 - off_shift).max(1e-12)
 }
 
-/// Runs one replication. `replication` (1-based) selects the random streams.
 /// When the run ends: warm-up plus run length.
 fn run_end(spec: &Spec) -> SimTime {
     spec.experiment.warmup + spec.experiment.run_length
 }
 
+/// Runs one replication. `replication` (1-based) selects the random streams.
+///
+/// For models known to behave: see [`simulate_within`] for any other.
+///
+/// # Panics
+///
+/// When the clock stops moving ([`Stopped::Stuck`]).
 pub fn simulate<O: Observer>(spec: &Spec, replication: u32, observer: &mut O) -> ReplicationResult {
-    let mut sim = Sim::new(spec, replication, observer);
-    sim.run();
-    sim.result()
+    let limits = Limits {
+        parts: u64::MAX,
+        cancel: None,
+    };
+    simulate_within(spec, replication, observer, &limits)
+        .unwrap_or_else(|stopped| panic!("the run stopped: {stopped:?}"))
+}
+
+/// Like [`simulate`], stopping when the run gets out of hand or is cancelled.
+pub fn simulate_within<O: Observer>(
+    spec: &Spec,
+    replication: u32,
+    observer: &mut O,
+    limits: &Limits,
+) -> Result<ReplicationResult, Stopped> {
+    let mut sim = Sim::new(spec, replication, observer, limits);
+    sim.run()?;
+    Ok(sim.result())
+}
+
+/// Passes every event on, counting the parts in the model.
+struct Counting<'a, O: Observer> {
+    inner: &'a mut O,
+    parts: u64,
+}
+
+impl<O: Observer> Observer for Counting<'_, O> {
+    #[inline]
+    fn record(&mut self, time: SimTime, event: TraceEvent) {
+        match event.parts_in_model() {
+            1 => self.parts += 1,
+            -1 => self.parts -= 1,
+            _ => {}
+        }
+        self.inner.record(time, event);
+    }
 }
 
 /// What a vehicle is doing.
@@ -833,7 +938,12 @@ struct WalkingUnit {
 struct Sim<'a, O: Observer> {
     spec: &'a Spec,
     replication: u32,
-    observer: &'a mut O,
+    observer: Counting<'a, O>,
+    /// The most parts in the model at once, and whether to stop.
+    most_parts: u64,
+    cancel: Option<&'a AtomicBool>,
+    /// A restocking source ordered more than that.
+    ordered_too_many: bool,
     now: SimTime,
     end: SimTime,
     events: EventList,
@@ -857,6 +967,7 @@ struct Sim<'a, O: Observer> {
     /// doesn't leave the object it came from again, for measures.
     rerouting: bool,
     /// Per server and slot: the walking units (resource, unit) it holds.
+    /// Made as slots first hold some, like the slots.
     walkers: Vec<Vec<Vec<(usize, usize)>>>,
     /// Per conveyor: restocking sources that check after each part leaves it.
     restockers: Vec<Vec<usize>>,
@@ -912,7 +1023,7 @@ struct Dirty {
 }
 
 impl<'a, O: Observer> Sim<'a, O> {
-    fn new(spec: &'a Spec, replication: u32, observer: &'a mut O) -> Self {
+    fn new(spec: &'a Spec, replication: u32, observer: &'a mut O, limits: &Limits<'a>) -> Self {
         let seed = spec.experiment.seed;
         let stream = |name: String| Rng::stream(seed, replication, &name);
         let sources = spec
@@ -923,7 +1034,8 @@ impl<'a, O: Observer> Sim<'a, O> {
                 routing_rng: stream(format!("source/{}/routing", s.name)),
                 type_rng: stream(format!("source/{}/type", s.name)),
                 thinning_rng: stream(format!("source/{}/thinning", s.name)),
-                day_factors: day_factors(spec, s),
+                // Below zero counts as zero.
+                day_factors: spec.day_factors(s).map(|f| f.max(0.0)).collect(),
                 group_rng: stream(format!("source/{}/group", s.name)),
                 sets_rng: stream(format!("source/{}/sets", s.name)),
                 next_output: 0,
@@ -978,11 +1090,13 @@ impl<'a, O: Observer> Sim<'a, O> {
                     next_output: 0,
                     next_input: 0,
                     pull_pending: false,
-                    slots: vec![Slot::Idle; s.capacity as usize],
-                    slot_generation: vec![0; s.capacity as usize],
+                    slots: Slots::default(),
+                    capacity: s.capacity as usize,
+                    slot_generation: Vec::new(),
+                    not_times: 0,
                     blocked_order: VecDeque::new(),
-                    split_rest: vec![VecDeque::new(); s.capacity as usize],
-                    set_up_for: vec![None; s.capacity as usize],
+                    split_rest: Vec::new(),
+                    set_up_for: Vec::new(),
                     changeover_rng: stream(format!("server/{}/changeover", s.name)),
                     changeovers: 0,
                     setup_time: 0.0,
@@ -1045,6 +1159,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 within_target_by_type: vec![0; spec.entities.len()],
                 gave_up_by_type: vec![0; spec.entities.len()],
                 patience_rng: stream(format!("queue/{}/patience", c.name)),
+                not_times: 0,
                 departed_total: 0,
                 pickup: VecDeque::new(),
                 in_transit: 0,
@@ -1069,7 +1184,13 @@ impl<'a, O: Observer> Sim<'a, O> {
         Sim {
             spec,
             replication,
-            observer,
+            observer: Counting {
+                inner: observer,
+                parts: 0,
+            },
+            most_parts: limits.parts,
+            cancel: limits.cancel,
+            ordered_too_many: false,
             now: SimTime::ZERO,
             end: experiment.warmup + experiment.run_length,
             events: EventList::default(),
@@ -1130,11 +1251,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                     walking: TimeAverage::default(),
                 })
                 .collect(),
-            walkers: spec
-                .servers
-                .iter()
-                .map(|s| vec![Vec::new(); s.capacity as usize])
-                .collect(),
+            walkers: vec![Vec::new(); spec.servers.len()],
             resource_queue: VecDeque::new(),
             repair_queue: VecDeque::new(),
             rerouting: false,
@@ -1282,7 +1399,34 @@ impl<'a, O: Observer> Sim<'a, O> {
         }
     }
 
-    fn run(&mut self) {
+    /// Whether the run has more parts than it may, or orders more.
+    fn too_many_parts(&self) -> bool {
+        self.ordered_too_many || self.observer.parts > self.most_parts
+    }
+
+    /// The run was cancelled.
+    fn cancelled(&self) -> bool {
+        self.cancel.is_some_and(|c| c.load(Ordering::Relaxed))
+    }
+
+    /// Why the run stops at the limit on parts: the connection that holds
+    /// the most says where they pile up.
+    fn overflow(&self) -> Stopped {
+        let (fullest, parts) = self
+            .conveyors
+            .iter()
+            .map(ConveyorState::occupancy)
+            .enumerate()
+            .max_by_key(|&(c, n)| (n, std::cmp::Reverse(c)))
+            .unwrap_or_default();
+        Stopped::TooManyParts {
+            at: self.now,
+            limit: self.most_parts,
+            fullest: (parts > 0).then_some((fullest, parts as u64)),
+        }
+    }
+
+    fn run(&mut self) -> Result<(), Stopped> {
         self.events.schedule(self.end, Event::RunEnd);
         // Held queues whose condition holds from the start are open.
         self.variables_changed();
@@ -1379,9 +1523,21 @@ impl<'a, O: Observer> Sim<'a, O> {
         // The state at time 0 (who is off shift, stock on hand...), so the
         // time before the first event counts with it, not with zeros.
         self.sample_state();
+        // Events since the clock last moved (#375).
+        let mut at_once = 0u64;
         while let Some((time, event)) = self.events.pop() {
             debug_assert!(time >= self.now);
+            at_once = if time > self.now { 0 } else { at_once + 1 };
             self.now = time;
+            if self.too_many_parts() {
+                return Err(self.overflow());
+            }
+            if at_once > MOST_AT_ONCE {
+                return Err(Stopped::Stuck { at: self.now });
+            }
+            if self.cancelled() {
+                return Err(Stopped::Cancelled);
+            }
             match event {
                 Event::RunEnd => break,
                 Event::WarmupEnd => self.reset_statistics(),
@@ -1542,6 +1698,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         // The end: every time average up to the same instant.
         self.dirty.all = true;
         self.sample_state();
+        Ok(())
     }
 
     // --- Sources ---
@@ -1569,6 +1726,9 @@ impl<'a, O: Observer> Sim<'a, O> {
         let spec = self.spec;
         let source_spec = &spec.sources[source];
         for _ in 0..n {
+            if self.too_many_parts() {
+                return; // the run stops at the next event
+            }
             let part = self.create_part(source);
             self.refresh_readings();
             let state = &mut self.sources[source];
@@ -1616,6 +1776,9 @@ impl<'a, O: Observer> Sim<'a, O> {
                 continue;
             };
             for _ in 0..n {
+                if self.too_many_parts() {
+                    return; // the run stops at its first event
+                }
                 let mut part = Part {
                     id: self.next_part,
                     created: self.now,
@@ -1667,6 +1830,10 @@ impl<'a, O: Observer> Sim<'a, O> {
             - self.conveyors[q].departed_total as i64;
         let reorder_point = i64::from(r.reorder_point);
         while position <= reorder_point {
+            if self.sources[source].on_order > self.most_parts {
+                self.ordered_too_many = true;
+                return; // the run stops at the next event
+            }
             let quantity = match r.quantity {
                 OrderQuantity::Fixed(q) => i64::from(q),
                 OrderQuantity::UpTo(level) => i64::from(level) - position,
@@ -1933,13 +2100,10 @@ impl<'a, O: Observer> Sim<'a, O> {
             Reading::Parts(Place::Conveyor(c)) => self.conveyors[c].parts.current() as f64,
             // Validated: formulas read the parts in servers and connections.
             Reading::Parts(Place::Source(_) | Place::Sink(_)) => 0.0,
-            Reading::Busy(s) => count(
-                self.servers[s]
-                    .slots
-                    .iter()
-                    .filter(|x| matches!(x, Slot::Busy { .. } | Slot::Suspended { .. }))
-                    .count(),
-            ),
+            Reading::Busy(s) => {
+                let slots = &self.servers[s].slots;
+                count(slots.busy + slots.suspended)
+            }
             Reading::Free(s) => {
                 let server = &self.servers[s];
                 if server.is_up() {
@@ -2080,7 +2244,11 @@ impl<'a, O: Observer> Sim<'a, O> {
                 }
                 let candidate = Distribution::Exponential { mean: 1.0 / max };
                 let mut t = self.now;
+                let cancel = self.cancel;
                 loop {
+                    if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+                        return; // the run stops at the next event
+                    }
                     t += duration(s.rng.sample(&candidate));
                     if t >= self.end {
                         return;
@@ -2296,9 +2464,7 @@ impl<'a, O: Observer> Sim<'a, O> {
     /// still come to it (on its way in, in an upstream object that's still
     /// working, or from a source still on shift).
     fn has_work(&self, server: usize) -> bool {
-        let busy = |s: &ServerState| {
-            !s.staging.is_empty() || s.slots.iter().any(|x| !matches!(x, Slot::Idle))
-        };
+        let busy = |s: &ServerState| !s.staging.is_empty() || s.slots.in_use() > 0;
         if busy(&self.servers[server]) {
             return true;
         }
@@ -2353,26 +2519,29 @@ impl<'a, O: Observer> Sim<'a, O> {
         self.mark_server(server);
         let now = self.now;
         let s = &mut self.servers[server];
-        for (slot, generation) in s.slots.iter_mut().zip(&mut s.slot_generation) {
+        for slot in 0..s.slots.len() {
             if let Slot::Busy {
                 part,
                 finish,
                 total,
                 holds,
-            } = *slot
+            } = s.slots[slot]
             {
                 let remaining = match how {
                     OnFailure::Resume => finish - now,
                     OnFailure::Restart => total,
                     OnFailure::Scrap => unreachable!("scrapped before suspending"),
                 };
-                *slot = Slot::Suspended {
-                    part,
-                    remaining,
-                    total,
-                    holds,
-                };
-                *generation += 1; // cancel the scheduled ProcessDone
+                s.slots.set(
+                    slot,
+                    Slot::Suspended {
+                        part,
+                        remaining,
+                        total,
+                        holds,
+                    },
+                );
+                s.slot_generation[slot] += 1; // cancel the scheduled ProcessDone
             }
         }
     }
@@ -2389,12 +2558,15 @@ impl<'a, O: Observer> Sim<'a, O> {
             } = self.servers[server].slots[slot]
             {
                 let finish = self.now + remaining;
-                self.servers[server].slots[slot] = Slot::Busy {
-                    part,
-                    finish,
-                    total,
-                    holds,
-                };
+                self.servers[server].slots.set(
+                    slot,
+                    Slot::Busy {
+                        part,
+                        finish,
+                        total,
+                        holds,
+                    },
+                );
                 self.schedule_process_done(server, slot, finish);
             }
         }
@@ -2599,6 +2771,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 self.now,
                 &self.variables,
                 &mut state.patience_rng,
+                &mut state.not_times,
             ));
             self.events.schedule(
                 self.now + wait,
@@ -2918,10 +3091,8 @@ impl<'a, O: Observer> Sim<'a, O> {
 
     /// Whether a station is still working on its part (or paused mid-part).
     fn station_busy(&self, server: usize) -> bool {
-        self.servers[server]
-            .slots
-            .iter()
-            .any(|s| matches!(s, Slot::Busy { .. } | Slot::Suspended { .. }))
+        let slots = &self.servers[server].slots;
+        slots.busy + slots.suspended > 0
     }
 
     /// Whether any of a line's stations is off shift: then the line isn't
@@ -3551,7 +3722,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         };
         let front = self.conveyors[conveyor].belt[0].part;
         let s = &self.servers[server];
-        if !s.is_up() || s.idle_slot().is_some() {
+        if !s.is_up() || s.free_slots() > 0 {
             return;
         }
         let victim = s
@@ -3618,7 +3789,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             OnFailure::Scrap => unreachable!("validated: `on_preempt` doesn't scrap"),
         });
         if holds {
-            for (r, unit) in std::mem::take(&mut self.walkers[server][slot]) {
+            for (r, unit) in self.take_walkers(server, slot) {
                 self.resources[r].units[unit].free = true;
             }
             for &(r, units) in &spec.servers[server].needs {
@@ -3626,7 +3797,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             }
         }
         let st = &mut self.servers[server];
-        st.slots[slot] = Slot::Idle;
+        st.slots.set(slot, Slot::Idle);
         st.slot_generation[slot] += 1; // cancel its ProcessDone
         st.preempted += 1;
         // Back in line, by the order (behind the part that took its place).
@@ -3697,7 +3868,11 @@ impl<'a, O: Observer> Sim<'a, O> {
                 unit.until = self.now + time;
                 res.walked += meters;
                 longest = longest.max(time);
-                self.walkers[server][slot].push((r, i));
+                let slots = &mut self.walkers[server];
+                if slots.len() <= slot {
+                    slots.resize_with(slot + 1, Vec::new);
+                }
+                slots[slot].push((r, i));
             }
         }
         if longest > SimTime::ZERO {
@@ -3705,6 +3880,14 @@ impl<'a, O: Observer> Sim<'a, O> {
                 .schedule(self.now + longest, Event::Walked { server });
         }
         longest
+    }
+
+    /// The walking units a slot held, no longer its own.
+    fn take_walkers(&mut self, server: usize, slot: usize) -> Vec<(usize, usize)> {
+        self.walkers[server]
+            .get_mut(slot)
+            .map(std::mem::take)
+            .unwrap_or_default()
     }
 
     // --- Servers ---
@@ -3732,7 +3915,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         }
         loop {
             let s = &self.servers[server];
-            if !s.is_up() || s.idle_slot().is_none() {
+            if !s.is_up() || s.free_slots() == 0 {
                 return;
             }
             if !self.resources_available(server) {
@@ -4060,6 +4243,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 self.now,
                 &self.variables,
                 &mut s.rng,
+                &mut s.not_times,
             ));
         // The batch waits for units that walk; the first slot holds them.
         let walk = self.walk_to(server, first);
@@ -4070,12 +4254,15 @@ impl<'a, O: Observer> Sim<'a, O> {
             let s = &mut self.servers[server];
             let slot = s.idle_slot().expect("caller checked for free slots");
             s.set_up_for[slot] = Some(entity);
-            s.slots[slot] = Slot::Busy {
-                part,
-                finish: self.now + total_with_walk,
-                total,
-                holds: i == 0,
-            };
+            s.slots.set(
+                slot,
+                Slot::Busy {
+                    part,
+                    finish: self.now + total_with_walk,
+                    total,
+                    holds: i == 0,
+                },
+            );
             self.schedule_process_done(server, slot, self.now + total_with_walk);
             self.observer.record(
                 self.now,
@@ -4292,6 +4479,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                         self.now,
                         &self.variables,
                         &mut s.rng,
+                        &mut s.not_times,
                     ))
             }
         };
@@ -4305,12 +4493,15 @@ impl<'a, O: Observer> Sim<'a, O> {
             SimTime::ZERO
         };
         let s = &mut self.servers[server];
-        s.slots[slot] = Slot::Busy {
-            part,
-            finish: self.now + walk + total,
-            total,
-            holds,
-        };
+        s.slots.set(
+            slot,
+            Slot::Busy {
+                part,
+                finish: self.now + walk + total,
+                total,
+                holds,
+            },
+        );
         self.schedule_process_done(server, slot, self.now + walk + total);
         self.observer.record(
             self.now,
@@ -4387,7 +4578,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             self.charged += cost;
         }
         if holds {
-            for (r, unit) in std::mem::take(&mut self.walkers[server][slot]) {
+            for (r, unit) in self.take_walkers(server, slot) {
                 self.resources[r].units[unit].free = true;
             }
             for &(r, units) in &spec.needs {
@@ -4494,7 +4685,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             &mut s.routing_rng,
             &mut s.next_output,
         );
-        s.slots[slot] = Slot::Blocked { part, target };
+        s.slots.set(slot, Slot::Blocked { part, target });
         s.blocked_order.push_back(slot);
         self.station_done(server);
         self.update_failure_clocks(server);
@@ -4523,6 +4714,8 @@ impl<'a, O: Observer> Sim<'a, O> {
         let outputs = &spec.outputs;
         // In finishing order; sending a part never touches this server's
         // blocked list, so walking it by index is safe (and allocation-free).
+        // With one way out, every part waits for the same room.
+        let one_way = outputs.len() == 1;
         let mut i = 0;
         while i < self.servers[server].blocked_order.len() {
             let slot = self.servers[server].blocked_order[i];
@@ -4545,11 +4738,13 @@ impl<'a, O: Observer> Sim<'a, O> {
                         &mut s.routing_rng,
                         &mut s.next_output,
                     );
-                    s.slots[slot] = Slot::Blocked { part: next, target };
+                    s.slots.set(slot, Slot::Blocked { part: next, target });
                 } else {
                     s.blocked_order.remove(i);
-                    s.slots[slot] = Slot::Idle;
+                    s.slots.set(slot, Slot::Idle);
                 }
+            } else if one_way && target.is_some() {
+                break; // no room for this one, so none for the rest
             } else {
                 i += 1;
             }
@@ -4566,6 +4761,9 @@ impl<'a, O: Observer> Sim<'a, O> {
             let target = target_of(self, i);
             if (0..i).all(|k| target_of(self, k) != target) {
                 self.wait_for(target, outputs);
+            }
+            if one_way && target.is_some() {
+                break;
             }
             i += 1;
         }
@@ -4699,7 +4897,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 _ => continue,
             };
             if holds {
-                for (r, unit) in std::mem::take(&mut self.walkers[server][slot]) {
+                for (r, unit) in self.take_walkers(server, slot) {
                     self.resources[r].units[unit].free = true;
                 }
                 for &(r, units) in &spec.needs {
@@ -4717,7 +4915,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 }
             }
             let st = &mut self.servers[server];
-            st.slots[slot] = Slot::Idle;
+            st.slots.set(slot, Slot::Idle);
             st.slot_generation[slot] += 1; // cancel its ProcessDone
             st.scrapped += 1;
             self.totals.lost += 1;
@@ -4890,7 +5088,8 @@ impl<'a, O: Observer> Sim<'a, O> {
     fn server_sample(&self, server: usize) -> [u64; 8] {
         let s = &self.servers[server];
         // Slots whose part waits for units walking there: not busy yet.
-        let walking = if s.is_up() {
+        let walkers = self.walkers[server].iter().any(|w| !w.is_empty());
+        let walking = if s.is_up() && walkers {
             s.slots
                 .iter()
                 .filter(|x| matches!(x, Slot::Busy { finish, total, .. } if *finish - *total > self.now))
@@ -4904,8 +5103,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         let available = if s.off_shift {
             0
         } else if self.spec.servers[server].capacity_by_time.is_some() {
-            let in_use = s.slots.iter().filter(|x| !matches!(x, Slot::Idle)).count();
-            s.open.max(in_use) as u64
+            s.open.max(s.slots.in_use()) as u64
         } else {
             capacity
         };
@@ -4913,14 +5111,14 @@ impl<'a, O: Observer> Sim<'a, O> {
         let (busy, blocked, failed) = if s.off_shift {
             (0, 0, 0)
         } else if s.is_up() {
-            let count = |f: fn(&Slot) -> bool| s.slots.iter().filter(|x| f(x)).count() as u64;
-            (
-                count(|x| matches!(x, Slot::Busy { .. })) - walking,
-                count(|x| matches!(x, Slot::Blocked { .. })),
-                0,
-            )
+            (s.slots.busy as u64 - walking, s.slots.blocked as u64, 0)
         } else {
             (0, 0, available)
+        };
+        let split = if self.spec.servers[server].splits_into.is_empty() {
+            0
+        } else {
+            s.split_rest.iter().map(VecDeque::len).sum::<usize>()
         };
         [
             off,
@@ -4930,9 +5128,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             u64::from(s.waiting_for_resources || walking > 0),
             u64::from(s.closing),
             if s.closing { available } else { 0 },
-            (s.slots.iter().filter(|x| !matches!(x, Slot::Idle)).count()
-                + s.staging.len()
-                + s.split_rest.iter().map(VecDeque::len).sum::<usize>()) as u64,
+            (s.slots.in_use() + s.staging.len() + split) as u64,
         ]
     }
 
@@ -5276,12 +5472,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 .map(VecDeque::len)
                 .sum::<usize>()
             + self.servers.iter().map(|s| s.staging.len()).sum::<usize>()
-            + self
-                .servers
-                .iter()
-                .flat_map(|s| &s.slots)
-                .filter(|s| !matches!(s, Slot::Idle))
-                .count()
+            + self.servers.iter().map(|s| s.slots.in_use()).sum::<usize>()
             + self.conveyors.iter().map(|c| c.occupancy()).sum::<usize>()
             + self.riders.values().map(Vec::len).sum::<usize>();
         ReplicationResult {
@@ -5333,6 +5524,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                         overtime: s.overtime.mean(),
                         overtime_on_duty: s.overtime_units.mean() / capacity,
                         changeovers: s.changeovers,
+                        not_times: s.not_times,
                         changeover: s.setup_time
                             / (capacity * self.spec.experiment.run_length.as_secs_f64() * on),
                     }
@@ -5356,6 +5548,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                     empty: c.empty.mean(),
                     pickup_wait: c.pickup_wait.clone(),
                     requeued: c.requeued.clone(),
+                    not_times: c.not_times,
                 })
                 .collect(),
             resources: self

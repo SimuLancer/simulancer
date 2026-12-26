@@ -45,7 +45,7 @@ Machines, stations, desks and people that work on parts: a mill, a packing stati
 | Property | Value | Default | |
 |---|---|---|---|
 | `process_time` | a time or a [distribution](../definitions/distributions.md); one per part type; or a [formula](../format.md#formulas) that gives a time | required | How long it works on a part. Every type that can reach it needs a time. A formula reads the part (`"30 s + items * 3 s"`, a table by an attribute: `"cuts.minutes * 1 min"`), the clock, the variables and the objects' state, and may draw (`"items * 3 s + exponential(20 s)"`); below zero counts as zero. |
-| `capacity` | a whole number, or [one per period of the day](../definitions/schedules.md#capacity-by-time-of-day) | 1 | Parts it works on at once (its slots). |
+| `capacity` | a whole number, or [one per period of the day](../definitions/schedules.md#capacity-by-time-of-day) | 1 | Parts it works on at once (its slots). For a server without a limit, write one it never reaches (`1000000`): slots it doesn't use cost no time or memory. |
 | `failures` | a list | none | Breakdowns, stops and tool changes: see [below](#failures). |
 | `schedule` | a [schedule](../definitions/schedules.md) | always on | When it works. |
 | `needs`, `takes`, `gives_back` | resource units | | [Resources](../definitions/resources.md) it holds while working, or that parts take here and carry on. |
