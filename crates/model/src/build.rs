@@ -1533,7 +1533,7 @@ pub(crate) fn build(raw: RawModel, data: &dyn DataFiles) -> Result<Model, Vec<Di
 
     let costs = costs(&mut b, &raw);
     let energy = energy(&mut b, &raw);
-    b.movers(&raw, &resources);
+    b.movers(&raw, &vehicles, &resources);
 
     if !b.diagnostics.is_empty() {
         // File order; errors without a position last.
@@ -2489,7 +2489,7 @@ impl Builder<'_> {
 
     /// Vehicles and units that walk are each somewhere, so they exist from
     /// the start, however few move: a model has only so many (#374).
-    fn movers(&mut self, raw: &RawModel, resources: &[Resource]) {
+    fn movers(&mut self, raw: &RawModel, vehicles: &[Fleet], resources: &[Resource]) {
         const MOST: u64 = 10_000;
         let mut total = 0;
         let mut add = |n: u32| {
@@ -2499,7 +2499,9 @@ impl Builder<'_> {
             before <= MOST && total > MOST
         };
         for (name, f) in &raw.vehicles.0 {
-            if add(f.count.value) {
+            // One with an error elsewhere isn't there.
+            let fleet = vehicles.iter().find(|v| v.name == name.value);
+            if fleet.is_some_and(|v| add(v.count)) {
                 self.error(
                     &f.count,
                     format!(
