@@ -44,7 +44,7 @@ The same model with the same seed gives byte-identical files, whatever the numbe
 ## The report
 
 - **Headline tiles:** throughput and time in system at the sinks, how often sources were stopped or lost parts, and the total cost and cost per part when the model has [costs](models.md#costs). Each comes with its 95% confidence interval and the range across replications.
-- **Warnings,** when the results show a mistake in the model: a queue in a [match](objects/queues.md#holding-parts-hold) that never got a part, or a [measure followed over time](definitions/measures.md) that was undefined, like a division by zero, with when it first happened. The CLI prints them too.
+- **Warnings,** when the results show a mistake in the model: a queue in a [match](objects/queues.md#holding-parts-hold) that never got a part, or a [measure followed over time](definitions/measures.md) that was undefined, like a division by zero, with when it first happened; or a [formula](format.md#formulas) for a `process_time` or a `patience` that came out below zero, or not a number, with how many times: those count as zero, and `max(..., 0 s)` in the formula says that's meant. The CLI prints them too.
 
   ![Two warnings at the top of a report](images/run-warnings.webp)
 - **The model's measures:** each of the model's own [measures](definitions/measures.md), with what it measures and its confidence interval.

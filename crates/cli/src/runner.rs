@@ -9,7 +9,10 @@ use std::time::{Duration, Instant};
 
 use simulancer_engine::spec::Spec;
 use simulancer_engine::stats::Summary;
-use simulancer_engine::{Observer, SimTime, TraceEvent, parallel_replications, simulate};
+use simulancer_engine::{
+    Limits, NoTrace, Observer, ReplicationResult, SimTime, Stopped, TraceEvent,
+    parallel_replications, simulate_within,
+};
 use simulancer_model::{Layout, Model};
 
 use crate::columnar;
@@ -28,9 +31,9 @@ pub struct RunOptions<'a> {
     pub layout: Option<&'a Layout>,
     /// Incremented as each replication finishes.
     pub progress: Option<&'a AtomicU32>,
-    /// Set to stop the run: replications not yet started are skipped, and
-    /// `execute` returns [`CANCELLED`] once those running finish.
-    pub cancel: Option<&'a AtomicBool>,
+    /// The most parts in the model at once, and the flag that cancels the
+    /// run: `execute` then returns [`CANCELLED`].
+    pub limits: Limits<'a>,
     /// The results to check for precision (a project's); none means the sinks'.
     pub key_results: &'a [KeyResult],
     /// The model's spec with its observed data resampled for resample b
@@ -38,8 +41,90 @@ pub struct RunOptions<'a> {
     pub resampled: Option<&'a dyn Fn(u32) -> Result<Spec, String>>,
 }
 
-/// The error of a run stopped through [`RunOptions::cancel`].
+/// The error of a run stopped through [`Limits::cancel`].
 pub const CANCELLED: &str = "the run was cancelled";
+
+/// Why a replication stopped before its end, in the model's terms.
+fn why_stopped(spec: &Spec, replication: u32, stopped: &Stopped) -> String {
+    let when = |at: SimTime| {
+        format!(
+            "{} into replication {replication}",
+            crate::duration(at.as_secs_f64())
+        )
+    };
+    match *stopped {
+        Stopped::Cancelled => CANCELLED.into(),
+        Stopped::TooManyParts { at, limit, fullest } => {
+            let fullest = fullest.map_or(String::new(), |(c, n)| {
+                format!(", {n} of them in `{}`", spec.conveyors[c].name)
+            });
+            format!(
+                "the run stopped {}: more than {limit} parts in the model at once{fullest}. They arrive faster than they leave: check the arrivals and their units, or give the queue a `capacity`. A model that does need more takes a higher `--max-parts`",
+                when(at)
+            )
+        }
+        Stopped::Stuck { at } => format!(
+            "the run stopped {}: millions of events happened with no time going by. Check for a time of zero, as between the arrivals of a source that drops parts",
+            when(at)
+        ),
+    }
+}
+
+/// Runs `run` for replications 1 to `count` in parallel, within `limits`.
+/// The first that stops early keeps the rest from starting, and its reason
+/// is the error.
+fn all_replications<T: Send>(
+    spec: &Spec,
+    count: u32,
+    threads: usize,
+    limits: &Limits,
+    run: impl Fn(u32) -> Result<Result<T, Stopped>, String> + Sync,
+) -> Result<Vec<T>, String> {
+    let failed = AtomicBool::new(false);
+    let results = parallel_replications(count, threads, |r| {
+        let cancelled = limits.cancel.is_some_and(|c| c.load(Ordering::Relaxed));
+        if cancelled || failed.load(Ordering::Relaxed) {
+            return Err(None);
+        }
+        let result = run(r).and_then(|x| x.map_err(|stopped| why_stopped(spec, r, &stopped)));
+        result.map_err(|e| {
+            failed.store(true, Ordering::Relaxed);
+            Some(e)
+        })
+    });
+    let mut done = Vec::with_capacity(results.len());
+    let mut skipped = false;
+    for result in results {
+        match result {
+            Ok(x) => done.push(x),
+            Err(Some(e)) => return Err(e),
+            Err(None) => skipped = true,
+        }
+    }
+    if skipped {
+        return Err(CANCELLED.into());
+    }
+    Ok(done)
+}
+
+/// The results of `count` replications with nothing recorded, numbered from
+/// `after + 1`; `progress` counts them as they finish.
+pub fn replicate(
+    spec: &Spec,
+    count: u32,
+    after: u32,
+    threads: usize,
+    limits: &Limits,
+    progress: Option<&AtomicU32>,
+) -> Result<Vec<ReplicationResult>, String> {
+    all_replications(spec, count, threads, limits, |r| {
+        let result = simulate_within(spec, after + r, &mut NoTrace, limits);
+        if let Some(progress) = progress {
+            progress.fetch_add(1, Ordering::Relaxed);
+        }
+        Ok(result)
+    })
+}
 
 pub struct RunOutcome {
     pub spec: Spec,
@@ -90,16 +175,9 @@ pub fn execute(model: &Model, options: &RunOptions, out_dir: &Path) -> Result<Ru
 
     let started = Instant::now();
     // What the replications use, apart from the options (whose resampling isn't shared across threads).
-    let (log_replication, progress, cancel) =
-        (options.log_replication, options.progress, options.cancel);
-    let cancelled = || cancel.is_some_and(|c| c.load(Ordering::Relaxed));
-    let results = parallel_replications(replications, options.threads, |r| {
-        if cancelled() {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::Interrupted,
-                CANCELLED,
-            ));
-        }
+    let (log_replication, progress, limits) =
+        (options.log_replication, options.progress, options.limits);
+    let run = |r: u32| -> std::io::Result<Result<_, Stopped>> {
         let mut parts = PartsInSystem::new(&spec);
         let result = if log_events && r == log_replication {
             let header = output::event_log_header(&model.name, &spec, r);
@@ -121,27 +199,21 @@ pub fn execute(model: &Model, options: &RunOptions, out_dir: &Path) -> Result<Ru
                     None
                 },
             };
-            let result = simulate(&spec, r, &mut Both(&mut logs, &mut parts));
+            let result = simulate_within(&spec, r, &mut Both(&mut logs, &mut parts), &limits);
             logs.finish()?;
             result
         } else {
-            simulate(&spec, r, &mut parts)
+            simulate_within(&spec, r, &mut parts, &limits)
         };
         if let Some(progress) = progress {
             progress.fetch_add(1, Ordering::Relaxed);
         }
-        Ok((result, parts.finish()))
-    })
-    .into_iter()
-    .collect::<std::io::Result<Vec<_>>>()
-    .map_err(|e| {
-        if e.kind() == std::io::ErrorKind::Interrupted {
-            CANCELLED.to_string()
-        } else {
-            format!("can't write the event log in {}: {e}", out_dir.display())
-        }
+        Ok(result.map(|x| (x, parts.finish())))
+    };
+    let results = all_replications(&spec, replications, options.threads, &limits, |r| {
+        run(r).map_err(|e| format!("can't write the event log in {}: {e}", out_dir.display()))
     })?;
-    if cancelled() {
+    if limits.cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
         return Err(CANCELLED.into());
     }
     let (results, series): (Vec<_>, Vec<_>) = results.into_iter().unzip();
@@ -168,8 +240,16 @@ pub fn execute(model: &Model, options: &RunOptions, out_dir: &Path) -> Result<Ru
             &measures,
             b,
             resampled,
-            options.threads,
-            options.progress,
+            &|spec, after| {
+                replicate(
+                    spec,
+                    replications,
+                    after,
+                    options.threads,
+                    &limits,
+                    options.progress,
+                )
+            },
         )?),
         _ => None,
     };

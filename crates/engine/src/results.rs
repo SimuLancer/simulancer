@@ -47,6 +47,9 @@ pub struct SourceResult {
 /// shift (even if it's also being repaired).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ServerResult {
+    /// Process times worked out by a formula, over the whole run, that came
+    /// out below zero or weren't a number: they counted as zero (#377).
+    pub not_times: u64,
     /// Nothing to work on (starved).
     pub idle: f64,
     pub busy: f64,
@@ -141,6 +144,9 @@ pub struct FleetResult {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConveyorResult {
+    /// Patiences worked out by a formula, over the whole run, that came
+    /// out below zero or weren't a number: they counted as zero (#377).
+    pub not_times: u64,
     /// Time-weighted mean number of parts on the conveyor.
     pub mean_parts: f64,
     pub max_parts: u64,

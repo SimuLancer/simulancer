@@ -91,6 +91,37 @@ fn a_time_per_part_type_comes_from_a_column() {
     assert!(seen > 500);
 }
 
+/// A time below zero in the column is an error, not zero (#377), and a
+/// column with something around it is a formula.
+#[test]
+fn a_time_per_part_type_is_zero_or_more() {
+    const NEGATIVE: Files = Files(&[
+        (
+            "data/products.csv",
+            "product;cut_time [min];batch;bin\nframe;2,5;10;1\nfork;-1,5;20;2\n",
+        ),
+        ("data/allowance.csv", "class,hours\n1,4\n3,8\n5,24\n"),
+    ]);
+    let load = |yaml: &str| {
+        simulancer_model::load_with_data(yaml, &NEGATIVE)
+            .map(|m| m.spec)
+            .map_err(|e| e.diagnostics()[0].message.clone())
+    };
+    let error = load(MODEL).unwrap_err();
+    assert_eq!(
+        error,
+        "`products.cut_time` is below zero for `fork`: a time is zero or more"
+    );
+    let formula = MODEL.replace(
+        "process_time: products.cut_time",
+        "process_time: products.cut_time + 2 min",
+    );
+    let r = simulate(&load(&formula).unwrap(), 1, &mut NoTrace);
+    assert_eq!(r.servers[0].not_times, 0);
+    let error = load(&MODEL.replace("products.cut_time", "products.cut_tme")).unwrap_err();
+    assert!(error.contains("no column `cut_tme`"), "{error}");
+}
+
 #[test]
 fn formulas_look_rows_up_by_type_and_by_attribute() {
     let r = simulate(&spec(MODEL), 1, &mut NoTrace);

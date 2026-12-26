@@ -212,12 +212,21 @@ fn closing_paren(text: &str, open: usize) -> Option<usize> {
     None
 }
 
+/// The deepest parentheses, functions, `not` and minus signs go inside each
+/// other, and the most terms a formula has. Parsing and working out a formula
+/// both go as deep as it does, so with no limit a hostile one overflows the
+/// stack, which ends the whole process (#373).
+const DEEPEST: usize = 64;
+const MOST_TERMS: usize = 1_000;
+
 /// Parses a formula and tells what it gives.
 pub fn parse(text: &str, names: &Names) -> Result<(Expr, Kind), String> {
     let mut p = Parser {
         text,
         pos: 0,
         names,
+        depth: 0,
+        terms: 0,
     };
     let result = p.or()?;
     p.skip_space();
@@ -234,9 +243,52 @@ struct Parser<'a> {
     text: &'a str,
     pos: usize,
     names: &'a Names<'a>,
+    /// How deep the cursor is, up to [`DEEPEST`].
+    depth: usize,
+    /// Terms read so far, up to [`MOST_TERMS`].
+    terms: usize,
 }
 
 impl Parser<'_> {
+    /// Reads something inside a parenthesis, a function, a `not` or a minus.
+    fn inside<T>(
+        &mut self,
+        read: impl FnOnce(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        if self.depth == DEEPEST {
+            return Err(format!(
+                "the formula `{}` goes more than {DEEPEST} levels deep in parentheses, functions, `not` or minus signs",
+                self.beginning()
+            ));
+        }
+        self.depth += 1;
+        let result = read(self);
+        self.depth -= 1;
+        result
+    }
+
+    /// Counts one more term.
+    fn term(&mut self) -> Result<(), String> {
+        self.terms += 1;
+        if self.terms > MOST_TERMS {
+            return Err(format!(
+                "the formula `{}` has more than {MOST_TERMS} terms",
+                self.beginning()
+            ));
+        }
+        Ok(())
+    }
+
+    /// The formula's first characters, to name one too long to repeat.
+    fn beginning(&self) -> String {
+        const SHOWN: usize = 40;
+        let whole = self.whole();
+        match whole.char_indices().nth(SHOWN) {
+            Some((end, _)) => format!("{}...", &whole[..end]),
+            None => whole.to_string(),
+        }
+    }
+
     fn rest(&self) -> &str {
         &self.text[self.pos..]
     }
@@ -323,7 +375,7 @@ impl Parser<'_> {
 
     fn not(&mut self) -> Result<(Expr, Kind), String> {
         if self.eat_word("not") {
-            let (x, k) = self.not()?;
+            let (x, k) = self.inside(Self::not)?;
             if k != Kind::Truth {
                 return Err(format!(
                     "`not` takes a condition, not {} in `{}`",
@@ -366,6 +418,7 @@ impl Parser<'_> {
 
     /// After `type`: `== <part type>` or `!= <part type>`.
     fn type_test(&mut self) -> Result<(Expr, Kind), String> {
+        self.term()?;
         let equal = if self.eat("==") {
             true
         } else if self.eat("!=") {
@@ -455,7 +508,7 @@ impl Parser<'_> {
 
     fn unary(&mut self) -> Result<(Expr, Kind), String> {
         if self.eat("-") {
-            let (x, k) = self.unary()?;
+            let (x, k) = self.inside(Self::unary)?;
             if k == Kind::Truth {
                 return Err(format!("can't negate a condition in `{}`", self.whole()));
             }
@@ -465,8 +518,9 @@ impl Parser<'_> {
     }
 
     fn atom(&mut self) -> Result<(Expr, Kind), String> {
+        self.term()?;
         if self.eat("(") {
-            let inner = self.or()?;
+            let inner = self.inside(Self::or)?;
             if !self.eat(")") {
                 return Err(format!("missing `)` in `{}`", self.whole()));
             }
@@ -691,9 +745,9 @@ impl Parser<'_> {
     /// `name(a, b, ...)`: one of [`FUNCTIONS`].
     fn call(&mut self, name: &str) -> Result<(Expr, Kind), String> {
         self.eat("(");
-        let mut args = vec![self.or()?];
+        let mut args = vec![self.inside(Self::or)?];
         while self.eat(",") {
-            args.push(self.or()?);
+            args.push(self.inside(Self::or)?);
         }
         if !self.eat(")") {
             return Err(format!("missing `)` after `{name}(` in `{}`", self.whole()));
@@ -945,6 +999,34 @@ mod tests {
 
     fn error(text: &str) -> String {
         parse_it(text).unwrap_err()
+    }
+
+    /// A stack overflow ends the process, so these must be errors (#373).
+    #[test]
+    fn hostile_formulas_are_errors() {
+        let n = 200_000;
+        with_names(|names| {
+            for (text, error) in [
+                ("(".repeat(n) + "1" + &")".repeat(n), "levels deep"),
+                ("-".repeat(n) + "1", "levels deep"),
+                ("not ".repeat(n) + "(rework > 1)", "levels deep"),
+                ("floor(".repeat(n) + "1" + &")".repeat(n), "levels deep"),
+                ("rework + ".repeat(n) + "1", "more than 1000 terms"),
+                ("rework * ".repeat(n) + "1", "more than 1000 terms"),
+                (
+                    "type == frame or ".repeat(n) + "type == frame",
+                    "more than 1000 terms",
+                ),
+            ] {
+                let message = parse(&text, names).unwrap_err();
+                assert!(message.contains(error), "{message}");
+                assert!(message.len() < 300, "a short message: {}", message.len());
+            }
+            // What fits is worked out as ever.
+            let deep = "(".repeat(64) + "1" + &")".repeat(64);
+            assert_eq!(parse(&deep, names).unwrap().0, Expr::Value(1.0));
+            assert!(parse(&("rework + ".repeat(999) + "1"), names).is_ok());
+        });
     }
 
     #[test]

@@ -9,8 +9,8 @@
 //! until the step is a 64th of the range or the runs run out.
 
 use serde_json::{Map, Value};
+use simulancer_engine::Limits;
 use simulancer_engine::stats::Summary;
-use simulancer_engine::{NoTrace, parallel_replications, simulate};
 use simulancer_model::DataFiles;
 
 use crate::measures;
@@ -132,6 +132,7 @@ pub fn calibrate(
     params: &[Parameter],
     replications: Option<u32>,
     threads: usize,
+    limits: &Limits,
 ) -> Result<Calibration, String> {
     if params.is_empty() {
         return Err("name at least one number to calibrate (--vary)".into());
@@ -186,9 +187,9 @@ pub fn calibrate(
         if let Some(r) = replications {
             spec.experiment.replications = r;
         }
-        let results = parallel_replications(spec.experiment.replications, threads, |r| {
-            simulate(&spec, r, &mut NoTrace)
-        });
+        let n = spec.experiment.replications;
+        let results = crate::runner::replicate(&spec, n, 0, threads, limits, None)
+            .map_err(|e| format!("with {}: {e}", describe(params, x)))?;
         let measures: Vec<_> = measures::collect(&spec, &model.outputs, &results)
             .into_iter()
             .map(|m| {
@@ -273,6 +274,7 @@ fn describe(params: &[Parameter], x: &[f64]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use simulancer_engine::{NoTrace, simulate};
 
     #[test]
     fn reads_parameters() {
@@ -333,7 +335,15 @@ experiment: {{ replications: 10, warmup: "2 h", run_length: "40 h", seed: 7 }}
         // A constant time stands in for the mean: calibrate it.
         let source = model("30 s", &observed);
         let p = Parameter::parse("servers.machine.process_time=10 s..58 s").unwrap();
-        let c = calibrate(&source, &simulancer_model::NoDataFiles, &[p], None, 2).unwrap();
+        let c = calibrate(
+            &source,
+            &simulancer_model::NoDataFiles,
+            &[p],
+            None,
+            2,
+            &Limits::default(),
+        )
+        .unwrap();
         assert!(c.distance < c.distance_before, "{c:?}");
         assert!(c.values[0] > 35.0, "moved toward the truth: {:?}", c.values);
         assert!(c.runs <= MOST_RUNS);
@@ -345,7 +355,15 @@ experiment: {{ replications: 10, warmup: "2 h", run_length: "40 h", seed: 7 }}
             .replace("entities:", "variables: { mean_time: 30 }\nentities:")
             + "  - { object: done, measure: time in system, value: \"1 s\", holdout: true }\n";
         let p = Parameter::parse("variables.mean_time=10..58").unwrap();
-        let c = calibrate(&source, &simulancer_model::NoDataFiles, &[p], None, 2).unwrap();
+        let c = calibrate(
+            &source,
+            &simulancer_model::NoDataFiles,
+            &[p],
+            None,
+            2,
+            &Limits::default(),
+        )
+        .unwrap();
         assert!(c.values[0] > 35.0, "moved toward the truth: {:?}", c.values);
         // The held-out 1 s, far off, didn't pull it down; it's reported.
         let held: Vec<_> = c.observed.iter().filter(|o| o.after.holdout).collect();
@@ -357,8 +375,15 @@ experiment: {{ replications: 10, warmup: "2 h", run_length: "40 h", seed: 7 }}
             &format!("value: \"{tis} s\", holdout: true }}"),
         );
         let p = Parameter::parse("variables.mean_time=10..58").unwrap();
-        let error =
-            calibrate(&only_held, &simulancer_model::NoDataFiles, &[p], None, 2).unwrap_err();
+        let error = calibrate(
+            &only_held,
+            &simulancer_model::NoDataFiles,
+            &[p],
+            None,
+            2,
+            &Limits::default(),
+        )
+        .unwrap_err();
         assert!(
             error.contains("every `observed:` value is held out"),
             "{error}"

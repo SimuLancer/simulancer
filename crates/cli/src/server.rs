@@ -90,14 +90,19 @@ pub struct ServeArgs {
     /// The longest a replication may simulate, warm-up included, in days.
     #[arg(long, default_value_t = 3650.0, value_name = "DAYS")]
     max_simulated_days: f64,
+    /// The most parts in a model at once: a run that passes it stops with an
+    /// error, before parts piling up without end take all the memory.
+    #[arg(long, default_value_t = simulancer_engine::MOST_PARTS, value_name = "N")]
+    max_parts: u64,
 }
 
-/// How big a run the server takes: see `--max-replications` and
-/// `--max-simulated-days`.
+/// How big a run the server takes: see `--max-replications`,
+/// `--max-simulated-days` and `--max-parts`.
 #[derive(Clone, Copy)]
 pub struct Limits {
     pub replications: u32,
     pub simulated_days: f64,
+    pub parts: u64,
 }
 
 impl Default for Limits {
@@ -105,6 +110,7 @@ impl Default for Limits {
         Limits {
             replications: 10_000,
             simulated_days: 3650.0,
+            parts: simulancer_engine::MOST_PARTS,
         }
     }
 }
@@ -310,6 +316,7 @@ pub fn serve(args: &ServeArgs) -> Result<(), String> {
         .with_limits(Limits {
             replications: args.max_replications,
             simulated_days: args.max_simulated_days,
+            parts: args.max_parts,
         });
     let address = SocketAddr::new(args.host, args.port);
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
@@ -922,7 +929,10 @@ impl AppState {
                     log_replication: 1,
                     layout: job.layout.as_ref(),
                     progress: Some(&job.progress),
-                    cancel: Some(&job.cancel),
+                    limits: simulancer_engine::Limits {
+                        parts: self.limits.lock().expect("limits lock").parts,
+                        cancel: Some(&job.cancel),
+                    },
                     key_results: &key_results,
                     resampled: Some(&resample),
                 },
@@ -4128,6 +4138,7 @@ mod tests {
         .with_limits(Limits {
             replications: 60,
             simulated_days: 60.0,
+            ..Limits::default()
         });
         let app = router(state);
 
@@ -4208,6 +4219,68 @@ mod tests {
         );
         let (_, list) = call(&app, "GET", "/api/v1/runs", None).await;
         assert_eq!(list["runs"].as_array().unwrap().len(), 1);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A run whose parts pile up fails with a reason, a hostile formula is an
+    /// error, and one cancelled within its only replication stops: the
+    /// server goes on with the next (#373, #375).
+    #[tokio::test]
+    async fn hostile_runs_dont_hold_the_server() {
+        let root =
+            std::env::temp_dir().join(format!("simulancer-serve-{}-hostile", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("projects")).unwrap();
+        let projects = Projects::new(root.join("projects"));
+        projects::create_from_template(&projects, "two-cells", "two-cells", None).unwrap();
+        let state = AppState::start(
+            projects,
+            Scenarios::new(root.join("scenarios")),
+            root.join("runs"),
+            1,
+        )
+        .with_limits(Limits {
+            parts: 2_000,
+            ..Limits::default()
+        });
+        let app = router(state);
+        let run = async |changes: Value| {
+            let body = json!({ "project": "two-cells", "replications": 1, "changes": changes });
+            let (status, run) = call(&app, "POST", "/api/v1/runs", Some(body)).await;
+            assert_eq!(status, StatusCode::ACCEPTED, "{run}");
+            run["id"].as_str().unwrap().to_string()
+        };
+
+        // Every part held by the source at once.
+        let id = run(json!({ "sources.arrivals.group": 100_000 })).await;
+        let failed = wait_for(&app, &id).await;
+        assert_eq!(failed["status"], "failed");
+        let error = failed["error"].as_str().unwrap();
+        assert!(error.contains("more than 2000 parts"), "{error}");
+
+        let deep = format!(
+            "if({}1{} > 0, 1 min, 2 min)",
+            "(".repeat(100_000),
+            ")".repeat(100_000)
+        );
+        let (status, check) = call(
+            &app,
+            "POST",
+            "/api/v1/projects/two-cells/check",
+            Some(json!({ "changes": { "sources.arrivals.interarrival": deep } })),
+        )
+        .await;
+        assert_eq!((status, &check["ok"]), (StatusCode::OK, &json!(false)));
+
+        // Ten years in one replication: cancelling doesn't wait for its end.
+        let id = run(json!({ "experiment.run_length": "3600 d" })).await;
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        let (status, _) = call(&app, "DELETE", &format!("/api/v1/runs/{id}"), None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let started = std::time::Instant::now();
+        let id = run(json!({})).await;
+        assert_eq!(wait_for(&app, &id).await["status"], "done");
+        assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
         fs::remove_dir_all(root).unwrap();
     }
 

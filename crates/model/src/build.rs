@@ -1666,6 +1666,7 @@ pub(crate) fn build(mut raw: RawModel, data: &dyn DataFiles) -> Result<Model, Ve
 
     let costs = costs(&mut b, &raw);
     let energy = energy(&mut b, &raw);
+    b.movers(&raw, &vehicles, &resources);
 
     if !b.diagnostics.is_empty() {
         // File order; errors without a position last.
@@ -1706,6 +1707,7 @@ pub(crate) fn build(mut raw: RawModel, data: &dyn DataFiles) -> Result<Model, Ve
     check_part_types(&spec, &raw)?;
     check_stock(&mut spec, &raw)?;
     check_carried(&spec, &raw)?;
+    check_rates(&spec, &raw)?;
 
     Ok(Model {
         expectations,
@@ -1722,6 +1724,68 @@ pub(crate) fn build(mut raw: RawModel, data: &dyn DataFiles) -> Result<Model, Ve
             energy,
         },
     })
+}
+
+/// Rates of arrivals the clock can follow (#376): each day's `day_factor` is
+/// a number, and arrivals aren't closer together than the clock's step.
+fn check_rates(spec: &Spec, raw: &RawModel) -> Result<(), Vec<Diagnostic>> {
+    /// Per second: one per microsecond.
+    const FASTEST: f64 = 1e6;
+    let mut diagnostics = Vec::new();
+    for (source, (name, r)) in spec.sources.iter().zip(&raw.sources.0) {
+        let (Arrivals::Profile { periods, .. }, Some(rates)) =
+            (&source.arrivals, &r.arrivals_per_hour)
+        else {
+            continue;
+        };
+        let name = &name.value;
+        let mut error = |at: &serde_saphyr::Location, message: String| {
+            diagnostics.push(Diagnostic {
+                position: Position::from_location(at),
+                message,
+            });
+        };
+        const TOO_FAST: &str =
+            "more than one arrival per microsecond, the shortest time the clock measures";
+        let busiest = periods.iter().map(|p| p.2).fold(0.0, f64::max);
+        if busiest > FASTEST {
+            error(
+                &rates.referenced,
+                format!(
+                    "source `{name}`: {:e} per hour is {TOO_FAST}",
+                    busiest * 3600.0
+                ),
+            );
+            continue;
+        }
+        let Some(factor) = &r.day_factor else {
+            continue;
+        };
+        let wrong = spec
+            .day_factors(source)
+            .enumerate()
+            .find(|(_, f)| !f.is_finite() || f * busiest > FASTEST);
+        if let Some((day, f)) = wrong {
+            let day = day + 1;
+            error(
+                &factor.referenced,
+                if f.is_finite() {
+                    format!(
+                        "source `{name}`: on day {day} of the run `day_factor` is {f:e}, which makes {TOO_FAST}"
+                    )
+                } else {
+                    format!(
+                        "source `{name}`: `day_factor` isn't a number on day {day} of the run: it divides by zero"
+                    )
+                },
+            );
+        }
+    }
+    if diagnostics.is_empty() {
+        Ok(())
+    } else {
+        Err(diagnostics)
+    }
 }
 
 /// Power per state on servers and vehicles (`energy:`), in kW, and the price
@@ -2554,6 +2618,43 @@ impl Builder<'_> {
             position: Position::from_location(&at.referenced),
             message,
         });
+    }
+
+    /// Vehicles and units that walk are each somewhere, so they exist from
+    /// the start, however few move: a model has only so many (#374).
+    fn movers(&mut self, raw: &RawModel, vehicles: &[Fleet], resources: &[Resource]) {
+        const MOST: u64 = 10_000;
+        let mut total = 0;
+        let mut add = |n: u32| {
+            let before = total;
+            total += u64::from(n);
+            // Said once, where it goes over.
+            before <= MOST && total > MOST
+        };
+        for (name, f) in &raw.vehicles.0 {
+            // One with an error elsewhere isn't there.
+            let fleet = vehicles.iter().find(|v| v.name == name.value);
+            if fleet.is_some_and(|v| add(v.count)) {
+                self.error(
+                    &f.count,
+                    format!(
+                        "with vehicles `{}`, the model has more than {MOST} vehicles and walking units",
+                        name.value
+                    ),
+                );
+            }
+        }
+        for ((name, r), resource) in raw.resources.0.iter().zip(resources) {
+            if r.walks.is_some() && add(resource.capacity) {
+                self.error(
+                    &r.capacity,
+                    format!(
+                        "with resource `{}`, the model has more than {MOST} vehicles and walking units",
+                        name.value
+                    ),
+                );
+            }
+        }
     }
 
     /// The model's own measures (`measures:`).
@@ -3536,18 +3637,17 @@ impl Builder<'_> {
                 }
             }
         }
-        // Every unit's break, as windows within one day (split at midnight).
+        // From each start, one unit is away until all have been: windows
+        // within one day (split at midnight).
         let day = DAY * 1_000_000;
+        let turns = length * i64::from(capacity);
         let mut windows = Vec::new();
         for &s in &starts {
-            for k in 0..i64::from(capacity) {
-                let (from, to) = ((s + k * length) % day, (s + (k + 1) * length - 1) % day + 1);
-                if from < to {
-                    windows.push((from, to));
-                } else {
-                    windows.push((from, day));
-                    windows.push((0, to));
-                }
+            if s + turns <= day {
+                windows.push((s, s + turns));
+            } else {
+                windows.push((s, day));
+                windows.push((0, s + turns - day));
             }
         }
         let mut cuts: Vec<i64> = windows
@@ -5789,6 +5889,8 @@ impl Builder<'_> {
             && let Some((table, column)) = text.trim().split_once('.')
             && let Some(t) = self.tables.iter().find(|t| t.name == table)
             && t.key == LookupKey::Type
+            // `times.cut + 1 min` is a formula.
+            && (is_name(column) || t.columns.iter().any(|c| c.0 == column))
         {
             let t = t.clone();
             let Some((_, kind, values)) = t.columns.iter().find(|(c, _, _)| c == column) else {
@@ -5806,6 +5908,16 @@ impl Builder<'_> {
                 self.error(
                     value,
                     format!("`{table}.{column}` holds plain numbers: give the column a unit, in its header (`{column} [min]`) or in the table's `units`"),
+                );
+                return None;
+            }
+            if let Some(e) = values.iter().position(|v| *v < 0.0) {
+                self.error(
+                    value,
+                    format!(
+                        "`{table}.{column}` is below zero for `{}`: a time is zero or more",
+                        types.names[e]
+                    ),
                 );
                 return None;
             }

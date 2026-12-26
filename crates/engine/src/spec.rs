@@ -894,6 +894,32 @@ impl Spec {
 }
 
 impl Spec {
+    /// A rate profile's `day_factor` on each day of the run, from day 0 (none
+    /// without one), as the formula gives it: worked out at each midnight,
+    /// with the variables' starting values.
+    pub fn day_factors(&self, source: &Source) -> impl Iterator<Item = f64> {
+        let factor = match &source.arrivals {
+            Arrivals::Profile { day_factor, .. } => day_factor.as_ref(),
+            _ => None,
+        };
+        let variables: Vec<f64> = self
+            .variables
+            .iter()
+            .map(|v| v.initial)
+            .chain(self.readings.iter().map(|_| 0.0))
+            .collect();
+        // The formula never draws (the model refuses it), so this stream is never used.
+        let mut rng = Rng::stream(self.experiment.seed, 0, "unused");
+        let end = self.experiment.warmup + self.experiment.run_length;
+        let days = (end.as_secs_f64() / 86_400.0).ceil() as u64 + 1;
+        factor.into_iter().flat_map(move |_| 0..days).map(move |d| {
+            let midnight = SimTime::from_micros((d * 86_400_000_000) as i64);
+            factor
+                .expect("no days without one")
+                .eval(&[], 0, midnight, &variables, &mut rng)
+        })
+    }
+
     /// Where a part of type `e` at `node` can go next: the type it leaves
     /// as (an assembly sends out what it makes, a split what it splits
     /// into) and the conveyors it may take, following `by_type` routes and

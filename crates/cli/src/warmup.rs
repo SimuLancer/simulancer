@@ -73,21 +73,12 @@ impl PartsInSystem {
 impl Observer for PartsInSystem {
     #[inline]
     fn record(&mut self, time: SimTime, event: TraceEvent) {
-        let change = match event {
-            TraceEvent::Created { .. }
-            | TraceEvent::Stocked { .. }
-            | TraceEvent::Split { .. }
-            | TraceEvent::Assembled { .. } => 1.0,
-            TraceEvent::Exited { .. }
-            | TraceEvent::Lost { .. }
-            | TraceEvent::GaveUp { to: None, .. }
-            | TraceEvent::DroppedOff { conveyor: None, .. }
-            | TraceEvent::Scrapped { .. }
-            | TraceEvent::Consumed { .. } => -1.0,
-            _ => return,
-        };
+        let change = event.parts_in_model();
+        if change == 0 {
+            return;
+        }
         self.advance(time.as_micros() as f64 / 1e6);
-        self.count += change;
+        self.count += f64::from(change);
     }
 }
 

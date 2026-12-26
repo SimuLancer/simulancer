@@ -107,6 +107,8 @@ A `state` reads an object as it is when the formula is worked out, without chang
 A variable is always a plain number. A held queue's `until` reads what a route's condition reads: variables, the clock, and the part at the front (its attributes, type and table values); not random draws. Each formula
  has a kind: a time, a plain number or a condition. Kinds are checked: a time plus a number is an error, a time divided by a time is a number, and only conditions combine with `and`, `or` and `not`. Bare numbers in formulas are plain numbers; default units don't apply. A `lookup` is a [table](definitions/data-files.md#tables-tables)'s column for the part: a time when the column has a unit, a plain number otherwise.
 
+A formula has at most 1,000 terms (numbers, names, draws), and goes at most 64 levels deep in parentheses, functions, `not` and minus signs.
+
 ## A model file
 
 | Key | Required | Contents |

@@ -74,7 +74,7 @@ Use them when parts are carried, not conveyed, and the carriers can be the bottl
 
 | Property | Value | Default | |
 |---|---|---|---|
-| `count` | a whole number ≥ 1 | required | How many vehicles the fleet has. |
+| `count` | a whole number ≥ 1 | required | How many vehicles the fleet has. A model has at most 10,000 vehicles and [units that walk](resources.md) in all. |
 | `speed` | a speed (`"2 m/s"`) | required | Driving speed with parts on board, and empty too unless `empty_speed` says otherwise. |
 | `empty_speed` | a speed | `speed` | Driving speed empty: to a pickup, or to park. |
 | `home` | a source, server or sink | required | Where the vehicles are when the run starts. |
