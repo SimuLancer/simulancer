@@ -11,10 +11,12 @@
 //! model's default units don't apply.
 
 use std::cell::RefCell;
+use std::ops::Range;
 use std::sync::Arc;
 
 use simulancer_engine::spec::{BinaryOp, CalendarField, Expr, LookupKey, Place, Reading};
 
+use crate::diagnostic::Span;
 use crate::expr::{is_distribution, parse_number_distribution, parse_time_distribution};
 use crate::units::{DefaultUnits, Dimension, parse_quantity};
 
@@ -219,8 +221,58 @@ fn closing_paren(text: &str, open: usize) -> Option<usize> {
 const DEEPEST: usize = 64;
 const MOST_TERMS: usize = 1_000;
 
+/// What's wrong with a formula, and which part of it, when it isn't all of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wrong {
+    pub message: String,
+    /// Counted from the formula's first character that isn't a space.
+    pub span: Option<Span>,
+}
+
+impl Wrong {
+    /// The bytes `at` of `text` are wrong.
+    fn at(message: String, text: &str, at: Range<usize>) -> Wrong {
+        let start = text.len() - text.trim_start().len();
+        let wrong = text[at.clone()].trim_end();
+        let span = (!wrong.is_empty()).then(|| Span {
+            start: text[start..at.start].chars().count() as u64,
+            len: wrong.chars().count() as u64,
+        });
+        Wrong { message, span }
+    }
+
+    /// The first `word` in `text` is wrong.
+    pub fn word(message: String, text: &str, word: &str) -> Wrong {
+        let part_of_word = |c: char| c.is_alphanumeric() || c == '_';
+        let found = text.match_indices(word).find(|(i, _)| {
+            !text[..*i].ends_with(part_of_word) && !text[i + word.len()..].starts_with(part_of_word)
+        });
+        match found {
+            Some((i, _)) => Wrong::at(message, text, i..i + word.len()),
+            None => message.into(),
+        }
+    }
+
+    /// The same part, with the message put in other words.
+    pub fn explained(self, words: impl FnOnce(&str) -> String) -> Wrong {
+        Wrong {
+            message: words(&self.message),
+            span: self.span,
+        }
+    }
+}
+
+impl From<String> for Wrong {
+    fn from(message: String) -> Wrong {
+        Wrong {
+            message,
+            span: None,
+        }
+    }
+}
+
 /// Parses a formula and tells what it gives.
-pub fn parse(text: &str, names: &Names) -> Result<(Expr, Kind), String> {
+pub fn parse(text: &str, names: &Names) -> Result<(Expr, Kind), Wrong> {
     let mut p = Parser {
         text,
         pos: 0,
@@ -231,10 +283,8 @@ pub fn parse(text: &str, names: &Names) -> Result<(Expr, Kind), String> {
     let result = p.or()?;
     p.skip_space();
     if p.pos < text.len() {
-        return Err(format!(
-            "unexpected `{}` in `{text}`",
-            text[p.pos..].trim_end()
-        ));
+        let message = format!("unexpected `{}` in `{text}`", text[p.pos..].trim_end());
+        return Err(p.wrong(p.pos..text.len(), message));
     }
     Ok(result)
 }
@@ -251,15 +301,13 @@ struct Parser<'a> {
 
 impl Parser<'_> {
     /// Reads something inside a parenthesis, a function, a `not` or a minus.
-    fn inside<T>(
-        &mut self,
-        read: impl FnOnce(&mut Self) -> Result<T, String>,
-    ) -> Result<T, String> {
+    fn inside<T>(&mut self, read: impl FnOnce(&mut Self) -> Result<T, Wrong>) -> Result<T, Wrong> {
         if self.depth == DEEPEST {
             return Err(format!(
                 "the formula `{}` goes more than {DEEPEST} levels deep in parentheses, functions, `not` or minus signs",
                 self.beginning()
-            ));
+            )
+            .into());
         }
         self.depth += 1;
         let result = read(self);
@@ -268,13 +316,14 @@ impl Parser<'_> {
     }
 
     /// Counts one more term.
-    fn term(&mut self) -> Result<(), String> {
+    fn term(&mut self) -> Result<(), Wrong> {
         self.terms += 1;
         if self.terms > MOST_TERMS {
             return Err(format!(
                 "the formula `{}` has more than {MOST_TERMS} terms",
                 self.beginning()
-            ));
+            )
+            .into());
         }
         Ok(())
     }
@@ -287,6 +336,16 @@ impl Parser<'_> {
             Some((end, _)) => format!("{}...", &whole[..end]),
             None => whole.to_string(),
         }
+    }
+
+    fn wrong(&self, at: Range<usize>, message: String) -> Wrong {
+        Wrong::at(message, self.text, at)
+    }
+
+    /// Where what comes next starts.
+    fn next(&mut self) -> usize {
+        self.skip_space();
+        self.pos
     }
 
     fn rest(&self) -> &str {
@@ -336,20 +395,34 @@ impl Parser<'_> {
         self.text.trim()
     }
 
-    fn or(&mut self) -> Result<(Expr, Kind), String> {
+    fn or(&mut self) -> Result<(Expr, Kind), Wrong> {
+        let start = self.next();
         let mut left = self.and()?;
         while self.eat_word("or") {
+            let (word, end) = (self.pos - 2, self.next());
             let right = self.and()?;
-            left = self.logic(BinaryOp::Or, "or", left, right)?;
+            left = self.logic(
+                BinaryOp::Or,
+                "or",
+                (left, start..word),
+                (right, end..self.pos),
+            )?;
         }
         Ok(left)
     }
 
-    fn and(&mut self) -> Result<(Expr, Kind), String> {
+    fn and(&mut self) -> Result<(Expr, Kind), Wrong> {
+        let start = self.next();
         let mut left = self.not()?;
         while self.eat_word("and") {
+            let (word, end) = (self.pos - 3, self.next());
             let right = self.not()?;
-            left = self.logic(BinaryOp::And, "and", left, right)?;
+            left = self.logic(
+                BinaryOp::And,
+                "and",
+                (left, start..word),
+                (right, end..self.pos),
+            )?;
         }
         Ok(left)
     }
@@ -358,29 +431,36 @@ impl Parser<'_> {
         &self,
         op: BinaryOp,
         word: &str,
-        (a, ka): (Expr, Kind),
-        (b, kb): (Expr, Kind),
-    ) -> Result<(Expr, Kind), String> {
-        for k in [ka, kb] {
+        ((a, ka), a_at): ((Expr, Kind), Range<usize>),
+        ((b, kb), b_at): ((Expr, Kind), Range<usize>),
+    ) -> Result<(Expr, Kind), Wrong> {
+        for (k, at) in [(ka, a_at), (kb, b_at)] {
             if k != Kind::Truth {
-                return Err(format!(
-                    "`{word}` joins conditions, but one side is {} in `{}`",
-                    k.describe(),
-                    self.whole()
+                return Err(self.wrong(
+                    at,
+                    format!(
+                        "`{word}` joins conditions, but one side is {} in `{}`",
+                        k.describe(),
+                        self.whole()
+                    ),
                 ));
             }
         }
         Ok((Expr::Binary(op, Box::new(a), Box::new(b)), Kind::Truth))
     }
 
-    fn not(&mut self) -> Result<(Expr, Kind), String> {
+    fn not(&mut self) -> Result<(Expr, Kind), Wrong> {
         if self.eat_word("not") {
+            let start = self.next();
             let (x, k) = self.inside(Self::not)?;
             if k != Kind::Truth {
-                return Err(format!(
-                    "`not` takes a condition, not {} in `{}`",
-                    k.describe(),
-                    self.whole()
+                return Err(self.wrong(
+                    start..self.pos,
+                    format!(
+                        "`not` takes a condition, not {} in `{}`",
+                        k.describe(),
+                        self.whole()
+                    ),
                 ));
             }
             return Ok((Expr::Not(Box::new(x)), Kind::Truth));
@@ -388,10 +468,11 @@ impl Parser<'_> {
         self.comparison()
     }
 
-    fn comparison(&mut self) -> Result<(Expr, Kind), String> {
+    fn comparison(&mut self) -> Result<(Expr, Kind), Wrong> {
         if self.eat_word("type") {
             return self.type_test();
         }
+        let start = self.next();
         let (a, ka) = self.sum()?;
         const OPS: &[(&str, BinaryOp)] = &[
             ("<=", BinaryOp::Le),
@@ -406,27 +487,34 @@ impl Parser<'_> {
         };
         let (b, kb) = self.sum()?;
         if ka != kb {
-            return Err(format!(
-                "`{symbol}` compares {} with {} in `{}`",
-                ka.describe(),
-                kb.describe(),
-                self.whole()
+            return Err(self.wrong(
+                start..self.pos,
+                format!(
+                    "`{symbol}` compares {} with {} in `{}`",
+                    ka.describe(),
+                    kb.describe(),
+                    self.whole()
+                ),
             ));
         }
         Ok((Expr::Binary(op, Box::new(a), Box::new(b)), Kind::Truth))
     }
 
     /// After `type`: `== <part type>` or `!= <part type>`.
-    fn type_test(&mut self) -> Result<(Expr, Kind), String> {
+    fn type_test(&mut self) -> Result<(Expr, Kind), Wrong> {
         self.term()?;
+        let start = self.pos - "type".len();
         let equal = if self.eat("==") {
             true
         } else if self.eat("!=") {
             false
         } else {
-            return Err(format!(
-                "write `type == <part type>` or `type != <part type>` in `{}`",
-                self.whole()
+            return Err(self.wrong(
+                start..self.pos,
+                format!(
+                    "write `type == <part type>` or `type != <part type>` in `{}`",
+                    self.whole()
+                ),
             ));
         };
         self.skip_space();
@@ -436,9 +524,12 @@ impl Parser<'_> {
             .unwrap_or(rest.len());
         let name = &rest[..end];
         let Some(entity) = self.names.entities.iter().position(|e| *e == name) else {
-            return Err(format!(
-                "`{name}` isn't a part type (part types: {})",
-                self.names.entities.join(", ")
+            return Err(self.wrong(
+                self.pos..self.pos + end,
+                format!(
+                    "`{name}` isn't a part type (part types: {})",
+                    self.names.entities.join(", ")
+                ),
             ));
         };
         self.pos += end;
@@ -451,7 +542,8 @@ impl Parser<'_> {
         Ok((test, Kind::Truth))
     }
 
-    fn sum(&mut self) -> Result<(Expr, Kind), String> {
+    fn sum(&mut self) -> Result<(Expr, Kind), Wrong> {
+        let start = self.next();
         let mut left = self.product()?;
         loop {
             let (op, verb) = if self.eat("+") {
@@ -464,19 +556,23 @@ impl Parser<'_> {
             let right = self.product()?;
             let (ka, kb) = (left.1, right.1);
             if ka != kb || ka == Kind::Truth {
-                return Err(format!(
-                    "can't {verb} {} and {} in `{}`",
-                    ka.describe(),
-                    kb.describe(),
-                    self.whole()
+                return Err(self.wrong(
+                    start..self.pos,
+                    format!(
+                        "can't {verb} {} and {} in `{}`",
+                        ka.describe(),
+                        kb.describe(),
+                        self.whole()
+                    ),
                 ));
             }
             left = (Expr::Binary(op, Box::new(left.0), Box::new(right.0)), ka);
         }
     }
 
-    fn product(&mut self) -> Result<(Expr, Kind), String> {
+    fn product(&mut self) -> Result<(Expr, Kind), Wrong> {
         use Kind::{Number, Time};
+        let start = self.next();
         let mut left = self.unary()?;
         loop {
             let (op, verb) = if self.eat("*") {
@@ -495,34 +591,44 @@ impl Parser<'_> {
                 _ => None,
             };
             let Some(kind) = kind else {
-                return Err(format!(
-                    "can't {verb} {} by {} in `{}`",
-                    left.1.describe(),
-                    right.1.describe(),
-                    self.whole()
+                return Err(self.wrong(
+                    start..self.pos,
+                    format!(
+                        "can't {verb} {} by {} in `{}`",
+                        left.1.describe(),
+                        right.1.describe(),
+                        self.whole()
+                    ),
                 ));
             };
             left = (Expr::Binary(op, Box::new(left.0), Box::new(right.0)), kind);
         }
     }
 
-    fn unary(&mut self) -> Result<(Expr, Kind), String> {
+    fn unary(&mut self) -> Result<(Expr, Kind), Wrong> {
         if self.eat("-") {
+            let start = self.next();
             let (x, k) = self.inside(Self::unary)?;
             if k == Kind::Truth {
-                return Err(format!("can't negate a condition in `{}`", self.whole()));
+                return Err(self.wrong(
+                    start..self.pos,
+                    format!("can't negate a condition in `{}`", self.whole()),
+                ));
             }
             return Ok((Expr::Neg(Box::new(x)), k));
         }
         self.atom()
     }
 
-    fn atom(&mut self) -> Result<(Expr, Kind), String> {
+    fn atom(&mut self) -> Result<(Expr, Kind), Wrong> {
         self.term()?;
         if self.eat("(") {
+            let open = self.pos - 1;
             let inner = self.inside(Self::or)?;
             if !self.eat(")") {
-                return Err(format!("missing `)` in `{}`", self.whole()));
+                return Err(
+                    self.wrong(open..open + 1, format!("missing `)` in `{}`", self.whole()))
+                );
             }
             return Ok(inner);
         }
@@ -536,11 +642,26 @@ impl Parser<'_> {
         let word = self.peek_word().to_string();
         if word.is_empty() {
             return Err(match self.rest().chars().next() {
-                None => format!("`{}` ends too early", self.whole()),
-                Some(c) => format!("unexpected `{c}` in `{}`", self.whole()),
+                // What it ends with is what needs something after it.
+                None => {
+                    let text = self.text.trim_end();
+                    let last = text
+                        .trim_end_matches(|c: char| c.is_ascii_alphanumeric() || c == '_')
+                        .len();
+                    let symbol = text.chars().next_back().map_or(0, char::len_utf8);
+                    self.wrong(
+                        last.min(text.len() - symbol)..text.len(),
+                        format!("`{}` ends too early", self.whole()),
+                    )
+                }
+                Some(c) => self.wrong(
+                    self.pos..self.pos + c.len_utf8(),
+                    format!("unexpected `{c}` in `{}`", self.whole()),
+                ),
             });
         }
-        self.pos += word.len();
+        let at = self.pos..self.pos + word.len();
+        self.pos = at.end;
         if self.rest().trim_start().starts_with('(') && is_distribution(&word) {
             return self.draw(&word);
         }
@@ -573,10 +694,10 @@ impl Parser<'_> {
         }
         if let Some(&(_, field)) = DATE_WORDS.iter().find(|(w, _)| *w == word) {
             let Some(first_day) = self.names.first_day else {
-                return Err(format!(
+                return Err(self.wrong(at, format!(
                     "`{word}` in `{}` needs a date for the run to start on: `experiment: {{ starts_on: 2027-03-01 }}` (a Monday)",
                     self.whole()
-                ));
+                )));
             };
             return Ok((Expr::Calendar { field, first_day }, Kind::Number));
         }
@@ -596,7 +717,7 @@ impl Parser<'_> {
             return self.read_object(&word, object);
         }
         if self.rest().starts_with('.') {
-            return Err(self.no_such_object(&word));
+            return Err(self.wrong(at, self.no_such_object(&word)));
         }
         let known: Vec<String> = self
             .names
@@ -606,12 +727,15 @@ impl Parser<'_> {
             .chain(self.names.variables.iter().map(|n| format!("`{n}`")))
             .collect();
         if FUNCTIONS.contains(&word.as_str()) {
-            return Err(format!(
-                "`{word}` in `{}` is a function: write `{word}(...)`",
-                self.whole()
+            return Err(self.wrong(
+                at,
+                format!(
+                    "`{word}` in `{}` is a function: write `{word}(...)`",
+                    self.whole()
+                ),
             ));
         }
-        Err(format!(
+        Err(self.wrong(at, format!(
             "`{word}` in `{}` isn't {} ({}: {}), `now`, `time_of_day`, `weekday` or a distribution",
             self.whole(),
             if self.names.variables.is_empty() {
@@ -629,11 +753,12 @@ impl Parser<'_> {
             } else {
                 known.join(", ")
             }
-        ))
+        )))
     }
 
     /// After an object's name: `.property`, what it reads of its state.
-    fn read_object(&mut self, word: &str, object: Object) -> Result<(Expr, Kind), String> {
+    fn read_object(&mut self, word: &str, object: Object) -> Result<(Expr, Kind), Wrong> {
+        let start = self.pos - word.len();
         let properties = object.properties();
         let listed = || {
             properties
@@ -643,21 +768,27 @@ impl Parser<'_> {
                 .join(", ")
         };
         if !self.rest().starts_with('.') {
-            return Err(format!(
-                "`{word}` in `{}` is a {}: read its state as {}",
-                self.whole(),
-                object.describe(),
-                listed()
+            return Err(self.wrong(
+                start..self.pos,
+                format!(
+                    "`{word}` in `{}` is a {}: read its state as {}",
+                    self.whole(),
+                    object.describe(),
+                    listed()
+                ),
             ));
         }
         self.pos += 1;
         let property = self.peek_word().to_string();
         let Some(&(_, kind)) = properties.iter().find(|(p, _)| *p == property) else {
-            return Err(format!(
-                "{} `{word}` has no `{property}` in `{}`: formulas read {}",
-                object.describe(),
-                self.whole(),
-                listed()
+            return Err(self.wrong(
+                start..self.pos + property.len(),
+                format!(
+                    "{} `{word}` has no `{property}` in `{}`: formulas read {}",
+                    object.describe(),
+                    self.whole(),
+                    listed()
+                ),
             ));
         };
         self.pos += property.len();
@@ -696,7 +827,8 @@ impl Parser<'_> {
     }
 
     /// After a table's name: `.column`, the column's value for the part.
-    fn lookup(&mut self, table: &Table) -> Result<(Expr, Kind), String> {
+    fn lookup(&mut self, table: &Table) -> Result<(Expr, Kind), Wrong> {
+        let start = self.pos - table.name.len();
         let columns = || {
             table
                 .columns
@@ -706,30 +838,36 @@ impl Parser<'_> {
                 .join(", ")
         };
         if !self.rest().starts_with('.') {
-            return Err(format!(
-                "`{}` is a table: name a column, like `{}.{}`, in `{}`",
-                table.name,
-                table.name,
-                table.columns.first().map_or("column", |c| c.0.as_str()),
-                self.whole()
+            return Err(self.wrong(
+                start..self.pos,
+                format!(
+                    "`{}` is a table: name a column, like `{}.{}`, in `{}`",
+                    table.name,
+                    table.name,
+                    table.columns.first().map_or("column", |c| c.0.as_str()),
+                    self.whole()
+                ),
             ));
         }
         self.pos += 1;
         let column = self.peek_word().to_string();
         let Some((_, kind, values)) = table.columns.iter().find(|(c, _, _)| *c == column) else {
-            return Err(format!(
-                "table `{}` has no column `{column}` (columns: {})",
-                table.name,
-                columns()
+            return Err(self.wrong(
+                start..self.pos + column.len(),
+                format!(
+                    "table `{}` has no column `{column}` (columns: {})",
+                    table.name,
+                    columns()
+                ),
             ));
         };
         if !table.missing.is_empty() {
-            return Err(format!(
+            return Err(self.wrong(start..self.pos + column.len(), format!(
                 "table `{}` has no row for part type{} {}: every part type needs one for a formula to look it up",
                 table.name,
                 if table.missing.len() == 1 { "" } else { "s" },
                 table.missing.join(", ")
-            ));
+            )));
         }
         self.pos += column.len();
         Ok((
@@ -743,14 +881,26 @@ impl Parser<'_> {
     }
 
     /// `name(a, b, ...)`: one of [`FUNCTIONS`].
-    fn call(&mut self, name: &str) -> Result<(Expr, Kind), String> {
+    fn call(&mut self, name: &str) -> Result<(Expr, Kind), Wrong> {
+        let start = self.pos - name.len();
         self.eat("(");
-        let mut args = vec![self.inside(Self::or)?];
-        while self.eat(",") {
+        let open = self.pos;
+        let mut args = Vec::new();
+        // Where each one is.
+        let mut at = Vec::new();
+        loop {
+            let from = self.next();
             args.push(self.inside(Self::or)?);
+            at.push(from..self.pos);
+            if !self.eat(",") {
+                break;
+            }
         }
         if !self.eat(")") {
-            return Err(format!("missing `)` after `{name}(` in `{}`", self.whole()));
+            return Err(self.wrong(
+                start..open,
+                format!("missing `)` after `{name}(` in `{}`", self.whole()),
+            ));
         }
         let wanted = match name {
             "if" => 3,
@@ -765,10 +915,13 @@ impl Parser<'_> {
                 "min" => "`min(a, b)`",
                 _ => "`max(a, b)`",
             };
-            return Err(format!(
-                "`{name}` takes {wanted} value{}, as {how}, in `{}`",
-                if wanted == 1 { "" } else { "s" },
-                self.whole()
+            return Err(self.wrong(
+                start..self.pos,
+                format!(
+                    "`{name}` takes {wanted} value{}, as {how}, in `{}`",
+                    if wanted == 1 { "" } else { "s" },
+                    self.whole()
+                ),
             ));
         }
         let mut args = args.into_iter();
@@ -779,18 +932,24 @@ impl Parser<'_> {
                 let (a, ka) = next();
                 let (b, kb) = next();
                 if kc != Kind::Truth {
-                    return Err(format!(
-                        "`if` starts with a condition, not {} in `{}`",
-                        kc.describe(),
-                        self.whole()
+                    return Err(self.wrong(
+                        at[0].clone(),
+                        format!(
+                            "`if` starts with a condition, not {} in `{}`",
+                            kc.describe(),
+                            self.whole()
+                        ),
                     ));
                 }
                 if ka != kb {
-                    return Err(format!(
-                        "`if` gives {} or {}: both must be the same kind in `{}`",
-                        ka.describe(),
-                        kb.describe(),
-                        self.whole()
+                    return Err(self.wrong(
+                        at[1].start..at[2].end,
+                        format!(
+                            "`if` gives {} or {}: both must be the same kind in `{}`",
+                            ka.describe(),
+                            kb.describe(),
+                            self.whole()
+                        ),
                     ));
                 }
                 Ok((Expr::If(Box::new(c), Box::new(a), Box::new(b)), ka))
@@ -798,11 +957,11 @@ impl Parser<'_> {
             "floor" => {
                 let (x, k) = next();
                 if k != Kind::Number {
-                    return Err(format!(
+                    return Err(self.wrong(at[0].clone(), format!(
                         "`floor` takes a plain number, not {}, in `{}`: divide a time by one first, like `floor(now / 1 d)`",
                         k.describe(),
                         self.whole()
-                    ));
+                    )));
                 }
                 Ok((Expr::Floor(Box::new(x)), Kind::Number))
             }
@@ -815,11 +974,14 @@ impl Parser<'_> {
                 let (a, ka) = next();
                 let (b, kb) = next();
                 if ka != kb || ka == Kind::Truth {
-                    return Err(format!(
-                        "`{name}` takes two times or two plain numbers, not {} and {}, in `{}`",
-                        ka.describe(),
-                        kb.describe(),
-                        self.whole()
+                    return Err(self.wrong(
+                        at[0].start..at[1].end,
+                        format!(
+                            "`{name}` takes two times or two plain numbers, not {} and {}, in `{}`",
+                            ka.describe(),
+                            kb.describe(),
+                            self.whole()
+                        ),
                     ));
                 }
                 Ok((Expr::Binary(op, Box::new(a), Box::new(b)), ka))
@@ -828,10 +990,11 @@ impl Parser<'_> {
     }
 
     /// A number, with a time unit if one follows, or a time of day (`08:30`).
-    fn number(&mut self) -> Result<(Expr, Kind), String> {
+    fn number(&mut self) -> Result<(Expr, Kind), Wrong> {
         if let Some(clock) = self.clock()? {
             return Ok(clock);
         }
+        let start = self.pos;
         let rest = self.rest();
         let mut end = rest
             .find(|c: char| !(c.is_ascii_digit() || c == '.'))
@@ -849,7 +1012,10 @@ impl Parser<'_> {
         }
         let literal = rest[..end].to_string();
         let Ok(value) = literal.parse::<f64>() else {
-            return Err(format!("`{literal}` isn't a number in `{}`", self.whole()));
+            return Err(self.wrong(
+                start..start + end,
+                format!("`{literal}` isn't a number in `{}`", self.whole()),
+            ));
         };
         self.pos += end;
         let save = self.pos;
@@ -860,12 +1026,16 @@ impl Parser<'_> {
                 &format!("{literal} {unit}"),
                 Dimension::Time,
                 &DefaultUnits::default(),
-            )?;
+            )
+            .map_err(|message| self.wrong(start..self.pos, message))?;
             return Ok((Expr::Seconds(seconds), Kind::Time));
         }
         if LENGTH_UNITS.contains(&unit.as_str()) {
-            return Err(format!(
-                "formulas use times and plain numbers, not lengths like `{literal} {unit}`"
+            return Err(self.wrong(
+                start..self.pos + unit.len(),
+                format!(
+                    "formulas use times and plain numbers, not lengths like `{literal} {unit}`"
+                ),
             ));
         }
         self.pos = save;
@@ -873,7 +1043,7 @@ impl Parser<'_> {
     }
 
     /// A time of day, `HH:MM`, as the time since midnight.
-    fn clock(&mut self) -> Result<Option<(Expr, Kind)>, String> {
+    fn clock(&mut self) -> Result<Option<(Expr, Kind)>, Wrong> {
         let rest = self.rest();
         let hours_end = rest
             .find(|c: char| !c.is_ascii_digit())
@@ -887,10 +1057,11 @@ impl Parser<'_> {
         let text = &rest[..hours_end + 1 + minutes_end];
         let (hours, minutes) = (&rest[..hours_end], &after[..minutes_end]);
         let bad = || {
-            format!(
+            let message = format!(
                 "`{text}` isn't a time of day (write `HH:MM`, from `00:00` to `24:00`) in `{}`",
                 self.whole()
-            )
+            );
+            self.wrong(self.pos..self.pos + text.len(), message)
         };
         if hours.is_empty() || hours.len() > 2 || minutes.len() != 2 {
             return Err(bad());
@@ -911,13 +1082,14 @@ impl Parser<'_> {
 
     /// `name(...)`: a random draw of times (if its arguments have units) or
     /// of plain numbers.
-    fn draw(&mut self, name: &str) -> Result<(Expr, Kind), String> {
+    fn draw(&mut self, name: &str) -> Result<(Expr, Kind), Wrong> {
+        let word = self.pos - name.len();
         self.eat("(");
         let start = self.pos;
-        let close = self
-            .rest()
-            .find(')')
-            .ok_or_else(|| format!("missing `)` after `{name}(` in `{}`", self.whole()))?;
+        let close = self.rest().find(')').ok_or_else(|| {
+            let message = format!("missing `)` after `{name}(` in `{}`", self.whole());
+            self.wrong(word..start, message)
+        })?;
         let inner = &self.text[start..start + close];
         self.pos = start + close + 1;
         let text = format!("{name}({inner})");
@@ -929,12 +1101,14 @@ impl Parser<'_> {
                 None => arg.trim().to_string(),
             }
         };
+        let wrong = |message| self.wrong(word..self.pos, message);
         let has_units = inner
             .split(',')
             .map(value_side)
             .any(|v| v.contains(char::is_whitespace));
         if has_units {
-            let distribution = parse_time_distribution(&text, &DefaultUnits::default())?;
+            let distribution =
+                parse_time_distribution(&text, &DefaultUnits::default()).map_err(wrong)?;
             Ok((
                 Expr::Draw {
                     distribution,
@@ -943,7 +1117,7 @@ impl Parser<'_> {
                 Kind::Time,
             ))
         } else {
-            let distribution = parse_number_distribution(&text)?;
+            let distribution = parse_number_distribution(&text).map_err(wrong)?;
             Ok((
                 Expr::Draw {
                     distribution,
@@ -990,7 +1164,7 @@ mod tests {
     }
 
     fn parse_it(text: &str) -> Result<(Expr, Kind), String> {
-        with_names(|names| parse(text, names))
+        with_names(|names| parse(text, names)).map_err(|wrong| wrong.message)
     }
 
     fn kind(text: &str) -> Kind {
@@ -1018,7 +1192,7 @@ mod tests {
                     "more than 1000 terms",
                 ),
             ] {
-                let message = parse(&text, names).unwrap_err();
+                let message = parse(&text, names).unwrap_err().message;
                 assert!(message.contains(error), "{message}");
                 assert!(message.len() < 300, "a short message: {}", message.len());
             }
@@ -1109,6 +1283,64 @@ mod tests {
             let err = error(text);
             assert!(err.contains(expected), "{text}: {err}");
         }
+    }
+
+    #[test]
+    fn errors_say_which_part_is_wrong() {
+        // The part between the brackets.
+        let cases = [
+            "[now + rework * 2]",
+            "2 * (  [due + 1]  ) ",
+            "rework > 0 and [rework]",
+            "[rework] or due < now",
+            "not [rework]",
+            "rework > 0 and [due < 3] and rework < 3",
+            "[rework * due * due]",
+            "1 + [rework / due]",
+            "rework >= 1 and type == [bike]",
+            "[type] frame",
+            "  1 + [priority]",
+            "now + [3 m]",
+            "now + [uniform(2 h, 1 h)] + 1 h",
+            "now + [uniform(]2 h, 6 h",
+            "[(]rework + 1",
+            "1 + [max(]1, 2",
+            "rework [+]",
+            "rework > 1 [and] ",
+            "rework [2]",
+            "rework + [&] 2",
+            "time_of_day > [08:60]",
+            "if([rework], 1, 2)",
+            "if(rework > 1, [1 h, 2])",
+            "1 + [if(rework > 1, 1 h)]",
+            "floor([now])",
+            "max([due, 1])",
+            "[max] + 1",
+            "[mill] + 1",
+            "1 + [buffer.busy]",
+            "[mil].parts",
+            "[mill.down + 1]",
+            "[day_of_month] <= 5",
+            "[1.2.3] + rework",
+        ];
+        for case in cases {
+            let text = case.replace(['[', ']'], "");
+            let wrong = with_names(|names| parse(&text, names)).unwrap_err();
+            let span = wrong.span.unwrap_or_else(|| panic!("{case}: no part"));
+            let (start, end) = (span.start as usize, (span.start + span.len) as usize);
+            let shown: String = text.trim().chars().collect::<Vec<_>>()[start..end]
+                .iter()
+                .collect();
+            let expected = &case[case.find('[').unwrap() + 1..case.find(']').unwrap()];
+            assert_eq!(shown, expected, "{case}: {}", wrong.message);
+            assert_eq!(start, case.trim().find('[').unwrap(), "{case}");
+        }
+        // Counted in characters, and nothing to mark when it's all of it.
+        let wrong = with_names(|names| parse("rework > 1 é", names)).unwrap_err();
+        assert_eq!(wrong.span, Some(Span { start: 11, len: 1 }));
+        assert_eq!(Wrong::from(String::new()).span, None);
+        let word = Wrong::word(String::new(), " know + now", "now");
+        assert_eq!(word.span, Some(Span { start: 7, len: 3 }));
     }
 
     #[test]

@@ -24,7 +24,7 @@ pub use data::{
     DataFiles, NoDataFiles, check_path as check_data_path, columns as data_columns, parse_column,
     row_count as data_rows,
 };
-pub use diagnostic::{Diagnostic, LoadError, Position};
+pub use diagnostic::{Diagnostic, LoadError, Position, Span};
 pub use layout::{DrawnAs, LOOKS, Layout, PlacedConveyor, PlacedObject, load_layout};
 pub use raw::{EventLog, SummaryItem};
 pub use scenario::{

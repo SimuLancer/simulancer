@@ -7,7 +7,7 @@ use serde_saphyr::Location;
 use simulancer_engine::spec::Expr;
 
 use crate::diagnostic::{Diagnostic, Position};
-use crate::formula::{self, Kind as FormulaKind, Names};
+use crate::formula::{self, Kind as FormulaKind, Names, Wrong};
 use crate::raw::{self, RawModel, Scalar};
 
 use super::Builder;
@@ -56,7 +56,7 @@ struct VariableFormulas<'a, 'b> {
 }
 
 impl VariableFormulas<'_, '_> {
-    fn value(&self, text: &str, what: &str) -> Result<f64, String> {
+    fn value(&self, text: &str, what: &str) -> Result<f64, Wrong> {
         let variables: Vec<&str> = self.variables.iter().map(String::as_str).collect();
         let readings = RefCell::new(Vec::new());
         let names = Names {
@@ -71,7 +71,7 @@ impl VariableFormulas<'_, '_> {
         let here = format!(
             "this is {what}, written out or worked out from the model's variables when it loads, like `\"lanes * 2\"`"
         );
-        let (expr, kind) = formula::parse(text, &names).map_err(|message| {
+        let (expr, kind) = formula::parse(text, &names).map_err(|wrong| wrong.explained(|message| {
             // A name that means nothing here: no part's attributes, no objects.
             let unknown = text
                 .split(|c: char| !(c.is_alphanumeric() || c == '_'))
@@ -92,21 +92,19 @@ impl VariableFormulas<'_, '_> {
                 }
                 None => format!("{message}: {here}"),
             }
-        })?;
+        }))?;
         if kind != FormulaKind::Number {
-            return Err(format!(
-                "`{text}` is {}, and this is {what}",
-                kind.describe()
-            ));
+            return Err(format!("`{text}` is {}, and this is {what}", kind.describe()).into());
         }
         let mut values = Vec::new();
         for (i, name) in variables.iter().enumerate() {
             values.push(match self.b.constants.get(*name) {
                 Some(Ok(v)) => *v,
                 Some(Err(object)) if expr.any(&mut |x| *x == Expr::Variable(i)) => {
-                    return Err(format!(
+                    let message = format!(
                         "`{name}` is changed by the `sets` of `{object}`, so a number of the model can't read it: these are fixed when the model loads, from the variables' starting values"
-                    ));
+                    );
+                    return Err(Wrong::word(message, text, name));
                 }
                 _ => f64::NAN,
             });
@@ -115,19 +113,20 @@ impl VariableFormulas<'_, '_> {
             .constant(&values)
             .ok_or_else(|| format!("`{text}` changes as the model runs, and {here}"))?;
         if !value.is_finite() {
-            return Err(format!(
-                "`{text}` isn't a number with the variables' starting values"
-            ));
+            return Err(
+                format!("`{text}` isn't a number with the variables' starting values").into(),
+            );
         }
         Ok(value)
     }
 
-    fn report<T>(&mut self, at: Location, result: Result<T, String>) -> Option<T> {
+    fn report<T>(&mut self, at: Location, result: Result<T, Wrong>) -> Option<T> {
         result
-            .map_err(|message| {
-                self.b
-                    .diagnostics
-                    .push(Diagnostic::new(Position::from_location(&at), message))
+            .map_err(|wrong| {
+                self.b.diagnostics.push(Diagnostic {
+                    span: wrong.span,
+                    ..Diagnostic::new(Position::from_location(&at), wrong.message)
+                })
             })
             .ok()
     }
@@ -141,7 +140,8 @@ impl raw::Formulas for VariableFormulas<'_, '_> {
                 return Err(format!(
                     "`{text}` is {} with the variables' starting values, and this takes a whole number, zero or more",
                     (v * 1e6).round() / 1e6
-                ));
+                )
+                .into());
             }
             Ok(n as u32)
         });

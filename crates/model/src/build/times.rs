@@ -305,8 +305,8 @@ impl Builder<'_> {
                 );
                 None
             }
-            Err(message) => {
-                self.error(at, format!("{what}{message}"));
+            Err(wrong) => {
+                self.wrong_formula(at, wrong.explained(|message| format!("{what}{message}")));
                 None
             }
         }

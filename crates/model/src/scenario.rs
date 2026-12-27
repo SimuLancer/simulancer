@@ -254,6 +254,7 @@ fn locate(scenario: &Scenario, merged: &Merged, d: &Diagnostic) -> Diagnostic {
             position: Position::from_location(&key.referenced),
             message: format!("with this change: {}", d.message),
             path: line_path.cloned(),
+            span: d.span,
         },
         // The error isn't inside a changed value, but the base was valid,
         // so a change caused it indirectly (e.g. a removed conveyor).
@@ -265,6 +266,7 @@ fn locate(scenario: &Scenario, merged: &Merged, d: &Diagnostic) -> Diagnostic {
                 line_path.map(|p| format!(", at `{p}`")).unwrap_or_default()
             ),
             path: line_path.cloned(),
+            span: d.span,
         },
     }
 }

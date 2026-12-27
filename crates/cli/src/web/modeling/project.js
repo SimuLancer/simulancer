@@ -71,10 +71,19 @@ function pending() {
 /** How many problems the last check found, to say when an edit changes it. */
 let problemsSaid = 0;
 
-const scheduleCheck = debounce(async () => {
+function scheduleCheck() {
+  state.checked = false;
+  scheduleCheck.edits++;
+  checkSoon();
+}
+scheduleCheck.edits = 0;
+
+const checkSoon = debounce(async () => {
   if (!state.project) return;
+  const { edits } = scheduleCheck;
   const { data } = await api("POST", `projects/${encodeURIComponent(state.project)}/check`, pending());
   state.errors = data.errors || [];
+  state.checked = edits === scheduleCheck.edits;
   state.warnings = data.warnings || [];
   state.exposed = { decisions: data.decisions || [], results: data.results || [], decision_problems: data.decision_problems || [] };
   const problems = state.errors.length + state.exposed.decision_problems.length;
