@@ -12,7 +12,7 @@ model: model.yaml
 decisions:
   service_time:
     label: The desk's service time
-    description: Where the time a clerk takes with a customer comes from. The fitted ones are the best fits Fit from data… finds for each data set.
+    description: Where the time a clerk takes with a customer comes from. The fitted ones are the lognormal Fit from data… finds for each data set.
     choices:
       logged_as_is:
         label: The 300 logged times, as they are (empirical)

@@ -28,17 +28,16 @@ Reference: [Data files and tables](https://simulancer.github.io/simulancer/docs/
 $ simulancer fit data/service-times.csv --column minutes
 data/service-times.csv: 300 values, mean 8.183 min, sd 5.009 min, from 2.1 to 32.8 min
 
-  distribution                                KS D       p        mean          sd
-  lognormal(mean: 8.08 min, sd: 4.375 min)   0.096   0.007    8.08 min   4.375 min
-  gamma(3.699, 2.212 min)                    0.129   0.000   8.183 min   4.254 min
-  weibull(1.797, 9.28 min)                   0.141   0.000   8.253 min   4.753 min
-  exponential(8.183 min)                     0.307   0.000   8.183 min   8.183 min
+  distribution                                             KS D       p        mean          sd
+  1.962 min + lognormal(mean: 6.261 min, sd: 5.325 min)   0.054   0.345   8.223 min   5.325 min
+  lognormal(mean: 8.08 min, sd: 4.375 min)                0.096   0.007    8.08 min   4.375 min
+  gamma(3.699, 2.212 min)                                 0.129   0.000   8.183 min   4.254 min
+  weibull(1.797, 9.28 min)                                0.141   0.000   8.253 min   4.753 min
   ...
-best fit: lognormal(mean: 8.08 min, sd: 4.375 min)
-warning: even the best fit is far from the data (p < 0.05): consider `--empirical`, which uses the values as they are
+best fit: 1.962 min + lognormal(mean: 6.261 min, sd: 5.325 min)
 ```
 
-The warning is the point: the 300 times come from two kinds of request, and no single family has that shape. For the 30 stopwatch times the same command finds `lognormal(mean: 8.722 min, sd: 4.156 min)` with D = 0.124 and p = 0.72, and no warning: 30 values are too few to see the problem.
+No plain family comes close: the best, a lognormal, has p = 0.007. A lognormal with a fixed time added does, but a good fit isn't an explanation. The 300 times come from two kinds of request, and no clerk spends 1.962 minutes on something fixed: with one more parameter, the curve bends enough to follow the mix. It's fine for drawing times like these, and says nothing about a week with more of the long requests. For the 30 stopwatch times the same command finds `lognormal(mean: 8.722 min, sd: 4.156 min)` with D = 0.124 and p = 0.72: 30 values are too few to see the problem.
 
 - **The command line reads CSV and plain lists,** not workbooks: for the stopwatch study, save the sheet as CSV, or use the Modeling page.
 - **On the Modeling page,** every time field has **Fit from data…**: pick the file (a workbook too, with its sheet), the column and the unit, and the same ranking appears. **Use** writes the chosen distribution into the model.

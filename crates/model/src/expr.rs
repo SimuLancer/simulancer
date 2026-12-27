@@ -1,6 +1,7 @@
 //! Distribution expressions, like `triangular(1 min, 3 min, 6 min)`.
 //!
-//! Deliberately small: one function call, or a single time (a constant).
+//! Deliberately small: one function call, or a single time (a constant). A
+//! fixed time can be added before the call: `5 min + gamma(2, 1 min)`.
 //! Arguments are positional or named (`mean: 10 min`). Most are times with
 //! units; shape parameters are plain numbers.
 //!
@@ -54,7 +55,7 @@ pub fn parse_time_distribution(
     text: &str,
     defaults: &DefaultUnits,
 ) -> Result<Distribution, String> {
-    parse_distribution(text, defaults, false, &NoDataFiles)
+    parse_time(text, defaults, &NoDataFiles)
 }
 
 /// [`parse_time_distribution`] for a model that can read data files:
@@ -64,7 +65,74 @@ pub fn parse_time_distribution_with(
     defaults: &DefaultUnits,
     data: &dyn DataFiles,
 ) -> Result<Distribution, String> {
-    parse_distribution(text, defaults, false, data)
+    parse_time(text, defaults, data)
+}
+
+/// The two sides of `5 min + gamma(2, 1 min)`: the fixed time, and the
+/// distribution added to it. The `+` is the last one before the parenthesis,
+/// so `1e+2 s` stays whole.
+pub fn split_fixed(text: &str) -> Option<(&str, &str)> {
+    let open = text.find('(')?;
+    let plus = text[..open].rfind('+')?;
+    Some((text[..plus].trim(), text[plus + 1..].trim()))
+}
+
+/// A distribution of times, with or without a fixed time added to it.
+fn parse_time(
+    text: &str,
+    defaults: &DefaultUnits,
+    data: &dyn DataFiles,
+) -> Result<Distribution, String> {
+    let one = |text: &str| parse_distribution(text, defaults, false, data);
+    let explained = |e: String| {
+        if is_calculation(text) {
+            format!(
+                "`{}` isn't a time or a distribution: here it can be one of them, or a fixed time plus a distribution, like `5 min + gamma(2, 1 min)`",
+                text.trim()
+            )
+        } else {
+            e
+        }
+    };
+    let Some((fixed, rest)) = split_fixed(text) else {
+        return one(text).map_err(explained);
+    };
+    let seconds = parse_quantity(fixed, Dimension::Time, defaults)?;
+    check(
+        seconds >= 0.0,
+        "the time added to a distribution can't be negative",
+    )?;
+    if let Some((name, inner)) = rest.split_once('(')
+        && inner.trim_start().starts_with("fit:")
+    {
+        return Err(format!(
+            "a time can't be added to a `{}` fitted to a data file, which already follows the file's shortest times: `simulancer fit` writes out one with a time added when that fits better",
+            name.trim()
+        ));
+    }
+    let drawn = one(rest).map_err(explained)?;
+    Ok(if seconds == 0.0 {
+        drawn
+    } else {
+        Distribution::Shifted {
+            fixed: seconds,
+            drawn: Box::new(drawn),
+        }
+    })
+}
+
+/// Whether a text that couldn't be read does more than add a fixed time to a
+/// distribution: `gamma(2, 1 min) + 5 min`, `5 min + 2 * gamma(2, 1 min)`.
+fn is_calculation(text: &str) -> bool {
+    let operator = |c: char| matches!(c, '+' | '*' | '/');
+    let drawn = split_fixed(text).map_or(text, |(_, drawn)| drawn);
+    match drawn.split_once('(') {
+        None => drawn.contains(operator),
+        Some((name, rest)) => {
+            let after = rest.split_once(')').map_or("", |(_, after)| after);
+            name.contains(operator) || after.contains(operator)
+        }
+    }
 }
 
 /// A distribution of plain numbers, like `uniform(1, 10)` in a formula: the
@@ -672,6 +740,43 @@ mod tests {
     }
 
     #[test]
+    fn a_fixed_time_plus_a_distribution() {
+        let gamma = |shape, scale| Distribution::Gamma { shape, scale };
+        let plus = |fixed, drawn| {
+            Ok(Distribution::Shifted {
+                fixed,
+                drawn: Box::new(drawn),
+            })
+        };
+        assert_eq!(
+            parse("5 min + gamma(2, 1 min)"),
+            plus(300.0, gamma(2.0, 60.0))
+        );
+        assert_eq!(
+            parse("5 min+gamma(2, 1 min)"),
+            plus(300.0, gamma(2.0, 60.0))
+        );
+        assert_eq!(
+            parse("1e+2 s + gamma(2, 1 s)"),
+            plus(100.0, gamma(2.0, 1.0))
+        );
+        assert_eq!(parse("0 min + gamma(2, 1 min)"), Ok(gamma(2.0, 60.0)));
+        assert_eq!(
+            parse("1 min + discrete(1 min, 3 min)").map(|d| d.mean()),
+            Ok(180.0)
+        );
+        // Bare numbers are in the model's default unit, on both sides.
+        let minutes = DefaultUnits {
+            time: Some("min".into()),
+            ..DefaultUnits::default()
+        };
+        assert_eq!(
+            parse_time_distribution("5 + gamma(2, 1)", &minutes),
+            plus(300.0, gamma(2.0, 60.0))
+        );
+    }
+
+    #[test]
     fn mixed_units_are_converted() {
         assert_eq!(
             parse("uniform(30 s, 2 min)"),
@@ -765,6 +870,24 @@ mod tests {
                 "must be a positive percentage",
             ),
             ("discrete(-1 min: 100%)", "can't be negative"),
+            ("-1 min + gamma(2, 1 min)", "can't be negative"),
+            ("5 m + gamma(2, 1 min)", "is a length, but a time"),
+            ("5 min + gamma(0, 1 min)", "`shape` must be positive"),
+            ("5 min + EXPO(5)", "here it's `exponential`"),
+            ("5 min + gamma(fit: data/x.csv)", "already follows"),
+            (
+                "gamma(2, 1 min) + 5 min",
+                "a fixed time plus a distribution",
+            ),
+            (
+                "gamma(2, 1 min) + gamma(2, 1 min)",
+                "a fixed time plus a distribution",
+            ),
+            (
+                "5 min + 2 * gamma(2, 1 min)",
+                "a fixed time plus a distribution",
+            ),
+            ("5 min + repair_time", "a fixed time plus a distribution"),
         ];
         for (text, expected) in cases {
             let err = parse(text).unwrap_err();

@@ -107,7 +107,7 @@ function dataUsers(tree) {
   const add = (file, where) => (users[file] ||= []).push(where.split(".").slice(1).join(": ").replaceAll("_", " "));
   (function walk(value, path) {
     if (typeof value === "string") {
-      const f = parseFileDistribution(value);
+      const f = parseFileDistribution(splitFixed(value)?.drawn ?? value);
       if (f) add(f.file, path);
       const group = value.match(/^discrete\(\s*file:\s*([^,)]+)/);
       if (group && !f) add(group[1].trim(), path);

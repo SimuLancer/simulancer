@@ -39,7 +39,7 @@ The verdicts are for the wait at the desk and the time from ticket to receipt; t
 
 With 300 values, the lognormal fit gives waits 1.55 minutes (13%) shorter than the values as they are. Two reasons, both visible in `simulancer fit`'s line: the fitted mean is 8.08 minutes, not 8.18, and the fitted standard deviation is 4.38 minutes, not 5.01. A lognormal fitted by maximum likelihood follows the bulk of the data, and these data have a second hump of long requests that it can't follow. Fewer long services mean shorter queues.
 
-Both still come out *consistent* against six noisy weeks: the real weekly waits range from 9.6 to 13.4 minutes, so six of them can't separate 9.9 from 11.5. The fit's warning (p = 0.007) said it first. Here the empirical distribution is the better choice: 300 values, a shape no family follows, and a quantity (the wait) that depends on the tail.
+Both still come out *consistent* against six noisy weeks: the real weekly waits range from 9.6 to 13.4 minutes, so six of them can't separate 9.9 from 11.5. The fit's p of 0.007 said it first. The closest fit, `1.962 min + lognormal(mean: 6.261 min, sd: 5.325 min)`, gives a wait of 12.09 ± 1.25 minutes, the same as the data's within the intervals. The empirical distribution is still the simpler choice here: 300 values, a shape no plain family follows, and nothing to explain about a fixed time that isn't there.
 
 ## How much the sample size adds
 

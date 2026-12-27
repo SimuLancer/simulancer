@@ -5,7 +5,7 @@ use simulancer_engine::SimTime;
 use simulancer_engine::spec::{Count, Distribution, Expr, LookupKey, PerType, Timing};
 
 use crate::data::{FileArgs, frequencies, read_column};
-use crate::expr::{constant, parse_time_distribution_with};
+use crate::expr::{constant, parse_time_distribution_with, split_fixed};
 use crate::formula::{self, Kind as FormulaKind, Names};
 use crate::raw::{self, RawModel, Scalar};
 use crate::units::{Dimension, convert_number};
@@ -85,7 +85,8 @@ impl Builder<'_> {
     fn with_variables(&self, text: &str) -> Result<String, String> {
         // Lists (`empirical`, `discrete`) name files and columns: left as written.
         let lists = ["empirical", "discrete"];
-        let name = text.trim().split('(').next().unwrap_or("").trim();
+        let drawn = split_fixed(text).map_or(text, |(_, drawn)| drawn);
+        let name = drawn.trim().split('(').next().unwrap_or("").trim();
         if self.constants.is_empty() || lists.contains(&name) {
             return Ok(text.to_string());
         }
@@ -291,6 +292,15 @@ impl Builder<'_> {
         }
         // A formula that happens to be a distribution stays one.
         if let Ok(d) = parse_time_distribution_with(t, &self.defaults, self.data) {
+            return Some(Timing::Draw(d));
+        }
+        // So does a fixed time plus a distribution that reads variables,
+        // which formulas don't put inside one: `5 min + exponential(gap min)`.
+        if split_fixed(t).is_some()
+            && let Ok(d) = self
+                .with_variables(t)
+                .and_then(|t| parse_time_distribution_with(&t, &self.defaults, self.data))
+        {
             return Some(Timing::Draw(d));
         }
         match formula::parse(t, names) {

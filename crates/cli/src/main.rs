@@ -1635,7 +1635,7 @@ fn formula(spec: &Spec, f: &Expr) -> String {
         .into(),
         Expr::Draw { distribution, time } => {
             let value = |v: f64| if *time { duration(v) } else { v.to_string() };
-            dist_body(distribution, value)
+            dist_body(distribution, &value)
         }
         Expr::IsType(e) => format!("type == {}", spec.entities[*e]),
         Expr::Lookup { name, .. } => name.to_string(),
@@ -1687,12 +1687,11 @@ fn dist(d: &Distribution) -> String {
     if let Distribution::Constant(v) = *d {
         return duration(v);
     }
-    format!("{}, mean {}", dist_body(d, duration), duration(d.mean()))
+    format!("{}, mean {}", dist_body(d, &duration), duration(d.mean()))
 }
 
 /// A distribution with its parameters written by `value` (shapes are plain numbers).
-fn dist_body(d: &Distribution, value: impl Fn(f64) -> String) -> String {
-    let duration = value;
+fn dist_body(d: &Distribution, duration: &dyn Fn(f64) -> String) -> String {
     match *d {
         Distribution::Constant(v) => duration(v),
         Distribution::Exponential { mean } => format!("exponential({})", duration(mean)),
@@ -1745,7 +1744,10 @@ fn dist_body(d: &Distribution, value: impl Fn(f64) -> String) -> String {
         Distribution::Discrete {
             ref values,
             ref cumulative,
-        } => discrete_text(values, cumulative, &duration),
+        } => discrete_text(values, cumulative, duration),
+        Distribution::Shifted { fixed, ref drawn } => {
+            format!("{} + {}", duration(fixed), dist_body(drawn, duration))
+        }
     }
 }
 

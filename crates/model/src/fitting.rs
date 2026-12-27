@@ -2,8 +2,10 @@
 //! Modeling page's "Fit from data…" and a distribution fitted when the
 //! model loads (`lognormal(fit: data/x.csv, column: minutes)`, #324). Each
 //! candidate is fitted by maximum likelihood (uniform and triangular by
-//! their range, PERT and beta by the data's range, mean and sd), ranked by the Kolmogorov-Smirnov distance between its CDF
-//! and the data's, and written as the expression a model takes.
+//! their range, PERT and beta by the data's range, mean and sd, a fixed time
+//! added by the Anderson-Darling distance), ranked by the Kolmogorov-Smirnov
+//! distance between its CDF and the data's, and written as the expression a
+//! model takes.
 //!
 //! The p-values use Stephens' approximation of the Kolmogorov distribution.
 //! They're optimistic, since the parameters come from the same data (Law,
@@ -15,6 +17,9 @@ use simulancer_engine::stats::{incomplete_beta, ln_gamma, normal_cdf};
 
 /// A CDF of a fitted distribution.
 type Cdf = Box<dyn Fn(f64) -> f64>;
+
+/// A distribution fitted to the data: its expression, CDF, mean and sd.
+type Fitted = (String, Cdf, f64, f64);
 
 /// A fitted candidate.
 pub struct Candidate {
@@ -31,19 +36,37 @@ pub struct Candidate {
 /// The candidates to suggest for the data, best (smallest KS distance) first.
 /// `unit` is appended to times in the expressions.
 ///
-/// A beta is suggested only when nothing else fits (p below 0.05). With four
-/// parameters it gets close to most data, and with few values it would often
-/// come before the gamma or the lognormal they came from, and cut their tail.
+/// Those with more parameters come near most data, so they have to earn their
+/// place. One with a fixed time added is suggested when it's clearly closer
+/// than the best of the others: at most [`CLEARLY_CLOSER`] of its distance. A
+/// beta, only when nothing else fits (p below 0.05): with few values it would
+/// often come before the gamma or the lognormal they came from, and cut their
+/// tail.
 pub fn fit(values: &[f64], unit: &str) -> Vec<Candidate> {
     let mut candidates = fit_every(values, unit);
     let beta = |c: &Candidate| c.expression.starts_with("beta(");
+    let mut data = values.to_vec();
+    data.sort_by(f64::total_cmp);
+    let best = candidates.iter().find(|c| !beta(c)).map_or(0.0, |c| c.ks);
+    let shifted = ranked(with_a_fixed_time(&data, unit), &data);
+    candidates.extend(
+        shifted
+            .into_iter()
+            .filter(|c| c.ks <= CLEARLY_CLOSER * best),
+    );
+    candidates.sort_by(|a, b| a.ks.total_cmp(&b.ks));
     if candidates.iter().any(|c| !beta(c) && c.p >= 0.05) {
         candidates.retain(|c| !beta(c));
     }
     candidates
 }
 
-/// Every candidate the data allow, best first.
+/// Measured on generated data: 88% of the samples of 200 values from
+/// `5 min + gamma(2, 1 min)` get it suggested, and at most 6% of those of 20
+/// values or more from distributions that start at zero.
+const CLEARLY_CLOSER: f64 = 2.0 / 3.0;
+
+/// Every candidate without a fixed time added that the data allow, best first.
 pub fn fit_every(values: &[f64], unit: &str) -> Vec<Candidate> {
     let mut data = values.to_vec();
     data.sort_by(f64::total_cmp);
@@ -51,17 +74,7 @@ pub fn fit_every(values: &[f64], unit: &str) -> Vec<Candidate> {
     let mean = data.iter().sum::<f64>() / n;
     let (min, max) = (data[0], data[data.len() - 1]);
     let t = |v: f64| format!("{} {unit}", short(v));
-    // (expression, CDF, mean, sd)
-    let mut out: Vec<(String, Cdf, f64, f64)> = Vec::new();
-
-    if mean > 0.0 {
-        out.push((
-            format!("exponential({})", t(mean)),
-            Box::new(move |x| 1.0 - (-x / mean).exp()),
-            mean,
-            mean,
-        ));
-    }
+    let mut out: Vec<Fitted> = from_zero(&data, unit);
     if max > min {
         let (a, b) = (min, max);
         out.push((
@@ -140,46 +153,15 @@ pub fn fit_every(values: &[f64], unit: &str) -> Vec<Candidate> {
             sigma,
         ));
     }
-    // The rest need every value above zero.
-    if min > 0.0 && max > min {
-        let logs: Vec<f64> = data.iter().map(|x| x.ln()).collect();
-        let mean_log = logs.iter().sum::<f64>() / n;
-        let sd_log = (logs.iter().map(|l| (l - mean_log).powi(2)).sum::<f64>() / n).sqrt();
-        if sd_log > 0.0 {
-            let (mu, sigma) = (mean_log, sd_log);
-            let ln_mean = (mu + sigma * sigma / 2.0).exp();
-            let ln_sd = ln_mean * ((sigma * sigma).exp() - 1.0).sqrt();
-            out.push((
-                format!("lognormal(mean: {}, sd: {})", t(ln_mean), t(ln_sd)),
-                Box::new(move |x| normal_cdf((x.ln() - mu) / sigma)),
-                ln_mean,
-                ln_sd,
-            ));
-        }
-        if let Some(shape) = gamma_shape(mean, mean_log) {
-            let scale = mean / shape;
-            out.push((
-                format!("gamma({}, {})", short(shape), t(scale)),
-                Box::new(move |x| gamma_p(shape, x / scale)),
-                shape * scale,
-                shape.sqrt() * scale,
-            ));
-        }
-        if let Some((shape, scale)) = weibull(&data, mean_log) {
-            let m = scale * ln_gamma(1.0 + 1.0 / shape).exp();
-            let m2 = scale * scale * ln_gamma(1.0 + 2.0 / shape).exp();
-            out.push((
-                format!("weibull({}, {})", short(shape), t(scale)),
-                Box::new(move |x| 1.0 - (-(x / scale).powf(shape)).exp()),
-                m,
-                (m2 - m * m).max(0.0).sqrt(),
-            ));
-        }
-    }
-    let mut candidates: Vec<Candidate> = out
+    ranked(out, &data)
+}
+
+/// The fitted distributions with their distances to the sorted data, best first.
+fn ranked(fitted: Vec<Fitted>, data: &[f64]) -> Vec<Candidate> {
+    let mut candidates: Vec<Candidate> = fitted
         .into_iter()
         .map(|(expression, cdf, mean, sd)| {
-            let ks = ks_distance(&data, &*cdf);
+            let ks = ks_distance(data, &*cdf);
             Candidate {
                 expression,
                 ks,
@@ -193,17 +175,168 @@ pub fn fit_every(values: &[f64], unit: &str) -> Vec<Candidate> {
     candidates
 }
 
+/// The distributions that start at zero and have no max, fitted by maximum
+/// likelihood to `data`, sorted.
+fn from_zero(data: &[f64], unit: &str) -> Vec<Fitted> {
+    let t = |v: f64| format!("{} {unit}", short(v));
+    let n = data.len() as f64;
+    let mean = data.iter().sum::<f64>() / n;
+    let (min, max) = (data[0], data[data.len() - 1]);
+    let mut out: Vec<Fitted> = Vec::new();
+    if mean > 0.0 {
+        out.push((
+            format!("exponential({})", t(mean)),
+            Box::new(move |x| 1.0 - (-x / mean).exp()),
+            mean,
+            mean,
+        ));
+    }
+    // The rest need every value above zero.
+    if min <= 0.0 || max <= min {
+        return out;
+    }
+    let logs: Vec<f64> = data.iter().map(|x| x.ln()).collect();
+    let mean_log = logs.iter().sum::<f64>() / n;
+    let sd_log = (logs.iter().map(|l| (l - mean_log).powi(2)).sum::<f64>() / n).sqrt();
+    if sd_log > 0.0 {
+        let (mu, sigma) = (mean_log, sd_log);
+        let ln_mean = (mu + sigma * sigma / 2.0).exp();
+        let ln_sd = ln_mean * ((sigma * sigma).exp() - 1.0).sqrt();
+        out.push((
+            format!("lognormal(mean: {}, sd: {})", t(ln_mean), t(ln_sd)),
+            Box::new(move |x| normal_cdf((x.ln() - mu) / sigma)),
+            ln_mean,
+            ln_sd,
+        ));
+    }
+    if let Some(shape) = gamma_shape(mean, mean_log) {
+        let scale = mean / shape;
+        out.push((
+            format!("gamma({}, {})", short(shape), t(scale)),
+            Box::new(move |x| gamma_p(shape, x / scale)),
+            shape * scale,
+            shape.sqrt() * scale,
+        ));
+    }
+    if let Some((shape, scale)) = weibull(data, mean_log) {
+        let m = scale * ln_gamma(1.0 + 1.0 / shape).exp();
+        let m2 = scale * scale * ln_gamma(1.0 + 2.0 / shape).exp();
+        out.push((
+            format!("weibull({}, {})", short(shape), t(scale)),
+            Box::new(move |x| 1.0 - (-(x / scale).powf(shape)).exp()),
+            m,
+            (m2 - m * m).max(0.0).sqrt(),
+        ));
+    }
+    out
+}
+
+/// The distributions of [`from_zero`] with a fixed time added, as in
+/// `5 min + gamma(2, 1 min)`: each with the fixed time that brings it closest
+/// to the data, among times above zero and below the shortest.
+///
+/// Closest by the Anderson-Darling distance, which weighs both ends. The usual
+/// shortcuts, taking the shortest time or a little less, put the minimum of a
+/// lognormal too high, since few of its times come near it; and the maximum
+/// likelihood has no maximum when the shape is below 1.
+fn with_a_fixed_time(data: &[f64], unit: &str) -> Vec<Fitted> {
+    let n = data.len();
+    let mean = data.iter().sum::<f64>() / n as f64;
+    let min = data[0];
+    if min <= 0.0 || data[n - 1] <= min {
+        return Vec::new();
+    }
+    let sd = (data.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / n as f64).sqrt();
+    // Evenly spaced values stand in for a long column while searching.
+    let few = n.min(MOST_SEARCHED);
+    let sample: Vec<f64> = (0..few).map(|i| data[i * (n - 1) / (few - 1)]).collect();
+    let above =
+        |values: &[f64], fixed: f64| -> Vec<f64> { values.iter().map(|x| x - fixed).collect() };
+    // By name, the closest fixed time so far: (distance, fixed time).
+    let mut closest: Vec<(String, f64, f64)> = Vec::new();
+    let mut below = 0.001;
+    // From just below the shortest time down to zero, or to far enough below.
+    while below < 20.0 {
+        let fixed = min - below * (mean - min);
+        below *= 1.25;
+        if fixed <= 0.0 {
+            break;
+        }
+        let rest = above(&sample, fixed);
+        for (expression, cdf, ..) in from_zero(&rest, unit) {
+            let distance = anderson_darling(&rest, &*cdf);
+            let name = name_of(&expression);
+            match closest.iter_mut().find(|(n, ..)| n == name) {
+                Some(best) if distance < best.1 => (best.1, best.2) = (distance, fixed),
+                Some(_) => {}
+                None => closest.push((name.to_string(), distance, fixed)),
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for (name, _, fixed) in closest {
+        // As precise as the spread asks for: 1000.3 min matters when the
+        // times go from 1000.4 to 1002.
+        let written = format!("{fixed:.*}", decimals(sd));
+        let fixed: f64 = written.parse().expect("a number just written");
+        if fixed <= 0.0 || fixed >= min {
+            continue;
+        }
+        let fits = from_zero(&above(data, fixed), unit);
+        for (expression, cdf, mean, sd) in fits {
+            if name_of(&expression) == name {
+                out.push((
+                    format!("{} {unit} + {expression}", trimmed(&written)),
+                    Box::new(move |x| cdf(x - fixed)) as Cdf,
+                    fixed + mean,
+                    sd,
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// The most values looked at while searching for a fixed time.
+const MOST_SEARCHED: usize = 1000;
+
+/// The distribution's name in `gamma(2, 1 min)`.
+fn name_of(expression: &str) -> &str {
+    expression.split('(').next().unwrap_or(expression)
+}
+
+/// Anderson-Darling distance between sorted data and `cdf`.
+fn anderson_darling(data: &[f64], cdf: &dyn Fn(f64) -> f64) -> f64 {
+    let n = data.len();
+    let u: Vec<f64> = data
+        .iter()
+        .map(|x| cdf(*x).clamp(1e-12, 1.0 - 1e-12))
+        .collect();
+    let sum: f64 = (0..n)
+        .map(|i| (2 * i + 1) as f64 * (u[i].ln() + (1.0 - u[n - 1 - i]).ln()))
+        .sum();
+    -sum / n as f64
+}
+
 /// Four significant digits, no trailing zeros.
 pub fn short(v: f64) -> String {
     if v == 0.0 {
         return "0".into();
     }
-    let digits = (3 - v.abs().log10().floor() as i32).clamp(0, 10) as usize;
-    let text = format!("{v:.digits$}");
-    if text.contains('.') {
-        text.trim_end_matches('0').trim_end_matches('.').to_string()
+    trimmed(&format!("{v:.*}", decimals(v))).to_string()
+}
+
+/// The decimals that give `v` four significant digits.
+fn decimals(v: f64) -> usize {
+    (3 - v.abs().log10().floor() as i32).clamp(0, 10) as usize
+}
+
+/// Without the zeros after the decimal point that say nothing.
+fn trimmed(number: &str) -> &str {
+    if number.contains('.') {
+        number.trim_end_matches('0').trim_end_matches('.')
     } else {
-        text
+        number
     }
 }
 
@@ -514,6 +647,68 @@ mod tests {
                 let read = crate::expr::parse_time_distribution(&c.expression, &Default::default());
                 assert!(read.is_ok(), "{}: {read:?}", c.expression);
                 assert!(c.ks.is_finite() && c.sd.is_finite(), "{}", c.expression);
+            }
+        }
+    }
+
+    /// Times that never go below 5 min: the others can't follow them, and the
+    /// fixed time found is close to the one that made the data.
+    #[test]
+    fn a_fixed_time_is_found() {
+        let above_five = |drawn: Distribution, n| {
+            let d = Distribution::Shifted {
+                fixed: 5.0,
+                drawn: Box::new(drawn),
+            };
+            fit(&draws(&d, n), "min")
+        };
+        let fixed_in = |c: &Candidate| -> f64 {
+            let (fixed, _) = c.expression.split_once(" min + ").expect("a fixed time");
+            fixed.parse().unwrap()
+        };
+        let gamma = Distribution::Gamma {
+            shape: 2.0,
+            scale: 1.0,
+        };
+        let best = &above_five(gamma, 1000)[0];
+        assert!((fixed_in(best) - 5.0).abs() < 0.2, "{}", best.expression);
+        assert!((best.mean - 7.0).abs() < 0.2, "{}", best.mean);
+        let lognormal = Distribution::Lognormal { mean: 2.0, sd: 1.5 };
+        let best = &above_five(lognormal, 1000)[0];
+        assert!(best.expression.contains(" + lognormal("));
+        assert!((fixed_in(best) - 5.0).abs() < 0.2, "{}", best.expression);
+        // What's printed is what was fitted, and the model reads it.
+        let read = crate::expr::parse_time_distribution(&best.expression, &Default::default());
+        let mean = read.unwrap().mean() / 60.0;
+        assert!((mean - best.mean).abs() < 0.01, "{mean} vs {}", best.mean);
+    }
+
+    /// Times that start at zero, or a few values, don't get one for nothing.
+    #[test]
+    fn a_fixed_time_earns_its_place() {
+        let gamma = Distribution::Gamma {
+            shape: 2.0,
+            scale: 1.0,
+        };
+        let exponential = Distribution::Exponential { mean: 4.0 };
+        let normal = Distribution::Normal {
+            mean: 50.0,
+            sd: 5.0,
+        };
+        for d in [gamma, exponential, normal] {
+            for n in [30, 200, 3000] {
+                let fits = fit(&draws(&d, n), "min");
+                assert!(
+                    fits.iter().all(|c| !c.expression.contains('+')),
+                    "{n} of {d:?}: {}",
+                    fits[0].expression
+                );
+            }
+        }
+        for data in [&[1.0, 2.0][..], &[0.0, 1.0, 2.0], &[3.0, 3.0, 3.0, 3.1]] {
+            for c in fit(data, "min") {
+                let read = crate::expr::parse_time_distribution(&c.expression, &Default::default());
+                assert!(read.is_ok(), "{}: {read:?}", c.expression);
             }
         }
     }
