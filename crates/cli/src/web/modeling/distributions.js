@@ -7,6 +7,8 @@ const DISTRIBUTIONS = {
   exponential: { label: "Exponential", params: [["mean", "Mean", "1 min"]] },
   uniform: { label: "Uniform", params: [["min", "Min", "1 min"], ["max", "Max", "2 min"]] },
   triangular: { label: "Triangular", params: [["min", "Min", "1 min"], ["mode", "Most likely", "1.5 min"], ["max", "Max", "2 min"]] },
+  pert: { label: "PERT (closer to the most likely)", params: [["min", "Min", "1 min"], ["mode", "Most likely", "1.5 min"], ["max", "Max", "2 min"]] },
+  beta: { label: "Beta (any shape between two limits)", params: [["alpha", "Alpha", "2"], ["beta", "Beta", "5"], ["min", "Min", "1 min"], ["max", "Max", "2 min"]], named: true },
   normal: { label: "Normal (never below zero)", params: [["mean", "Mean", "1 min"], ["sd", "Std. deviation", "10 s"]], named: true },
   lognormal: { label: "Lognormal", params: [["mean", "Mean", "1 min"], ["sd", "Std. deviation", "20 s"]], named: true },
   weibull: { label: "Weibull", params: [["shape", "Shape (a number)", "1.5"], ["scale", "Scale", "1 h"]], named: true },
@@ -17,6 +19,20 @@ const DISTRIBUTIONS = {
   // A column of one of the project's data files (the Data tab).
   file: { label: "From a data file", params: [], file: true },
 };
+
+/** Parameters that are plain numbers, not times. */
+const SHAPES = ["shape", "alpha", "beta"];
+
+/** What the parameters of a distribution become in another: the ones it also has stay, its
+ *  other times take the old ones in order, and what's left gets an example. A shape or a
+ *  standard deviation stands for nothing else. */
+function carriedValues(params, values, next) {
+  const old = Object.fromEntries(params.map(([name], i) => [name, values[i]]).filter(([name]) => !SHAPES.includes(name)));
+  const kept = new Set(next.map(([name]) => name).filter(name => old[name]));
+  const alone = name => name === "sd" || SHAPES.includes(name);
+  const left = Object.keys(old).filter(name => !kept.has(name) && !alone(name)).map(name => old[name]);
+  return next.map(([name, , example]) => (kept.has(name) ? old[name] : alone(name) ? null : left.shift()) || example);
+}
 
 /** "triangular(1 min, 1.5 min, 2 min)" -> { kind, values }, or null. */
 function parseDistribution(text) {
@@ -105,10 +121,8 @@ function distField(label, path) {
       }
       if (e.target.value === "file") return setChange(path, formatFileDistribution(newFileArgs("empirical")));
       const next = DISTRIBUTIONS[e.target.value];
-      // Keep what carries over (by position), fill the rest with examples.
       const carry = !next.list && !d.list && parsed.kind !== "named";
-      const values = next.params.map(([, , example], i) => carry && parsed.values[i] && !(next.params[i][0] === "shape") ? parsed.values[i] : example);
-      setChange(path, formatDistribution(e.target.value, values));
+      setChange(path, formatDistribution(e.target.value, carriedValues(carry ? d.params : [], parsed.values, next.params)));
     },
   }, options.map(([k, text]) => el("option", { value: k, selected: k === parsed.kind }, text)));
   const namedPicker = () => el("label", { class: "param" }, "Distribution",

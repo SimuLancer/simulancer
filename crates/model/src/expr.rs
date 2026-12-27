@@ -34,6 +34,16 @@ const SIGNATURES: &[(&str, &[(&str, Kind)])] = &[
         "triangular",
         &[("min", Time), ("mode", Time), ("max", Time)],
     ),
+    ("pert", &[("min", Time), ("mode", Time), ("max", Time)]),
+    (
+        "beta",
+        &[
+            ("alpha", Number),
+            ("beta", Number),
+            ("min", Time),
+            ("max", Time),
+        ],
+    ),
     ("normal", &[("mean", Time), ("sd", Time)]),
     ("lognormal", &[("mean", Time), ("sd", Time)]),
     ("weibull", &[("shape", Number), ("scale", Time)]),
@@ -263,13 +273,13 @@ fn fitted(
     let values = read_column(data, &args.file, args.column.as_deref())?;
     let unit = args.unit.as_deref().unwrap_or("");
     let prefix = format!("{name}(");
-    let Some(candidate) = crate::fitting::fit(&values, unit)
+    let Some(candidate) = crate::fitting::fit_every(&values, unit)
         .into_iter()
         .find(|c| c.expression.starts_with(&prefix))
     else {
         let why = match name {
             "exponential" => "it needs a mean above zero",
-            "uniform" | "triangular" => "it needs two different values",
+            "uniform" | "triangular" | "pert" | "beta" => "it needs two different values",
             "normal" => {
                 "it needs a mean at least three times the standard deviation (closer to zero the data are skewed: try lognormal or gamma)"
             }
@@ -277,7 +287,7 @@ fn fitted(
                 "it needs every value above zero, and two different ones"
             }
             _ => {
-                "only exponential, uniform, triangular, normal, lognormal, gamma and weibull can be fitted"
+                "only exponential, uniform, triangular, pert, beta, normal, lognormal, gamma and weibull can be fitted"
             }
         };
         return Err(format!(
@@ -357,7 +367,15 @@ fn other_name(name: &str) -> Option<String> {
             "`empirical(1 min, 2 min, 4 min)`, or `empirical(file: data/times.csv)`: observed values",
         ),
         "cons" | "constant" | "fixed" => ("constant", "a plain time such as `5 min`"),
-        "beta" | "pois" | "poisson" | "johnson" | "john" => {
+        "pert" | "betapert" => (
+            "pert",
+            "`pert(40 s, 50 s, 70 s)`: min, mode and max, with units",
+        ),
+        "beta" => (
+            "beta",
+            "`beta(alpha: 2, beta: 5, min: 1 min, max: 6 min)`; Arena's BETA lists beta first and goes from 0 to 1, so there this one is `1 + 5 * BETA(5, 2)`",
+        ),
+        "pois" | "poisson" | "johnson" | "john" => {
             return Some(if key.starts_with("pois") {
                 "there's no Poisson here: Poisson arrivals are `exponential` times between them, and counts can be `discrete`".to_string()
             } else {
@@ -509,6 +527,30 @@ fn build(name: &str, v: &[f64]) -> Result<Distribution, String> {
                 max: v[2],
             }
         }
+        "pert" => {
+            check(v[0] >= 0.0, "pert `min` can't be negative")?;
+            check(
+                v[0] <= v[1] && v[1] <= v[2] && v[0] < v[2],
+                "pert needs `min` <= `mode` <= `max`, with `min` < `max`",
+            )?;
+            Distribution::Pert {
+                min: v[0],
+                mode: v[1],
+                max: v[2],
+            }
+        }
+        "beta" => {
+            check(v[0] > 0.0, "beta `alpha` must be positive")?;
+            check(v[1] > 0.0, "beta `beta` must be positive")?;
+            check(v[2] >= 0.0, "beta `min` can't be negative")?;
+            check(v[2] < v[3], "beta needs `min` < `max`")?;
+            Distribution::Beta {
+                alpha: v[0],
+                beta: v[1],
+                min: v[2],
+                max: v[3],
+            }
+        }
         "normal" => {
             check(v[0] > 0.0, "normal `mean` must be positive")?;
             check(v[1] > 0.0, "normal `sd` must be positive")?;
@@ -573,6 +615,14 @@ mod tests {
             })
         );
         assert_eq!(
+            parse("pert(1 min, 3 min, 6 min)"),
+            Ok(Distribution::Pert {
+                min: 60.0,
+                mode: 180.0,
+                max: 360.0
+            })
+        );
+        assert_eq!(
             parse("exponential(2 min)"),
             Ok(Distribution::Exponential { mean: 120.0 })
         );
@@ -598,6 +648,15 @@ mod tests {
                 scale: 7200.0
             })
         );
+        let beta = Distribution::Beta {
+            alpha: 2.0,
+            beta: 5.0,
+            min: 60.0,
+            max: 360.0,
+        };
+        assert_eq!(parse("beta(2, 5, 1 min, 6 min)"), Ok(beta.clone()));
+        let named = "beta(min: 1 min, max: 6 min, alpha: 2, beta: 5)";
+        assert_eq!(parse(named), Ok(beta));
         assert_eq!(
             parse("gamma(scale: 30 s, shape: 2)"),
             Ok(Distribution::Gamma {
@@ -662,10 +721,21 @@ mod tests {
             ("Random.Triangular(1, 2, 3)", "here it's `triangular`"),
             ("ERLA(30, 2)", "`gamma(shape: 2, scale: 30 s)`"),
             ("POIS(3)", "there's no Poisson here"),
-            ("BETA(1, 2)", "no `beta` distribution yet"),
+            ("BETA(5, 2)", "`1 + 5 * BETA(5, 2)`"),
+            ("Random.Pert(1, 2, 3)", "here it's `pert`"),
+            ("JOHN(1, 2)", "no `john` distribution yet"),
+            ("pert(1 min, 9 min, 6 min)", "`min` <= `mode` <= `max`"),
+            ("pert(1 min, 1 min, 1 min)", "`min` < `max`"),
+            ("beta(2, 5)", "missing `min`"),
+            ("beta(0, 5, 1 min, 2 min)", "`alpha` must be positive"),
+            (
+                "beta(2, 5 min, 1 min, 2 min)",
+                "plain number without a unit",
+            ),
+            ("beta(2, 5, 2 min, 1 min)", "`min` < `max`"),
             (
                 "bogus(1 min)",
-                "expected one of: constant, exponential, uniform, triangular, normal",
+                "expected one of: constant, exponential, uniform, triangular, pert, beta, normal",
             ),
             ("uniform(1 min)", "missing `max`"),
             ("uniform(1 min, 2 min, 3 min)", "takes 2 argument(s)"),

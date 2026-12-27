@@ -1705,6 +1705,22 @@ fn dist_body(d: &Distribution, value: impl Fn(f64) -> String) -> String {
             duration(mode),
             duration(max)
         ),
+        Distribution::Pert { min, mode, max } => format!(
+            "pert({}, {}, {})",
+            duration(min),
+            duration(mode),
+            duration(max)
+        ),
+        Distribution::Beta {
+            alpha,
+            beta,
+            min,
+            max,
+        } => format!(
+            "beta(alpha {alpha}, beta {beta}, from {} to {})",
+            duration(min),
+            duration(max)
+        ),
         Distribution::Normal { mean, sd } => {
             // Where the cut at zero moves the mean, say so: the mean printed
             // after it is the actual one.

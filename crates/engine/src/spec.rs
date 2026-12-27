@@ -1622,6 +1622,21 @@ pub enum Distribution {
         mode: f64,
         max: f64,
     },
+    /// A beta over the same three numbers as a triangular, with less weight at
+    /// the ends: see [`pert_shapes`].
+    Pert {
+        min: f64,
+        mode: f64,
+        max: f64,
+    },
+    /// `alpha` and `beta` are plain numbers: with both above 1 it has one
+    /// peak, at 1 it's uniform, below 1 the ends are the likeliest.
+    Beta {
+        alpha: f64,
+        beta: f64,
+        min: f64,
+        max: f64,
+    },
     /// A normal with this mean and standard deviation, truncated at zero: a
     /// negative draw is drawn again, so the actual mean is a little above
     /// `mean` (see [`Distribution::mean`]). `mean` is positive.
@@ -1660,6 +1675,13 @@ pub enum Distribution {
     },
 }
 
+/// The beta's shapes for a PERT: the mode weighs four times as much as each
+/// end, which makes the mean (min + 4 mode + max) / 6.
+pub fn pert_shapes(min: f64, mode: f64, max: f64) -> (f64, f64) {
+    let peak = (mode - min) / (max - min);
+    (1.0 + 4.0 * peak, 1.0 + 4.0 * (1.0 - peak))
+}
+
 impl Distribution {
     pub fn mean(&self) -> f64 {
         match *self {
@@ -1667,6 +1689,13 @@ impl Distribution {
             Distribution::Exponential { mean } => mean,
             Distribution::Uniform { min, max } => (min + max) / 2.0,
             Distribution::Triangular { min, mode, max } => (min + mode + max) / 3.0,
+            Distribution::Pert { min, mode, max } => (min + 4.0 * mode + max) / 6.0,
+            Distribution::Beta {
+                alpha,
+                beta,
+                min,
+                max,
+            } => min + (max - min) * (alpha / (alpha + beta)),
             Distribution::Normal { mean, sd } => {
                 // Truncated at zero: μ + σ φ(α) / (1 − Φ(α)), with α = −μ/σ.
                 let alpha = -mean / sd;

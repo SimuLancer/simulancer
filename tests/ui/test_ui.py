@@ -320,6 +320,17 @@ click_obj("packer")
 b.wait("return document.querySelector('.panel h3')?.textContent === 'packer'")
 set_value("f-servers-packer-process_time-kind", "exponential")
 b.wait("return document.getElementById('f-servers-packer-process_time')?.textContent === 'exponential(40 s)'")
+# Another distribution keeps the numbers that mean the same in it.
+steps = [("triangular", "triangular(40 s, 1.5 min, 2 min)"), ("pert", "pert(40 s, 1.5 min, 2 min)"),
+         ("beta", "beta(alpha: 2, beta: 5, min: 40 s, max: 2 min)"), ("uniform", "uniform(40 s, 2 min)"), ("exponential", "exponential(40 s)")]
+for kind, text in steps:
+    set_value("f-servers-packer-process_time-kind", kind)
+    b.wait(f"return document.getElementById('f-servers-packer-process_time')?.textContent === {text!r}")
+    if kind == "beta":
+        check(b.js("return document.getElementById('f-servers-packer-process_time-beta').value") == "5", "a beta's shapes are asked for")
+        time.sleep(0.8)
+        check(b.js("return document.querySelector('#properties .field.dist .message')") is None, "the model takes it")
+        b.screenshot(f"{out}/2a-beta.png")
 # Fit from data: the button opens the system's file dialog, which a test can't
 # drive, so hand the dialog a file's contents directly.
 check(b.js("return document.getElementById('f-servers-packer-process_time-fit') !== null"), "the picker offers a fit")

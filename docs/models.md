@@ -58,6 +58,8 @@ Times can be random. Write a distribution with its parameters in time units:
 | Exponential | `"exponential(1 min)"` | mean |
 | Uniform | `"uniform(30 s, 50 s)"` | min, max |
 | Triangular | `"triangular(1 min, 1.4 min, 2.1 min)"` | min, most likely, max |
+| PERT | `"pert(1 min, 1.4 min, 2.1 min)"` | min, most likely, max; the mean is closer to the most likely than a triangular's |
+| Beta | `"beta(alpha: 2, beta: 5, min: 1 min, max: 6 min)"` | two shapes (plain numbers), min, max |
 | Normal | `"normal(mean: 50 s, sd: 5 s)"` | mean and standard deviation; never below zero (a negative draw is drawn again) |
 | Lognormal | `"lognormal(mean: 10 min, sd: 4 min)"` | mean and standard deviation of the times themselves |
 | Weibull | `"weibull(shape: 1.5, scale: 1 h)"` | shape (a plain number), scale |

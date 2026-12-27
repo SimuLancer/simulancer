@@ -200,7 +200,7 @@ function fitDialog(label, path, name, contents) {
 
 /** `empirical(file: data/x.csv, column: minutes, unit: min)` -> { draw, file, column, unit }, or null. */
 /** Distributions the model can fit to a data file when it loads (#324). */
-const FITTABLE = ["exponential", "uniform", "triangular", "normal", "lognormal", "gamma", "weibull"];
+const FITTABLE = ["exponential", "uniform", "triangular", "pert", "beta", "normal", "lognormal", "gamma", "weibull"];
 
 function parseFileDistribution(text) {
   const m = String(text).trim().match(/^([a-z]+)\(\s*((?:file|fit):.*)\)$/);

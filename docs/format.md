@@ -55,6 +55,8 @@ argument     = value | parameter, ":", value ;     (* positional, then named *)
 | `exponential` | `mean` (time) |
 | `uniform` | `min`, `max` (times; `min` < `max`) |
 | `triangular` | `min`, `mode`, `max` (times; `min` ≤ `mode` ≤ `max`, `min` < `max`) |
+| `pert` | `min`, `mode`, `max` (times, as for `triangular`); mean = (min + 4 × mode + max) / 6 |
+| `beta` | `alpha`, `beta` (numbers), `min`, `max` (times; `min` < `max`); mean = min + (max − min) × alpha / (alpha + beta) |
 | `normal` | `mean`, `sd` (times); cut at zero: a negative draw is drawn again |
 | `lognormal` | `mean`, `sd` (times: of the distribution itself) |
 | `weibull` | `shape` (number), `scale` (time) |

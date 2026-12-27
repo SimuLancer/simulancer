@@ -2,7 +2,7 @@
 //! Modeling page's "Fit from data…" and a distribution fitted when the
 //! model loads (`lognormal(fit: data/x.csv, column: minutes)`, #324). Each
 //! candidate is fitted by maximum likelihood (uniform and triangular by
-//! their range), ranked by the Kolmogorov-Smirnov distance between its CDF
+//! their range, PERT and beta by the data's range, mean and sd), ranked by the Kolmogorov-Smirnov distance between its CDF
 //! and the data's, and written as the expression a model takes.
 //!
 //! The p-values use Stephens' approximation of the Kolmogorov distribution.
@@ -10,7 +10,8 @@
 //! *Simulation Modeling and Analysis*, §6.6): read them as a ranking aid, not
 //! a test.
 
-use simulancer_engine::stats::{ln_gamma, normal_cdf};
+use simulancer_engine::spec::pert_shapes;
+use simulancer_engine::stats::{incomplete_beta, ln_gamma, normal_cdf};
 
 /// A CDF of a fitted distribution.
 type Cdf = Box<dyn Fn(f64) -> f64>;
@@ -27,9 +28,23 @@ pub struct Candidate {
     pub sd: f64,
 }
 
-/// Every candidate that fits the data, best (smallest KS distance) first.
+/// The candidates to suggest for the data, best (smallest KS distance) first.
 /// `unit` is appended to times in the expressions.
+///
+/// A beta is suggested only when nothing else fits (p below 0.05). With four
+/// parameters it gets close to most data, and with few values it would often
+/// come before the gamma or the lognormal they came from, and cut their tail.
 pub fn fit(values: &[f64], unit: &str) -> Vec<Candidate> {
+    let mut candidates = fit_every(values, unit);
+    let beta = |c: &Candidate| c.expression.starts_with("beta(");
+    if candidates.iter().any(|c| !beta(c) && c.p >= 0.05) {
+        candidates.retain(|c| !beta(c));
+    }
+    candidates
+}
+
+/// Every candidate the data allow, best first.
+pub fn fit_every(values: &[f64], unit: &str) -> Vec<Candidate> {
     let mut data = values.to_vec();
     data.sort_by(f64::total_cmp);
     let n = data.len() as f64;
@@ -67,6 +82,47 @@ pub fn fit(values: &[f64], unit: &str) -> Vec<Candidate> {
         ));
     }
     let sd = (data.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / n).sqrt();
+    if max > min {
+        // A PERT rarely gets near its ends, so its range is the data's made
+        // wider on both sides until its sd, √((mean − a)(b − mean) / 7), is
+        // the data's. Its mean is (a + 4c + b) / 6.
+        let short_of = 7.0 * sd * sd - (mean - min) * (max - mean);
+        let range = max - min;
+        let wider = (((range * range + 4.0 * short_of).max(0.0).sqrt() - range) / 2.0).max(0.0);
+        let (a, b) = ((min - wider).max(0.0), max + wider);
+        let c = ((6.0 * mean - a - b) / 4.0).clamp(a, b);
+        let (alpha, beta) = pert_shapes(a, c, b);
+        let pert_mean = (a + 4.0 * c + b) / 6.0;
+        out.push((
+            format!("pert({}, {}, {})", t(a), t(c), t(b)),
+            Box::new(move |x| incomplete_beta(alpha, beta, (x - a) / (b - a))),
+            pert_mean,
+            ((pert_mean - a) * (b - pert_mean) / 7.0).sqrt(),
+        ));
+    }
+    // The range a little wider than the data's, since the ends of what's
+    // possible are rarely seen; then the shapes that match the mean and sd.
+    if max > min {
+        let wider = (max - min) / n;
+        let (a, b) = ((min - wider).max(0.0), max + wider);
+        let m = (mean - a) / (b - a);
+        let spread = m * (1.0 - m) / (sd / (b - a)).powi(2) - 1.0;
+        let (alpha, beta) = (m * spread, (1.0 - m) * spread);
+        if alpha > 0.0 && beta > 0.0 {
+            out.push((
+                format!(
+                    "beta({}, {}, {}, {})",
+                    short(alpha),
+                    short(beta),
+                    t(a),
+                    t(b)
+                ),
+                Box::new(move |x| incomplete_beta(alpha, beta, (x - a) / (b - a))),
+                mean,
+                sd,
+            ));
+        }
+    }
     // A normal only where the cut at zero barely touches it: closer to zero,
     // the data are skewed, and the cut would move the mean away from the data's.
     if sd > 0.0 && mean >= 3.0 * sd {
@@ -404,6 +460,62 @@ mod tests {
             best.expression
         );
         assert!((number_in(&best.expression, "mean: ") - 50.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn a_pert_and_a_beta_are_recovered() {
+        let pert = draws(
+            &Distribution::Pert {
+                min: 1.0,
+                mode: 2.0,
+                max: 6.0,
+            },
+            5000,
+        );
+        let best = &fit(&pert, "min")[0];
+        assert!(best.expression.starts_with("pert("), "{}", best.expression);
+        let parameters: Vec<f64> = best.expression[5..]
+            .split(',')
+            .map(|p| p.trim().split(' ').next().unwrap().parse().unwrap())
+            .collect();
+        for (got, wanted) in parameters.iter().zip([1.0, 2.0, 6.0]) {
+            assert!((got - wanted).abs() < 0.35, "{}", best.expression);
+        }
+        // Most at the ends: only a beta does that.
+        let ends = draws(
+            &Distribution::Beta {
+                alpha: 0.6,
+                beta: 0.8,
+                min: 1.0,
+                max: 6.0,
+            },
+            1000,
+        );
+        let best = &fit(&ends, "min")[0];
+        assert!(best.expression.starts_with("beta("), "{}", best.expression);
+        assert!((number_in(&best.expression, "beta(") - 0.6).abs() < 0.08);
+    }
+
+    /// A beta gets close to anything, so it's suggested only for want of
+    /// something simpler; asked for by name (`fit:`), it's always there.
+    #[test]
+    fn a_beta_gives_way() {
+        let gamma = Distribution::Gamma {
+            shape: 3.0,
+            scale: 2.0,
+        };
+        let data = draws(&gamma, 40);
+        let has = |fits: Vec<Candidate>| fits.iter().any(|c| c.expression.starts_with("beta("));
+        assert!(!has(fit(&data, "min")));
+        assert!(has(fit_every(&data, "min")));
+        // Two values, or all but one the same, still give something to draw from.
+        for data in [&[1.0, 2.0][..], &[0.0, 0.0, 0.0, 0.0, 9.0]] {
+            for c in fit_every(data, "min") {
+                let read = crate::expr::parse_time_distribution(&c.expression, &Default::default());
+                assert!(read.is_ok(), "{}: {read:?}", c.expression);
+                assert!(c.ks.is_finite() && c.sd.is_finite(), "{}", c.expression);
+            }
+        }
     }
 
     #[test]
