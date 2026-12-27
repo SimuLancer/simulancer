@@ -160,20 +160,21 @@ For example, for a CSV file with the minutes each order took in a column named `
 
 ```console
 $ simulancer fit service.csv --column minutes
-service.csv: 200 values, mean 4.544 min, sd 2.64 min, from 0.85 to 12.9 min
+service.csv: 200 values, mean 4.841 min, sd 3.06 min, from 0.9 to 19.1 min
 
-  distribution                                 KS D       p        mean          sd
-  lognormal(mean: 4.593 min, sd: 3.057 min)   0.049   0.718   4.593 min   3.057 min
-  gamma(3.05, 1.49 min)                       0.063   0.388   4.545 min   2.602 min
-  weibull(1.84, 5.143 min)                    0.077   0.175   4.569 min   2.575 min
-  triangular(0.85 min, 0.85 min, 12.9 min)    0.094   0.053   4.867 min    2.84 min
-  exponential(4.545 min)                      0.236   0.000   4.545 min   4.545 min
-  uniform(0.85 min, 12.9 min)                 0.325   0.000   6.875 min   3.479 min
+  distribution                                KS D       p        mean          sd
+  lognormal(mean: 4.83 min, sd: 3.033 min)   0.052   0.641    4.83 min   3.033 min
+  gamma(3.123, 1.55 min)                     0.092   0.062   4.842 min    2.74 min
+  weibull(1.729, 5.474 min)                  0.110   0.014   4.879 min   2.909 min
+  pert(0.4166 min, 2.262 min, 19.58 min)     0.117   0.008   4.842 min   3.053 min
+  exponential(4.842 min)                     0.265   0.000   4.842 min   4.842 min
+  triangular(0.9 min, 0.9 min, 19.1 min)     0.272   0.000   6.967 min    4.29 min
+  uniform(0.9 min, 19.1 min)                 0.488   0.000      10 min   5.254 min
 
-best fit: lognormal(mean: 4.593 min, sd: 3.057 min)
+best fit: lognormal(mean: 4.83 min, sd: 3.033 min)
 ```
 
-The file can be separated by commas, semicolons or tabs, with or without a header row; with semicolons or tabs, a decimal comma is read too. Each distribution's parameters are estimated by maximum likelihood (uniform and triangular from the range, with the mode that matches the mean). A normal is tried only when the data's mean is at least three standard deviations above zero: nearer zero the data are skewed, and a lognormal or gamma fits them better. *KS D* is the largest gap between the fitted distribution and the data's, so smaller is better. The p-values come from the Kolmogorov distribution and are optimistic, since the parameters were estimated from the same data: use them to rank, not as a test. Several distributions often fit about equally well; then prefer the simpler one, or the one that matches how the process works (Law, *Simulation Modeling and Analysis*, chapter 6).
+The file can be separated by commas, semicolons or tabs, with or without a header row; with semicolons or tabs, a decimal comma is read too. Each distribution's parameters are estimated by maximum likelihood (uniform and triangular from the range, with the mode that matches the mean; PERT and beta from the range, the mean and the standard deviation). A beta is listed only when none of the others is close (p below 0.05): with four parameters it follows almost any data, and it cuts the long times at its max. A normal is tried only when the data's mean is at least three standard deviations above zero: nearer zero the data are skewed, and a lognormal or gamma fits them better. *KS D* is the largest gap between the fitted distribution and the data's, so smaller is better. The p-values come from the Kolmogorov distribution and are optimistic, since the parameters were estimated from the same data: use them to rank, not as a test. Several distributions often fit about equally well; then prefer the simpler one, or the one that matches how the process works (Law, *Simulation Modeling and Analysis*, chapter 6).
 
 With `--json` it prints the same as JSON, for scripts and the [Python package](https://simulancer.github.io/simulancer-python/): numbers stay numbers, in the `unit` given.
 
@@ -184,13 +185,13 @@ With `--json` it prints the same as JSON, for scripts and the [Python package](h
   "column": "minutes",
   "unit": "min",
   "count": 200,
-  "mean": 4.544, "sd": 2.64, "min": 0.85, "max": 12.9,
+  "mean": 4.841, "sd": 3.06, "min": 0.9, "max": 19.1,
   "candidates": [
-    { "expression": "lognormal(mean: 4.593 min, sd: 3.057 min)", "ks": 0.049, "p": 0.718, "mean": 4.593, "sd": 3.057 },
+    { "expression": "lognormal(mean: 4.83 min, sd: 3.033 min)", "ks": 0.052, "p": 0.641, "mean": 4.83, "sd": 3.033 },
     ...
   ],
-  "best": "lognormal(mean: 4.593 min, sd: 3.057 min)",
-  "empirical": "empirical(0.85 min, ...)",
+  "best": "lognormal(mean: 4.83 min, sd: 3.033 min)",
+  "empirical": "empirical(0.9 min, ...)",
   "warnings": []
 }
 ```

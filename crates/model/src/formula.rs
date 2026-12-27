@@ -151,6 +151,10 @@ const FUNCTIONS: &[&str] = &["if", "min", "max", "floor", "mod"];
 const DAYS: &[&str] = &["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const DAY: f64 = 86_400.0;
 
+/// Distributions newer than the models that may already use their names
+/// for attributes: those still load. Before a parenthesis it's the distribution.
+const NOT_RESERVED: &[&str] = &["pert", "beta"];
+
 /// Why `name` can't be an attribute's name, if it can't: formulas would
 /// read it as something else.
 pub fn reserved(name: &str) -> Option<String> {
@@ -164,7 +168,7 @@ pub fn reserved(name: &str) -> Option<String> {
         || DAYS.contains(&name)
         || TIME_UNITS.contains(&name)
         || LENGTH_UNITS.contains(&name)
-        || is_distribution(name);
+        || (is_distribution(name) && !NOT_RESERVED.contains(&name));
     taken.then(|| format!("`{name}` can't be an attribute's name: formulas use that word"))
 }
 
@@ -1462,5 +1466,21 @@ mod tests {
         assert!(reserved("min").is_some());
         assert!(reserved("uniform").is_some());
         assert!(reserved("order-size").is_some());
+
+        // An attribute can have a newer distribution's name.
+        assert!(reserved("beta").is_none());
+        let readings = RefCell::new(Vec::new());
+        let names = Names {
+            attributes: &[("beta", Kind::Number)],
+            entities: &[],
+            variables: &[],
+            tables: &[],
+            objects: &[],
+            readings: &readings,
+            first_day: None,
+        };
+        let (expr, _) = parse("beta + beta(2, 5, 0, 1)", &names).unwrap();
+        assert!(expr.any(&mut |x| *x == Expr::Attribute(0)));
+        assert!(expr.any(&mut |x| matches!(x, Expr::Draw { .. })));
     }
 }

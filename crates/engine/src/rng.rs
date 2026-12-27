@@ -9,7 +9,7 @@
 
 use std::f64::consts::TAU;
 
-use crate::spec::{Count, Distribution};
+use crate::spec::{Count, Distribution, pert_shapes};
 
 #[derive(Debug, Clone)]
 pub struct Rng {
@@ -108,6 +108,16 @@ impl Rng {
                     max - ((1.0 - u) * (max - min) * (max - mode)).sqrt()
                 }
             }
+            Distribution::Pert { min, mode, max } => {
+                let (alpha, beta) = pert_shapes(min, mode, max);
+                self.between(min, max, alpha, beta)
+            }
+            Distribution::Beta {
+                alpha,
+                beta,
+                min,
+                max,
+            } => self.between(min, max, alpha, beta),
             Distribution::Normal { mean, sd } => loop {
                 // Truncated at zero by drawing again: with `mean` positive, at
                 // least half the draws are kept.
@@ -135,6 +145,21 @@ impl Rng {
                 ref cumulative,
             } => values[self.pick(cumulative)],
         }
+    }
+
+    /// Beta(alpha, beta) over `min` to `max`, from two gammas.
+    fn between(&mut self, min: f64, max: f64, alpha: f64, beta: f64) -> f64 {
+        let x = self.standard_gamma(alpha);
+        let sum = x + self.standard_gamma(beta);
+        let share = if sum > 0.0 && sum.is_finite() {
+            x / sum
+        } else if self.open01() * (alpha + beta) <= alpha {
+            // Shapes so close to zero that both gammas are: one end or the other.
+            1.0
+        } else {
+            0.0
+        };
+        (min + share * (max - min)).min(max)
     }
 
     /// Gamma(shape, 1) by Marsaglia & Tsang (2000). A rejection method, so the
@@ -231,6 +256,47 @@ mod tests {
                     - 48.0 * 72.0)
                     / 18.0)
                     .sqrt(),
+            ),
+            // A PERT's variance is (mean − min)(max − mean) / 7.
+            (
+                Distribution::Pert {
+                    min: 30.0,
+                    mode: 48.0,
+                    max: 72.0,
+                },
+                49.0,
+                (19.0f64 * 23.0 / 7.0).sqrt(),
+            ),
+            // The most likely time can be the shortest.
+            (
+                Distribution::Pert {
+                    min: 30.0,
+                    mode: 30.0,
+                    max: 72.0,
+                },
+                37.0,
+                (7.0f64 * 35.0 / 7.0).sqrt(),
+            ),
+            // A beta's variance is αβ / ((α + β)² (α + β + 1)), over [0, 1].
+            (
+                Distribution::Beta {
+                    alpha: 2.0,
+                    beta: 5.0,
+                    min: 10.0,
+                    max: 24.0,
+                },
+                14.0,
+                14.0 * (10.0f64 / (49.0 * 8.0)).sqrt(),
+            ),
+            (
+                Distribution::Beta {
+                    alpha: 0.5,
+                    beta: 0.5,
+                    min: 0.0,
+                    max: 8.0,
+                },
+                4.0,
+                8.0 * (0.125f64).sqrt(),
             ),
             (
                 Distribution::Lognormal {
@@ -350,11 +416,30 @@ mod tests {
             max: 5.0,
         };
         let uni = Distribution::Uniform { min: 3.0, max: 4.0 };
+        let pert = Distribution::Pert {
+            min: 1.0,
+            mode: 5.0,
+            max: 5.0,
+        };
+        // Shapes near zero and huge ones are still numbers in the range.
+        let betas =
+            [(1e-6, 1e-6), (1e-3, 40.0), (1e12, 1e12), (1e308, 1e308)].map(|(alpha, beta)| {
+                Distribution::Beta {
+                    alpha,
+                    beta,
+                    min: 1.0,
+                    max: 5.0,
+                }
+            });
         for _ in 0..100_000 {
             let t = rng.sample(&tri);
             assert!((1.0..=5.0).contains(&t), "{t}");
             let u = rng.sample(&uni);
             assert!((3.0..=4.0).contains(&u), "{u}");
+            for d in betas.iter().chain([&pert]) {
+                let x = rng.sample(d);
+                assert!((1.0..=5.0).contains(&x), "{d:?}: {x}");
+            }
             assert!(rng.sample(&Distribution::Exponential { mean: 1.0 }) >= 0.0);
         }
     }

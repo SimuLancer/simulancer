@@ -10,7 +10,8 @@ Every random time in a model needs a distribution. The choice matters most where
 | A manual task | `triangular(min, most likely, max)` from people who do it, or `lognormal(mean, sd)` from data | Manual times are skewed: rarely much shorter, sometimes much longer |
 | Repairs | `lognormal` or `gamma` | Most repairs are quick, a few take hours |
 | Time between failures | `exponential` (random failures) or `weibull` with shape > 1 (wear-out) | Age matters for wear |
-| No data at all | `triangular` from three questions: fastest, usual, slowest | Easy to ask, and honest about the range |
+| No data at all | `triangular` or `pert` from three questions: fastest, usual, slowest | Easy to ask, and honest about the range |
+| A share, or a time between two hard limits | `beta(alpha, beta, min, max)` | Any shape between the limits: one peak, flat, or most of it at the ends |
 
 ## From data
 
@@ -19,12 +20,17 @@ Plot the data before fitting anything: a histogram shows whether it's skewed, ha
 - **Fit the distribution's parameters to the data:** `simulancer fit times.csv --column cycle` (or *Fit from data…* next to a time field on the Modeling page) tries the usual distributions and ranks them by how close each is to the data. See [Distributions](../models.md#distributions). By hand: for a lognormal, its mean and standard deviation; for a gamma, shape × scale is the mean and shape × scale² the variance; for an exponential, the mean.
 - **No distribution fits?** `empirical(...)` uses the observed values as they are (`simulancer fit --empirical` writes it), and `discrete(...)` takes values with their shares, for counts and batch sizes. With many values, keep them in a data file next to the model and read a column of it: `empirical(file: data/cycle.csv, column: cycle, unit: s)` (on the Modeling page, the **Data** tab and **From a data file**). See [Using observed data](../definitions/data-files.md#using-observed-data).
 - **Replaying a real day:** a source's `arrival_times` reads the arrivals as they happened, for checking the model against a day you know (see [Validating your model](../methods/model-validation.md)) or for a demand that no rate describes. Every replication then sees the same arrivals, so the results vary less than they would in reality.
-- **Check the tail:** a fitted distribution can draw values longer than anything observed. For process times that's usually realistic; for physical limits (a conveyor can't be faster than its speed), cut the range with `uniform` or `triangular` instead.
+- **Check the tail:** a fitted distribution can draw values longer than anything observed. For process times that's usually realistic; for physical limits (a conveyor can't be faster than its speed), cut the range with `uniform`, `triangular`, `pert` or `beta` instead.
 - **Mixed causes, separate distributions.** Two products with different times are two part types with a time each (`process_time: { frame: ..., wheel: ... }`), not one wide distribution.
 
 ## Without data
 
-Ask the people who do the work for the shortest, the usual and the longest time, and use a triangular. Then find which inputs matter: run the model with each one pushed up and down (a [scenario](../scenarios.md) each). Inputs that barely move the results don't need better data; the ones that do are where to measure.
+Ask the people who do the work for the shortest, the usual and the longest time, and use a triangular or a PERT:
+
+- **They take the same three numbers, but not the same mean.** A triangular's is their plain average; in a PERT the usual time weighs four times as much. With 5, 6 and 20 minutes, the triangular's mean is 10.3 minutes and the PERT's is 8.2.
+- **Pick by the longest time.** When it's a rare extreme (*it took 20 minutes once*), use the PERT: a triangular would give long times far too often. When it's an ordinary bad day, use the triangular. In doubt, run both: if the results differ, that time is worth measuring.
+
+Then find which inputs matter: run the model with each one pushed up and down (a [scenario](../scenarios.md) each). Inputs that barely move the results don't need better data; the ones that do are where to measure.
 
 ## What not to do
 
