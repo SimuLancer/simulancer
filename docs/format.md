@@ -45,7 +45,7 @@ name        = (letter | "_"), {letter | digit | "_" | "-"} ;
 
 ```ebnf
 distribution = time
-             | name, "(", [argument, {",", argument}], ")" ;
+             | [time, "+"], name, "(", [argument, {",", argument}], ")" ;
 argument     = value | parameter, ":", value ;     (* positional, then named *)
 ```
 
@@ -65,6 +65,8 @@ argument     = value | parameter, ":", value ;     (* positional, then named *)
 | `discrete` | values, each with a percentage (`2 min: 30%`, adding up to 100%), a weight (`2 min: 3`) or nothing (equally likely) |
 
 `empirical` and `discrete` also take their values from a data file: `empirical(file: data/x.csv, column: minutes, unit: min)`. `file` is relative to the model file and stays inside its folder (no `..`, no absolute path; `.csv`, `.tsv`, `.txt`, or an Excel workbook `.xlsx`, whose first sheet is read, or the one named after `#`: `data/plant.xlsx#Times`); `column` is a header name or a 1-based position, needed when the file has several columns; `unit` is the unit of the numbers, the model's `units.time` by default. Values can't be negative; up to 1,000,000. `discrete(file: ...)` weighs each value by how often it appears.
+
+With a time before it (`5 min + gamma(2, 1 min)`), that time is added to every draw, and to the mean. It can't be negative, and the distribution can't be one fitted to a file (`fit:`). Anything more than that sum is a [formula](#formulas), which only some fields take.
 
 All parameters are positive (`min` and `constant` may be zero). Inside a [formula](#formulas), a distribution whose arguments have no units draws plain numbers.
 

@@ -331,6 +331,27 @@ for kind, text in steps:
         time.sleep(0.8)
         check(b.js("return document.querySelector('#properties .field.dist .message')") is None, "the model takes it")
         b.screenshot(f"{out}/2a-beta.png")
+# A fixed time added to a distribution is its minimum: it stays with another one that starts at zero.
+time_is = lambda text: b.wait(f"return document.getElementById('f-servers-packer-process_time')?.textContent === {text!r}")
+fixed = "document.getElementById('f-servers-packer-process_time-fixed')"
+set_value("f-servers-packer-process_time-fixed", "10 s")
+time_is("10 s + exponential(40 s)")
+check(b.js("return document.getElementById('f-servers-packer-process_time-kind').value") == "exponential", "it's still an exponential, not a formula")
+set_value("f-servers-packer-process_time-kind", "gamma")
+time_is("10 s + gamma(shape: 2, scale: 40 s)")
+time.sleep(0.8)
+check(b.js("return document.querySelector('#properties .field.dist .message')") is None, "the model takes a fixed time")
+b.screenshot(f"{out}/2a-fixed-time.png")
+set_value("f-servers-packer-process_time-scale", "20 s")
+time_is("10 s + gamma(shape: 2, scale: 20 s)")
+set_value("f-servers-packer-process_time-kind", "uniform")
+time_is("uniform(10 s, 20 s)")
+check(b.js(f"return {fixed}") is None, "a uniform has its own minimum")
+set_value("f-servers-packer-process_time-kind", "exponential")
+time_is("exponential(10 s)")
+check(b.js(f"return {fixed}.value") == "", "without a fixed time, its field is empty")
+set_value("f-servers-packer-process_time-mean", "40 s")
+time_is("exponential(40 s)")
 # Fit from data: the button opens the system's file dialog, which a test can't
 # drive, so hand the dialog a file's contents directly.
 check(b.js("return document.getElementById('f-servers-packer-process_time-fit') !== null"), "the picker offers a fit")

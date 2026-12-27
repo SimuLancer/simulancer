@@ -58,7 +58,7 @@ The practical consequence: **more replications can't fix a small sample.** When 
 
 Everything here is synthetic, generated with fixed seeds so that the right answers are known:
 
-- **The "true" desk:** 80% of requests are routine, with a lognormal service time of mean 6.5 minutes and standard deviation 2.5 minutes; 20% are longer, a lognormal of mean 15 minutes and standard deviation 5 minutes. The overall mean is 8.2 minutes, and the mix of two kinds is why no single family fits 300 values well.
+- **The "true" desk:** 80% of requests are routine, with a lognormal service time of mean 6.5 minutes and standard deviation 2.5 minutes; 20% are longer, a lognormal of mean 15 minutes and standard deviation 5 minutes. The overall mean is 8.2 minutes, and the mix of two kinds is why no plain family fits 300 values well.
 - **The samples:** 300 times for the ticket system's log and an independent 30 for the stopwatch study, rounded to 0.1 minutes, drawn with seed 7. By chance, the 30 have a mean of 8.84 minutes, 8% above the truth: an ordinary amount for a sample of 30 with this spread.
 - **The cashier:** uniform between 1.5 and 3.5 minutes, a mean of 2.5.
 - **The observed weeks:** a SimuLancer run of the true desk (the mixture, read from 20,000 draws, and the true cashier), eight replications of a 40-hour week after the same 16-hour warm-up, seed 90210. Weeks 1 to 6 are in the model; weeks 7 and 8 are kept for checking.

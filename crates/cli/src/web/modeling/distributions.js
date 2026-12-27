@@ -23,6 +23,9 @@ const DISTRIBUTIONS = {
 /** Parameters that are plain numbers, not times. */
 const SHAPES = ["shape", "alpha", "beta"];
 
+/** Distributions that start at zero: a fixed time added to them is their minimum. */
+const takesFixed = d => !d.list && !d.file && !d.params.some(([name]) => name === "min" || name === "value");
+
 /** What the parameters of a distribution become in another: the ones it also has stay, its
  *  other times take the old ones in order, and what's left gets an example. A shape or a
  *  standard deviation stands for nothing else. */
@@ -34,9 +37,24 @@ function carriedValues(params, values, next) {
   return next.map(([name, , example]) => (kept.has(name) ? old[name] : alone(name) ? null : left.shift()) || example);
 }
 
-/** "triangular(1 min, 1.5 min, 2 min)" -> { kind, values }, or null. */
+/** "5 min + gamma(2, 1 min)" -> { fixed: "5 min", drawn: "gamma(2, 1 min)" }: a fixed time and
+ *  the distribution added to it. Null for anything else, a formula included. */
+function splitFixed(text) {
+  const m = String(text).trim().match(/^([^(]*)\+\s*([a-z]+\s*\(.*\))$/);
+  // A number, or a variable with a unit after it.
+  if (!m || !/^([0-9.]+(e[+-]?[0-9]+)?(\s*(ms|s|min|h|d))?|[a-z_]\w*\s+(ms|s|min|h|d))$/i.test(m[1].trim())) return null;
+  return { fixed: m[1].trim(), drawn: m[2] };
+}
+
+/** "triangular(1 min, 1.5 min, 2 min)" -> { kind, values }, or null; `fixed` too when a time
+ *  is added to it. */
 function parseDistribution(text) {
   if (typeof text !== "string") return null;
+  const sum = splitFixed(text);
+  if (sum) {
+    const drawn = parseDistribution(sum.drawn);
+    return drawn && { ...drawn, fixed: sum.fixed };
+  }
   const file = parseFileDistribution(text);
   if (file) return { kind: "file", values: [], file };
   const m = text.trim().match(/^([a-z]+)\((.*)\)$/);
@@ -61,14 +79,19 @@ function formatDistribution(kind, values) {
   return `${kind}(${args.join(", ")})`;
 }
 
+const withFixed = (fixed, text) => fixed ? `${fixed} + ${text}` : text;
+
 /** Fields whose time can be a formula over the part (#308). */
 const takesFormula = path => /\.(process_time|patience)(\.|$)/.test(path);
 
 /** A time worked out for each part (#308): text that's neither a time like
- *  "2 min", a distribution written out, nor a column of a data file. */
+ *  "2 min", a distribution written out (with a fixed time added or not), nor
+ *  a column of a data file. */
 function isTimeFormula(text) {
   if (typeof text !== "string" || !text.trim() || parseFileDistribution(text)) return false;
   const t = text.trim();
+  const sum = splitFixed(t);
+  if (sum) return isTimeFormula(sum.drawn);
   if (/^[0-9.]+(e[+-]?[0-9]+)?(\s*(ms|s|min|h|d))?$/i.test(t)) return false;
   // One distribution written out: its parentheses close at the end.
   const open = t.indexOf("(");
@@ -122,7 +145,10 @@ function distField(label, path) {
       if (e.target.value === "file") return setChange(path, formatFileDistribution(newFileArgs("empirical")));
       const next = DISTRIBUTIONS[e.target.value];
       const carry = !next.list && !d.list && parsed.kind !== "named";
-      setChange(path, formatDistribution(e.target.value, carriedValues(carry ? d.params : [], parsed.values, next.params)));
+      // The fixed time stays, as the min of a distribution that has one.
+      const hasMin = next.params.some(([name]) => name === "min");
+      const [params, values] = hasMin && parsed.fixed ? [[["min"], ...d.params], [parsed.fixed, ...parsed.values]] : [d.params, parsed.values];
+      setChange(path, withFixed(takesFixed(next) ? parsed.fixed : null, formatDistribution(e.target.value, carriedValues(carry ? params : [], values, next.params))));
     },
   }, options.map(([k, text]) => el("option", { value: k, selected: k === parsed.kind }, text)));
   const namedPicker = () => el("label", { class: "param" }, "Distribution",
@@ -134,15 +160,20 @@ function distField(label, path) {
       ...columns.map(c => el("option", { value: c, selected: c === parsed.values[0] || null }, c))));
   const formulaPicker = () => el("label", { class: "param" }, say("A time, worked out for each part"),
     formulaInput(path, "part", { id: `${id}-formula`, value: parsed.values[0], placeholder: "30 s + items * 3 s" }));
-  const inputs = parsed.kind === "formula" ? [formulaPicker()] : parsed.kind === "table" ? [columnPicker()] : parsed.kind === "named" ? [namedPicker()] : d.file ? [dataFileControls(id, parsed.file, args => setChange(path, formatFileDistribution(args)), true)] : d.params.map(([name, text], i) => el("label", { class: "param" }, text,
+  const inputs = parsed.kind === "formula" ? [formulaPicker()] : parsed.kind === "table" ? [columnPicker()] : parsed.kind === "named" ? [namedPicker()] : d.file ? [dataFileControls(id, parsed.file, args => setChange(path, withFixed(parsed.fixed, formatFileDistribution(args))), true)] : d.params.map(([name, text], i) => el("label", { class: "param" }, text,
     el("input", {
       id: `${id}-${name}`, value: parsed.values[i],
       onchange: e => {
         const values = [...parsed.values];
         values[i] = e.target.value.trim();
-        setChange(path, formatDistribution(parsed.kind, values));
+        setChange(path, withFixed(parsed.fixed, formatDistribution(parsed.kind, values)));
       },
     })));
+  if (parsed.fixed || (!d.byName && takesFixed(d))) {
+    const drawn = parsed.fixed ? splitFixed(value).drawn : value;
+    inputs.push(el("label", { class: "param", title: "The shortest it can take: what's drawn is added to it" }, "Fixed time",
+      el("input", { id: `${id}-fixed`, value: parsed.fixed || "", placeholder: "none", onchange: e => setChange(path, withFixed(e.target.value.trim(), drawn)) })));
+  }
   return el("div", { class: `field dist${isChanged(path) ? " changed" : ""}${error ? " error" : ""}` },
     el("label", { for: `${id}-kind` }, label,
       isChanged(path) ? el("button", { class: "reset", onclick: () => resetChange(path), title: "Back to the saved value" }, "reset") : null),

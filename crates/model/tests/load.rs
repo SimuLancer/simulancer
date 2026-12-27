@@ -1820,3 +1820,63 @@ fn distributions_fitted_to_a_data_file_when_the_model_loads() {
             .contains("fitted to a file has no `colum`")
     );
 }
+
+#[test]
+fn a_fixed_time_plus_a_distribution() {
+    let shifted = |fixed: f64, drawn: Distribution| Distribution::Shifted {
+        fixed,
+        drawn: Box::new(drawn),
+    };
+    let gap = |v: &str| replace(MINIMAL, "\"exponential(1 min)\"", &format!("\"{v}\""));
+    let with_variables = |source: String| {
+        replace(
+            &source,
+            "entities:",
+            "variables: { gap: 4, base: 2 }\nentities:",
+        )
+    };
+    let process = |p: &str| replace(MINIMAL, "\"50 s\"", &format!("\"{p}\""));
+    let four_minutes = Distribution::Exponential { mean: 240.0 };
+
+    let model = load_str(&gap("2 min + exponential(4 min)")).unwrap();
+    assert_eq!(
+        model.spec.sources[0].arrivals,
+        Arrivals::Interarrival(shifted(120.0, four_minutes.clone()))
+    );
+    let model = load_str(&with_variables(gap("base min + exponential(gap min)"))).unwrap();
+    assert_eq!(
+        model.spec.sources[0].arrivals,
+        Arrivals::Interarrival(shifted(120.0, four_minutes.clone()))
+    );
+    // A process time also takes formulas; this one is a distribution, so its
+    // mean is known.
+    for p in [
+        "2 min + exponential(4 min)",
+        "base min + exponential(gap min)",
+    ] {
+        let model = load_str(&with_variables(process(p))).unwrap();
+        assert_eq!(
+            model.spec.servers[0].process_time.get(0),
+            &Timing::Draw(shifted(120.0, four_minutes.clone())),
+            "{p}"
+        );
+    }
+    for p in [
+        "exponential(4 min) + 2 min",
+        "-1 min + exponential(4 min)",
+        "base * 1 min + exponential(4 min)",
+    ] {
+        let model = load_str(&with_variables(process(p))).unwrap();
+        let time = model.spec.servers[0].process_time.get(0);
+        assert!(matches!(time, Timing::Formula(_)), "{p}: {time:?}");
+    }
+    let model = with_files(&process(
+        "2 min + empirical(file: data/service.csv, column: minutes, unit: min)",
+    ))
+    .unwrap();
+    let time = model.spec.servers[0].process_time.get(0);
+    assert!(
+        matches!(time, Timing::Draw(Distribution::Shifted { fixed, .. }) if *fixed == 120.0),
+        "{time:?}"
+    );
+}

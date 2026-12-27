@@ -8,6 +8,7 @@ Every random time in a model needs a distribution. The choice matters most where
 | A machine cycle with little variation | `"45 s"` (constant), or `uniform`/`triangular` around it | Automated cycles barely vary |
 | A time that varies a little, evenly both ways | `normal(mean, sd)`, with the sd well under a third of the mean | Symmetric: as often a bit shorter as a bit longer. It never goes below zero: a negative draw is drawn again |
 | A manual task | `triangular(min, most likely, max)` from people who do it, or `lognormal(mean, sd)` from data | Manual times are skewed: rarely much shorter, sometimes much longer |
+| A time that can't be shorter than a fixed part (a machine's program, a form, a walk) | `5 min + gamma(shape, scale)`, or `lognormal` or `exponential` in its place | The fixed part is always there; only the rest varies |
 | Repairs | `lognormal` or `gamma` | Most repairs are quick, a few take hours |
 | Time between failures | `exponential` (random failures) or `weibull` with shape > 1 (wear-out) | Age matters for wear |
 | No data at all | `triangular` or `pert` from three questions: fastest, usual, slowest | Easy to ask, and honest about the range |
@@ -21,6 +22,7 @@ Plot the data before fitting anything: a histogram shows whether it's skewed, ha
 - **No distribution fits?** `empirical(...)` uses the observed values as they are (`simulancer fit --empirical` writes it), and `discrete(...)` takes values with their shares, for counts and batch sizes. With many values, keep them in a data file next to the model and read a column of it: `empirical(file: data/cycle.csv, column: cycle, unit: s)` (on the Modeling page, the **Data** tab and **From a data file**). See [Using observed data](../definitions/data-files.md#using-observed-data).
 - **Replaying a real day:** a source's `arrival_times` reads the arrivals as they happened, for checking the model against a day you know (see [Validating your model](../methods/model-validation.md)) or for a demand that no rate describes. Every replication then sees the same arrivals, so the results vary less than they would in reality.
 - **Check the tail:** a fitted distribution can draw values longer than anything observed. For process times that's usually realistic; for physical limits (a conveyor can't be faster than its speed), cut the range with `uniform`, `triangular`, `pert` or `beta` instead.
+- **Check the minimum:** a gamma or a lognormal starts at zero, so when no time in the data is under 5 minutes, it either draws times that never happen or gets the shape wrong. `simulancer fit` then suggests a fixed time plus a distribution. With few values the minimum is a guess: ask what makes up the shortest time.
 - **Mixed causes, separate distributions.** Two products with different times are two part types with a time each (`process_time: { frame: ..., wheel: ... }`), not one wide distribution.
 
 ## Without data

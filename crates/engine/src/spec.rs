@@ -1673,6 +1673,12 @@ pub enum Distribution {
         values: Arc<[f64]>,
         cumulative: Arc<[f64]>,
     },
+    /// A fixed time plus a draw: `5 min + gamma(2, 1 min)` is never under
+    /// 5 minutes. `fixed` is positive.
+    Shifted {
+        fixed: f64,
+        drawn: Box<Distribution>,
+    },
 }
 
 /// The beta's shapes for a PERT: the mode weighs four times as much as each
@@ -1724,6 +1730,7 @@ impl Distribution {
                     })
                     .sum()
             }
+            Distribution::Shifted { fixed, ref drawn } => fixed + drawn.mean(),
         }
     }
 }

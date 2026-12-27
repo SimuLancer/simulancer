@@ -144,6 +144,7 @@ impl Rng {
                 ref values,
                 ref cumulative,
             } => values[self.pick(cumulative)],
+            Distribution::Shifted { fixed, ref drawn } => fixed + self.sample(drawn),
         }
     }
 
@@ -323,6 +324,17 @@ mod tests {
                 },
                 5.6,
                 (37.6f64 - 5.6 * 5.6).sqrt(),
+            ),
+            (
+                Distribution::Shifted {
+                    fixed: 300.0,
+                    drawn: Box::new(Distribution::Gamma {
+                        shape: 4.0,
+                        scale: 60.0,
+                    }),
+                },
+                540.0,
+                120.0,
             ),
         ];
         for (distribution, mean, sd) in cases {

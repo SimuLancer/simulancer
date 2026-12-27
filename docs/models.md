@@ -67,6 +67,8 @@ Times can be random. Write a distribution with its parameters in time units:
 | Empirical | `"empirical(2 min, 3.5 min, 4 min, 7 min)"` | observed values, in any order |
 | Discrete | `"discrete(2 min: 30%, 5 min: 70%)"` | values with their probabilities |
 
+A fixed time can be added to a distribution, for times that never go below a minimum: `"5 min + gamma(shape: 2, scale: 1 min)"` is always over 5 minutes, and 7 on average. The time comes first, and the distribution's parameters describe only what's added to it. On the Modeling page it's the **Fixed time** of the distributions that start at zero.
+
 On the Modeling page, a time field's list picks the distribution and asks for its parameters:
 
 ![The process time set to a normal of mean 50 s and standard deviation 5 s](images/normal-distribution.webp)
