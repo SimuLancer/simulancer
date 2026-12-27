@@ -118,10 +118,9 @@ function distField(label, path) {
   const columnPicker = () => el("label", { class: "param" }, "Column",
     el("select", { id: `${id}-column`, onchange: e => setChange(path, e.target.value) },
       ...columns.map(c => el("option", { value: c, selected: c === parsed.values[0] || null }, c))));
-  const formulaInput = () => el("label", { class: "param" }, say("A time, worked out for each part"),
-    el("input", { id: `${id}-formula`, value: parsed.values[0], spellcheck: "false", placeholder: "30 s + items * 3 s",
-      onchange: e => setChange(path, e.target.value.trim()) }));
-  const inputs = parsed.kind === "formula" ? [formulaInput()] : parsed.kind === "table" ? [columnPicker()] : parsed.kind === "named" ? [namedPicker()] : d.file ? [dataFileControls(id, parsed.file, args => setChange(path, formatFileDistribution(args)), true)] : d.params.map(([name, text], i) => el("label", { class: "param" }, text,
+  const formulaPicker = () => el("label", { class: "param" }, say("A time, worked out for each part"),
+    formulaInput(path, "part", { id: `${id}-formula`, value: parsed.values[0], placeholder: "30 s + items * 3 s" }));
+  const inputs = parsed.kind === "formula" ? [formulaPicker()] : parsed.kind === "table" ? [columnPicker()] : parsed.kind === "named" ? [namedPicker()] : d.file ? [dataFileControls(id, parsed.file, args => setChange(path, formatFileDistribution(args)), true)] : d.params.map(([name, text], i) => el("label", { class: "param" }, text,
     el("input", {
       id: `${id}-${name}`, value: parsed.values[i],
       onchange: e => {

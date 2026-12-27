@@ -567,6 +567,7 @@ const WEB: &[(&str, &str, &[u8])] = web_files! {
         "modeling/drag.js",
         "modeling/fields.js",
         "modeling/distributions.js",
+        "modeling/formulas.js",
         "modeling/data.js",
         "modeling/properties.js",
         "modeling/sources.js",
@@ -1271,14 +1272,9 @@ fn apply_changes(
                     .and_then(|p| p.line.checked_sub(first_change_line))
                     .and_then(|i| keys.get(i as usize))
                     .map(|k| k.as_str());
-                problem(
-                    change,
-                    None,
-                    &Diagnostic {
-                        position: None,
-                        message: d.message.clone(),
-                    },
-                )
+                let mut problem = problem(change, None, &Diagnostic::new(None, d.message.clone()));
+                problem["path"] = json!(d.path);
+                problem
             })
             .collect()
     };
@@ -3966,6 +3962,7 @@ mod tests {
         .await;
         assert_eq!(checked["ok"], false);
         assert_eq!(checked["errors"][0]["change"], "conveyors.c_a.speed");
+        assert_eq!(checked["errors"][0]["path"], "conveyors.c_a.speed");
         assert!(
             checked["errors"][0]["message"]
                 .as_str()
@@ -3974,6 +3971,14 @@ mod tests {
         );
         let (status, _) = call(&app, "POST", "/api/v1/projects/two-cells/save", Some(bad)).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+        // In a change with several values, the problem says which one it's about.
+        let several = json!({ "changes": { "servers.mill_b": {
+            "process_time": "1 min", "sets": { "due": "now + 4" } } } });
+        let uri = "/api/v1/projects/two-cells/check";
+        let (_, checked) = call(&app, "POST", uri, Some(several)).await;
+        assert_eq!(checked["errors"][0]["change"], "servers.mill_b");
+        assert_eq!(checked["errors"][0]["path"], "servers.mill_b.sets.due");
 
         // A good change is saved as a version, then published as v2.
         let good = json!({ "changes": { "servers.mill_b.capacity": 2 }, "message": "Second spindle on mill B" });

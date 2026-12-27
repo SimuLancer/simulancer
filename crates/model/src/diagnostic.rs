@@ -29,9 +29,21 @@ impl Position {
 pub struct Diagnostic {
     pub position: Option<Position>,
     pub message: String,
+    /// For an error in a scenario's changes: the value in the model it's
+    /// about, as a dotted path (`servers.mill.sets.due`). A change can hold
+    /// many values, and `position` only says which change.
+    pub path: Option<String>,
 }
 
 impl Diagnostic {
+    pub fn new(position: Option<Position>, message: String) -> Diagnostic {
+        Diagnostic {
+            position,
+            message,
+            path: None,
+        }
+    }
+
     /// Formats the error with the offending line of `source` underlined.
     pub fn render(&self, path: &str, source: &str) -> String {
         self.render_as("error", path, source)

@@ -9,21 +9,26 @@ function field(label, path, kind = "text", options = [], placeholder = null, als
   const value = getAt(currentTree(), path);
   const error = errorFor(path);
   const id = `f-${path.replace(/\W/g, "-")}`;
+  const read = raw => {
+    // An optional field (one with a placeholder) left empty goes back to its default.
+    if (raw === "" && placeholder !== null) return null;
+    return kind === "int" && /^\d+$/.test(raw) ? Number(raw) : kind === "number" ? numberOrFormula(raw) : raw;
+  };
   let input;
-  if (kind === "select") {
+  if (kind === "formula") {
+    // `options` is what the formula reads (FORMULA_READS).
+    input = formulaInput(path, options, { id, value, placeholder, write: read });
+  } else if (kind === "select") {
     const choose = v => also ? batch(() => { setChange(path, v); also(v); }) : setChange(path, v);
     input = el("select", { id, onchange: e => choose(e.target.value) },
       options.map(o => el("option", { value: o, selected: o === value }, o.replaceAll("_", " "))));
   } else {
-    input = el("input", {
-      id, value: value ?? "", placeholder, inputmode: kind === "int" ? "numeric" : null,
-      onchange: e => {
-        const raw = e.target.value.trim();
-        // An optional field (one with a placeholder) left empty goes back to its default.
-        if (raw === "" && placeholder !== null) setChange(path, null);
-        else setChange(path, kind === "int" && /^\d+$/.test(raw) ? Number(raw) : kind === "number" ? numberOrFormula(raw) : raw);
-      },
-    });
+    // The model's plain numbers can be formulas over its variables (#314); a variable's own
+    // start and the experiment's can't.
+    const plain = kind === "text" || /^(variables|experiment)\./.test(path);
+    input = plain
+      ? el("input", { id, value: value ?? "", placeholder, inputmode: kind === "int" ? "numeric" : null, onchange: e => setChange(path, read(e.target.value.trim())) })
+      : numberInput(path, { id, value, placeholder, inputmode: kind === "int" ? "numeric" : null, write: read });
   }
   return el("div", { class: `field${isChanged(path) ? " changed" : ""}${error ? " error" : ""}` },
     el("label", { for: id }, label,
@@ -45,6 +50,13 @@ function parseNumber(value) {
 function numberOrFormula(text) {
   const t = text.trim(), n = Number(t.replace(",", "."));
   return Number.isFinite(n) ? n : t;
+}
+
+/** A field for a number of the model, which can be a formula over the variables: like
+ *  formulaInput, which it is when there are any. */
+function numberInput(path, { value, write = numberOrFormula, at, ...attrs }) {
+  if (variablesOf(currentTree()).length) return formulaInput(path, "number", { value, write, at, ...attrs, inputmode: null });
+  return el("input", { ...attrs, value: value ?? "", onchange: e => setChange(path, write(e.target.value.trim())) });
 }
 
 /** A whole number of parts: `20`, or a range written `20-30` (each value
@@ -92,6 +104,7 @@ function periodHours(period) {
  *  made a decision. */
 function periodsField({ path, rows, id, addId, error, label, valueLabel, newValue, hint, expose }) {
   const write = entries => setChange(path, Object.fromEntries(entries));
+  const withValue = (i, value) => Object.fromEntries(rows.map(([k, v], j) => j === i ? [k, value] : [k, v]));
   return el("div", { class: `field profile${isChanged(path) ? " changed" : ""}${error ? " error" : ""}`, id },
     el("label", {}, label,
       isChanged(path) ? el("button", { class: "reset", onclick: () => resetChange(path), title: "Back to the base model's value" }, "reset") : null),
@@ -99,8 +112,8 @@ function periodsField({ path, rows, id, addId, error, label, valueLabel, newValu
       el("div", { class: "row", style: "margin-bottom: 4px; align-items: center" },
         el("input", { value: period, "aria-label": "Period", "data-period": i,
           onchange: e => write(rows.map(([k, v], j) => j === i ? [e.target.value.trim(), v] : [k, v])) }),
-        el("input", { value, inputmode: "decimal", "aria-label": valueLabel, "data-value": i, style: "max-width: 90px",
-          onchange: e => write(rows.map(([k, v], j) => j === i ? [k, numberOrFormula(e.target.value)] : [k, v])) }),
+        numberInput(path, { value, inputmode: "decimal", "aria-label": valueLabel, "data-value": i, style: "max-width: 90px",
+          at: `${path}.${period}`, write: text => withValue(i, numberOrFormula(text)) }),
         el("button", { style: "flex: 0", disabled: rows.length < 2 ? true : null, onclick: () => write(rows.filter((_, j) => j !== i)) }, "Remove")),
       expose && !period.includes(".") ? exposeButton(`${expose} ${period}`, `${path}.${period}`, value, null) : null)),
     el("button", { class: "link", id: addId, style: "padding: 2px 0",

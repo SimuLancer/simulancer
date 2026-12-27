@@ -15,10 +15,10 @@ pub(super) fn expectations(
         let e = &item.value;
         let line = Position::from_location(&item.referenced).map(|p| p.line);
         let mut problem = |message: String| {
-            diagnostics.push(Diagnostic {
-                position: Position::from_location(&item.referenced),
+            diagnostics.push(Diagnostic::new(
+                Position::from_location(&item.referenced),
                 message,
-            })
+            ))
         };
         if e.at_least.is_none() && e.at_most.is_none() {
             problem(format!(
@@ -89,10 +89,10 @@ pub(super) fn observations(
     for item in &raw.observed {
         let o = &item.value;
         let mut problem = |message: String| {
-            diagnostics.push(Diagnostic {
-                position: Position::from_location(&item.referenced),
+            diagnostics.push(Diagnostic::new(
+                Position::from_location(&item.referenced),
                 message,
-            })
+            ))
         };
         let values: Vec<crate::Bound> = match (&o.value, &o.values) {
             (Some(v), None) => vec![read_bound(v, defaults)],

@@ -118,10 +118,10 @@ pub(crate) fn build(mut raw: RawModel, data: &dyn DataFiles) -> Result<Model, Ve
     b.check_signals(&signals, &links);
     let measures = b.measures(&scope);
     if raw.sources.0.is_empty() {
-        b.diagnostics.push(Diagnostic {
-            position: None,
-            message: "the model has no sources".to_string(),
-        });
+        b.diagnostics.push(Diagnostic::new(
+            None,
+            "the model has no sources".to_string(),
+        ));
     }
 
     let experiment = b.experiment(&raw.experiment);
@@ -348,10 +348,10 @@ struct Builder<'a> {
 
 impl Builder<'_> {
     fn error<T>(&mut self, at: &Spanned<T>, message: String) {
-        self.diagnostics.push(Diagnostic {
-            position: Position::from_location(&at.referenced),
+        self.diagnostics.push(Diagnostic::new(
+            Position::from_location(&at.referenced),
             message,
-        });
+        ));
     }
 
     /// Names end up in event logs, CSV columns and command lines, so keep them simple.

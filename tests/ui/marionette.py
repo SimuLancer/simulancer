@@ -1,6 +1,8 @@
 """Minimal Firefox Marionette client: drive a page and take screenshots."""
 import base64, json, socket, sys, time
 
+KEYS = {"Tab": "\ue004", "Enter": "\ue007", "Escape": "\ue00c", "Down": "\ue015", "Backspace": "\ue003"}
+
 class Browser:
     def __init__(self, port=2828):
         self.sock = socket.create_connection(("127.0.0.1", port), timeout=60)
@@ -39,6 +41,21 @@ class Browser:
                 return
             time.sleep(0.2)
         raise TimeoutError(script)
+
+    def keys(self, *keys):
+        """Real key presses in the focused element: text, or the name of a key in KEYS."""
+        actions = []
+        for key in keys:
+            for value in ([KEYS[key]] if key in KEYS else key):
+                actions += [{"type": "keyDown", "value": value}, {"type": "keyUp", "value": value}]
+        self.call("WebDriver:PerformActions", {"actions": [{"type": "key", "id": "keyboard", "actions": actions}]})
+
+    def click(self, selector):
+        """A real click in the middle of an element, scrolled into view."""
+        x, y = self.js(f"""const e = document.querySelector({selector!r}); e.scrollIntoView({{ block: 'center' }});
+            const r = e.getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]""")
+        self.call("WebDriver:PerformActions", {"actions": [{"type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"}, "actions": [
+            {"type": "pointerMove", "duration": 0, "x": x, "y": y}, {"type": "pointerDown", "button": 0}, {"type": "pointerUp", "button": 0}]}]})
 
     def screenshot(self, path):
         data = self.call("WebDriver:TakeScreenshot", {"full": True})["value"]

@@ -136,3 +136,52 @@ fn definition_help_links_point_at_pages() {
     assert!(links >= 10, "found only {links} help links");
     assert!(missing.is_empty(), "help links to nothing: {missing:?}");
 }
+
+/// The Modeling page suggests the words formulas use (formulas.js, and the
+/// distributions of distributions.js): the ones the model language reads
+/// (formula.rs, expr.rs), so a new one isn't left out.
+#[test]
+fn formulas_suggest_every_word_they_read() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let read = |path: &str| fs::read_to_string(root.join(path)).unwrap();
+    let formula = read("../model/src/formula.rs");
+    let expr = read("../model/src/expr.rs");
+    let js = read("src/web/modeling/formulas.js") + &read("src/web/modeling/distributions.js");
+    let quoted = |source: &str, from: &str| -> Vec<String> {
+        let block = source.split(from).nth(1).expect(from);
+        let block = block.split("];").next().unwrap();
+        block
+            .split('"')
+            .skip(1)
+            .step_by(2)
+            .map(String::from)
+            .collect()
+    };
+    let mut words = Vec::new();
+    for list in ["WORDS", "FUNCTIONS", "TIME_UNITS", "DAYS"] {
+        words.extend(quoted(&formula, &format!("const {list}: &[&str] = &[")));
+    }
+    words.extend(quoted(&expr, "const LISTS: &[&str] = &["));
+    // A distribution's name comes right before its parameters.
+    let signatures = expr.split("const SIGNATURES").nth(1).unwrap();
+    let pieces: Vec<&str> = signatures.split("];").next().unwrap().split('"').collect();
+    for pair in pieces[1..].chunks(2) {
+        if let [name, after] = pair
+            && after.trim_start_matches([',', ' ', '\n']).starts_with("&[")
+        {
+            words.push((*name).to_string());
+        }
+    }
+    // What formulas read of an object's state.
+    let state = formula.split("fn properties(self)").nth(1).unwrap();
+    let state = state.split("fn reading").next().unwrap();
+    words.extend(state.split('"').skip(1).step_by(2).map(String::from));
+    for known in ["now", "weibull", "discrete", "down", "h"] {
+        assert!(words.iter().any(|w| w == known), "no {known} in {words:?}");
+    }
+    let missing: Vec<_> = words
+        .iter()
+        .filter(|w| !js.contains(&format!(" {w}: ")) && !js.contains(&format!("\"{w}\"")))
+        .collect();
+    assert!(missing.is_empty(), "not in formulas.js: {missing:?}");
+}

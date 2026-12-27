@@ -283,9 +283,9 @@ fn parse_yaml<T: DeserializeOwned>(source: &str) -> Result<T, LoadError> {
     serde_saphyr::from_str_with_options(source, options).map_err(|err| {
         let position = err.location().as_ref().and_then(Position::from_location);
         let message = UserMessageFormatter.format_message(&err);
-        LoadError::Syntax(Diagnostic {
-            message: messages::friendlier(source, position.map(|p| (p.line, p.column)), &message),
+        LoadError::Syntax(Diagnostic::new(
             position,
-        })
+            messages::friendlier(source, position.map(|p| (p.line, p.column)), &message),
+        ))
     })
 }

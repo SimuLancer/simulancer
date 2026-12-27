@@ -47,23 +47,30 @@ function deleteAt(tree, path) {
   if (parent && typeof parent === "object") delete parent[segments[segments.length - 1]];
 }
 
-/** Records a change, or removes it when the value is back to the base's. */
-function setChange(path, value) {
-  remember();
+/** The unsaved changes with one more, or without it when the value is back to the base's. */
+function changesWith(path, value) {
+  const changes = { ...state.changes };
   // A change to a parent path (e.g. a whole failures list) already covers this one.
-  const parent = Object.keys(state.changes).find(k => path.startsWith(k + ".") && state.changes[k] !== null);
+  const parent = Object.keys(changes).find(k => path.startsWith(k + ".") && changes[k] !== null);
   if (parent) {
-    const holder = { root: clone(state.changes[parent]) };
+    const holder = { root: clone(changes[parent]) };
     if (value === null) deleteAt(holder, "root" + path.slice(parent.length));
     else setAt(holder, "root" + path.slice(parent.length), value);
-    state.changes[parent] = holder.root;
-    if (equal(holder.root, getAt(state.baseTree, parent))) delete state.changes[parent];
+    changes[parent] = holder.root;
+    if (equal(holder.root, getAt(state.baseTree, parent))) delete changes[parent];
   } else {
-    for (const k of Object.keys(state.changes)) if (k.startsWith(path + ".")) delete state.changes[k];
+    for (const k of Object.keys(changes)) if (k.startsWith(path + ".")) delete changes[k];
     const base = getAt(state.baseTree, path);
-    if (equal(value, base) || (value === null && base === undefined)) delete state.changes[path];
-    else state.changes[path] = clone(value);
+    if (equal(value, base) || (value === null && base === undefined)) delete changes[path];
+    else changes[path] = clone(value);
   }
+  return changes;
+}
+
+/** Records a change. */
+function setChange(path, value) {
+  remember();
+  state.changes = changesWith(path, value);
   if (state.batching) return;
   scheduleCheck();
   renderEditor();
@@ -136,4 +143,7 @@ function resetChange(path) {
 }
 
 const isChanged = path => Object.keys(state.changes).some(k => related(k, path));
-const errorFor = path => state.errors.find(e => e.change && related(e.change, path));
+/** Whether a problem from the check is about the value at `path`: a change can hold many
+ *  values (a server just added), and the problem says which one it's about. */
+const isAt = (e, path) => Boolean(e.change) && related(e.path ?? e.change, path);
+const errorFor = path => state.errors.find(e => isAt(e, path));

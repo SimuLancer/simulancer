@@ -74,12 +74,93 @@ function renderProperties() {
   toggle.setAttribute("aria-expanded", String(model && !state.panelClosed));
   aside.hidden = !model || state.panelClosed;
   if (aside.hidden) return aside.replaceChildren();
+  const drawn = JSON.stringify(state.selected);
+  if (PLACE.typing && PLACE.typing === document.activeElement && PLACE.drawn === drawn) { PLACE.waiting = true; return; }
+  Object.assign(PLACE, { typing: null, waiting: false, drawn });
+  const back = keepPlace(aside);
   aside.replaceChildren(
     el("div", { class: "pane-head" },
       el("h2", {}, "Properties"),
       el("button", { id: "panel-close", class: "pane-action", onclick: () => setPanel(false), title: "Close the properties panel (double-click an object to bring it back)", "aria-label": "Close the properties panel" },
         svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: "M6 6l12 12M18 6 6 18" })))),
     el("div", { class: "panel" }, panel(currentTree()), documentedIn()));
+  unshownProblems(aside);
+  back();
+}
+
+/** What's wrong with what's selected and no field of the panel says goes on top. */
+function unshownProblems(aside) {
+  const sections = { "part-types": "entities", data: "tables" };
+  const { section, name, definition } = state.selected || {};
+  const at = definition ? sections[definition] || definition : `${section}.${name}`;
+  const shown = new Set([...aside.querySelectorAll(".message")].map(m => m.textContent));
+  const left = state.errors.filter(e => isAt(e, at) && !shown.has(e.message));
+  if (left.length) aside.querySelector(".panel").prepend(el("div", { class: "status" }, ...left.map(e => el("div", {}, ...withCode(e.message)))));
+}
+
+/** The panel is drawn again after each edit and each check. The field being typed in is left
+ *  alone until it's entered (`typing`, with a redraw `waiting`), and the focus stays on the same
+ *  control, or on the one it was going to (`next`). `drawn` is the selection the panel shows. */
+const PLACE = { typing: null, waiting: false, next: null, drawn: null };
+const CONTROLS = "input, select, textarea, button, summary, a[href]";
+
+/** A control of the panel, told apart in a way that survives a redraw. */
+function placeOf(node) {
+  const key = n => n.id || [n.tagName, n.type, n.getAttribute("aria-label"), JSON.stringify(n.dataset), n.matches("button, summary, a") ? n.textContent : ""].join("|");
+  const panel = document.getElementById("properties");
+  const same = [...panel.querySelectorAll(CONTROLS)].filter(n => key(n) === key(node));
+  const nth = same.indexOf(node), wanted = key(node);
+  return () => [...panel.querySelectorAll(CONTROLS)].filter(n => key(n) === wanted)[nth];
+}
+
+/** Remembers which control has the focus, or is getting it; the function it gives puts it back. */
+function keepPlace(aside) {
+  const active = document.activeElement;
+  const next = PLACE.next;
+  if (next) return () => setTimeout(() => {
+    const node = next.find();
+    node?.focus({ preventScroll: next.click });
+    if (!next.click) node?.select?.();
+  });
+  if (!aside.contains(active)) return () => {};
+  const find = placeOf(active);
+  const [start, end] = active.matches("input, textarea") ? [active.selectionStart, active.selectionEnd] : [null, null];
+  return () => {
+    const node = find();
+    node?.focus({ preventScroll: true });
+    if (start !== null) node?.setSelectionRange?.(start, end);
+  };
+}
+
+{
+  const aside = document.getElementById("properties");
+  const going = (find, click) => {
+    PLACE.next = { find, click };
+    setTimeout(() => { PLACE.next = null; });
+  };
+  const beside = (node, step) => {
+    const all = [...aside.querySelectorAll(CONTROLS)].filter(n => !n.disabled && n.tabIndex >= 0 && n.getClientRects().length);
+    return node && all[all.indexOf(node) + step];
+  };
+  aside.addEventListener("input", e => { if (e.target.matches("input:not([type=checkbox], [type=radio], [type=file]), textarea")) PLACE.typing = e.target; });
+  aside.addEventListener("change", () => { PLACE.typing = null; }, true);
+  aside.addEventListener("focusout", () => {
+    PLACE.typing = null;
+    if (PLACE.waiting) setTimeout(renderProperties);
+  });
+  aside.addEventListener("keydown", e => {
+    if (e.key !== "Tab" || e.defaultPrevented) return;
+    const step = e.shiftKey ? -1 : 1;
+    const next = beside(e.target, step);
+    if (!next) return;
+    // The control that was next may be gone with the edit: then whatever is next now.
+    const findNext = placeOf(next), findThis = placeOf(e.target);
+    going(() => findNext() ?? beside(findThis(), step), false);
+  });
+  aside.addEventListener("mousedown", e => {
+    const node = e.target.closest(CONTROLS) || e.target.closest("label")?.control;
+    if (node?.isConnected && node !== document.activeElement) going(placeOf(node), true);
+  }, true);
 }
 
 /** Save, publish, run, above the diagram. */

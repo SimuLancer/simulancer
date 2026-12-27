@@ -125,10 +125,9 @@ impl VariableFormulas<'_, '_> {
     fn report<T>(&mut self, at: Location, result: Result<T, String>) -> Option<T> {
         result
             .map_err(|message| {
-                self.b.diagnostics.push(Diagnostic {
-                    position: Position::from_location(&at),
-                    message,
-                })
+                self.b
+                    .diagnostics
+                    .push(Diagnostic::new(Position::from_location(&at), message))
             })
             .ok()
     }

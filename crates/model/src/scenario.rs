@@ -70,13 +70,13 @@ pub fn is_scenario(source: &str) -> bool {
 pub fn parse_scenario(source: &str) -> Result<Scenario, LoadError> {
     let scenario: Scenario = parse_yaml(source)?;
     if scenario.format.value != SCENARIO_FORMAT {
-        return Err(LoadError::Invalid(vec![Diagnostic {
-            position: Position::from_location(&scenario.format.referenced),
-            message: format!(
+        return Err(LoadError::Invalid(vec![Diagnostic::new(
+            Position::from_location(&scenario.format.referenced),
+            format!(
                 "unsupported scenario format `{}` (this version reads `{SCENARIO_FORMAT}`)",
                 scenario.format.value
             ),
-        }]));
+        )]));
     }
     Ok(scenario)
 }
@@ -117,10 +117,10 @@ pub fn merge(scenario: &Scenario, base_source: &str) -> Result<Merged, LoadError
     let mut errors = Vec::new();
     for (key, value) in &scenario.changes.0 {
         if let Err(message) = set(&mut tree, &key.value, value.clone()) {
-            errors.push(Diagnostic {
-                position: Position::from_location(&key.referenced),
+            errors.push(Diagnostic::new(
+                Position::from_location(&key.referenced),
                 message,
-            });
+            ));
         }
     }
     if !errors.is_empty() {
@@ -253,6 +253,7 @@ fn locate(scenario: &Scenario, merged: &Merged, d: &Diagnostic) -> Diagnostic {
         Some((key, _)) => Diagnostic {
             position: Position::from_location(&key.referenced),
             message: format!("with this change: {}", d.message),
+            path: line_path.cloned(),
         },
         // The error isn't inside a changed value, but the base was valid,
         // so a change caused it indirectly (e.g. a removed conveyor).
@@ -263,6 +264,7 @@ fn locate(scenario: &Scenario, merged: &Merged, d: &Diagnostic) -> Diagnostic {
                 d.message,
                 line_path.map(|p| format!(", at `{p}`")).unwrap_or_default()
             ),
+            path: line_path.cloned(),
         },
     }
 }
