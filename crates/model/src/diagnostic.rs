@@ -24,6 +24,13 @@ impl Position {
     }
 }
 
+/// Part of a formula, in characters: the first is 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Span {
+    pub start: u64,
+    pub len: u64,
+}
+
 /// A validation error, pointing at the part of the file that caused it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
@@ -33,6 +40,8 @@ pub struct Diagnostic {
     /// about, as a dotted path (`servers.mill.sets.due`). A change can hold
     /// many values, and `position` only says which change.
     pub path: Option<String>,
+    /// For an error in part of a formula: which part.
+    pub span: Option<Span>,
 }
 
 impl Diagnostic {
@@ -41,6 +50,7 @@ impl Diagnostic {
             position,
             message,
             path: None,
+            span: None,
         }
     }
 

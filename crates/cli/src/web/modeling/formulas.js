@@ -1,6 +1,6 @@
 "use strict";
 // The one control for formulas: a text field that suggests what the formula can read as it's
-// typed, and says what's wrong with it before it's entered.
+// typed, and says what's wrong with it, and underlines where, before it's entered.
 
 /** What formulas can call, how it's written, and what it does. */
 const FORMULA_FUNCTIONS = {
@@ -144,11 +144,23 @@ function formulaUsage(before) {
 /** A field for the formula at `path`, which reads what FORMULA_READS[reads] says. `value` is its
  *  text. When the formula is part of a bigger value, `write(text)` is the value to put at `path`
  *  and `at` is where the formula is in it. Everything else goes to the <input>. */
-function formulaInput(path, reads, { value, write = text => text, at = path, ...attrs }) {
+function formulaInput(path, reads, { value, write = text => text, at = path, style, ...attrs }) {
   const message = el("div", { class: "message", id: `formula-message-${++formulaInput.count}` });
   const input = el("input", { autocomplete: "off", autocapitalize: "off", spellcheck: "false", role: "combobox", "aria-autocomplete": "list", "aria-expanded": "false",
     ...attrs, value: value ?? "" });
-  const box = el("div", { class: "formula" }, input);
+  // An <input> can't underline part of its text: the same text over it, unseen, does.
+  const mark = el("div", { class: "formula-mark", "aria-hidden": "true" });
+  const underline = span => {
+    if (!span) return mark.remove();
+    const text = input.value, characters = [...text.trimStart()];
+    const piece = (from, to) => characters.slice(from, to).join("");
+    const end = span.start + span.length;
+    mark.replaceChildren(el("span", {}, text.slice(0, text.length - text.trimStart().length) + piece(0, span.start), el("u", {}, piece(span.start, end)), piece(end)));
+    input.after(mark);
+    follow();
+  };
+  const follow = () => { if (mark.firstChild) mark.firstChild.style.transform = `translateX(${-input.scrollLeft}px)`; };
+  const box = el("div", { class: "formula" }, el("div", { class: "formula-line", style }, input));
   const suggest = all => openSuggestions(input, FORMULA_READS[reads], all);
 
   // What was wrong with the formula before it was touched no longer says how it is now. It
@@ -160,7 +172,9 @@ function formulaInput(path, reads, { value, write = text => text, at = path, ...
     outer.classList.remove("error");
     for (const m of outer.querySelectorAll(".message")) if (m !== message) m.remove();
   };
-  const show = text => {
+  const show = problem => {
+    const text = problem?.message;
+    underline(problem?.span);
     if (text && text !== message.textContent) announce(text);
     message.textContent = text || "";
     if (text) box.append(message); else message.remove();
@@ -176,7 +190,7 @@ function formulaInput(path, reads, { value, write = text => text, at = path, ...
     const body = { changes: changesWith(path, write(text)) };
     const { ok, data } = await api("POST", `projects/${encodeURIComponent(state.project)}/check`, body);
     if (!ok || !input.isConnected || input.value.trim() !== text || SUGGESTIONS.open?.rows.length) return;
-    show(data.errors?.find(e => isAt(e, at))?.message);
+    show(data.errors?.find(e => isAt(e, at)));
   }, 400);
 
   input.addEventListener("input", () => {
@@ -201,9 +215,12 @@ function formulaInput(path, reads, { value, write = text => text, at = path, ...
     e.preventDefault();
     e.stopPropagation();
   });
+  input.addEventListener("scroll", follow);
   input.addEventListener("suggestionsclosed", check);
   input.addEventListener("blur", () => closeSuggestions());
   input.addEventListener("change", () => setChange(path, write(input.value.trim())));
+  // What was wrong when it was entered: the message is the whole field's.
+  if (state.checked) underline(state.errors.find(e => e.span && isAt(e, at))?.span);
   return box;
 }
 formulaInput.count = 0;

@@ -40,6 +40,10 @@ STATES = [
     ("formula", MODELING, MODEL,
      "document.querySelector('[data-object=arrivals]').dispatchEvent(new MouseEvent('click', {bubbles: true}));"
      "const i = document.querySelector('[data-set=due]'); i.focus(); i.value = 'max(n'; i.setSelectionRange(5, 5); i.dispatchEvent(new Event('input', {bubbles: true}))"),
+    ("formula problem", MODELING, MODEL,
+     "document.querySelector('[data-object=arrivals]').dispatchEvent(new MouseEvent('click', {bubbles: true}));"
+     "const i = document.querySelector('[data-set=due]'); i.focus(); i.value = 'now + lots'; i.dispatchEvent(new Event('input', {bubbles: true}));"
+     "document.activeElement.blur()"),
     ("components", MODELING, MODEL, "document.getElementById('show-components').click()"),
     ("definitions", MODELING, MODEL, "document.getElementById('show-definitions').click()"),
     ("appearance", MODELING, MODEL, "document.getElementById('show-appearance').click()"),

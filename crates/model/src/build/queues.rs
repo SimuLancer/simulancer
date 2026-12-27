@@ -303,11 +303,11 @@ impl Builder<'_> {
                     } else {
                         QueueOrder::HighestOf(expr)
                     }),
-                    Err(message) => {
-                        self.error(
-                            order,
-                            format!("the order `{a}` is an attribute or a formula: {message}"),
-                        );
+                    Err(wrong) => {
+                        let wrong = wrong.explained(|message| {
+                            format!("the order `{a}` is an attribute or a formula: {message}")
+                        });
+                        self.wrong_formula(order, wrong);
                         None
                     }
                 }
@@ -506,8 +506,8 @@ impl Builder<'_> {
                         None
                     }
 
-                    Err(message) => {
-                        self.error(until, message);
+                    Err(wrong) => {
+                        self.wrong_formula(until, wrong);
                         None
                     }
                 }

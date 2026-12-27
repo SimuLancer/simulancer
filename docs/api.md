@@ -76,6 +76,7 @@ results:
 |---|---|
 | `change` | The change path the error comes from. |
 | `path` | The value in the model the error is about, when it's known: inside `change` when that sets several values (`servers.mill_b.sets.due`). It's the field a UI should mark. |
+| `span` | The part of the formula that's wrong, when the value is a formula and it isn't all of it: `start` (0 for the formula's first character) and `length`, in characters. |
 | `file`, `line`, `column` | Set instead when the error is in a file (the model or its layout). |
 | `message` | What's wrong, worded for people. |
 

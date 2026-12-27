@@ -220,8 +220,8 @@ impl Builder<'_> {
                             );
                             None
                         }
-                        Err(message) => {
-                            self.error(when, message);
+                        Err(wrong) => {
+                            self.wrong_formula(when, wrong);
                             None
                         }
                     }
@@ -321,8 +321,8 @@ impl Builder<'_> {
                                     ok = false;
                                     continue;
                                 }
-                                Err(message) => {
-                                    self.error(when, message);
+                                Err(wrong) => {
+                                    self.wrong_formula(when, wrong);
                                     ok = false;
                                     continue;
                                 }

@@ -1274,6 +1274,8 @@ fn apply_changes(
                     .map(|k| k.as_str());
                 let mut problem = problem(change, None, &Diagnostic::new(None, d.message.clone()));
                 problem["path"] = json!(d.path);
+                problem["span"] =
+                    json!(d.span.map(|s| json!({ "start": s.start, "length": s.len })));
                 problem
             })
             .collect()
@@ -3963,6 +3965,7 @@ mod tests {
         assert_eq!(checked["ok"], false);
         assert_eq!(checked["errors"][0]["change"], "conveyors.c_a.speed");
         assert_eq!(checked["errors"][0]["path"], "conveyors.c_a.speed");
+        assert_eq!(checked["errors"][0]["span"], Value::Null);
         assert!(
             checked["errors"][0]["message"]
                 .as_str()
@@ -3979,6 +3982,10 @@ mod tests {
         let (_, checked) = call(&app, "POST", uri, Some(several)).await;
         assert_eq!(checked["errors"][0]["change"], "servers.mill_b");
         assert_eq!(checked["errors"][0]["path"], "servers.mill_b.sets.due");
+        assert_eq!(
+            checked["errors"][0]["span"],
+            json!({ "start": 0, "length": 7 })
+        );
 
         // A good change is saved as a version, then published as v2.
         let good = json!({ "changes": { "servers.mill_b.capacity": 2 }, "message": "Second spindle on mill B" });

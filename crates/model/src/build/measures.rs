@@ -241,8 +241,8 @@ impl Builder<'_> {
         };
         let (expr, kind) = match formula::parse(&text, names) {
             Ok(parsed) => parsed,
-            Err(message) => {
-                self.error(track, message);
+            Err(wrong) => {
+                self.wrong_formula(track, wrong);
                 return None;
             }
         };
@@ -326,8 +326,8 @@ impl Builder<'_> {
                 None
             }
             Ok((expr, kind)) => Some((expr, kind == FormulaKind::Time)),
-            Err(message) => {
-                self.error(record, message);
+            Err(wrong) => {
+                self.wrong_formula(record, wrong);
                 None
             }
         };
@@ -499,8 +499,8 @@ impl Builder<'_> {
                     );
                     ok = false;
                 }
-                Err(message) => {
-                    self.error(when, message);
+                Err(wrong) => {
+                    self.wrong_formula(when, wrong);
                     ok = false;
                 }
             }

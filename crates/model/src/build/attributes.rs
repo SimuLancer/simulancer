@@ -222,8 +222,8 @@ impl Builder<'_> {
                     );
                     ok = false;
                 }
-                Err(message) => {
-                    self.error(value, message);
+                Err(wrong) => {
+                    self.wrong_formula(value, wrong);
                     ok = false;
                 }
             }

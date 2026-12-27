@@ -403,14 +403,14 @@ impl Builder<'_> {
                     );
                     None
                 }
-                Err(message) => {
-                    self.error(
-                        count,
+                Err(wrong) => {
+                    let wrong = wrong.explained(|message| {
                         format!(
                             "server `{}` takes of `{}`: {message}",
                             server.value, part_type.value
-                        ),
-                    );
+                        )
+                    });
+                    self.wrong_formula(count, wrong);
                     None
                 }
             },

@@ -6,7 +6,7 @@ use simulancer_engine::spec::{
 };
 
 use crate::data::{read_column, read_table};
-use crate::formula::{self, Kind as FormulaKind, Names};
+use crate::formula::{self, Kind as FormulaKind, Names, Wrong};
 use crate::raw::{self, RawModel, Scalar};
 use crate::units::Dimension;
 
@@ -816,23 +816,21 @@ impl Builder<'_> {
             .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
             .collect();
         if let Some(w) = ["now", "time_of_day"].iter().find(|w| words.contains(w)) {
-            self.error(
-                raw,
-                format!(
-                    "{what} is worked out once a day, at midnight, so it can't read `{w}`: for rates by time of day, use the periods of `arrivals_per_hour`"
-                ),
+            let message = format!(
+                "{what} is worked out once a day, at midnight, so it can't read `{w}`: for rates by time of day, use the periods of `arrivals_per_hour`"
             );
+            self.wrong_formula(raw, Wrong::word(message, &text, w));
             return None;
         }
         let (expr, kind) = match formula::parse(&text, &no_part) {
             Ok(parsed) => parsed,
-            Err(message) => {
-                self.error(
-                    raw,
+            Err(wrong) => {
+                let wrong = wrong.explained(|message| {
                     format!(
                         "{what}: {message} (it reads the date, `weekday` and the variables, not a part or an object)"
-                    ),
-                );
+                    )
+                });
+                self.wrong_formula(raw, wrong);
                 return None;
             }
         };

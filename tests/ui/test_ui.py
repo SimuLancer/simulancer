@@ -2046,6 +2046,28 @@ b.click(due)
 b.js(f"const i = document.querySelector({due!r}); i.setSelectionRange(7, 7)")
 b.keys("4", "Backspace", "Tab")
 b.wait(entered, 10)
+# Only what's wrong is underlined, under the same letters, also when the formula scrolls.
+def underlined(selector):
+    return b.js(f"""const i = document.querySelector({selector!r}), u = i.closest('.formula').querySelector('.formula-mark u');
+        if (!u) return null;
+        const c = document.createElement('canvas').getContext('2d'), style = getComputedStyle(i), at = u.getBoundingClientRect();
+        c.font = `${{style.fontSize}} ${{style.fontFamily}}`;
+        const x = i.getBoundingClientRect().x + parseFloat(style.paddingLeft) + c.measureText(i.value.slice(0, i.value.indexOf(u.textContent))).width - i.scrollLeft;
+        return [u.textContent, Math.abs(at.x - x) < 2]""")
+clear(due)
+b.keys("now + lots * 2")
+b.wait(problem(due, "m !== null"), 10)
+check(underlined(due) == ["lots", True], f"the wrong part is underlined: {underlined(due)}")
+b.screenshot(f"{out}/49-formula-underline.png")
+b.keys("Enter")
+b.wait("return document.querySelector('#sets .message')?.textContent.includes('lots') && document.querySelector('.formula-mark') !== null", 10)
+check(underlined(due) == ["lots", True], f"also once it's entered: {underlined(due)}")
+b.keys("0")
+check(underlined(due) is None, "until it's typed in again")
+clear(due)
+b.keys("now + uniform(1 h, 2 h) + uniform(1 h, 2 h) + uniform(1 h, 2 h) + lots * 1 h")
+b.wait(problem(due, "m !== null"), 10)
+check(b.js(f"return document.querySelector({due!r}).scrollLeft") > 0 and underlined(due) == ["lots", True], f"a long formula: {underlined(due)}")
 clear(due)
 b.keys("now + 4 h", "Enter")
 b.wait("return document.querySelector('#sets .message') === null", 10)

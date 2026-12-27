@@ -354,6 +354,14 @@ impl Builder<'_> {
         ));
     }
 
+    /// What's wrong with the formula at `at`.
+    fn wrong_formula<T>(&mut self, at: &Spanned<T>, wrong: formula::Wrong) {
+        self.diagnostics.push(Diagnostic {
+            span: wrong.span,
+            ..Diagnostic::new(Position::from_location(&at.referenced), wrong.message)
+        });
+    }
+
     /// Names end up in event logs, CSV columns and command lines, so keep them simple.
     fn check_name(&mut self, name: &Spanned<String>) {
         let mut chars = name.value.chars();

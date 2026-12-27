@@ -13,6 +13,7 @@ const state = {
   baseLayout: null,
   changes: {},       // unsaved changes: path -> value
   errors: [],        // from POST /check
+  checked: true,     // whether `errors` is about the model as it is now
   selected: null,    // { section, name } of an object or connection, or { definition }
   tab: "model",      // "model", or "results": a run's report, opened from History
   draft: null,       // project.yaml's { decisions, results } with unsaved edits
