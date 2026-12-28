@@ -83,12 +83,19 @@ impl Builder<'_> {
     /// an argument, so units and the distribution's name are never read as
     /// variables.
     fn with_variables(&self, text: &str) -> Result<String, String> {
-        // Lists (`empirical`, `discrete`) name files and columns: left as written.
-        let lists = ["empirical", "discrete"];
-        let drawn = split_fixed(text).map_or(text, |(_, drawn)| drawn);
-        let name = drawn.trim().split('(').next().unwrap_or("").trim();
-        if self.constants.is_empty() || lists.contains(&name) {
+        if self.constants.is_empty() {
             return Ok(text.to_string());
+        }
+        // Lists (`empirical`, `discrete`) name files and columns: left as written,
+        // except for the fixed time before one.
+        let split = split_fixed(text);
+        let drawn = split.map_or(text, |(_, drawn)| drawn);
+        let name = drawn.trim().split('(').next().unwrap_or("").trim();
+        if ["empirical", "discrete"].contains(&name) {
+            return match split {
+                Some((fixed, _)) => Ok(format!("{} + {drawn}", self.with_variables(fixed)?)),
+                None => Ok(text.to_string()),
+            };
         }
         let chars: Vec<char> = text.chars().collect();
         let mut out = String::with_capacity(text.len());

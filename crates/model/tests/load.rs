@@ -1879,4 +1879,29 @@ fn a_fixed_time_plus_a_distribution() {
         matches!(time, Timing::Draw(Distribution::Shifted { fixed, .. }) if *fixed == 120.0),
         "{time:?}"
     );
+    // Before a list too, the fixed time can be a variable; what the list names
+    // stays as written, even with a variable of the same name.
+    let source = with_variables(gap(
+        "base min + empirical(file: data/service.csv, column: minutes, unit: min)",
+    ));
+    let source = replace(&source, "gap: 4,", "gap: 4, minutes: 9,");
+    let model = with_files(&source).unwrap();
+    assert!(
+        matches!(&model.spec.sources[0].arrivals,
+            Arrivals::Interarrival(Distribution::Shifted { fixed, .. }) if *fixed == 120.0),
+        "{:?}",
+        model.spec.sources[0].arrivals
+    );
+    for list in [
+        "discrete(1 min: 20%, 3 min: 80%)",
+        "empirical(1 min, 3 min)",
+    ] {
+        let source = with_variables(process(&format!("base min + {list}")));
+        let model = load_str(&source).unwrap();
+        let time = model.spec.servers[0].process_time.get(0);
+        assert!(
+            matches!(time, Timing::Draw(Distribution::Shifted { fixed, .. }) if *fixed == 120.0),
+            "{list}: {time:?}"
+        );
+    }
 }

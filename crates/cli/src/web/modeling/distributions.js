@@ -34,7 +34,52 @@ function carriedValues(params, values, next) {
   const kept = new Set(next.map(([name]) => name).filter(name => old[name]));
   const alone = name => name === "sd" || SHAPES.includes(name);
   const left = Object.keys(old).filter(name => !kept.has(name) && !alone(name)).map(name => old[name]);
-  return next.map(([name, , example]) => (kept.has(name) ? old[name] : alone(name) ? null : left.shift()) || example);
+  const carried = next.map(([name]) => (kept.has(name) ? old[name] : alone(name) ? null : left.shift()) || null);
+  return inOrder(next, carried);
+}
+
+const TIME_SECONDS = { ms: 0.001, s: 1, min: 60, h: 3600, d: 86400 };
+
+/** "1.5 min" -> { seconds, unit }; null for anything else, like a variable. A bare number is in
+ *  the model's unit, when it has one. */
+function readTime(text) {
+  const m = String(text).trim().match(/^((?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*(ms|s|min|h|d)?$/i);
+  const each = m && TIME_SECONDS[m[2] || currentTree().units?.time];
+  return each ? { seconds: Number(m[1]) * each, unit: m[2] || "" } : null;
+}
+
+/** Seconds as text, in the unit of `like`. */
+const writeTime = (seconds, like) =>
+  `${Number((seconds / TIME_SECONDS[like.unit || currentTree().units?.time]).toPrecision(6))} ${like.unit}`.trim();
+
+/** `time` with `fixed` added, in the unit of `time`; as it was when either can't be read. */
+function plusFixed(fixed, time) {
+  const a = readTime(fixed), b = readTime(time);
+  return a && b ? writeTime(a.seconds + b.seconds, b) : time;
+}
+
+/** The values carried over, and an example for each one missing (null). A min, most likely and
+ *  max that don't go up aren't a distribution: a missing most likely goes halfway between the
+ *  other two, and any other time below the one before it becomes as many times that one as in
+ *  the examples. */
+function inOrder(params, carried) {
+  const values = params.map(([, , example], i) => carried[i] ?? example);
+  const [least, mode, most] = ["min", "mode", "max"].map(bound => params.findIndex(([name]) => name === bound));
+  if (mode >= 0 && carried[least] && carried[most] && !carried[mode]) {
+    const [a, m, b] = [least, mode, most].map(i => readTime(values[i]));
+    if (a && b && a.seconds < b.seconds && !(m.seconds >= a.seconds && m.seconds <= b.seconds)) values[mode] = writeTime((a.seconds + b.seconds) / 2, a);
+  }
+  let last = null;
+  return params.map(([name, , example], i) => {
+    if (!["min", "mode", "max"].includes(name)) return values[i];
+    let text = values[i], time = readTime(text);
+    if (last && time && (time.seconds < last.time.seconds || (name === "max" && time.seconds <= last.min))) {
+      text = writeTime(last.time.seconds * readTime(example).seconds / readTime(last.example).seconds, last.time);
+      time = readTime(text);
+    }
+    last = time && { time, example, min: last ? last.min : time.seconds };
+    return text;
+  });
 }
 
 /** "5 min + gamma(2, 1 min)" -> { fixed: "5 min", drawn: "gamma(2, 1 min)" }: a fixed time and
@@ -145,10 +190,15 @@ function distField(label, path) {
       if (e.target.value === "file") return setChange(path, formatFileDistribution(newFileArgs("empirical")));
       const next = DISTRIBUTIONS[e.target.value];
       const carry = !next.list && !d.list && parsed.kind !== "named";
-      // The fixed time stays, as the min of a distribution that has one.
-      const hasMin = next.params.some(([name]) => name === "min");
-      const [params, values] = hasMin && parsed.fixed ? [[["min"], ...d.params], [parsed.fixed, ...parsed.values]] : [d.params, parsed.values];
-      setChange(path, withFixed(takesFixed(next) ? parsed.fixed : null, formatDistribution(e.target.value, carriedValues(carry ? params : [], values, next.params))));
+      let [params, values] = carry ? [d.params, parsed.values] : [[], []];
+      if (parsed.fixed && !takesFixed(next)) {
+        // The fixed time becomes part of the times that were added to it, and the min of a
+        // distribution that has one.
+        values = params.map(([name], i) => name === "sd" || SHAPES.includes(name) ? values[i] : plusFixed(parsed.fixed, values[i]));
+        const isMin = next.params.some(([name]) => name === "min") && !params.some(([name]) => name === "min");
+        if (isMin || !params.length) [params, values] = [[["min"], ...params], [parsed.fixed, ...values]];
+      }
+      setChange(path, withFixed(takesFixed(next) ? parsed.fixed : null, formatDistribution(e.target.value, carriedValues(params, values, next.params))));
     },
   }, options.map(([k, text]) => el("option", { value: k, selected: k === parsed.kind }, text)));
   const namedPicker = () => el("label", { class: "param" }, "Distribution",
