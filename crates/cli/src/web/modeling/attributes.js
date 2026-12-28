@@ -168,6 +168,13 @@ function renameInDistributions(tree, oldName, newName) {
   const TIME_KEYS = ["interarrival", "process_time", "patience", "setup", "uptime", "downtime", "load_time", "unload_time", "lead_time", "travel_time", "max_wait", "waits", "target_wait", "review_every"];
   const walk = (value, path) => {
     if (typeof value === "string") {
+      // Lists name files and columns: only a fixed time before one reads variables.
+      const list = value.match(/^([^(]*)\+\s*(empirical|discrete)\s*\(/);
+      if (list) {
+        const next = value.slice(0, list[1].length).replace(at, `$1${newName}`) + value.slice(list[1].length);
+        if (next !== value) setChange(path, next);
+        return;
+      }
       if (/^\s*(empirical|discrete)\s*\(/.test(value)) return;
       // Only times: a distribution call, or a value under a time's key.
       const key = path.split(".").pop();

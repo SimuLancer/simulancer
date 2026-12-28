@@ -345,13 +345,32 @@ b.screenshot(f"{out}/2a-fixed-time.png")
 set_value("f-servers-packer-process_time-scale", "20 s")
 time_is("10 s + gamma(shape: 2, scale: 20 s)")
 set_value("f-servers-packer-process_time-kind", "uniform")
-time_is("uniform(10 s, 20 s)")
+time_is("uniform(10 s, 30 s)")
 check(b.js(f"return {fixed}") is None, "a uniform has its own minimum")
 set_value("f-servers-packer-process_time-kind", "exponential")
 time_is("exponential(10 s)")
 check(b.js(f"return {fixed}.value") == "", "without a fixed time, its field is empty")
 set_value("f-servers-packer-process_time-mean", "40 s")
 time_is("exponential(40 s)")
+# What comes out of a change is a distribution the model takes: the min, the most likely and the max go up.
+def put_time(text):
+    b.js(f"setChange('servers.packer.process_time', {text!r})")
+    time_is(text)
+for start, kind, text in [
+        ("5 min + gamma(2, 1 min)", "triangular", "triangular(5 min, 6 min, 8 min)"),
+        ("5 min + gamma(2, 1 min)", "uniform", "uniform(5 min, 6 min)"),
+        ("5 min + lognormal(mean: 2 min, sd: 1 min)", "beta", "beta(alpha: 2, beta: 5, min: 5 min, max: 7 min)"),
+        ("5 min + uniform(60 s, 2 min)", "pert", "pert(360 s, 390 s, 7 min)"),
+        ("5 min + discrete(1 min: 20%, 2 min: 80%)", "triangular", "triangular(5 min, 7.5 min, 10 min)"),
+        ("5 min + gamma(2, 1 min)", "constant", "6 min"),
+        ("uniform(5 min, 10 min)", "triangular", "triangular(5 min, 7.5 min, 10 min)"),
+        ("exponential(4 h)", "triangular", "triangular(4 h, 6 h, 8 h)")]:
+    put_time(start)
+    set_value("f-servers-packer-process_time-kind", kind)
+    time_is(text)
+    time.sleep(0.8)
+    check(b.js("return document.querySelector('#properties .field.dist .message')") is None, f"the model takes {text}, from {start}")
+put_time("exponential(40 s)")
 # Fit from data: the button opens the system's file dialog, which a test can't
 # drive, so hand the dialog a file's contents directly.
 check(b.js("return document.getElementById('f-servers-packer-process_time-fit') !== null"), "the picker offers a fit")
@@ -1763,10 +1782,15 @@ b.wait("return document.getElementById('f-servers-lathe-capacity')?.value === 'l
 b.wait("return document.querySelector('.field.error') === null && !document.querySelector('.status:not(.ok)')", 10)
 check(b.js("return numberOf('max(lanes, 1) * (3 - 1) / 2', currentTree())") == 2, "the page works a formula out")
 check(b.js("return graphOf(currentTree()).units.lathe") == 4, "the lathe is drawn with its four units")
+# Its rename is followed by the fixed time before a list too, whose own words (a column, say) aren't variables.
+was = b.js("return currentTree().servers.lathe.process_time")
+b.js("setChange('servers.lathe.process_time', 'lanes min + empirical(file: data/x.csv, column: lanes, unit: min)')")
 define("variables")
 b.wait("return document.querySelector('[data-variable=lanes]') !== null", 10)
 rename_variable("open_lanes")
 b.wait("return currentTree().servers.lathe.capacity === 'open_lanes * 2'", 10)
+check(b.js("return currentTree().servers.lathe.process_time") == "open_lanes min + empirical(file: data/x.csv, column: lanes, unit: min)", "the fixed time follows the rename, the column doesn't")
+b.js("setChange('servers.lathe.process_time', arguments[0])", was)
 click_obj("lathe")
 b.wait("return document.getElementById('f-servers-lathe-capacity') !== null", 10)
 set_value("f-servers-lathe-capacity", "open_lanes * 0.3")
@@ -2055,9 +2079,13 @@ check(b.js(suggested)[:1] == ["now"], f"suggestions: {b.js(suggested)}")
 b.keys("Tab")
 check(typed(due) == "now" and b.js("return document.activeElement.dataset.set") == "due", "Tab takes the first suggestion and stays in the field")
 check(b.js(suggested) == [], "nothing more to suggest")
+b.keys(" + 5 m")
+check(b.js(suggested) == ["min", "ms"], f"minutes come before milliseconds: {b.js(suggested)}")
+b.keys("Tab", *["Backspace"] * 8)
+check(typed(due) == "now", f"back to the clock: {typed(due)}")
 b.keys(" + uni", "Tab")
 check(typed(due) == "now + uniform(" and "uniform(1 min, 2 min)" in b.js("return document.querySelector('.suggest-usage').textContent"), "a distribution, with how it's written")
-b.keys("2 m", "Down", "Enter")
+b.keys("2 m", "Down", "Down", "Enter")
 check(typed(due) == "now + uniform(2 min", f"a unit, picked with the arrows: {typed(due)}")
 b.screenshot(f"{out}/47-formula.png")
 b.keys(", 4 h) + 4")

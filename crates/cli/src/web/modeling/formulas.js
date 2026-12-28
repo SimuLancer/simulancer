@@ -14,7 +14,8 @@ const FORMULA_CLOCK = { now: "time since the run started", time_of_day: "time si
 const FORMULA_WEEK = { weekday: "1 for Monday to 7", mon: "1", tue: "2", wed: "3", thu: "4", fri: "5", sat: "6", sun: "7" };
 /** These need the run's first date (`experiment.starts_on`). */
 const FORMULA_DATE = { day_of_month: "1 to 31", month: "1 to 12", days_in_month: "28 to 31" };
-const FORMULA_UNITS = { ms: "milliseconds", s: "seconds", min: "minutes", h: "hours", d: "days" };
+/** In the order they're suggested: `m` is far more often a minute than a millisecond. */
+const FORMULA_UNITS = { s: "seconds", min: "minutes", h: "hours", d: "days", ms: "milliseconds" };
 
 /** Words formulas use, which can't name an attribute. */
 const FORMULA_WORDS = ["type", "and", "or", "not", "mm", "cm", "m", "km",
