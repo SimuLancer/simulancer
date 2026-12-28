@@ -1,7 +1,9 @@
+import random
+
 import pytest
 
 import simulancer
-from simulancer._engine import supports
+from simulancer._engine import _parse, supports
 
 MINUTES = [3.1, 4.8, 2.2, 5.9, 3.7, 4.1, 6.3, 2.9, 3.4, 5.2] * 5
 
@@ -47,3 +49,12 @@ def test_fit_reads_a_files_column_and_says_when_values_are_few(fits, tmp_path):
 def test_fit_wants_a_unit_it_knows():
     with pytest.raises(ValueError, match="unit"):
         simulancer.fit(MINUTES, unit="hours")
+
+
+def test_a_fixed_time_plus_a_distribution(fits, line):
+    if _parse(fits.version) < (0, 11):
+        pytest.skip(f"SimuLancer {fits.version} is older than 0.11")
+    rng = random.Random(1)
+    fitted = simulancer.fit([5 + rng.gammavariate(2, 1) for _ in range(300)], engine=fits)
+    assert " min + " in fitted.best
+    line.with_changes({"servers.press.process_time": fitted.best}).validate(engine=fits)

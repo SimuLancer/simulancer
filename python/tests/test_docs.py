@@ -8,7 +8,7 @@ import pytest
 from ruamel.yaml import YAML
 
 import simulancer
-from simulancer._engine import supports
+from simulancer._engine import _parse, supports
 
 ROOT = Path(__file__).parent.parent
 MODELS = Path(__file__).parent / "models"
@@ -36,4 +36,6 @@ def test_the_examples_run(page, engine, tmp_path, monkeypatch):
     for code in blocks(page, "python"):
         if "simulancer.fit(" in code and not supports(engine, "fit", "--json"):
             continue  # fit --json comes with SimuLancer 0.10.0
+        if "people_per_lane" in code and _parse(engine.version) < (0, 11):
+            continue  # numbers that follow a variable come with SimuLancer 0.11.0
         exec(code, namespace)

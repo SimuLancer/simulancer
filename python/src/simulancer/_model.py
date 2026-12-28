@@ -443,6 +443,7 @@ class Model:
         output_dir: str | os.PathLike | None = None,
         excel: bool = False,
         engine: str | os.PathLike | Engine | None = None,
+        max_parts: int | None = None,
     ) -> Results:
         """Runs the model's experiment.
 
@@ -462,6 +463,10 @@ class Model:
             workbook (:attr:`Results.excel`). Needs SimuLancer 0.8.0 or later.
         engine : str, PathLike or Engine, optional
             The binary to use; see :func:`find_engine`.
+        max_parts : int, optional
+            The most parts in the model at once: a run that passes it stops with an
+            :class:`EngineError`, before parts piling up without end take all the memory.
+            1,000,000 by default. Needs SimuLancer 0.11.0 or later.
 
         Returns
         -------
@@ -469,7 +474,7 @@ class Model:
         """
         engine = find_engine(engine)
         out = Path(output_dir) if output_dir else Path(tempfile.mkdtemp(prefix="simulancer-"))
-        args: list[object] = _excel(engine, "run", excel)
+        args = _excel(engine, "run", excel) + _max_parts(engine, "run", max_parts)
         if replications is not None:
             args += ["--replications", replications]
         if threads is not None:
@@ -491,6 +496,7 @@ class Model:
         replications: int | None = None,
         threads: int | None = None,
         engine: str | os.PathLike | Engine | None = None,
+        max_parts: int | None = None,
     ) -> Calibration:
         """Finds the values of some numbers, within limits, that bring the model's results
         closest to what the real system did (the model's ``observed:`` values).
@@ -506,6 +512,8 @@ class Model:
             Threads to run replications on; all cores by default.
         engine : str, PathLike or Engine, optional
             The binary to use; see :func:`find_engine`.
+        max_parts : int, optional
+            As in :meth:`Model.run`.
 
         Returns
         -------
@@ -521,7 +529,7 @@ class Model:
             )
         if not vary:
             raise ValueError("name at least one number to vary: {path: (low, high)}")
-        args: list[object] = []
+        args = _max_parts(engine, "calibrate", max_parts)
         for path, (low, high) in vary.items():
             args += ["--vary", f"{path}={low}..{high}"]
         if replications is not None:
@@ -565,6 +573,7 @@ def compare(
     name: str | None = None,
     excel: bool = False,
     engine: str | os.PathLike | Engine | None = None,
+    max_parts: int | None = None,
 ) -> Comparison:
     """Compares a scenario with a base model on common random numbers.
 
@@ -578,7 +587,7 @@ def compare(
         The model as it is.
     scenario : Model, str, PathLike or mapping
         The other model, or changes to the base by dotted path.
-    replications, seed, threads, output_dir, engine
+    replications, seed, threads, output_dir, engine, max_parts
         As in :meth:`Model.run`; the seed is set on both.
     name : str, optional
         The scenario's name in the results.
@@ -598,7 +607,7 @@ def compare(
         scenario = Model(scenario)
     engine = find_engine(engine)
     out = Path(output_dir) if output_dir else Path(tempfile.mkdtemp(prefix="simulancer-"))
-    args: list[object] = _excel(engine, "compare", excel)
+    args = _excel(engine, "compare", excel) + _max_parts(engine, "compare", max_parts)
     if replications is not None:
         args += ["--replications", replications]
     if threads is not None:
@@ -639,3 +648,15 @@ def _excel(engine: Engine, command: str, excel: bool) -> list[object]:
             "is in a later release (simulancer.install() downloads one)."
         )
     return ["--excel"]
+
+
+def _max_parts(engine: Engine, command: str, max_parts: int | None) -> list[object]:
+    """``--max-parts`` when given, or an error if the binary has no such limit."""
+    if max_parts is None:
+        return []
+    if not supports(engine, command, "--max-parts"):
+        raise EngineError(
+            f"SimuLancer {engine.version} has no limit of parts to change: `{command} "
+            "--max-parts` is in a later release (simulancer.install() downloads one)."
+        )
+    return ["--max-parts", max_parts]

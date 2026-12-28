@@ -90,3 +90,16 @@ def test_excel_workbooks_come_when_asked_for(line, engine):
         line, {"queues.buffer.capacity": 20}, replications=2, excel=True, engine=engine
     )
     assert c.excel is not None and c.excel.name == "comparison.xlsx"
+
+
+def test_a_run_stops_at_the_most_parts_allowed(line, engine):
+    crowded = {"sources.arrivals.interarrival": "exponential(1 s)"}
+    if not simulancer._engine.supports(engine, "run", "--max-parts"):
+        with pytest.raises(simulancer.EngineError, match="limit of parts"):
+            line.run(replications=1, max_parts=500, engine=engine)
+        return
+    with pytest.raises(simulancer.EngineError, match="more than 500 parts .* in `to_cutter`"):
+        line.with_changes(crowded).run(replications=1, max_parts=500, engine=engine)
+    with pytest.raises(simulancer.EngineError, match="more than 500 parts"):
+        simulancer.compare(line, crowded, replications=1, max_parts=500, engine=engine)
+    assert line.run(replications=1, max_parts=100_000, engine=engine).mean("shipping", "throughput")

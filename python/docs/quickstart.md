@@ -38,7 +38,7 @@ results.mean("shipping", "throughput")  # parts per hour
 results.report  # the HTML report, to open in a browser
 ```
 
-`run` finds the `simulancer` binary on its own (see [Installation](installation.md)), writes SimuLancer's files to a temporary folder (or `output_dir=`) and reads them back. `seed=` and `replications=` override the model's experiment. With `excel=True` it also writes the Excel workbook the app downloads, every measure and every replication: `results.excel` is its path (from SimuLancer 0.8.0).
+`run` finds the `simulancer` binary on its own (see [Installation](installation.md)), writes SimuLancer's files to a temporary folder (or `output_dir=`) and reads them back. `seed=` and `replications=` override the model's experiment. With `excel=True` it also writes the Excel workbook the app downloads, every measure and every replication: `results.excel` is its path (from SimuLancer 0.8.0). A run with more than 1,000,000 parts in the model at once stops with an `EngineError` that names the queue holding the most: `max_parts=` changes the limit (from SimuLancer 0.11.0).
 
 ## Change it
 

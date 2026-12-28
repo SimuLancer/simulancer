@@ -3,7 +3,7 @@
 import pytest
 
 import simulancer
-from simulancer._engine import supports
+from simulancer._engine import _parse, supports
 
 
 @pytest.fixture
@@ -99,3 +99,56 @@ def test_a_built_model_compares_with_a_change(whole):
     c = line.compare({"servers.s1.process_time": "exponential(60 s)"}, engine=whole)
     assert c.data["scenario"] == "generated-changed"
     assert "s1" in set(c.measures["object"])
+
+
+@pytest.fixture
+def whole_0_11(whole):
+    if _parse(whole.version) < (0, 11):
+        pytest.skip(f"SimuLancer {whole.version} is older than 0.11")
+    return whole
+
+
+def test_numbers_that_follow_a_variable(line, whole_0_11):
+    line.add("variables", {"lanes": 1, "people_per_lane": 2})
+    line.set("servers.press.capacity", "lanes")
+    line.add("resources.operators", {"capacity": "lanes * people_per_lane"})
+    line.set("servers.press.needs", {"operators": 2})
+    written = line.with_changes({"servers.press.capacity": 2, "resources.operators.capacity": 4})
+    followed = line.with_changes({"variables.lanes": 2})
+    runs = [m.run(replications=2, engine=whole_0_11).replications for m in (written, followed)]
+    # Only the variable's own rows differ.
+    runs = [r[r["object_type"] != "variable"] for r in runs]
+    assert runs[0].equals(runs[1])
+
+
+def test_table_values_in_the_model(line, whole_0_11):
+    line.add("tables.times", {"units": {"press": "s"}, "rows": {"part": {"press": 50}}})
+    from_table = line.with_changes({"servers.press.process_time": "times.press"})
+    runs = [m.run(replications=2, engine=whole_0_11).replications for m in (line, from_table)]
+    assert runs[0].equals(runs[1])
+    slower = from_table.with_changes({"tables.times.rows.part.press": 70})
+    slow = slower.run(replications=2, engine=whole_0_11)
+    assert slow.mean("press", "busy") > from_table.run(replications=2, engine=whole_0_11).mean(
+        "press", "busy"
+    )
+
+
+def test_the_distributions_of_0_11(line, whole_0_11):
+    for time in [
+        "pert(30 s, 40 s, 90 s)",
+        "beta(alpha: 2, beta: 5, min: 30 s, max: 90 s)",
+        "30 s + gamma(2, 5 s)",
+    ]:
+        line.with_changes({"servers.press.process_time": time}).validate(engine=whole_0_11)
+
+
+def test_two_fleets_share_a_transport(line, whole_0_11):
+    line.remove("queues.to_shipping")
+    for fleet in ("forklifts", "tuggers"):
+        line.add(f"vehicles.{fleet}", {"count": 1, "speed": "1 m/s", "home": "press"})
+    line.add(
+        "transports.to_shipping",
+        {"from": "press", "to": "shipping", "by": ["forklifts", "tuggers"], "distance": "20 m"},
+    )
+    results = line.run(replications=2, engine=whole_0_11)
+    assert results.mean("shipping", "throughput") > 0

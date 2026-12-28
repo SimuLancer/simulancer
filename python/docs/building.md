@@ -49,6 +49,20 @@ line.run(replications=5).mean("to_press", "waiting for pickup")  # seconds
 
 `remove` takes out an object, a property or a list item (`servers.cutter.failures.0`). `line.changes` lists what was set and added, and `line.removed` what was removed.
 
+## One change, several numbers
+
+A capacity, a count or another plain number can be a formula over the model's [variables](https://simulancer.github.io/simulancer/docs/definitions/variables/#numbers-that-follow-a-variable) (from SimuLancer 0.11.0). A scenario then changes the variable, and every number that reads it follows:
+
+```python
+line = simulancer.Model("line.yaml")
+line.add("variables", {"lanes": 2, "people_per_lane": 1})
+line.set("servers.press.capacity", "lanes")
+line.add("resources.operators", {"capacity": "lanes * people_per_lane"})
+line.set("servers.press.needs", {"operators": 1})
+
+comparison = line.compare({"variables.lanes": 3}, replications=5)
+```
+
 ## Distributions from data
 
 `simulancer.fit` suggests a distribution for observed durations, as SimuLancer's `fit` command and the Modeling page's *Fit from data* do, ready to put in the model. It takes a CSV file, an Excel workbook (`"times.xlsx#Sheet"`) or the values themselves:
@@ -63,7 +77,7 @@ line = simulancer.Model("line.yaml")
 line.set("servers.press.process_time", fitted.best)
 ```
 
-`fitted.empirical` is the values as they are, as `empirical(...)`, to use instead of a fitted distribution. A file's column is `column=`, by header name or position. This needs SimuLancer 0.10.0 or later, whose `fit` prints JSON.
+`fitted.empirical` is the values as they are, as `empirical(...)`, to use instead of a fitted distribution. A file's column is `column=`, by header name or position. This needs SimuLancer 0.10.0 or later, whose `fit` prints JSON. From 0.11.0 it also tries a PERT, a beta and a fixed time plus a distribution, like `5 min + gamma(2, 1 min)`.
 
 ## How it runs
 
