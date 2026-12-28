@@ -1808,6 +1808,19 @@ fn distributions_fitted_to_a_data_file_when_the_model_loads() {
         }
         other => panic!("{other:?}"),
     }
+    // The file's and the column's names stay as written, even with variables
+    // of the same names.
+    let source = replace(
+        &process("exponential(fit: data/service.csv, column: minutes, unit: min)"),
+        "entities:",
+        "variables: { data: 3, minutes: 9 }\nentities:",
+    );
+    let model = with_files(&source).unwrap();
+    let time = model.spec.servers[0].process_time.get(0);
+    assert!(
+        matches!(time, Timing::Draw(Distribution::Exponential { mean }) if (mean - 100.0).abs() < 0.1),
+        "{time:?}"
+    );
     let error = |p: &str| with_files(&process(p)).unwrap_err().join("\n");
     assert!(
         error("normal(fit: data/groups.txt, unit: min)")
