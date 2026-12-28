@@ -86,12 +86,15 @@ impl Builder<'_> {
         if self.constants.is_empty() {
             return Ok(text.to_string());
         }
-        // Lists (`empirical`, `discrete`) name files and columns: left as written,
-        // except for the fixed time before one.
+        // Lists (`empirical`, `discrete`) and distributions fitted to a file
+        // (`gamma(fit: ...)`) name files and columns: left as written, except
+        // for the fixed time before one.
         let split = split_fixed(text);
         let drawn = split.map_or(text, |(_, drawn)| drawn);
-        let name = drawn.trim().split('(').next().unwrap_or("").trim();
-        if ["empirical", "discrete"].contains(&name) {
+        let (name, inner) = drawn.split_once('(').unwrap_or((drawn, ""));
+        if ["empirical", "discrete"].contains(&name.trim())
+            || inner.trim_start().starts_with("fit:")
+        {
             return match split {
                 Some((fixed, _)) => Ok(format!("{} + {drawn}", self.with_variables(fixed)?)),
                 None => Ok(text.to_string()),
