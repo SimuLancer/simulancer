@@ -439,7 +439,7 @@ pub fn event_log_header(model_name: &str, spec: &Spec, replication: u32) -> serd
             "speed": belt(c).then_some(c.speed),
             "spacing": belt(c).then_some(c.spacing),
             "accumulating": belt(c).then_some(c.accumulating),
-            "travel_time": (c.is_belt() && !belt(c)).then(|| c.length / c.speed),
+            "travel_time": (c.is_belt() && !belt(c)).then_some(c.length / c.speed),
             "capacity": (c.capacity != u32::MAX).then_some(c.capacity),
         })).collect::<Vec<_>>(),
         "sinks": spec.sinks.iter().map(|s| &s.name).collect::<Vec<_>>(),
