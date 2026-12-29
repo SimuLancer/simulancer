@@ -12,7 +12,7 @@
 #
 # All the data is synthetic, generated with a fixed seed: see the pages.
 
-format: simulancer/0.1
+format: simulancer/1
 name: data-to-model
 description: A service desk whose times come from measured data, checked against what the real desk did, with a time nobody measured calibrated.
 

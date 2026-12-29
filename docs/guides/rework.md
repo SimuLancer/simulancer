@@ -3,7 +3,7 @@
 Inspection finds bad parts. Some go back to be fixed, some are thrown away, and a part fixed once may fail again.
 
 ```yaml
-format: simulancer/0.1
+format: simulancer/1
 name: rework-loop
 attributes:
   tests: { default: 0 }            # how many times a part was tested

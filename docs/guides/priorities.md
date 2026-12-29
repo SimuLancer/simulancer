@@ -3,7 +3,7 @@
 Not every part is equal: urgent orders jump the queue, appointments come before walk-ins, and people who wait too long leave.
 
 ```yaml
-format: simulancer/0.1
+format: simulancer/1
 name: service-desk
 parts: { one: customer, many: customers }
 attributes:

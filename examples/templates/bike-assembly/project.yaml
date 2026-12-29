@@ -2,7 +2,7 @@
 # creates it: which file is the model, and what the Simulation page lets people
 # change and read.
 
-format: simulancer-project/0.1
+format: simulancer-project/1
 name: Bike assembly
 description: Frames and wheels joined into kits and assembled into bikes, then cured in an oven that takes them in batches.
 model: model.yaml

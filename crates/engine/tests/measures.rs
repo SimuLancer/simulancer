@@ -17,7 +17,7 @@ fn run(yaml: &str) -> ReplicationResult {
 
 /// Frames and forks welded, checked, and 15% fixed and welded again.
 const CELL: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: cell
 entities:
   frame: {}
@@ -136,7 +136,7 @@ fn a_level_adds_up_its_objects() {
 fn a_server_holds_its_parts_for_their_process_time() {
     // A part every 2 minutes, 1 minute each: half the time it holds one.
     let r = run(r#"
-format: simulancer/0.1
+format: simulancer/1
 name: steady
 entities:
   part: {}
@@ -165,7 +165,7 @@ measures:
 #[test]
 fn split_parts_keep_the_clock_and_each_counts() {
     let r = run(r#"
-format: simulancer/0.1
+format: simulancer/1
 name: split
 entities:
   pallet: {}

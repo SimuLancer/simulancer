@@ -16,7 +16,7 @@ fn spec(yaml: &str) -> Spec {
 /// Express shoppers (5 items or fewer) give up after 2 minutes in line,
 /// the others never.
 const TILL: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: till
 entities:
   shopper: {}

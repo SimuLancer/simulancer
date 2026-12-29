@@ -3,7 +3,7 @@
 # preferential counter and the advisors' desks in the middle, from top to
 # bottom; the exit on the right. The staff room, where tellers go for lunch,
 # is at the top right. Queues are drawn straight between their objects.
-format: simulancer-layout/0.1
+format: simulancer-layout/1
 model: model.yaml
 units: m
 

@@ -3,7 +3,7 @@
 Most systems don't work around the clock. A **schedule** says when; servers, resources and sources follow it.
 
 ```yaml
-format: simulancer/0.1
+format: simulancer/1
 name: two-shift-cell
 schedules:
   two_shifts:
@@ -50,7 +50,7 @@ outputs:
 Calls come in faster around lunch, and the call center puts more agents on the phones then. The agents are a server's capacity, by time of day, written like the arrivals:
 
 ```yaml
-format: simulancer/0.1
+format: simulancer/1
 name: call-center
 parts: { one: call, many: calls }
 schedules:

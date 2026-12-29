@@ -145,7 +145,7 @@ impl Builder<'_> {
     }
 
     /// Breaks taken in turn (#315): from each time in `at`, the units go one
-    /// after the other, each for `length`, so `capacity` minus those on
+    /// after the other, each for `duration`, so `capacity` minus those on
     /// break are on duty. Worked out as a capacity by time of day.
     pub(super) fn breaks(
         &mut self,
@@ -155,15 +155,15 @@ impl Builder<'_> {
         raw: &Spanned<raw::RawBreaks>,
     ) -> Option<CapacityProfile> {
         const DAY: i64 = 24 * 3600;
-        let length =
-            self.positive_quantity(&raw.value.length, Dimension::Time, "a break's length")?;
-        let length = (length * 1e6).round() as i64;
-        let turns = length.checked_mul(i64::from(capacity));
+        let duration =
+            self.positive_quantity(&raw.value.duration, Dimension::Time, "a break's duration")?;
+        let duration = (duration * 1e6).round() as i64;
+        let turns = duration.checked_mul(i64::from(capacity));
         if turns.is_none_or(|t| t > DAY * 1_000_000) {
             self.error(
-                &raw.value.length,
+                &raw.value.duration,
                 format!(
-                    "{what} `{}`: {capacity} breaks of this length in turn last more than a day",
+                    "{what} `{}`: {capacity} breaks this long in turn last more than a day",
                     name.value
                 ),
             );
@@ -204,7 +204,7 @@ impl Builder<'_> {
         // From each start, one unit is away until all have been: windows
         // within one day (split at midnight).
         let day = DAY * 1_000_000;
-        let turns = length * i64::from(capacity);
+        let turns = duration * i64::from(capacity);
         let mut windows = Vec::new();
         for &s in &starts {
             if s + turns <= day {

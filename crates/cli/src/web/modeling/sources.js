@@ -57,7 +57,7 @@ function arrivalsField(tree, p) {
   const restocks = getAt(tree, `${p}.restocks`);
   const replay = getAt(tree, `${p}.arrival_times`);
   const current = restocks ? "restock" : replay ? "replay" : profile?.file ? "rates" : profile ? "profile" : "steady";
-  const RESTOCK_FIELDS = ["restocks", "reorder_point", "order", "order_up_to", "lead_time", "review_every"];
+  const RESTOCK_FIELDS = ["restocks", "reorder_point", "order_quantity", "order_up_to", "lead_time", "review_every"];
   const mode = el("div", { class: "field" },
     el("label", { for: "f-arrivals-mode" }, say("How parts arrive")),
     el("select", {
@@ -80,7 +80,7 @@ function arrivalsField(tree, p) {
           const queue = Object.keys(tree.queues || {})[0] || "";
           setChange(`${p}.restocks`, queue);
           setChange(`${p}.reorder_point`, 20);
-          setChange(`${p}.order`, 50);
+          setChange(`${p}.order_quantity`, 50);
           setChange(`${p}.lead_time`, "4 h");
         } else {
           setChange(`${p}.interarrival`, "exponential(1 min)");
@@ -198,14 +198,14 @@ function restockFields(tree, p) {
       el("select", {
         id: "f-order-kind",
         onchange: e => batch(() => {
-          const n = getAt(currentTree(), `${p}.order`) ?? getAt(currentTree(), `${p}.order_up_to`) ?? 50;
-          setChange(`${p}.order`, e.target.value === "fixed" ? n : null);
+          const n = getAt(currentTree(), `${p}.order_quantity`) ?? getAt(currentTree(), `${p}.order_up_to`) ?? 50;
+          setChange(`${p}.order_quantity`, e.target.value === "fixed" ? n : null);
           setChange(`${p}.order_up_to`, e.target.value === "up_to" ? Math.max(n, (getAt(currentTree(), `${p}.reorder_point`) ?? 0) + 1) : null);
         }),
       },
       el("option", { value: "fixed", selected: upTo ? null : true }, say("A fixed number of parts")),
       el("option", { value: "up_to", selected: upTo ? true : null }, "Enough to bring the stock up to a level"))),
-    upTo ? field("Order up to", `${p}.order_up_to`, "int") : field(say("Parts per order"), `${p}.order`, "int"),
+    upTo ? field("Order up to", `${p}.order_up_to`, "int") : field(say("Parts per order"), `${p}.order_quantity`, "int"),
     distField("Lead time (from order to delivery)", `${p}.lead_time`),
     field("Check the stock every (empty: after every part taken)", `${p}.review_every`, "text", [], "after every part"));
 }

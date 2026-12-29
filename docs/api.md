@@ -27,7 +27,7 @@ simulancer serve --data ./data --host 0.0.0.0       # other machines (put it beh
 ## Decisions and results in `project.yaml`
 
 ```yaml
-format: simulancer-project/0.1
+format: simulancer-project/1
 name: Two cells
 model: model.yaml
 decisions:

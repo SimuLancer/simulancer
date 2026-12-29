@@ -71,6 +71,6 @@ These change the model itself (on the Modeling page, or in `model.yaml`), not a 
 
 - **No drivers' breaks** (drivers on `06:00-14:00` and `14:00-22:00`): 3.9 minutes with two tuggers, 1.6 with three, 1.1 with five. With five tuggers, the breaks are half the wait.
 - **No charging or breakdowns** (no `failures`): 3.7 minutes with two tuggers, 2.5 with three.
-- **No waiting to fill up** (`waits: "0 s"`): the wait for a tugger hardly changes (5.6 minutes), but bins get to the line sooner (8.2 minutes from call to delivery instead of 9.2), with 2.15 bins a trip and 28% empty travel instead of 22%. Waiting 5 minutes does the opposite: 3.3 bins a trip, 18% empty travel, 9.9 minutes to the line.
+- **No waiting to fill up** (`max_wait: "0 s"`): the wait for a tugger hardly changes (5.6 minutes), but bins get to the line sooner (8.2 minutes from call to delivery instead of 9.2), with 2.15 bins a trip and 28% empty travel instead of 22%. Waiting 5 minutes does the opposite: 3.3 bins a trip, 18% empty travel, 9.9 minutes to the line.
 
 [Where it shows up](where-it-shows-up.md) lists the templates and systems where the same questions come up.

@@ -11,7 +11,7 @@
 # it changes nothing there, and it keeps an overloaded line (more arrivals
 # than the servers can take) from growing without end.
 
-format: simulancer/0.1
+format: simulancer/1
 name: one-line-n-servers
 description: Customers wait in one line for c identical servers; the textbook M/M/1 and M/M/c queue, checked against its formulas.
 

@@ -6,7 +6,7 @@
 # and each server's effective capacity, after failures, is only slightly above that.
 # Small disturbances spread through the whole line.
 
-format: simulancer/0.1
+format: simulancer/1
 name: conveyor-line
 description: Two-server serial line with accumulating conveyors and random failures.
 
@@ -77,12 +77,6 @@ experiment:
 
 outputs:
   event_log: jsonl                # what the animation replays
-  summary:
-    - throughput
-    - time_in_system
-    - server_states               # idle (starved), busy, blocked, failed: % of time, with CI
-    - conveyor_occupancy          # time-weighted mean, max, % of time full, with CI
-    - source_blocked_time
 
 # What the results should be. `simulancer test` runs the model and fails if
 # one isn't met, so a change that breaks the line shows up in CI.

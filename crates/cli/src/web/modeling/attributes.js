@@ -165,7 +165,7 @@ function deleteVariable(name) {
 function renameInDistributions(tree, oldName, newName) {
   const at = new RegExp(`(^\\s*|[(,:]\\s*)${oldName}\\b(?!\\s*[(:])`, "g");
   const sections = ["distributions", "sources", "servers", "conveyors", "queues", "transports", "resources", "vehicles"];
-  const TIME_KEYS = ["interarrival", "process_time", "patience", "setup", "uptime", "downtime", "load_time", "unload_time", "lead_time", "travel_time", "max_wait", "waits", "target_wait", "review_every"];
+  const TIME_KEYS = ["interarrival", "process_time", "patience", "setup", "uptime", "downtime", "load_time", "unload_time", "lead_time", "travel_time", "max_wait", "target_wait", "review_every"];
   const walk = (value, path) => {
     if (typeof value === "string") {
       // Lists and distributions fitted to a file name files and columns: only
@@ -196,14 +196,14 @@ function renameInDistributions(tree, oldName, newName) {
  *  `lanes * 2`, follows its rename. */
 function renameInNumbers(tree, word, newName) {
   // Numbers by their key, wherever it is, and the maps whose values are numbers.
-  const KEYS = ["capacity", "batch", "min_batch", "group", "reorder_point", "order_up_to", "up_to", "count", "carries", "units", "energy_price",
+  const KEYS = ["capacity", "batch", "min_batch", "group", "reorder_point", "order_quantity", "order_up_to", "up_to", "count", "carries", "units", "energy_price",
     "per_hour", "busy_per_hour", "overtime_per_hour", "per_part", "per_order", "per_part_hour"];
   const MAPS = ["capacity", "needs", "takes", "creates", "weights", "arrivals_per_hour", "splits_into"];
   const walk = (value, path) => {
     const keys = path.split(".");
     const key = keys.at(-1);
     if (typeof value === "string") {
-      const number = KEYS.includes(key) || MAPS.includes(keys.at(-2)) || (keys[0] === "sources" && key === "order")
+      const number = KEYS.includes(key) || MAPS.includes(keys.at(-2))
         || (keys[0] === "tables" && keys[2] === "rows");
       if (!number || /^\s*discrete\b/.test(value)) return;
       const next = value.replace(word, newName);

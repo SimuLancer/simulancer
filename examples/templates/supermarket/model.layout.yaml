@@ -2,7 +2,7 @@
 # aisles on the left, choose a line, and queue along their lane towards the
 # till; the exit is on the right. The extra lane is at the top, the
 # self-checkouts at the bottom with the attendant's help point beside them.
-format: simulancer-layout/0.1
+format: simulancer-layout/1
 model: model.yaml
 units: m
 floor: { model: tiles }

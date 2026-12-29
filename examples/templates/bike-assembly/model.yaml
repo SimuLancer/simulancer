@@ -10,7 +10,7 @@
 #   oven_timer ──ticks──> timer_done   (starts the oven only when the
 #                                       Simulation page puts it on a timetable)
 
-format: simulancer/0.1
+format: simulancer/1
 name: bike-assembly
 description: Frames and wheels joined into kits and assembled into bikes, then cured in an oven that takes them in batches.
 

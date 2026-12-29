@@ -9,7 +9,7 @@ use simulancer_engine::{Limits, NoTrace, SimTime, Spec, Stopped, simulate, simul
 fn yaml(source: &str, server: &str, queue: &str, more: &str) -> String {
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: desk
 entities: {{ part: {{}} }}
 {more}
@@ -79,7 +79,7 @@ fn a_huge_batch_never_fills() {
 fn a_huge_team_takes_breaks_in_turn() {
     let resources = |capacity: u32, length: &str| {
         let more = format!(
-            r#"resources: {{ team: {{ capacity: {capacity}, breaks: {{ at: ["12:00", "12:01"], length: "{length}" }} }} }}"#
+            r#"resources: {{ team: {{ capacity: {capacity}, breaks: {{ at: ["12:00", "12:01"], duration: "{length}" }} }} }}"#
         );
         load(&yaml(
             MINUTE,
@@ -161,7 +161,7 @@ fn parts_piling_up_stop_the_run() {
     let group = yaml(r#"interarrival: "1 min", group: 100000"#, slow, "", "");
     let stock = yaml(MINUTE, slow, ", starts_with: 100000", "");
     let ordered = yaml(
-        r#"restocks: line, reorder_point: 4000000000, order: 1, lead_time: "1 d""#,
+        r#"restocks: line, reorder_point: 4000000000, order_quantity: 1, lead_time: "1 d""#,
         slow,
         "",
         "",

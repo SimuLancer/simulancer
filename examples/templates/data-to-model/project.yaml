@@ -2,7 +2,7 @@
 # creates it: which file is the model, and what the Simulation page lets
 # people change and read.
 
-format: simulancer-project/0.1
+format: simulancer-project/1
 name: From data to a model
 description: A service desk whose times come from measured data, checked against what the real desk did, with a time nobody measured calibrated.
 model: model.yaml

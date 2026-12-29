@@ -2,7 +2,7 @@
 # serve` creates it: which file is the model, and what the Simulation page
 # lets people change and read.
 
-format: simulancer-project/0.1
+format: simulancer-project/1
 name: Emergency department
 description: Walk-in and ambulance patients triaged by the Manchester scale, seen by doctors by priority, tested, then sent home, admitted or transferred.
 model: model.yaml

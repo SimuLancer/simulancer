@@ -2,7 +2,7 @@
 # creates it: which file is the model, and what the Simulation page lets
 # people change and read.
 
-format: simulancer-project/0.1
+format: simulancer-project/1
 name: Logic without code
 description: Boards cut on a main saw, with short boards sent to a slower bench saw when the shop holds more than a set number of boards.
 model: model.yaml

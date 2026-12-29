@@ -75,7 +75,7 @@ Values are in standard units (seconds, fractions, parts, parts per hour), with t
 
 ```json
 {
-  "format": "simulancer-summary/0.1",
+  "format": "simulancer-summary/1",
   "simulancer_version": "0.11.0",
   "model": "conveyor-line",
   "seed": 20261009,
@@ -146,7 +146,7 @@ values.groupby(["object", "measure"])["value"].mean()
 
 ```json
 {
-  "format": "simulancer-over-time/0.1",
+  "format": "simulancer-over-time/1",
   "bin": 1440.0,
   "series": [
     { "kind": "variable", "name": "open", "unit": "number", "mean": [1.2, 2.8, 3.1] },

@@ -13,7 +13,7 @@ fn spec(yaml: &str) -> Spec {
 fn model(arrivals: &str, schedule: &str) -> String {
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: profile
 entities:
   part: {{}}
@@ -169,7 +169,7 @@ fn replayed_arrivals_held_up_by_a_full_line_come_late_not_lost() {
     // that one got on, when the machine finished the first, at 1 h.
     let files = Files(&[("t.csv", "0\n0.1\n0.2\n0.3\n")]);
     let yaml = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: held
 entities:
   part: {}
@@ -205,7 +205,7 @@ mod from_a_plan {
     fn yaml(source: &str) -> String {
         format!(
             r#"
-format: simulancer/0.1
+format: simulancer/1
 name: plan
 entities: {{ cola: {{}}, lime: {{}} }}
 attributes:
@@ -516,7 +516,7 @@ mod held_back {
     ) -> simulancer_engine::results::SourceResult {
         let yaml = format!(
             r#"
-format: simulancer/0.1
+format: simulancer/1
 name: held_back
 entities:
   part: {{}}

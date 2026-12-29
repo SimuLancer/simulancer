@@ -23,7 +23,7 @@ fn guide_models_load() {
         let text = fs::read_to_string(page).unwrap();
         for block in text.split("```yaml\n").skip(1) {
             let yaml = block.split("```").next().unwrap();
-            if !yaml.contains("format: simulancer/0.1") {
+            if !yaml.contains("format: simulancer/1") {
                 continue;
             }
             checked += 1;

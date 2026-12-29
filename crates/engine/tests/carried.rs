@@ -23,7 +23,7 @@ fn line(cards: &str) -> String {
     };
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: conwip
 entities:
   part: {{}}

@@ -1,6 +1,6 @@
 # Visual layout for assembly-line.yaml (meters, Y up). The line runs left to
 # right; rework sits beside the test station.
-format: simulancer-layout/0.1
+format: simulancer-layout/1
 model: model.yaml
 units: m
 

@@ -9,7 +9,7 @@
 #
 # One part is one case: 12 bottles that go down the line together.
 
-format: simulancer/0.1
+format: simulancer/1
 name: bottling-plant
 description: Three flavors from a production plan on a seven-machine bottling line, with changeovers, cleaning in place, failures, forklifts, energy and costs.
 parts: { one: case, many: cases }

@@ -76,7 +76,7 @@ mod tests {
     #[test]
     fn variables_and_tracks_averaged_across_replications() {
         let yaml = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: paths
 entities: { part: {} }
 variables: { made: 0 }

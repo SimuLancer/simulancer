@@ -216,7 +216,7 @@ pub fn write_replications<W: Write + Send>(
         ],
         vec![(
             "simulancer".into(),
-            serde_json::json!({ "format": "simulancer-replications/0.1", "model": model_name })
+            serde_json::json!({ "format": "simulancer-replications/1", "model": model_name })
                 .to_string(),
         )],
     )?;

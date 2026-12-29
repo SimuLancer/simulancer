@@ -2,7 +2,7 @@
 # `simulancer serve` creates it: which file is the model, and what the
 # Simulation page lets people change and read.
 
-format: simulancer-project/0.1
+format: simulancer-project/1
 name: Arrivals and connections
 description: Four ways parts arrive (a steady rate, a rate by the hour, groups, times from a file) and the connections that carry them, from a queue with no travel time to accumulating and non-accumulating conveyors.
 model: model.yaml

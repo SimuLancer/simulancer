@@ -6,7 +6,7 @@ use simulancer_engine::spec::{Arrivals, Count, ServerKind};
 
 /// An inspection area of `lanes` lanes, two people each, fed by a cart.
 const MODEL: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: numbers
 entities: { a: {}, b: { units: "per_lane * 6" } }
 variables: { lanes: 3, per_lane: 2, extra: 0, share: 0.25, spare: 0.5, seen: 0 }

@@ -1,4 +1,4 @@
-format: simulancer/0.1
+format: simulancer/1
 name: bottling-line
 description: >
   A five-machine bottling line built as a V around the filler: the machines get faster

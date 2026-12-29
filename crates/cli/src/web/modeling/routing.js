@@ -74,11 +74,11 @@ function openRoutes(path, value, outputs) {
       id: `f-${path}-count`,
       onchange: e => {
         const next = { ...value };
-        if (e.target.value === "line") next.count = "line"; else delete next.count;
+        if (e.target.value === "with_server") next.count = "with_server"; else delete next.count;
         setChange(path, next);
       },
-    }, el("option", { value: "connection", selected: value.count !== "line" || null }, say("the parts on each connection")),
-    el("option", { value: "line", selected: value.count === "line" || null }, say("those too at the server it leads to")))) : null;
+    }, el("option", { value: "connection", selected: value.count !== "with_server" || null }, say("the parts on each connection")),
+    el("option", { value: "with_server", selected: value.count === "with_server" || null }, say("those too at the server it leads to")))) : null;
   return [count, ...rows,
     el("p", { class: "hint", style: "margin: 6px 0 0" }, "A part takes only the outputs whose condition holds (items <= 10, till_2.capacity > 0, type == rush); leave it empty for every part. At least one has none.")];
 }

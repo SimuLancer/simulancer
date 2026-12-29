@@ -8,7 +8,7 @@ const CONVEYOR_LINE: &str = include_str!("../../../examples/conveyor-line.yaml")
 /// Deterministic line: a part every 60 s, 30 s of processing, 2 s on each
 /// conveyor. Every number is exact, so results can be checked exactly.
 const DETERMINISTIC: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: deterministic
 entities:
   part: {}
@@ -212,7 +212,7 @@ fn drop_loses_parts_instead_of_waiting() {
 }
 
 const TWO_SERVERS: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: two-servers
 entities:
   part: {}
@@ -477,7 +477,7 @@ mod variables_in_distributions {
     fn yaml(gap: &str, sets: &str) -> String {
         format!(
             r#"
-format: simulancer/0.1
+format: simulancer/1
 name: gaps
 variables: {{ gap: {gap}, slow: 2 }}
 entities: {{ part: {{}} }}

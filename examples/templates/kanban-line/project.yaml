@@ -2,7 +2,7 @@
 # creates it: which file is the model, and what the Simulation page lets
 # people change and read.
 
-format: simulancer-project/0.1
+format: simulancer-project/1
 name: Kanban line
 description: Shafts in two lengths made to stock, each cut only when a kanban card of its length is free.
 model: model.yaml

@@ -29,7 +29,7 @@ def model(name, lines, stations, run_length="7 d", queue_capacity=10, load=0.85,
     per_line = 1.0  # minutes between parts on each line
     process = per_line * load
     out = [
-        "format: simulancer/0.1",
+        "format: simulancer/1",
         f"name: {name}",
         "entities:",
         "  part: {}",

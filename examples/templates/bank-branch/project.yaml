@@ -2,7 +2,7 @@
 # creates it: which file is the model, and what the Simulation page lets
 # people change and read.
 
-format: simulancer-project/0.1
+format: simulancer-project/1
 name: Bank branch
 description: A bank branch on weekdays, with five services, a preferential counter, account advisors with appointments, ATMs that run out of cash and staff lunch breaks. How many tellers, and is a preferential teller worth it?
 model: model.yaml

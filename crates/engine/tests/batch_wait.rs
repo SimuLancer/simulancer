@@ -13,7 +13,7 @@ fn spec(yaml: &str) -> Spec {
 fn oven(gap: &str, extra: &str) -> String {
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: oven
 entities:
   part: {{}}

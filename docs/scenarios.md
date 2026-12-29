@@ -17,7 +17,7 @@ A scenario is a model with a few changes: a second packer, a longer buffer, fast
 === "Scenario file"
 
     ```yaml
-    format: simulancer-scenario/0.1
+    format: simulancer-scenario/1
     name: two-cells-first-available
     base: two-cells.yaml            # relative to this file
     changes:

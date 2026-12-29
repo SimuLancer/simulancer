@@ -101,7 +101,7 @@ mod tests {
         let model = |process: &str, patience: &str| {
             format!(
                 r#"
-format: simulancer/0.1
+format: simulancer/1
 name: times
 entities: {{ part: {{}} }}
 attributes: {{ lateness: {{ default: 2 }} }}
@@ -136,7 +136,7 @@ experiment: {{ replications: 2, run_length: "55 min" }}
 
     /// The orders wait for a press slower than the run: none reach the match.
     const MATCHED: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: match
 entities:
   frame: {}
@@ -170,7 +170,7 @@ experiment: { replications: 2, run_length: "8 h" }
     #[test]
     fn a_tracked_division_by_zero() {
         let yaml = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: track
 entities:
   part: {}

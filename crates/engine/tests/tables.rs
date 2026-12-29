@@ -26,7 +26,7 @@ const FILES: Files = Files(&[
 /// Frames and forks cut for their table time; each gets a priority class
 /// and a due time `now + allowance.hours * 1 h` by its class.
 const MODEL: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: tables
 entities:
   frame: {}

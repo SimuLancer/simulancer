@@ -13,7 +13,7 @@ fn spec(yaml: &str) -> Spec {
 fn model(group: &str, split: &str, when_blocked: &str, room: &str) -> String {
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: groups
 entities:
   pallet: {{}}
@@ -144,7 +144,7 @@ mod split_and_rejoin {
     fn airport(bags: &str, xray: &str, extra: &str) -> String {
         format!(
             r#"
-format: simulancer/0.1
+format: simulancer/1
 name: airport
 entities: {{ traveler: {{}}, passenger: {{}}, bag: {{}} }}
 sources:

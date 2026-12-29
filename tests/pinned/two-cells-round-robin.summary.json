@@ -1,5 +1,5 @@
 {
-  "format": "simulancer-summary/0.1",
+  "format": "simulancer-summary/1",
   "model": "two-cells-round-robin",
   "seed": 20261009,
   "replications": 30,

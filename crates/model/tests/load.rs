@@ -9,7 +9,7 @@ const CONVEYOR_LINE: &str = include_str!("../../../examples/conveyor-line.yaml")
 
 /// Smallest valid model: source -> server -> sink.
 const MINIMAL: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: minimal
 entities:
   part: {}
@@ -143,7 +143,7 @@ fn plain_number_without_default_unit() {
 
 #[test]
 fn unsupported_format() {
-    let source = replace(MINIMAL, "simulancer/0.1", "simulancer/9.9");
+    let source = replace(MINIMAL, "simulancer/1", "simulancer/9.9");
     assert_one_error(&source, "format:", "unsupported format");
 }
 
@@ -472,7 +472,7 @@ fn parts_must_be_able_to_reach_a_sink() {
 }
 
 const TYPED: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: typed
 entities:
   frame: {}
@@ -633,7 +633,7 @@ fn schedule_problems_are_reported() {
 #[test]
 fn assembly_and_batch_problems_are_reported() {
     const KITS: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: kits
 entities: { frame: {}, wheel: {}, bike: {} }
 sources:
@@ -1693,7 +1693,7 @@ fn a_fixed_time_too_long_is_refused() {
 /// Two part types split by a type test or by type, each with its own way
 /// to the end (issue #320).
 const TWO_WAYS: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: bank
 entities: { cash: {}, loan: {} }
 resources: { ticket: { capacity: 3 } }
@@ -1924,7 +1924,7 @@ fn objects_and_measures_have_no_hyphens() {
     let line = |object: &str, measure: &str, part: &str| {
         format!(
             r#"
-format: simulancer/0.1
+format: simulancer/1
 name: a-line
 entities: {{ {part}: {{}} }}
 sources: {{ arrivals: {{ creates: {part}, interarrival: "2 min" }} }}
@@ -1961,7 +1961,7 @@ fn a_models_own_name_comes_before_a_newer_word() {
     let model = |variables: &str| {
         format!(
             r#"
-format: simulancer/0.1
+format: simulancer/1
 name: months
 entities: {{ part: {{}} }}
 attributes: {{ size: {{ default: 0 }} }}
@@ -1981,4 +1981,62 @@ experiment: {{ replications: 1, run_length: "8 h", starts_on: 2027-03-01 }}
     assert!(own.contains("Variable(0)"), "{own}");
     let date = read(&model("other: 3"));
     assert!(date.contains("Calendar"), "{date}");
+}
+
+/// Version 1 renamed a few keys: the old ones are errors like any unknown
+/// key, never read as something else or ignored.
+#[test]
+fn keys_from_before_version_1_are_errors() {
+    let old_version = replace(MINIMAL, "simulancer/1", "simulancer/0.1");
+    assert_one_error(&old_version, "format:", "unsupported format");
+    let model = |supplier: &str, train: &str, cook: &str, count: &str, outputs: &str| {
+        format!(
+            r#"
+format: simulancer/1
+name: renamed
+entities: {{ part: {{}} }}
+sources:
+  arrivals: {{ creates: part, interarrival: "2 min", output: {{ rule: shortest_queue, count: {count} }} }}
+  supplier: {{ creates: part, restocks: q3, reorder_point: 1, {supplier}: 5, lead_time: "1 h" }}
+servers: {{ oven: {{ process_time: "1 min", input: {{ rule: first_come }}, needs: {{ cook: 1 }} }} }}
+resources: {{ cook: {{ capacity: 1, breaks: {{ at: "12:00", {cook}: "30 min" }} }} }}
+vehicles: {{ train: {{ count: 1, speed: "1 m/s", home: oven, carries: 3, {train}: "5 min" }} }}
+queues:
+  q1: {{ from: arrivals, to: oven }}
+  q2: {{ from: arrivals, to: oven }}
+  q3: {{ from: supplier, to: oven }}
+transports:
+  t1: {{ from: oven, to: done, by: train, distance: "9 m" }}
+sinks: {{ done: {{}} }}
+experiment: {{ replications: 1, run_length: "8 h" }}
+outputs: {{ {outputs} }}
+"#
+        )
+    };
+    let new = (
+        "order_quantity",
+        "max_wait",
+        "duration",
+        "with_server",
+        "event_log: jsonl",
+    );
+    let read =
+        |(a, b, c, d, e): (&str, &str, &str, &str, &str)| match load_str(&model(a, b, c, d, e)) {
+            Ok(_) => String::new(),
+            Err(e) => format!("{e:?}"),
+        };
+    assert_eq!(read(new), "");
+    for (old, name) in [
+        (("order", new.1, new.2, new.3, new.4), "order"),
+        ((new.0, "waits", new.2, new.3, new.4), "waits"),
+        ((new.0, new.1, "length", new.3, new.4), "length"),
+        ((new.0, new.1, new.2, "line", new.4), "with_server"),
+        (
+            (new.0, new.1, new.2, new.3, "summary: [throughput]"),
+            "summary",
+        ),
+    ] {
+        let error = read(old);
+        assert!(error.contains(&format!("`{name}`")), "{name}: {error}");
+    }
 }

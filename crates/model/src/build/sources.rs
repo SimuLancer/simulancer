@@ -652,10 +652,10 @@ impl Builder<'_> {
                 None
             }
         };
-        let quantity = match (&s.order, &s.order_up_to) {
+        let quantity = match (&s.order_quantity, &s.order_up_to) {
             (Some(q), None) if q.value.n >= 1 => Some(OrderQuantity::Fixed(q.value.n)),
             (Some(q), None) => {
-                self.error(q, "`order` is at least 1 part".to_string());
+                self.error(q, "`order_quantity` is at least 1 part".to_string());
                 None
             }
             (None, Some(level)) => match reorder_point {
@@ -671,13 +671,13 @@ impl Builder<'_> {
             (Some(q), Some(_)) => {
                 self.error(
                     q,
-                    "give `order` (a fixed amount) or `order_up_to` (a level), not both"
+                    "give `order_quantity` (a fixed amount) or `order_up_to` (a level), not both"
                         .to_string(),
                 );
                 None
             }
             (None, None) => {
-                self.error(name, format!("source `{}` needs `order` (parts per order) or `order_up_to` (a stock level)", name.value));
+                self.error(name, format!("source `{}` needs `order_quantity` (parts per order) or `order_up_to` (a stock level)", name.value));
                 None
             }
         };

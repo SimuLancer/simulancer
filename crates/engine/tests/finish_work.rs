@@ -18,7 +18,7 @@ fn run(yaml: &str) -> ReplicationResult {
 fn bank(finish_work: bool, needs: &str) -> String {
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: closing
 entities:
   customer: {{}}
@@ -117,7 +117,7 @@ fn replayed_arrivals_dont_keep_the_staff_all_night() {
         }
     }
     let yaml = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: replayed
 entities:
   customer: {}

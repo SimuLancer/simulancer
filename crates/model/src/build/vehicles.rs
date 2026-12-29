@@ -47,16 +47,16 @@ impl Builder<'_> {
                     None
                 }
             };
-            // With one part a trip, a vehicle is full at once and `waits` never
+            // With one part a trip, a vehicle is full at once and `max_wait` never
             // applies: allowed, so a decision on `carries` can go down to 1.
-            let waits = match &f.waits {
+            let waits = match &f.max_wait {
                 None => Some(SimTime::ZERO),
                 Some(w) => self.quantity(w, Dimension::Time).and_then(|t| {
                     if t < 0.0 {
-                        self.error(w, "`waits` can't be negative".to_string());
+                        self.error(w, "`max_wait` can't be negative".to_string());
                         None
                     } else {
-                        self.fixed_time(w, t, "`waits`")
+                        self.fixed_time(w, t, "`max_wait`")
                     }
                 }),
             };

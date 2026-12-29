@@ -1,7 +1,7 @@
 # The project file of the airport security template: which file is the
 # model, and what the Simulation page lets people change and read.
 
-format: simulancer-project/0.1
+format: simulancer-project/1
 name: Airport security checkpoint
 description: One morning at a security checkpoint, passengers from a flight schedule through regular, fast-track and extra lanes, with staff by period and bags pulled for search.
 model: model.yaml

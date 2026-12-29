@@ -13,7 +13,7 @@ vehicles:
     unload_time: "20 s"
     home: store
     carries: 4
-    waits: "2 min"
+    max_wait: "2 min"
     schedule: drivers
     failures:
       - { name: charging, uptime: "4 h", downtime: "30 min", counts: busy_time }
@@ -24,7 +24,7 @@ vehicles:
 - **Speed (`speed`):** 1.5 m/s, the same loaded and empty. It's the [Tugger speed](model:decisions.speed) decision. A model has one speed per fleet: a vehicle that drives slower with a load can't be told apart, so use the average of the two, weighted by how far each is driven (here about half and half).
 - **Loading and unloading (`load_time`, `unload_time`):** 20 seconds for each bin, at the store and at the line. A time or a distribution. A trip of four bins spends 80 s loading and 80 s unloading.
 - **Several parts a trip (`carries`):** up to 4 bins. A tugger sent for the oldest bin waiting at a road also takes the others waiting there, up to 4, and those that come while it drives over. It's the [Bins per trip](model:decisions.bins_per_trip) decision. It starts at 2, because the model refuses `waits` on a vehicle that carries one part: it would never wait for anything.
-- **Waiting to fill up (`waits`):** a tugger that isn't full after loading what was there waits at most 2 minutes for more, counted from then, and leaves as soon as it's full. The bins on board wait with it.
+- **Waiting to fill up (`max_wait`):** a tugger that isn't full after loading what was there waits at most 2 minutes for more, counted from then, and leaves as soon as it's full. The bins on board wait with it.
 - **Where they start (`home`):** both tuggers are at [the store](model:sources.store) when the run starts. After that, a tugger stays where it unloaded until it's called again: idle tuggers wait at the lines, and the next trip starts with an empty drive back to the store. There is no parking place to return to between trips.
 - **Shifts (`schedule`):** [the drivers' schedule](model:schedules.drivers) runs 06:00 to 22:00 on weekdays with a 30-minute break in each shift (10:00 and 18:00), while [production](model:schedules.production) calls bins straight through. Off shift no tugger is sent for a bin; one on a trip finishes it. With `finish_work: true` on the schedule, the drivers also carry the bins that were already waiting when the shift ended, so no bin is left at the store overnight.
 - **Failures (`failures`):** each tugger has its own clocks. *charging* stops it for 30 minutes after every 4 hours of work (`busy_time` counts driving, loading, waiting to fill up and unloading). *breakdown* comes about every 40 hours on shift (`clock_time`) and takes 20 to 60 minutes to fix. A tugger never fails with a load: when its time comes during a trip, it delivers first. Clocks pause off shift.

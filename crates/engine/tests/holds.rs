@@ -26,7 +26,7 @@ impl Observer for Exits {
 fn bell(releases: &str) -> String {
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: bell
 entities:
   part: {{}}
@@ -77,7 +77,7 @@ fn a_signal_lets_at_most_its_releases_go() {
 fn capped(limit: u32) -> String {
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: capped
 entities:
   part: {{}}
@@ -131,7 +131,7 @@ fn a_condition_on_a_variable_caps_the_parts_inside() {
 fn matched(by: &str) -> String {
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: match
 entities:
   frame: {{}}
@@ -273,7 +273,7 @@ fn match_errors() {
 fn by_the_clock(open: &str) -> String {
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: by-the-clock
 entities:
   part: {{}}
@@ -347,7 +347,7 @@ fn a_condition_reads_the_part_at_the_front() {
     // Urgent parts go at once; the others wait for noon. A queue keeps its
     // order, so an urgent part behind a waiting one waits too.
     let yaml = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: front
 entities:
   part: {}
@@ -389,7 +389,7 @@ experiment:
 #[test]
 fn paths_over_the_run() {
     let yaml = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: counter
 entities: { part: {} }
 variables: { made: 0 }

@@ -2,7 +2,7 @@
 # creates it: which file is the model, and what the Simulation page lets
 # people change and read.
 
-format: simulancer-project/0.1
+format: simulancer-project/1
 name: Supermarket
 description: Checkouts of a supermarket, with express, regular and self-checkout lanes, customers who join the shortest line they may use, lanes that open by period, and an extra lane opened when lines get long.
 model: model.yaml

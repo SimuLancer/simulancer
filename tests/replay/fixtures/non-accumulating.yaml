@@ -1,7 +1,7 @@
 # A part every 3 s on a 10 m non-accumulating belt (1 m/s) before a server
 # that takes 100 s: the belt stops with its gaps whenever the part at its end
 # waits for the server, so every position is known exactly.
-format: simulancer/0.1
+format: simulancer/1
 name: non-accumulating
 entities:
   part: {}

@@ -54,7 +54,7 @@ function fleetSections(tree, f) {
       field(say("Parts per trip"), `vehicles.${f}.carries`, "int", [], "1"),
       // Waiting for more only means something when it can carry more than one
       // (kept with one, so a decision on the parts per trip can go down to 1).
-      carries > 1 || fleet.waits ? field("Waits for more, at most", `vehicles.${f}.waits`, "text", [], "0 s: leaves with what's ready") : null),
+      carries > 1 || fleet.max_wait ? field("Waits for more, at most", `vehicles.${f}.max_wait`, "text", [], "0 s: leaves with what's ready") : null),
     section("vehicles", "availability", "Availability", { used: !!fleet.schedule || failureCount > 0,
       summary: joined(fleet.schedule, failureCount && `${failureCount} failure${failureCount === 1 ? "" : "s"}`) },
       scheduleField(tree, `vehicles.${f}.schedule`, "Works"),

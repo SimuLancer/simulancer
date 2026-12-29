@@ -11,7 +11,7 @@
 # make about 54.5 parts per hour, just above what arrives. Every number is
 # illustrative.
 
-format: simulancer/0.1
+format: simulancer/1
 name: failures
 description: A press that breaks down at random and a trimmer that changes its tool every 250 parts, with a small buffer between them.
 

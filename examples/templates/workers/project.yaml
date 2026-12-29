@@ -1,7 +1,7 @@
 # The project file of the workers template: which file is the model, and what
 # the Simulation page lets people change and read.
 
-format: simulancer-project/0.1
+format: simulancer-project/1
 name: Workers
 description: Two machines and one operator who loads and unloads them, walks between them and takes breaks.
 model: model.yaml

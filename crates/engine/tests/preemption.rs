@@ -14,7 +14,7 @@ fn spec(yaml: &str) -> Spec {
 fn clinic(preempt: &str) -> String {
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: clinic
 entities:
   urgent: {{}}
@@ -127,7 +127,7 @@ mod with_patience {
     /// every hour (5 min each) who take the doctor. Everyone waits 30 min at
     /// most, then goes to the walk-in clinic instead.
     const CLINIC: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: clinic
 entities:
   routine: {}

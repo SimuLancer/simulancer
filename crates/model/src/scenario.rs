@@ -1,7 +1,7 @@
 //! Scenario files: a base model plus a list of changes.
 //!
 //! ```yaml
-//! format: simulancer-scenario/0.1
+//! format: simulancer-scenario/1
 //! name: two-cells-first-available
 //! base: two-cells.yaml
 //! changes:
@@ -24,7 +24,7 @@ use crate::raw::OrderedMap;
 use crate::{Model, load_with_data, parse_yaml};
 
 /// The `format:` value of scenario files.
-pub const SCENARIO_FORMAT: &str = "simulancer-scenario/0.1";
+pub const SCENARIO_FORMAT: &str = "simulancer-scenario/1";
 
 /// A parsed scenario file, before it's applied to its base.
 #[derive(Debug, Deserialize)]

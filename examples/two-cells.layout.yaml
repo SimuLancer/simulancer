@@ -1,6 +1,6 @@
 # Visual layout for two-cells.yaml (meters, Y up). Cells side by side, the
 # rework conveyor loops back around the top.
-format: simulancer-layout/0.1
+format: simulancer-layout/1
 model: two-cells.yaml
 units: m
 

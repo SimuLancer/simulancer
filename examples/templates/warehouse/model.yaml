@@ -15,7 +15,7 @@
 # themselves; trucks restock the racks. Forklifts carry the pallets from
 # the dock to the racks, 60 m, one at a time (═>), and drive back empty.
 
-format: simulancer/0.1
+format: simulancer/1
 name: warehouse
 description: Trucks of pallets put away by forklifts, broken into cartons on the pick shelves; orders picked, packed and dispatched.
 
@@ -52,7 +52,7 @@ sources:
     creates: pallet
     restocks: racks                          # keeps the racks stocked:
     reorder_point: 250                       #   order when they (and what's coming) fall to 250 pallets
-    order: 25                                #   a truck of 25 pallets
+    order_quantity: 25                       #   a truck of 25 pallets
     lead_time: "uniform(18 h, 30 h)"         #   which comes a day or so later
     schedule: receiving                      #   (deliveries only on the morning shift)
   orders:

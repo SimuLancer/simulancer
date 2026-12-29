@@ -2,7 +2,7 @@
 # creates it: which file is the model, and what the Simulation page lets
 # people change and read.
 
-format: simulancer-project/0.1
+format: simulancer-project/1
 name: Vehicles on roads
 description: A store and two assembly lines joined by roads; a fleet of tugger trains carries bins of parts from the store to the lines.
 model: model.yaml

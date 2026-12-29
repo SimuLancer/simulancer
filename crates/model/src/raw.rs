@@ -204,7 +204,7 @@ pub struct RawSource {
     pub restocks: Option<Spanned<String>>,
     pub reorder_point: Option<Spanned<Whole>>,
     /// Parts per order; or `order_up_to`.
-    pub order: Option<Spanned<Whole>>,
+    pub order_quantity: Option<Spanned<Whole>>,
     pub order_up_to: Option<Spanned<Whole>>,
     pub lead_time: Option<Spanned<Scalar>>,
     pub review_every: Option<Spanned<Scalar>>,
@@ -440,9 +440,13 @@ impl RawModel {
             if let Some(group) = &mut s.group {
                 count(&mut group.value, group.referenced, f);
             }
-            for n in [&mut s.reorder_point, &mut s.order, &mut s.order_up_to]
-                .into_iter()
-                .flatten()
+            for n in [
+                &mut s.reorder_point,
+                &mut s.order_quantity,
+                &mut s.order_up_to,
+            ]
+            .into_iter()
+            .flatten()
             {
                 whole(n, f);
             }
@@ -1195,7 +1199,7 @@ pub struct RawFleet {
     /// Parts one vehicle carries on a trip (1 by default).
     pub carries: Option<Spanned<Whole>>,
     /// The longest a vehicle that isn't full waits for more parts where it loads.
-    pub waits: Option<Spanned<Scalar>>,
+    pub max_wait: Option<Spanned<Scalar>>,
     pub schedule: Option<Spanned<String>>,
     /// Breaks the vehicles take in turn (#315).
     pub breaks: Option<Spanned<RawBreaks>>,
@@ -1318,7 +1322,7 @@ pub struct RawBreaks {
     /// Times of day ("10:00") when the first unit goes on break.
     pub at: Spanned<RawNames>,
     /// Each unit's break.
-    pub length: Spanned<Scalar>,
+    pub duration: Spanned<Scalar>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1379,26 +1383,14 @@ pub struct RawInputUncertainty {
     pub resamples: Spanned<u32>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RawOutputs {
     #[serde(default)]
     pub event_log: EventLog,
-    #[serde(default = "all_summary_items")]
-    pub summary: Vec<SummaryItem>,
     /// What throughput is counted per: `hour` (the default), `day`, `week`,
     /// or a schedule's name for per working hour of that schedule.
     pub throughput_per: Option<Spanned<String>>,
-}
-
-impl Default for RawOutputs {
-    fn default() -> Self {
-        RawOutputs {
-            event_log: EventLog::default(),
-            summary: all_summary_items(),
-            throughput_per: None,
-        }
-    }
 }
 
 /// Which event log files a run writes: `none` (the default), `jsonl` (what
@@ -1468,26 +1460,6 @@ impl<'de> Deserialize<'de> for EventLog {
         }
         deserializer.deserialize_any(Formats)
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SummaryItem {
-    Throughput,
-    TimeInSystem,
-    ServerStates,
-    ConveyorOccupancy,
-    SourceBlockedTime,
-}
-
-fn all_summary_items() -> Vec<SummaryItem> {
-    vec![
-        SummaryItem::Throughput,
-        SummaryItem::TimeInSystem,
-        SummaryItem::ServerStates,
-        SummaryItem::ConveyorOccupancy,
-        SummaryItem::SourceBlockedTime,
-    ]
 }
 
 /// A value that can be written as a plain number (using the default unit)

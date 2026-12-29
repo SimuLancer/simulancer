@@ -8,7 +8,7 @@ use std::process::{Command, Output};
 const BIN: &str = env!("CARGO_BIN_EXE_simulancer");
 
 /// A desk serving from 15 observed times in `data/service.csv`.
-const DESK: &str = r#"format: simulancer/0.1
+const DESK: &str = r#"format: simulancer/1
 name: desk
 entities: { customer: {} }
 sources:
@@ -101,7 +101,7 @@ fn a_scenario_runs_with_input_uncertainty() {
     let scenario = project.join("quieter.yaml");
     fs::write(
         &scenario,
-        "format: simulancer-scenario/0.1\nname: quieter\nbase: desk.yaml\nchanges:\n  sources.door.interarrival: \"exponential(3 min)\"\n",
+        "format: simulancer-scenario/1\nname: quieter\nbase: desk.yaml\nchanges:\n  sources.door.interarrival: \"exponential(3 min)\"\n",
     )
     .unwrap();
     let out = project.join("out");
@@ -138,7 +138,7 @@ fn calibrate_writes_calibration_json() {
     ]);
     let json: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(out.join("calibration.json")).unwrap()).unwrap();
-    assert_eq!(json["format"], "simulancer-calibration/0.1");
+    assert_eq!(json["format"], "simulancer-calibration/1");
     assert_eq!(json["parameters"][0]["path"], "sources.door.interarrival");
     assert!(json["distance"].as_f64().unwrap() <= json["distance_before"].as_f64().unwrap());
     assert!(json["changes"]["sources.door.interarrival"].is_string());

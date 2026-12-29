@@ -11,7 +11,7 @@
 #
 # Illustrative numbers. The pages in docs/ explain what each line teaches.
 
-format: simulancer/0.1
+format: simulancer/1
 name: arrivals-and-connections
 description: Four ways parts arrive, and the connections that carry them to where they leave.
 

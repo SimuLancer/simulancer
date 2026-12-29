@@ -1,7 +1,7 @@
 # Visual layout for the bike assembly (meters, Y up). Frames come in on the
 # near side, wheels on the far side; the oven timer sits above the oven.
 # Queues aren't in this file: they're drawn straight between their objects.
-format: simulancer-layout/0.1
+format: simulancer-layout/1
 model: model.yaml
 units: m
 

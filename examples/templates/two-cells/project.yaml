@@ -1,7 +1,7 @@
 # The project file of the two-cells template, as `simulancer serve` creates
 # it: which file is the model, and what the Simulation page lets people change and read.
 
-format: simulancer-project/0.1
+format: simulancer-project/1
 name: Two cells
 description: Routing and merging rules. Two identical mills share the work and one inspection station takes from both; change the rules and see where parts wait.
 model: model.yaml

@@ -3,7 +3,7 @@
 # road (120 m in the model, 24 m drawn), line B down the other (200 m in
 # the model, 40 m drawn). Transports aren't in layout files: they're drawn
 # straight between their objects, and `connections` draws them as roads.
-format: simulancer-layout/0.1
+format: simulancer-layout/1
 model: model.yaml
 units: m
 

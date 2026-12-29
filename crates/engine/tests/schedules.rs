@@ -52,7 +52,7 @@ fn weekly_periods_and_changes() {
 
 /// A part every 10 min into a 5 min machine that drains to a sink.
 const LINE: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: line
 entities: { part: {} }
 schedules: {}

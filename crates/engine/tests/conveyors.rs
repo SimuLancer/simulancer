@@ -15,7 +15,7 @@ use simulancer_engine::{SimTime, Spec, TraceEvent, simulate};
 fn spec(kind: &str) -> Spec {
     let yaml = format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: belt
 entities:
   part: {{}}
@@ -95,7 +95,7 @@ mod travel_time {
     fn yaml(path: &str) -> String {
         format!(
             r#"
-format: simulancer/0.1
+format: simulancer/1
 name: path
 entities:
   part: {{}}

@@ -532,7 +532,7 @@ fn fit_command(args: &FitArgs) -> Result<(), String> {
             })
             .collect();
         let out = serde_json::json!({
-            "format": "simulancer-fit/0.1",
+            "format": "simulancer-fit/1",
             "file": args.file.display().to_string(),
             "column": args.column,
             "unit": unit,
@@ -684,7 +684,7 @@ fn calibrate_command(args: &CalibrateArgs) -> Result<(), String> {
             .map(|o| serde_json::json!({ "before": o.before, "after": o.after }))
             .collect();
         let json = serde_json::json!({
-            "format": "simulancer-calibration/0.1",
+            "format": "simulancer-calibration/1",
             "simulancer_version": env!("CARGO_PKG_VERSION"),
             "runs": c.runs,
             "distance_before": c.distance_before,
@@ -704,7 +704,7 @@ fn calibrate_command(args: &CalibrateArgs) -> Result<(), String> {
             .and_then(|t| t["name"].as_str().map(String::from))
             .unwrap_or_else(|| "model".into());
         let mut text = format!(
-            "format: simulancer-scenario/0.1\nname: {name}-calibrated\ndescription: Calibrated to the observed values by simulancer calibrate.\nbase: {}\nchanges:\n",
+            "format: simulancer-scenario/1\nname: {name}-calibrated\ndescription: Calibrated to the observed values by simulancer calibrate.\nbase: {}\nchanges:\n",
             relative_to(&args.model, path)
         );
         for (k, v) in &c.changes {

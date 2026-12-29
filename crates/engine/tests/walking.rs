@@ -14,7 +14,7 @@ fn spec(yaml: &str) -> Spec {
 fn cell(walks: &str) -> String {
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: cell
 entities:
   part: {{}}

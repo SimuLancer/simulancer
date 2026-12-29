@@ -17,7 +17,7 @@ fn run(yaml: &str) -> ReplicationResult {
 fn model(count: u32, interarrival: &str, capacity: &str) -> String {
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: vehicles
 entities:
   part: {{}}
@@ -136,7 +136,7 @@ fn fleet(settings: &str, interarrival: &str) -> String {
 fn a_vehicle_carries_several_parts_a_trip() {
     // A part a minute, a 2-minute round trip: waiting up to an hour, it
     // always leaves full, with 5.
-    let full = run(&fleet(", carries: 5, waits: \"1 h\"", "1 min"));
+    let full = run(&fleet(", carries: 5, max_wait: \"1 h\"", "1 min"));
     conserved(&full);
     let f = &full.vehicles[0];
     assert!(
@@ -151,7 +151,7 @@ fn a_vehicle_carries_several_parts_a_trip() {
     let per_trip = ready.vehicles[0].delivered as f64 / ready.vehicles[0].trips as f64;
     assert!((per_trip - 3.0).abs() < 0.05, "{per_trip}");
     // Waiting at most 2 minutes, between the two.
-    let some = run(&fleet(", carries: 5, waits: \"2 min\"", "1 min"));
+    let some = run(&fleet(", carries: 5, max_wait: \"2 min\"", "1 min"));
     let between = some.vehicles[0].delivered as f64 / some.vehicles[0].trips as f64;
     assert!(between > per_trip + 0.3 && between < 5.0, "{between}");
     // Parts take longer to arrive with a vehicle that waits to fill up
@@ -162,7 +162,7 @@ fn a_vehicle_carries_several_parts_a_trip() {
 #[test]
 fn several_parts_are_loaded_and_unloaded_one_by_one() {
     // One trip of 3 parts loads in 30 s and unloads in 30 s.
-    let yaml = fleet(", carries: 3, waits: \"1 h\"", "1 min");
+    let yaml = fleet(", carries: 3, max_wait: \"1 h\"", "1 min");
     let mut trace: Vec<(SimTime, TraceEvent)> = Vec::new();
     simulate(&spec(&yaml), 1, &mut trace);
     let loads: Vec<f64> = trace
@@ -249,7 +249,7 @@ fn fleet_errors() {
     };
     assert!(errors(&fleet(", carries: 0", "1 min")).contains("carry from 1 to 1000 parts"));
     // One part a trip with a wait loads (#319): the wait never applies.
-    assert!(simulancer_model::load_str(&fleet(", waits: \"1 min\"", "1 min")).is_ok());
+    assert!(simulancer_model::load_str(&fleet(", max_wait: \"1 min\"", "1 min")).is_ok());
     assert!(
         errors(&fleet(", schedule: night", "1 min")).contains("isn't listed under `schedules`")
     );
@@ -320,7 +320,7 @@ mod speeds_and_parking {
     fn cart(extra: &str) -> String {
         format!(
             r#"
-format: simulancer/0.1
+format: simulancer/1
 name: cart
 entities:
   part: {{}}
@@ -436,7 +436,7 @@ experiment:
 
     #[test]
     fn one_part_a_trip_may_have_a_wait() {
-        assert!(simulancer_model::load_str(&cart(", carries: 1, waits: \"5 min\"")).is_ok());
+        assert!(simulancer_model::load_str(&cart(", carries: 1, max_wait: \"5 min\"")).is_ok());
         let error = match simulancer_model::load_str(&cart(", park_at: [press_line]")) {
             Ok(_) => panic!("expected an error"),
             Err(e) => e.diagnostics()[0].message.clone(),
@@ -455,7 +455,7 @@ experiment:
 fn breaks_taken_in_turn() {
     let with_breaks = model(2, "1 min", "").replace(
         r#"home: press }"#,
-        r#"home: press, breaks: { at: ["12:00"], length: "1 h" } }"#,
+        r#"home: press, breaks: { at: ["12:00"], duration: "1 h" } }"#,
     );
     let s = spec(&with_breaks);
     let mut trace: Vec<(SimTime, TraceEvent)> = Vec::new();
@@ -477,12 +477,12 @@ fn breaks_taken_in_turn() {
     // Without breaks, nothing is off shift.
     assert_eq!(run(&model(2, "1 min", "")).vehicles[0].off_shift, 0.0);
     // Breaks in turn that don't fit in a day are refused.
-    let long = with_breaks.replace(r#"length: "1 h""#, r#"length: "13 h""#);
+    let long = with_breaks.replace(r#"duration: "1 h""#, r#"duration: "13 h""#);
     let e = simulancer_model::load_str(&long).unwrap_err().diagnostics()[0]
         .message
         .clone();
     assert!(
-        e.contains("vehicles `forklifts`: 2 breaks of this length in turn last more than a day"),
+        e.contains("vehicles `forklifts`: 2 breaks this long in turn last more than a day"),
         "{e}"
     );
 }

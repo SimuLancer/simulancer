@@ -23,7 +23,7 @@
 # that finds the rank full drives on. The Simulation page can switch the
 # rank to a signal instead: each taxi takes whoever is waiting, or nobody.
 
-format: simulancer/0.1
+format: simulancer/1
 name: queue-behavior
 description: A walk-in clinic where patients turn away from a full waiting room, give up after a while, urgent ones go first, and some wait for a taxi.
 

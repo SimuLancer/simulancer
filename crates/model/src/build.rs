@@ -181,7 +181,6 @@ pub(crate) fn build(mut raw: RawModel, data: &dyn DataFiles) -> Result<Model, Ve
         spec,
         outputs: Outputs {
             event_log: raw.outputs.event_log,
-            summary: raw.outputs.summary,
             throughput_per,
             costs,
             energy,

@@ -70,7 +70,7 @@ It prints `throughput 59.74 ± 0.60 parts/h` and `press busy 0.829 ± 0.008` (Si
 In SimuLancer, the model is the description:
 
 ```yaml
-format: simulancer/0.1
+format: simulancer/1
 name: line
 entities:
   part: {}

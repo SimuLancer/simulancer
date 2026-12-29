@@ -27,7 +27,7 @@ use std::process::Command;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-pub const PROJECT_FORMAT: &str = "simulancer-project/0.1";
+pub const PROJECT_FORMAT: &str = "simulancer-project/1";
 pub const PROJECT_FILE: &str = "project.yaml";
 pub const DOCUMENTATION_FILE: &str = "README.md";
 /// Where the documentation's pages other than the home page are: `docs/<page>.md`.

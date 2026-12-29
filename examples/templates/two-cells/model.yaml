@@ -14,7 +14,7 @@
 # same times for both part types. Only mill B breaks down, so there is a
 # moment when one mill is idle and the other has parts waiting.
 
-format: simulancer/0.1
+format: simulancer/1
 name: two-cells
 description: Two identical mills and one inspection station, to compare the rules that route and merge parts.
 

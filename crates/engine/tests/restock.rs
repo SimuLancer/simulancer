@@ -14,7 +14,7 @@ fn spec(yaml: &str) -> Spec {
 fn model(restock: &str, starts_with: u32, extra: &str) -> String {
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: stock
 entities:
   part: {{}}
@@ -55,7 +55,7 @@ fn reorder_point_and_quantity_keep_the_stock_from_running_out() {
     // Order 10 when the stock (with what's on order) is at 5 or less; they
     // take 3 minutes, in which 3 are used: the stock never runs out.
     let r = run(&model(
-        "reorder_point: 5, order: 10, lead_time: \"3 min\"",
+        "reorder_point: 5, order_quantity: 10, lead_time: \"3 min\"",
         10,
         "",
     ));
@@ -88,7 +88,7 @@ fn a_long_lead_time_runs_the_stock_out() {
     // to wait: the 10th is done a minute later, then the machine waits 8
     // minutes for the delivery. 10 minutes busy in every 18.
     let r = run(&model(
-        "reorder_point: 1, order: 10, lead_time: \"10 min\"",
+        "reorder_point: 1, order_quantity: 10, lead_time: \"10 min\"",
         10,
         "",
     ));
@@ -133,7 +133,7 @@ fn deliveries_wait_for_the_shift() {
     // The supplier only delivers 08:00-16:00; the machine works around the
     // clock, so the stock runs out at night.
     let r = run(&model(
-        "reorder_point: 20, order: 60, lead_time: \"30 min\"",
+        "reorder_point: 20, order_quantity: 60, lead_time: \"30 min\"",
         60,
         ", schedule: days",
     ));
@@ -158,11 +158,12 @@ fn restock_errors() {
             .join("\n"),
     };
     assert!(
-        errors(&model("order: 10, lead_time: \"3 min\"", 10, ""))
+        errors(&model("order_quantity: 10, lead_time: \"3 min\"", 10, ""))
             .contains("needs a `reorder_point`")
     );
     assert!(
-        errors(&model("reorder_point: 5, lead_time: \"3 min\"", 10, "")).contains("needs `order`")
+        errors(&model("reorder_point: 5, lead_time: \"3 min\"", 10, ""))
+            .contains("needs `order_quantity`")
     );
     assert!(
         errors(&model(
@@ -172,27 +173,38 @@ fn restock_errors() {
         ))
         .contains("above the reorder point")
     );
-    assert!(errors(&model("reorder_point: 5, order: 10", 10, "")).contains("needs a `lead_time`"));
+    assert!(
+        errors(&model("reorder_point: 5, order_quantity: 10", 10, ""))
+            .contains("needs a `lead_time`")
+    );
     assert!(
         errors(&model(
-            "reorder_point: 5, order: 10, lead_time: \"3 min\", interarrival: \"1 min\"",
+            "reorder_point: 5, order_quantity: 10, lead_time: \"3 min\", interarrival: \"1 min\"",
             10,
             ""
         ))
         .contains("can't also have `interarrival`")
     );
-    let unreachable = model("reorder_point: 5, order: 10, lead_time: \"3 min\"", 10, "")
-        .replace("restocks: stock", "restocks: spare")
-        .replace("  out: {", "  spare: { from: other, to: done }\n  out: {")
-        .replace(
-            "servers:",
-            "  other: { creates: part, interarrival: \"1 h\" }\nservers:",
-        );
+    let unreachable = model(
+        "reorder_point: 5, order_quantity: 10, lead_time: \"3 min\"",
+        10,
+        "",
+    )
+    .replace("restocks: stock", "restocks: spare")
+    .replace("  out: {", "  spare: { from: other, to: done }\n  out: {")
+    .replace(
+        "servers:",
+        "  other: { creates: part, interarrival: \"1 h\" }\nservers:",
+    );
     assert!(errors(&unreachable).contains("its parts can't get there"));
     assert!(
         errors(
-            &model("reorder_point: 5, order: 10, lead_time: \"3 min\"", 10, "")
-                .replace("restocks: stock", "restocks: machine")
+            &model(
+                "reorder_point: 5, order_quantity: 10, lead_time: \"3 min\"",
+                10,
+                ""
+            )
+            .replace("restocks: stock", "restocks: machine")
         )
         .contains("there's no queue `machine`")
     );
