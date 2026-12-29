@@ -1,5 +1,5 @@
 {
-  "format": "simulancer-summary/0.1",
+  "format": "simulancer-summary/1",
   "model": "workers",
   "seed": 20261213,
   "replications": 20,

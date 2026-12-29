@@ -4,7 +4,7 @@ use simulancer_engine::ReplicationResult;
 use simulancer_engine::spec::{
     self, Arrivals, MeasureKind, OnFailure, PartFilter, Place, ServerKind, Spec, WhenBlocked,
 };
-use simulancer_model::{Costs, Outputs, SummaryItem, ThroughputPer, TimeCost};
+use simulancer_model::{Costs, Outputs, ThroughputPer, TimeCost};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unit {
@@ -67,14 +67,13 @@ pub struct Measure {
 /// Seconds in a week, for "overtime per week".
 const WEEK: f64 = 7.0 * 24.0 * 3600.0;
 
-/// Extracts the measures selected in the model's `outputs.summary`, grouped
-/// by object in the order sources, servers, resources, queues, conveyors,
+/// Extracts every measure of the run, grouped by object in the order sources, servers, resources, queues, conveyors,
 /// sinks, then the model's own measures (`measures:`, always reported).
 /// Throughputs are per `outputs.throughput_per`. With `cost:` rates, each
 /// object's cost joins its other measures, and the model's total cost and
 /// cost per part come last.
 pub fn collect(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult]) -> Vec<Measure> {
-    let mut out = collect_selected(spec, outputs, results);
+    let mut out = object_measures(spec, outputs, results);
     if outputs.energy.any() {
         for m in energy(spec, outputs, results) {
             let at = out
@@ -448,8 +447,7 @@ fn costs(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult]) -> Vec<M
     out
 }
 
-fn collect_selected(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult]) -> Vec<Measure> {
-    let wants = |item| outputs.summary.contains(&item);
+fn object_measures(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult]) -> Vec<Measure> {
     // Parts counted over the measured period, as a rate.
     let (hours, per_unit, _) = per_period(spec, outputs);
     let rate = move |count: u64, r: &ReplicationResult| count as f64 / r.measured * 3600.0 * hours;
@@ -466,435 +464,423 @@ fn collect_selected(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult
             });
         };
 
-    if wants(SummaryItem::SourceBlockedTime) {
-        for (i, s) in spec.sources.iter().enumerate() {
-            if matches!(s.arrivals, Arrivals::Restock(_)) {
-                add("source", &s.name, "orders placed", Unit::Count, &|r| {
-                    r.sources[i].orders as f64
+    for (i, s) in spec.sources.iter().enumerate() {
+        if matches!(s.arrivals, Arrivals::Restock(_)) {
+            add("source", &s.name, "orders placed", Unit::Count, &|r| {
+                r.sources[i].orders as f64
+            });
+            add("source", &s.name, "on order", Unit::Parts, &|r| {
+                r.sources[i].on_order
+            });
+        }
+        match s.when_blocked {
+            WhenBlocked::Wait => {
+                add("source", &s.name, "blocked", Unit::Fraction, &|r| {
+                    r.sources[i].blocked
                 });
-                add("source", &s.name, "on order", Unit::Parts, &|r| {
-                    r.sources[i].on_order
-                });
-            }
-            match s.when_blocked {
-                WhenBlocked::Wait => {
-                    add("source", &s.name, "blocked", Unit::Fraction, &|r| {
-                        r.sources[i].blocked
+                // The arrivals that didn't happen while it waited, at its rate (#318).
+                if matches!(
+                    s.arrivals,
+                    Arrivals::Interarrival(_) | Arrivals::Profile { .. }
+                ) {
+                    add("source", &s.name, "held back", Unit::Count, &|r| {
+                        r.sources[i].held_back
                     });
-                    // The arrivals that didn't happen while it waited, at its rate (#318).
-                    if matches!(
-                        s.arrivals,
-                        Arrivals::Interarrival(_) | Arrivals::Profile { .. }
-                    ) {
-                        add("source", &s.name, "held back", Unit::Count, &|r| {
-                            r.sources[i].held_back
-                        });
-                    }
                 }
-                WhenBlocked::Drop => add("source", &s.name, "lost", Unit::Fraction, &|r| {
-                    r.sources[i].lost as f64 / r.sources[i].created as f64
-                }),
             }
+            WhenBlocked::Drop => add("source", &s.name, "lost", Unit::Fraction, &|r| {
+                r.sources[i].lost as f64 / r.sources[i].created as f64
+            }),
         }
     }
-    if wants(SummaryItem::ServerStates) {
-        for (i, s) in spec.servers.iter().enumerate() {
-            add("server", &s.name, "idle", Unit::Fraction, &|r| {
-                r.servers[i].idle
+    for (i, s) in spec.servers.iter().enumerate() {
+        add("server", &s.name, "idle", Unit::Fraction, &|r| {
+            r.servers[i].idle
+        });
+        add("server", &s.name, "busy", Unit::Fraction, &|r| {
+            r.servers[i].busy
+        });
+        add("server", &s.name, "blocked", Unit::Fraction, &|r| {
+            r.servers[i].blocked
+        });
+        // Off shift, or closed by a capacity by time of day.
+        if s.schedule.is_some() || s.capacity_by_time.is_some() {
+            add("server", &s.name, "off shift", Unit::Fraction, &|r| {
+                r.servers[i].off_shift
             });
-            add("server", &s.name, "busy", Unit::Fraction, &|r| {
-                r.servers[i].busy
-            });
-            add("server", &s.name, "blocked", Unit::Fraction, &|r| {
-                r.servers[i].blocked
-            });
-            // Off shift, or closed by a capacity by time of day.
-            if s.schedule.is_some() || s.capacity_by_time.is_some() {
-                add("server", &s.name, "off shift", Unit::Fraction, &|r| {
-                    r.servers[i].off_shift
-                });
-            }
-            if s.schedule.is_some_and(|k| spec.schedules[k].finish_work) {
-                add(
-                    "server",
-                    &s.name,
-                    "overtime per week",
-                    Unit::Seconds,
-                    &|r| r.servers[i].overtime * WEEK,
-                );
-            }
-            if !s.needs.is_empty() {
-                add(
-                    "server",
-                    &s.name,
-                    "waiting for resources",
-                    Unit::Fraction,
-                    &|r| r.servers[i].waiting_for_resources,
-                );
-                // Split by resource when it uses several (#318).
-                let used = s.resources_used();
-                if used.len() > 1 {
-                    for (k, &r) in used.iter().enumerate() {
-                        add(
-                            "server",
-                            &s.name,
-                            &format!("waiting only for {}", spec.resources[r].name),
-                            Unit::Fraction,
-                            &|x| x.servers[i].waiting_for[k].1,
-                        );
-                    }
+        }
+        if s.schedule.is_some_and(|k| spec.schedules[k].finish_work) {
+            add(
+                "server",
+                &s.name,
+                "overtime per week",
+                Unit::Seconds,
+                &|r| r.servers[i].overtime * WEEK,
+            );
+        }
+        if !s.needs.is_empty() {
+            add(
+                "server",
+                &s.name,
+                "waiting for resources",
+                Unit::Fraction,
+                &|r| r.servers[i].waiting_for_resources,
+            );
+            // Split by resource when it uses several (#318).
+            let used = s.resources_used();
+            if used.len() > 1 {
+                for (k, &r) in used.iter().enumerate() {
                     add(
                         "server",
                         &s.name,
-                        "waiting for several at once",
+                        &format!("waiting only for {}", spec.resources[r].name),
                         Unit::Fraction,
-                        &|x| x.servers[i].waiting_for_several,
+                        &|x| x.servers[i].waiting_for[k].1,
                     );
                 }
-            }
-            if s.changeover.is_some() {
-                add("server", &s.name, "changeover", Unit::Fraction, &|r| {
-                    r.servers[i].changeover
-                });
-                add("server", &s.name, "changeovers", Unit::Count, &|r| {
-                    r.servers[i].changeovers as f64
-                });
-            }
-            if !s.failures.is_empty() {
-                add("server", &s.name, "failed", Unit::Fraction, &|r| {
-                    r.servers[i].failed
-                });
-                add("server", &s.name, "failures", Unit::Count, &|r| {
-                    r.servers[i].failures as f64
-                });
-                // Measured, with the wait for a technician: the model's
-                // downtime is only the repair.
-                add("server", &s.name, "mean stop", Unit::Seconds, &|r| {
-                    r.servers[i].mean_stop.unwrap_or(f64::NAN)
-                });
-                if s.failures.iter().any(|f| f.on_failure == OnFailure::Scrap) {
-                    add("server", &s.name, "scrapped", Unit::Count, &|r| {
-                        r.servers[i].scrapped as f64
-                    });
-                }
-            }
-            // Fed by a queue whose urgent parts take it from others.
-            if spec
-                .conveyors
-                .iter()
-                .any(|c| c.preempts.is_some() && c.to == simulancer_engine::spec::Node::Server(i))
-            {
-                add("server", &s.name, "preempted", Unit::Count, &|r| {
-                    r.servers[i].preempted as f64
-                });
+                add(
+                    "server",
+                    &s.name,
+                    "waiting for several at once",
+                    Unit::Fraction,
+                    &|x| x.servers[i].waiting_for_several,
+                );
             }
         }
-    }
-    if wants(SummaryItem::ServerStates) {
-        for (i, res) in spec.resources.iter().enumerate() {
-            add("resource", &res.name, "busy", Unit::Fraction, &|r| {
-                r.resources[i].busy
+        if s.changeover.is_some() {
+            add("server", &s.name, "changeover", Unit::Fraction, &|r| {
+                r.servers[i].changeover
             });
-            // Units that walk: the share of their time walking, and how far.
-            if res.walks.is_some() {
-                add("resource", &res.name, "walking", Unit::Fraction, &|r| {
-                    r.resources[i].walking
+            add("server", &s.name, "changeovers", Unit::Count, &|r| {
+                r.servers[i].changeovers as f64
+            });
+        }
+        if !s.failures.is_empty() {
+            add("server", &s.name, "failed", Unit::Fraction, &|r| {
+                r.servers[i].failed
+            });
+            add("server", &s.name, "failures", Unit::Count, &|r| {
+                r.servers[i].failures as f64
+            });
+            // Measured, with the wait for a technician: the model's
+            // downtime is only the repair.
+            add("server", &s.name, "mean stop", Unit::Seconds, &|r| {
+                r.servers[i].mean_stop.unwrap_or(f64::NAN)
+            });
+            if s.failures.iter().any(|f| f.on_failure == OnFailure::Scrap) {
+                add("server", &s.name, "scrapped", Unit::Count, &|r| {
+                    r.servers[i].scrapped as f64
                 });
-                add("resource", &res.name, "meters walked", Unit::Count, &|r| {
-                    r.resources[i].walked
-                });
-            }
-            if res.schedule.is_some() || res.capacity_by_time.is_some() {
-                add("resource", &res.name, "off shift", Unit::Fraction, &|r| {
-                    r.resources[i].off_shift
-                });
-                // Staff hours: every unit's time on duty (overtime included),
-                // added up over the period measured.
-                let units = f64::from(res.capacity);
-                add(
-                    "resource",
-                    &res.name,
-                    "hours on duty",
-                    Unit::Seconds,
-                    &move |r| units * (1.0 - r.resources[i].off_shift) * r.measured,
-                );
-            }
-            if res.schedule.is_some_and(|k| spec.schedules[k].finish_work) {
-                add(
-                    "resource",
-                    &res.name,
-                    "overtime per week",
-                    Unit::Seconds,
-                    &|r| r.resources[i].overtime * WEEK,
-                );
             }
         }
-    }
-    if wants(SummaryItem::ConveyorOccupancy) {
-        for (i, c) in spec
+        // Fed by a queue whose urgent parts take it from others.
+        if spec
             .conveyors
             .iter()
-            .enumerate()
-            .filter(|(_, c)| c.is_queue())
+            .any(|c| c.preempts.is_some() && c.to == simulancer_engine::spec::Node::Server(i))
         {
-            add("queue", &c.name, "mean parts", Unit::Parts, &|r| {
-                r.conveyors[i].mean_parts
+            add("server", &s.name, "preempted", Unit::Count, &|r| {
+                r.servers[i].preempted as f64
             });
-            add("queue", &c.name, "max parts", Unit::Parts, &|r| {
-                r.conveyors[i].max_parts as f64
+        }
+    }
+    for (i, res) in spec.resources.iter().enumerate() {
+        add("resource", &res.name, "busy", Unit::Fraction, &|r| {
+            r.resources[i].busy
+        });
+        // Units that walk: the share of their time walking, and how far.
+        if res.walks.is_some() {
+            add("resource", &res.name, "walking", Unit::Fraction, &|r| {
+                r.resources[i].walking
             });
-            add("queue", &c.name, "waiting time", Unit::Seconds, &|r| {
-                r.conveyors[i].time.mean()
+            add("resource", &res.name, "meters walked", Unit::Count, &|r| {
+                r.resources[i].walked
             });
+        }
+        if res.schedule.is_some() || res.capacity_by_time.is_some() {
+            add("resource", &res.name, "off shift", Unit::Fraction, &|r| {
+                r.resources[i].off_shift
+            });
+            // Staff hours: every unit's time on duty (overtime included),
+            // added up over the period measured.
+            let units = f64::from(res.capacity);
+            add(
+                "resource",
+                &res.name,
+                "hours on duty",
+                Unit::Seconds,
+                &move |r| units * (1.0 - r.resources[i].off_shift) * r.measured,
+            );
+        }
+        if res.schedule.is_some_and(|k| spec.schedules[k].finish_work) {
+            add(
+                "resource",
+                &res.name,
+                "overtime per week",
+                Unit::Seconds,
+                &|r| r.resources[i].overtime * WEEK,
+            );
+        }
+    }
+    for (i, c) in spec
+        .conveyors
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.is_queue())
+    {
+        add("queue", &c.name, "mean parts", Unit::Parts, &|r| {
+            r.conveyors[i].mean_parts
+        });
+        add("queue", &c.name, "max parts", Unit::Parts, &|r| {
+            r.conveyors[i].max_parts as f64
+        });
+        add("queue", &c.name, "waiting time", Unit::Seconds, &|r| {
+            r.conveyors[i].time.mean()
+        });
+        add(
+            "queue",
+            &c.name,
+            "waiting time (90th percentile)",
+            Unit::Seconds,
+            &|r| {
+                r.conveyors[i]
+                    .times
+                    .as_ref()
+                    .map_or(f64::NAN, |h| h.quantile(0.9))
+            },
+        );
+        add("queue", &c.name, "longest wait", Unit::Seconds, &|r| {
+            let t = &r.conveyors[i].time;
+            if t.count == 0 { f64::NAN } else { t.max }
+        });
+        if c.target_wait.is_some() {
             add(
                 "queue",
                 &c.name,
-                "waiting time (90th percentile)",
-                Unit::Seconds,
+                "within target wait",
+                Unit::Fraction,
                 &|r| {
-                    r.conveyors[i]
-                        .times
-                        .as_ref()
-                        .map_or(f64::NAN, |h| h.quantile(0.9))
+                    let c = &r.conveyors[i];
+                    c.within_target as f64 / c.time.count as f64
                 },
             );
-            add("queue", &c.name, "longest wait", Unit::Seconds, &|r| {
-                let t = &r.conveyors[i].time;
-                if t.count == 0 { f64::NAN } else { t.max }
-            });
-            if c.target_wait.is_some() {
+        }
+        // With several part types waiting here, the wait of each.
+        let waiting: Vec<usize> = (0..spec.entities.len())
+            .filter(|&e| types_at.conveyors[i][e])
+            .collect();
+        if waiting.len() > 1 {
+            for &e in &waiting {
+                let of = &spec.entities[e];
                 add(
                     "queue",
                     &c.name,
-                    "within target wait",
-                    Unit::Fraction,
-                    &|r| {
-                        let c = &r.conveyors[i];
-                        c.within_target as f64 / c.time.count as f64
-                    },
+                    &format!("waiting time of {of}"),
+                    Unit::Seconds,
+                    &|r| r.conveyors[i].time_by_type[e].mean(),
                 );
-            }
-            // With several part types waiting here, the wait of each.
-            let waiting: Vec<usize> = (0..spec.entities.len())
-                .filter(|&e| types_at.conveyors[i][e])
-                .collect();
-            if waiting.len() > 1 {
-                for &e in &waiting {
-                    let of = &spec.entities[e];
+                if c.target_wait.is_some() {
                     add(
                         "queue",
                         &c.name,
-                        &format!("waiting time of {of}"),
-                        Unit::Seconds,
-                        &|r| r.conveyors[i].time_by_type[e].mean(),
+                        &format!("within target wait of {of}"),
+                        Unit::Fraction,
+                        &|r| {
+                            let c = &r.conveyors[i];
+                            c.within_target_by_type[e] as f64 / c.time_by_type[e].count as f64
+                        },
                     );
-                    if c.target_wait.is_some() {
-                        add(
-                            "queue",
-                            &c.name,
-                            &format!("within target wait of {of}"),
-                            Unit::Fraction,
-                            &|r| {
-                                let c = &r.conveyors[i];
-                                c.within_target_by_type[e] as f64 / c.time_by_type[e].count as f64
-                            },
-                        );
-                    }
-                    if c.patience.is_some() {
-                        add(
-                            "queue",
-                            &c.name,
-                            &format!("gave up of {of}"),
-                            Unit::Fraction,
-                            &|r| {
-                                let c = &r.conveyors[i];
-                                let gave_up = c.gave_up_by_type[e];
-                                gave_up as f64 / (gave_up + c.time_by_type[e].count) as f64
-                            },
-                        );
-                    }
+                }
+                if c.patience.is_some() {
+                    add(
+                        "queue",
+                        &c.name,
+                        &format!("gave up of {of}"),
+                        Unit::Fraction,
+                        &|r| {
+                            let c = &r.conveyors[i];
+                            let gave_up = c.gave_up_by_type[e];
+                            gave_up as f64 / (gave_up + c.time_by_type[e].count) as f64
+                        },
+                    );
                 }
             }
-            if c.capacity != u32::MAX {
-                add("queue", &c.name, "full", Unit::Fraction, &|r| {
-                    r.conveyors[i].full
-                });
-            }
-            // Parts taken out of service wait here again: that wait apart.
-            if c.preempts.is_some() {
-                add(
-                    "queue",
-                    &c.name,
-                    "wait after preemption",
-                    Unit::Seconds,
-                    &|r| {
-                        let t = &r.conveyors[i].requeued;
-                        if t.count > 0 { t.mean() } else { f64::NAN }
-                    },
-                );
-            }
-            // Of those that left the line, the share that gave up waiting.
-            if c.patience.is_some() {
-                add("queue", &c.name, "gave up", Unit::Fraction, &|r| {
-                    let c = &r.conveyors[i];
-                    c.gave_up as f64 / (c.gave_up + c.time.count) as f64
-                });
-            }
-            // A stock: how often it ran out.
-            let stocked = c.starts_with.is_some()
-                || spec
-                    .sources
-                    .iter()
-                    .any(|s| matches!(&s.arrivals, Arrivals::Restock(r) if r.queue == i));
-            if stocked {
-                add("queue", &c.name, "empty", Unit::Fraction, &|r| {
-                    r.conveyors[i].empty
-                });
-            }
-            add("queue", &c.name, "throughput", per_unit, &|r| {
-                rate(r.conveyors[i].entered, r)
-            });
         }
-        for (i, c) in spec.conveyors.iter().enumerate() {
-            if c.transport_by().is_none() {
-                continue;
-            }
-            add("transport", &c.name, "mean parts", Unit::Parts, &|r| {
-                r.conveyors[i].mean_parts
-            });
-            add(
-                "transport",
-                &c.name,
-                "waiting for pickup",
-                Unit::Seconds,
-                &|r| r.conveyors[i].pickup_wait.mean(),
-            );
-            add(
-                "transport",
-                &c.name,
-                "waiting for pickup (90th percentile)",
-                Unit::Seconds,
-                &|r| {
-                    r.conveyors[i]
-                        .times
-                        .as_ref()
-                        .map_or(f64::NAN, |h| h.quantile(0.9))
-                },
-            );
-            add(
-                "transport",
-                &c.name,
-                "longest wait for pickup",
-                Unit::Seconds,
-                &|r| {
-                    let t = &r.conveyors[i].pickup_wait;
-                    if t.count == 0 { f64::NAN } else { t.max }
-                },
-            );
-            if c.target_wait.is_some() {
-                add(
-                    "transport",
-                    &c.name,
-                    "picked up within target wait",
-                    Unit::Fraction,
-                    &|r| {
-                        let c = &r.conveyors[i];
-                        c.within_target as f64 / c.pickup_wait.count as f64
-                    },
-                );
-            }
-            add("transport", &c.name, "throughput", per_unit, &|r| {
-                rate(r.conveyors[i].entered, r)
-            });
-        }
-        for (i, l) in spec.lines.iter().enumerate() {
-            add("line", &l.name, "stopped", Unit::Fraction, &|r| {
-                r.lines[i].stopped
-            });
-            add("line", &l.name, "stops", Unit::Count, &|r| {
-                r.lines[i].stops as f64
-            });
-            add("line", &l.name, "moves", Unit::Count, &|r| {
-                r.lines[i].moves as f64
-            });
-            for (k, &station) in l.stations.iter().enumerate() {
-                add(
-                    "line",
-                    &l.name,
-                    &format!("stops caused by {}", spec.servers[station].name),
-                    Unit::Count,
-                    &|r| r.lines[i].stopped_by[k] as f64,
-                );
-            }
-        }
-        for (i, f) in spec.vehicles.iter().enumerate() {
-            add("vehicles", &f.name, "busy", Unit::Fraction, &|r| {
-                r.vehicles[i].busy
-            });
-            add("vehicles", &f.name, "empty travel", Unit::Fraction, &|r| {
-                r.vehicles[i].empty
-            });
-            add("vehicles", &f.name, "trips", Unit::Count, &|r| {
-                r.vehicles[i].trips as f64
-            });
-            // Rows for what the fleet uses, so other models' results don't change.
-            if f.carries > 1 {
-                add("vehicles", &f.name, "parts per trip", Unit::Parts, &|r| {
-                    let v = &r.vehicles[i];
-                    v.delivered as f64 / v.trips as f64
-                });
-            }
-            if !f.failures.is_empty() {
-                add("vehicles", &f.name, "failed", Unit::Fraction, &|r| {
-                    r.vehicles[i].failed
-                });
-                add("vehicles", &f.name, "failures", Unit::Count, &|r| {
-                    r.vehicles[i].failures as f64
-                });
-            }
-            if f.schedule.is_some() || f.breaks.is_some() {
-                add("vehicles", &f.name, "off shift", Unit::Fraction, &|r| {
-                    r.vehicles[i].off_shift
-                });
-            }
-        }
-        for (i, c) in spec
-            .conveyors
-            .iter()
-            .enumerate()
-            .filter(|(_, c)| c.is_belt())
-        {
-            add("conveyor", &c.name, "mean parts", Unit::Parts, &|r| {
-                r.conveyors[i].mean_parts
-            });
-            add("conveyor", &c.name, "max parts", Unit::Parts, &|r| {
-                r.conveyors[i].max_parts as f64
-            });
-            add("conveyor", &c.name, "full", Unit::Fraction, &|r| {
+        if c.capacity != u32::MAX {
+            add("queue", &c.name, "full", Unit::Fraction, &|r| {
                 r.conveyors[i].full
             });
-            add("conveyor", &c.name, "throughput", per_unit, &|r| {
-                rate(r.conveyors[i].entered, r)
+        }
+        // Parts taken out of service wait here again: that wait apart.
+        if c.preempts.is_some() {
+            add(
+                "queue",
+                &c.name,
+                "wait after preemption",
+                Unit::Seconds,
+                &|r| {
+                    let t = &r.conveyors[i].requeued;
+                    if t.count > 0 { t.mean() } else { f64::NAN }
+                },
+            );
+        }
+        // Of those that left the line, the share that gave up waiting.
+        if c.patience.is_some() {
+            add("queue", &c.name, "gave up", Unit::Fraction, &|r| {
+                let c = &r.conveyors[i];
+                c.gave_up as f64 / (c.gave_up + c.time.count) as f64
+            });
+        }
+        // A stock: how often it ran out.
+        let stocked = c.starts_with.is_some()
+            || spec
+                .sources
+                .iter()
+                .any(|s| matches!(&s.arrivals, Arrivals::Restock(r) if r.queue == i));
+        if stocked {
+            add("queue", &c.name, "empty", Unit::Fraction, &|r| {
+                r.conveyors[i].empty
+            });
+        }
+        add("queue", &c.name, "throughput", per_unit, &|r| {
+            rate(r.conveyors[i].entered, r)
+        });
+    }
+    for (i, c) in spec.conveyors.iter().enumerate() {
+        if c.transport_by().is_none() {
+            continue;
+        }
+        add("transport", &c.name, "mean parts", Unit::Parts, &|r| {
+            r.conveyors[i].mean_parts
+        });
+        add(
+            "transport",
+            &c.name,
+            "waiting for pickup",
+            Unit::Seconds,
+            &|r| r.conveyors[i].pickup_wait.mean(),
+        );
+        add(
+            "transport",
+            &c.name,
+            "waiting for pickup (90th percentile)",
+            Unit::Seconds,
+            &|r| {
+                r.conveyors[i]
+                    .times
+                    .as_ref()
+                    .map_or(f64::NAN, |h| h.quantile(0.9))
+            },
+        );
+        add(
+            "transport",
+            &c.name,
+            "longest wait for pickup",
+            Unit::Seconds,
+            &|r| {
+                let t = &r.conveyors[i].pickup_wait;
+                if t.count == 0 { f64::NAN } else { t.max }
+            },
+        );
+        if c.target_wait.is_some() {
+            add(
+                "transport",
+                &c.name,
+                "picked up within target wait",
+                Unit::Fraction,
+                &|r| {
+                    let c = &r.conveyors[i];
+                    c.within_target as f64 / c.pickup_wait.count as f64
+                },
+            );
+        }
+        add("transport", &c.name, "throughput", per_unit, &|r| {
+            rate(r.conveyors[i].entered, r)
+        });
+    }
+    for (i, l) in spec.lines.iter().enumerate() {
+        add("line", &l.name, "stopped", Unit::Fraction, &|r| {
+            r.lines[i].stopped
+        });
+        add("line", &l.name, "stops", Unit::Count, &|r| {
+            r.lines[i].stops as f64
+        });
+        add("line", &l.name, "moves", Unit::Count, &|r| {
+            r.lines[i].moves as f64
+        });
+        for (k, &station) in l.stations.iter().enumerate() {
+            add(
+                "line",
+                &l.name,
+                &format!("stops caused by {}", spec.servers[station].name),
+                Unit::Count,
+                &|r| r.lines[i].stopped_by[k] as f64,
+            );
+        }
+    }
+    for (i, f) in spec.vehicles.iter().enumerate() {
+        add("vehicles", &f.name, "busy", Unit::Fraction, &|r| {
+            r.vehicles[i].busy
+        });
+        add("vehicles", &f.name, "empty travel", Unit::Fraction, &|r| {
+            r.vehicles[i].empty
+        });
+        add("vehicles", &f.name, "trips", Unit::Count, &|r| {
+            r.vehicles[i].trips as f64
+        });
+        // Rows for what the fleet uses, so other models' results don't change.
+        if f.carries > 1 {
+            add("vehicles", &f.name, "parts per trip", Unit::Parts, &|r| {
+                let v = &r.vehicles[i];
+                v.delivered as f64 / v.trips as f64
+            });
+        }
+        if !f.failures.is_empty() {
+            add("vehicles", &f.name, "failed", Unit::Fraction, &|r| {
+                r.vehicles[i].failed
+            });
+            add("vehicles", &f.name, "failures", Unit::Count, &|r| {
+                r.vehicles[i].failures as f64
+            });
+        }
+        if f.schedule.is_some() || f.breaks.is_some() {
+            add("vehicles", &f.name, "off shift", Unit::Fraction, &|r| {
+                r.vehicles[i].off_shift
             });
         }
     }
+    for (i, c) in spec
+        .conveyors
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.is_belt())
+    {
+        add("conveyor", &c.name, "mean parts", Unit::Parts, &|r| {
+            r.conveyors[i].mean_parts
+        });
+        add("conveyor", &c.name, "max parts", Unit::Parts, &|r| {
+            r.conveyors[i].max_parts as f64
+        });
+        add("conveyor", &c.name, "full", Unit::Fraction, &|r| {
+            r.conveyors[i].full
+        });
+        add("conveyor", &c.name, "throughput", per_unit, &|r| {
+            rate(r.conveyors[i].entered, r)
+        });
+    }
     for (i, s) in spec.sinks.iter().enumerate() {
-        if wants(SummaryItem::Throughput) {
-            add("sink", &s.name, "throughput", per_unit, &|r| {
-                rate(r.sinks[i].exited, r)
-            });
-            // Parts that hold several units: the units too (#318).
-            if has_units(spec) {
-                add("sink", &s.name, "units throughput", per_unit, &|r| {
-                    units_out(spec, &r.sinks[i]) / r.measured * 3600.0 * hours
-                });
-            }
-        }
-        if wants(SummaryItem::TimeInSystem) {
-            add("sink", &s.name, "time in system", Unit::Seconds, &|r| {
-                r.sinks[i].time_in_system.mean()
+        add("sink", &s.name, "throughput", per_unit, &|r| {
+            rate(r.sinks[i].exited, r)
+        });
+        // Parts that hold several units: the units too (#318).
+        if has_units(spec) {
+            add("sink", &s.name, "units throughput", per_unit, &|r| {
+                units_out(spec, &r.sinks[i]) / r.measured * 3600.0 * hours
             });
         }
+        add("sink", &s.name, "time in system", Unit::Seconds, &|r| {
+            r.sinks[i].time_in_system.mean()
+        });
         // Where the time went (Arena's VA, NVA, transfer and wait times),
         // once a server is marked as adding value.
         if spec.servers.iter().any(|s| s.value_added) {
@@ -938,24 +924,20 @@ fn collect_selected(spec: &Spec, outputs: &Outputs, results: &[ReplicationResult
         if arriving.len() > 1 {
             for &e in &arriving {
                 let entity = &spec.entities[e];
-                if wants(SummaryItem::Throughput) {
-                    add(
-                        "sink",
-                        &s.name,
-                        &format!("throughput of {entity}"),
-                        per_unit,
-                        &|r| rate(r.sinks[i].by_type[e].exited, r),
-                    );
-                }
-                if wants(SummaryItem::TimeInSystem) {
-                    add(
-                        "sink",
-                        &s.name,
-                        &format!("time in system of {entity}"),
-                        Unit::Seconds,
-                        &|r| r.sinks[i].by_type[e].time_in_system.mean(),
-                    );
-                }
+                add(
+                    "sink",
+                    &s.name,
+                    &format!("throughput of {entity}"),
+                    per_unit,
+                    &|r| rate(r.sinks[i].by_type[e].exited, r),
+                );
+                add(
+                    "sink",
+                    &s.name,
+                    &format!("time in system of {entity}"),
+                    Unit::Seconds,
+                    &|r| r.sinks[i].by_type[e].time_in_system.mean(),
+                );
             }
         }
     }
@@ -1100,7 +1082,7 @@ mod tests {
     /// One part a minute, 30 s each on a two-slot machine: busy a quarter
     /// of the time, and nobody waits.
     const COSTED: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: costed
 entities: { part: {} }
 resources:
@@ -1300,7 +1282,7 @@ experiment: { replications: 1, warmup: "1 h", run_length: "10 h", seed: 1 }
     fn a_conveyor_costs_by_the_hour_and_by_the_part() {
         // A part a minute on a belt that takes 2 min: two on it on average.
         let yaml = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: belt
 entities: { part: {} }
 sources:
@@ -1338,7 +1320,7 @@ experiment: { replications: 1, run_length: "10 h", seed: 1 }
         let yaml = |queue: &str| {
             format!(
                 r#"
-format: simulancer/0.1
+format: simulancer/1
 name: desk
 entities: {{ a: {{}}, b: {{}} }}
 sources:
@@ -1390,7 +1372,7 @@ experiment: {{ replications: 1, run_length: "2000 h", seed: 1 }}
         let yaml = |extra: &str| {
             format!(
                 r#"
-format: simulancer/0.1
+format: simulancer/1
 name: staffed
 schedules:
   day: {{ shifts: ["08:00-16:00"], days: [mon, tue, wed, thu, fri], finish_work: true }}

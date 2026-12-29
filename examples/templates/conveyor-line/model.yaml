@@ -12,7 +12,7 @@
 #   starved. One part per metre, so its length in m is its size in parts.
 # - c3 never fills (the sink always takes parts): it's only the way out.
 
-format: simulancer/0.1
+format: simulancer/1
 name: conveyor-line
 description: Two machines that fail at random, with a buffer between them that absorbs their stops.
 
@@ -81,11 +81,6 @@ experiment:
 
 outputs:
   event_log: jsonl                # what the animation replays
-  summary:
-    - throughput
-    - time_in_system
-    - server_states               # idle (starved), busy, blocked, failed: % of time, with CI
-    - conveyor_occupancy          # time-weighted mean, max, % of time full, with CI
 
 # What the results should be. `simulancer test` runs the model and fails if
 # one isn't met, so a change that breaks the line shows up in CI.

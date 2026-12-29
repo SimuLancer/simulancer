@@ -28,7 +28,7 @@ Two servers that take no time do the choosing: [choose_line](model:servers.choos
 - **Lanes open** read the table `day_plan` by the hour: it says which period of the day it is (morning, midday, afternoon, evening, late) and how many cashiers are on break. Each period's number of lanes is a variable (`lanes_morning`, `lanes_evening`...), so the plan is a set of [decisions](model:decisions.lanes_evening). The formula multiplies each period's flag (1 or 0) by its number of lanes, adds them up and takes off the breaks.
 - **Items** are drawn from `items_per_customer`, a table of how many items customers bring, one block of rows per kind of customer. `position` is the kind's block (0 for baskets, 1 for small carts, 2 for big carts) plus a random share, and the table gives the item count at that share: a basket at position 0.40 has 5 items (the row at 0.330). This is the usual way of drawing from an observed distribution (the inverse of its cumulative shares), written as a table. See [Data and assumptions](data-and-assumptions.md).
 
-**Then `pick_lane` picks the line,** with `rule: shortest_queue`, `count: line` and a route per lane. A customer may use:
+**Then `pick_lane` picks the line,** with `rule: shortest_queue`, `count: with_server` and a route per lane. A customer may use:
 
 - **the extra lane, lane 6,** while it's open (`extra_open == 1`);
 - **the express lane** with 10 items or fewer, while it's open (`express_on`);
@@ -40,7 +40,7 @@ pick_lane:
   process_time: "0 s"
   output:
     rule: shortest_queue
-    count: line
+    count: with_server
     routes:
       - { to: line_lane_6, when: "extra_open == 1" }
       - { to: line_express, when: "items <= 10 and express_on == 1" }
@@ -50,7 +50,7 @@ pick_lane:
       ...
 ```
 
-They join the one with the fewest customers among those, the first listed on a tie. With `count: line`, "fewest customers" counts those waiting and the one being served. **For the self-checkouts that means everyone there:** with 4 customers at the 4 stations and nobody waiting, a lane with one customer at the till looks shorter. That's how people judge a line by eye, counting heads, and one line for 4 stations looks longer than it is. A customer who worked out the customers per station would go to the self-checkouts more often; [Try this](try-this.md) and [Not modeled](not-modeled.md) say what that changes.
+They join the one with the fewest customers among those, the first listed on a tie. With `count: with_server`, "fewest customers" counts those waiting and the one being served. **For the self-checkouts that means everyone there:** with 4 customers at the 4 stations and nobody waiting, a lane with one customer at the till looks shorter. That's how people judge a line by eye, counting heads, and one line for 4 stations looks longer than it is. A customer who worked out the customers per station would go to the self-checkouts more often; [Try this](try-this.md) and [Not modeled](not-modeled.md) say what that changes.
 
 **Lane 1 is always among the choices,** even when the plan has no regular lane open (a period set to 1 lane, during a break): a route without a condition is every customer's way out, and someone covers lane 1 when the store is open.
 

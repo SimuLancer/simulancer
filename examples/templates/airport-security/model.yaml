@@ -19,7 +19,7 @@
 # and when they leave its scanner. The run is one day from 00:00, so `now` is the time of day.
 # The numbers are illustrative, not from a real airport.
 
-format: simulancer/0.1
+format: simulancer/1
 name: airport-security
 description: A morning at an airport security checkpoint, passengers by flight schedule through regular, fast-track and extra lanes, with staff by period and bags pulled for search.
 

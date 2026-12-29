@@ -94,7 +94,7 @@ fn run_writes_results_and_event_log() {
 
     let summary: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(dir.join("summary.json")).unwrap()).unwrap();
-    assert_eq!(summary["format"], "simulancer-summary/0.1");
+    assert_eq!(summary["format"], "simulancer-summary/1");
     assert_eq!(summary["replications"], 4);
     let busy = summary["measures"]
         .as_array()
@@ -132,7 +132,7 @@ fn run_writes_results_and_event_log() {
     let events = fs::read_to_string(dir.join("events.jsonl")).unwrap();
     let mut lines = events.lines();
     let header: serde_json::Value = serde_json::from_str(lines.next().unwrap()).unwrap();
-    assert_eq!(header["format"], "simulancer-events/0.1");
+    assert_eq!(header["format"], "simulancer-events/1");
     assert_eq!(header["replication"], 1);
     let belt = &header["conveyors"][0];
     assert_eq!(belt["capacity"], 24);
@@ -393,7 +393,7 @@ fn parquet_files_match_the_text_ones() {
 
         let csv = fs::read_to_string(out.join("replications.csv")).unwrap();
         let (rows, metadata) = parquet_rows(&out.join("replications.parquet"));
-        assert!(metadata.unwrap().contains("simulancer-replications/0.1"));
+        assert!(metadata.unwrap().contains("simulancer-replications/1"));
         let csv_rows: Vec<&str> = csv.lines().skip(1).collect();
         assert_eq!(rows.len(), csv_rows.len(), "{name}: as many values");
         for (row, line) in rows.iter().zip(csv_rows) {
@@ -618,7 +618,7 @@ fn variables_and_tracks_over_time_in_their_own_file() {
     ]);
     let file: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(dir.join("over_time.json")).unwrap()).unwrap();
-    assert_eq!(file["format"], "simulancer-over-time/0.1");
+    assert_eq!(file["format"], "simulancer-over-time/1");
     let summary: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(dir.join("summary.json")).unwrap()).unwrap();
     let span = summary["warmup"].as_f64().unwrap() + summary["run_length"].as_f64().unwrap();
@@ -665,7 +665,7 @@ fn the_event_log_says_only_what_the_model_does() {
     fs::write(
         &model,
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: connections
 entities: { part: {} }
 sources: { arrivals: { creates: part, interarrival: "2 min" } }

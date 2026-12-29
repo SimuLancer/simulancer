@@ -19,7 +19,7 @@ fn folder(name: &str) -> PathBuf {
 
 fn model(process: &str) -> String {
     format!(
-        r#"format: simulancer/0.1
+        r#"format: simulancer/1
 name: desk
 entities: {{ part: {{}} }}
 sources:
@@ -137,7 +137,7 @@ fn fit_reads_a_workbook_sheet() {
         .unwrap();
     assert!(out.status.success());
     let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(json["format"], "simulancer-fit/0.1");
+    assert_eq!(json["format"], "simulancer-fit/1");
     assert_eq!(json["count"], 40);
     assert_eq!(json["unit"], "min");
     let candidates = json["candidates"].as_array().unwrap();

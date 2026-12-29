@@ -8,7 +8,7 @@ fn a_parts_time_splits_into_processing_travel_and_waiting() {
     // Deterministic: a part every 10 min, a 2 min value-adding cut, a 1 min
     // check, and a 20 m belt at 0.5 m/s (40 s): nothing ever waits.
     let yaml = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: va
 entities:
   part: {}
@@ -49,7 +49,7 @@ fn a_parts_cost_follows_it() {
     // 60 s, unloading 10 s; then split into 2 boxes checked for 1 min (18
     // an hour), which are packed in pairs at a kit station (no cost).
     let yaml = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: cost
 entities:
   pallet: {}

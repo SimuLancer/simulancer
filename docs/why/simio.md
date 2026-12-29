@@ -129,7 +129,7 @@ The biggest difference is where parts wait:
 | **Resource** | Resource | `capacity`, `schedule`; its `order` says which waiting servers get units first |
 | Resource seized in one object and released in another | `takes` and `gives_back` | A part keeps units between two servers: pallets, beds, kanban and CONWIP cards ([Kanban line template](../guides/templates.md)) |
 | **Worker** | A resource drawn as people | With `walks`, units walk between servers at a speed, over distances from the drawing, and the nearest free one goes. Workers that carry parts: not yet |
-| **Vehicle** | Vehicles and transports | A fleet with `count`, `speed`, `load_time`, `unload_time` and a `home`; on-demand, one part a trip or several (`carries`, waiting up to `waits` to fill up), with distances per transport; a `schedule` and `failures`. No fixed routes yet |
+| **Vehicle** | Vehicles and transports | A fleet with `count`, `speed`, `load_time`, `unload_time` and a `home`; on-demand, one part a trip or several (`carries`, waiting up to `max_wait` to fill up), with distances per transport; a `schedule` and `failures`. No fixed routes yet |
 
 ### Links and nodes
 

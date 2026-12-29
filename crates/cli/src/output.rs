@@ -263,7 +263,7 @@ pub fn write_summary(
         warnings,
         warmup_check: warmup,
         precision_check: precision,
-        format: "simulancer-summary/0.1",
+        format: "simulancer-summary/1",
         simulancer_version: env!("CARGO_PKG_VERSION"),
         model: model_name,
         seed: e.seed,
@@ -310,7 +310,7 @@ fn transport(spec: &Spec, c: &Conveyor) -> Option<Value> {
 /// averaged across replications, as the report's *Over time* chart draws it.
 pub fn write_over_time(path: &Path, over_time: &crate::over_time::OverTime) -> io::Result<()> {
     let mut text = serde_json::to_string_pretty(&json!({
-        "format": "simulancer-over-time/0.1",
+        "format": "simulancer-over-time/1",
         "bin": over_time.bin,
         "series": over_time.series,
     }))
@@ -331,7 +331,7 @@ pub fn write_comparison(
     let stats =
         |s: &Summary| json!({ "n": s.n, "mean": s.mean, "half_width": s.half_width, "sd": s.sd });
     let data = json!({
-        "format": "simulancer-comparison/0.1",
+        "format": "simulancer-comparison/1",
         "base": base_name,
         "scenario": scenario_name,
         "seed": e.seed,
@@ -407,7 +407,7 @@ pub fn event_log_header(model_name: &str, spec: &Spec, replication: u32) -> serd
     };
     let e = &spec.experiment;
     json!({
-        "format": "simulancer-events/0.1",
+        "format": "simulancer-events/1",
         "model": model_name,
         "replication": replication,
         "seed": e.seed,

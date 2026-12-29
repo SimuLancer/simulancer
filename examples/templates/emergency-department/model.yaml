@@ -19,7 +19,7 @@
 #
 # All numbers are illustrative: they don't come from a real hospital.
 
-format: simulancer/0.1
+format: simulancer/1
 name: emergency-department
 description: Walk-in and ambulance patients triaged by the Manchester scale, seen by doctors by priority, tested, then sent home, admitted or transferred.
 

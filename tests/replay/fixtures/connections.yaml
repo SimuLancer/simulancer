@@ -1,6 +1,6 @@
 # A part every 60 s, 90 s of processing: the ones that wait do it in a queue,
 # and leave on a conveyor with only a travel time.
-format: simulancer/0.1
+format: simulancer/1
 name: connections
 entities:
   part: {}

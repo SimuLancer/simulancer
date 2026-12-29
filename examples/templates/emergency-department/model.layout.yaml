@@ -2,7 +2,7 @@
 # triage on the left, the doctors and the fast track in the middle, beds,
 # lab and imaging at the top, the ways out on the right. The queues are
 # drawn straight between their objects.
-format: simulancer-layout/0.1
+format: simulancer-layout/1
 model: model.yaml
 units: m
 

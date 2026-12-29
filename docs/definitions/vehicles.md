@@ -81,9 +81,9 @@ Use them when parts are carried, not conveyed, and the carriers can be the bottl
 | `park_at` | a list of sources, servers or sinks | none | Where an idle vehicle goes to wait: the nearest of these. Without it, a vehicle waits where it unloaded. |
 | `load_time`, `unload_time` | a time or a [distribution](distributions.md) | `0 s` | Each part's loading at the start and unloading at the end. |
 | `carries` | 1 to 1000 | 1 | Parts one vehicle takes a trip. |
-| `waits` | a time ≥ 0 | `0 s` | The longest a vehicle that isn't full waits for more parts. With `carries: 1` a vehicle is full at once, so it doesn't apply (allowed, for a decision on `carries` that goes down to 1). |
+| `max_wait` | a time ≥ 0 | `0 s` | The longest a vehicle that isn't full waits for more parts. With `carries: 1` a vehicle is full at once, so it doesn't apply (allowed, for a decision on `carries` that goes down to 1). |
 | `schedule` | a [schedule](schedules.md) | always on | When the fleet works. |
-| `breaks` | `at` (times of day) and `length` | none | Breaks the vehicles take in turn: `breaks: { at: ["12:00"], length: "30 min" }`. See below. |
+| `breaks` | `at` (times of day) and `duration` | none | Breaks the vehicles take in turn: `breaks: { at: ["12:00"], duration: "30 min" }`. See below. |
 | `failures` | a list | none | Breakdowns and charging, as on [servers](../objects/servers.md#failures): `name`, `uptime`, `downtime`, and `counts: busy_time` (the default) or `clock_time`. Never `parts`. |
 | `cost` | `per_hour`, `busy_per_hour` | none | Each vehicle's rate per hour on shift, and on top per hour busy. See [Costs](../models.md#costs). |
 | `energy` | `working`, `idle`, `failed`, `off` | none | Each vehicle's power in each state, in kW. See [Energy](../models.md#energy). |
@@ -107,12 +107,12 @@ A transport's name shares one namespace with sources, servers, conveyors, queues
 - **Empty trips** take as long as a transport between the two places, either way, at `empty_speed`. Without one, they count the distance of the transport the vehicle is fetching for.
 - **Parking** (`park_at: [dock]`): a vehicle with nothing to fetch after unloading (or after a repair) drives empty to the nearest of its places, unless it's at one, and waits there. The distance is a transport's between the two places, or else the trip it just made. It finishes the drive before it takes a job, so parking far away makes the next pickup later: parking is for vehicles that have to be back at a base (charging, a dock), and its drive counts as *empty travel*.
 - **Several parts a trip** (`carries: 6`): a vehicle sent for the oldest waiting part also claims the others waiting at that transport, up to `carries`, and takes any that came while it drove there. It loads them one by one (`load_time` each) and unloads them one by one at the other end.
-- **Waiting to fill up** (`waits: "10 min"`): a vehicle that isn't full after loading what was there waits at most that long, counted from then. Parts that come meanwhile get on as they come, and it leaves as soon as it's full.
+- **Waiting to fill up** (`max_wait: "10 min"`): a vehicle that isn't full after loading what was there waits at most that long, counted from then. Parts that come meanwhile get on as they come, and it leaves as soon as it's full.
 - **Shifts:** off shift, no vehicle is sent for a part.
     - A vehicle on a trip finishes it, then waits where it is for the next shift.
     - One waiting to fill up leaves with what it has.
     - With `finish_work` on the schedule, the fleet also carries the parts that were already waiting when the shift ended, then stops.
-- **Breaks taken in turn** (`breaks: { at: ["10:00", "15:00"], length: "15 min" }`): from each time, the first vehicle goes on break, then the next when it's back, until every vehicle has had one, as a [resource's breaks](resources.md) do. With 3 forklifts, one is away from 10:00 to 10:45 and two keep driving, whatever the fleet's size, so `count` can still be a [decision](../scenarios.md). No more vehicles than those on duty are sent out; a vehicle on a trip when its turn comes finishes the trip first. A break counts in *off shift*, and isn't charged at `per_hour`. On the Modeling page, the fleet's *Breaks* section.
+- **Breaks taken in turn** (`breaks: { at: ["10:00", "15:00"], duration: "15 min" }`): from each time, the first vehicle goes on break, then the next when it's back, until every vehicle has had one, as a [resource's breaks](resources.md) do. With 3 forklifts, one is away from 10:00 to 10:45 and two keep driving, whatever the fleet's size, so `count` can still be a [decision](../scenarios.md). No more vehicles than those on duty are sent out; a vehicle on a trip when its turn comes finishes the trip first. A break counts in *off shift*, and isn't charged at `per_hour`. On the Modeling page, the fleet's *Breaks* section.
 - **Several fleets on one transport** (`by: [forklifts, reach_trucks]`): each part goes with the vehicle that gets to it first, whichever fleet it's from; on a tie, the fleet listed first. A vehicle already waiting there to fill up takes it before any other is sent. Each fleet keeps its own speed, load, schedule, breaks and costs, so one can drive days and the other nights, or two can take lunch at different times on the same road. A fleet may also carry other transports of its own.
 - **Failures:** each vehicle has its own clocks. `busy_time` counts driving, loading, waiting to fill up and unloading. A vehicle never fails with a load: when its time comes during a trip, it delivers first, then goes down. Off shift, its clocks pause. `on_failure` doesn't apply.
 
@@ -136,7 +136,7 @@ The event log has `vehicle_trip`, `loaded`, `vehicle_failed` and `vehicle_repair
 **Reading them:**
 
 - A fleet busy 85%, a third of it empty travel, is a candidate for better dispatching or a closer home, not only more vehicles.
-- A train that leaves half full is waiting too little; parts that spend long on board are waiting for it to fill. Try `waits` and `carries` as decisions.
+- A train that leaves half full is waiting too little; parts that spend long on board are waiting for it to fill. Try `max_wait` and `carries` as decisions.
 - Try the fleet size as a [decision](../scenarios.md), as the warehouse template does.
 
 ## Examples
@@ -146,7 +146,7 @@ The event log has `vehicle_trip`, `loaded`, `vehicle_failed` and `vehicle_repair
 Pallets come off a dock, are unloaded at two doors, and two forklifts take them 80 m to storage:
 
 ```yaml
-format: simulancer/0.1
+format: simulancer/1
 name: forklift-shuttle
 entities:
   pallet: {}
@@ -184,13 +184,13 @@ vehicles:
     unload_time: "15 s"
     home: supermarket
     carries: 6                 # up to six parts a trip
-    waits: "10 min"            # waits at most 10 min to fill up
+    max_wait: "10 min"         # waits at most 10 min to fill up
     schedule: day_shift
     failures:
       - { name: battery, uptime: "6 h", downtime: "45 min" }
 ```
 
-A tugger that runs a fixed loop every 20 minutes is close to `carries` with a long `waits`.
+A tugger that runs a fixed loop every 20 minutes is close to `carries` with a long `max_wait`.
 
 ### The warehouse template
 

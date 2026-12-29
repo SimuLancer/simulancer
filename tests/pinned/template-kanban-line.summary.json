@@ -1,5 +1,5 @@
 {
-  "format": "simulancer-summary/0.1",
+  "format": "simulancer-summary/1",
   "model": "kanban-line",
   "seed": 20261201,
   "replications": 400,

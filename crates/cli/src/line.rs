@@ -332,7 +332,7 @@ mod tests {
     }
 
     const LINE: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: line
 entities: { part: {} }
 sources:

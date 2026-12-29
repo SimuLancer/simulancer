@@ -253,7 +253,7 @@ mod tests {
     }
 
     const BASE: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: t
 entities: { part: {} }
 sources:
@@ -309,7 +309,7 @@ experiment: { replications: 2, run_length: "1 d", seed: 1 }
 
         // Two machines in turn share the arrivals: 30/h each, under their 50/h.
         let two = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: t
 entities: { part: {} }
 sources:
@@ -331,7 +331,7 @@ experiment: { replications: 2, run_length: "1 d", seed: 1 }
         // between them, so stock arriving every second piles up only in
         // front of the loading, which a queue of 1 holds back.
         let carried = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: t
 entities: { part: {} }
 resources: { machine_a: { capacity: 1 } }

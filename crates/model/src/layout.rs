@@ -14,7 +14,7 @@ use crate::{Model, parse_yaml};
 use simulancer_engine::spec::Node;
 
 /// The `format:` value of layout files.
-pub const LAYOUT_FORMAT: &str = "simulancer-layout/0.1";
+pub const LAYOUT_FORMAT: &str = "simulancer-layout/1";
 
 /// What a source, server, sink, fleet of vehicles or part type can be drawn
 /// as (`model:` in a layout), and which kinds of thing can use it. The web pages draw them

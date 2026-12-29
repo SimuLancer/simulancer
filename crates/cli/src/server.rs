@@ -3952,7 +3952,7 @@ mod tests {
             project["tree"]["sources"]["arrivals"]["output"]["rule"],
             "shortest_queue"
         );
-        assert_eq!(project["layout"]["format"], "simulancer-layout/0.1");
+        assert_eq!(project["layout"]["format"], "simulancer-layout/1");
         assert_eq!(project["history"].as_array().unwrap().len(), 1);
 
         // A bad change is reported against its path; nothing is saved.
@@ -4724,7 +4724,7 @@ mod tests {
 
     #[test]
     fn a_period_of_the_day_is_a_change_path() {
-        let base = "format: simulancer/0.1\nname: line\nentities: { part: {} }\n\
+        let base = "format: simulancer/1\nname: line\nentities: { part: {} }\n\
             sources:\n  arrivals:\n    creates: part\n    arrivals_per_hour: { \"08:00-12:00\": 30, \"12:00-18:00\": 20 }\n\
             servers:\n  machine: { capacity: { \"08:00-18:00\": 2 }, process_time: \"exponential(2 min)\" }\n\
             queues:\n  q1: { from: arrivals, to: machine }\n  q2: { from: machine, to: done }\n\

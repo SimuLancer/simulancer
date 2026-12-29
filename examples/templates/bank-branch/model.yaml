@@ -20,7 +20,7 @@
 #
 # The pages in docs/ explain each part and the numbers.
 
-format: simulancer/0.1
+format: simulancer/1
 name: bank-branch
 description: A bank branch on weekdays, with five services, a preferential counter, account advisors with appointments, ATMs that run out of cash and staff lunch breaks.
 

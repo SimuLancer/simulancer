@@ -5,7 +5,7 @@ What the choices of [The concept](the-concept.md) do to the results, run on this
 On the Simulation page, each experiment is a scenario of the two decisions, [the desk's service time](model:decisions.service_time) and [the cashier's time](model:decisions.cashier_time); compare it with the current setup. On the command line, write the same changes as a scenario file next to the model and run it:
 
 ```yaml
-format: simulancer-scenario/0.1
+format: simulancer-scenario/1
 name: stopwatch-study
 base: model.yaml
 changes:

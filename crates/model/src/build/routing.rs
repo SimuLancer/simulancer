@@ -90,11 +90,11 @@ impl Builder<'_> {
             }
             Some(c) => match c.value.as_str() {
                 "connection" => false,
-                "line" => true,
+                "with_server" => true,
                 _ => {
                     self.error(
                         c,
-                        "`count` is `connection` (the parts on each route, the default) or `line` (also those at the server it leads to)".to_string(),
+                        "`count` is `connection` (the parts on each route, the default) or `with_server` (also those at the server it leads to)".to_string(),
                     );
                     return None;
                 }
@@ -280,7 +280,7 @@ impl Builder<'_> {
         rule: &raw::RawOutputRule,
     ) -> Option<Vec<(Option<Expr>, usize)>> {
         match rule.routes.as_ref().map(|r| (&r.value, r)) {
-            // `count: line` alone: every output, in order, open to all.
+            // `count: with_server` alone: every output, in order, open to all.
             None => Some(ways.outputs.iter().map(|&c| (None, c)).collect()),
             Some((raw::RawRoutes::Conditions(routes), at)) if !routes.is_empty() => {
                 let mut found: Vec<(Option<Expr>, usize)> = Vec::new();

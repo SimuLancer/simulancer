@@ -1,5 +1,5 @@
 {
-  "format": "simulancer-summary/0.1",
+  "format": "simulancer-summary/1",
   "model": "conveyor-line",
   "seed": 20261009,
   "replications": 30,
@@ -7,6 +7,30 @@
   "run_length": 432000.0,
   "confidence": 0.95,
   "measures": [
+    {
+      "object_type": "source",
+      "object": "arrivals",
+      "measure": "blocked",
+      "unit": "fraction",
+      "n": 30,
+      "mean": 1.0,
+      "half_width": 0.0,
+      "sd": 0.0,
+      "min": 1.0,
+      "max": 1.0
+    },
+    {
+      "object_type": "source",
+      "object": "arrivals",
+      "measure": "held back",
+      "unit": "count",
+      "n": 30,
+      "mean": 0.0,
+      "half_width": 0.0,
+      "sd": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
     {
       "object_type": "server",
       "object": "lathe",

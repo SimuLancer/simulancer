@@ -1,7 +1,7 @@
 # The project file of the one-line-n-servers template: which file is the
 # model, and what the Simulation page lets people change and read.
 
-format: simulancer-project/0.1
+format: simulancer-project/1
 name: One line, N servers
 description: Customers wait in one line for c identical servers; the textbook M/M/1 and M/M/c queue, checked against its formulas.
 model: model.yaml

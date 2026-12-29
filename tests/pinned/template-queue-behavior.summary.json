@@ -1,5 +1,5 @@
 {
-  "format": "simulancer-summary/0.1",
+  "format": "simulancer-summary/1",
   "model": "queue-behavior",
   "seed": 273,
   "replications": 20,

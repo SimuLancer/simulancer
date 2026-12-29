@@ -15,7 +15,7 @@ fn spec(yaml: &str) -> Spec {
 /// up after a while: the count is read from the lane, so giving up can't
 /// make it drift (as a variable kept by `sets` did).
 const LANE: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: lane
 entities:
   customer: {}
@@ -78,7 +78,7 @@ fn a_held_queue_opens_when_the_state_it_reads_changes() {
     // does, and go the moment it's done: nothing else happens then but the
     // press finishing.
     let yaml = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: quiet
 entities:
   job: {}
@@ -120,7 +120,7 @@ experiment:
 fn servers_and_resources_report_their_state() {
     // Two operators run the cell 08:00-16:00; the mill fails now and then.
     let yaml = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: state
 entities:
   part: {}

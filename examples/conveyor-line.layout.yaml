@@ -3,7 +3,7 @@
 # Conveyor lengths are set in the model. If a drawn path's length differs from the model's,
 # validation warns and the animation scales to fit.
 
-format: simulancer-layout/0.1
+format: simulancer-layout/1
 model: conveyor-line.yaml
 units: m
 

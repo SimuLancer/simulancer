@@ -18,7 +18,7 @@ In each, the questions are the ones in [Experiments](experiments.md): how many v
 ## What this template leaves out
 
 - **Traffic and paths:** each road has a distance, and vehicles never meet or wait for each other on it. Routes around obstacles, one-way aisles and crossings aren't modeled.
-- **Trips with several stops:** a trip loads at one road and unloads at its end. A milk run that serves both lines on one loop is close to two roads with a large `waits`, but it isn't the same.
+- **Trips with several stops:** a trip loads at one road and unloads at its end. A milk run that serves both lines on one loop is close to two roads with a large `max_wait`, but it isn't the same.
 - **Loads going back:** empty bins don't return from the lines, so every trip back is empty. In a model where they did (a road from each line to the store), return trips would carry them and *empty travel* would fall.
 - **A different speed loaded and empty, and a parking place:** a fleet has one speed, and an idle vehicle stays where it unloaded. See [In SimuLancer](in-simulancer.md).
 - **Staggered breaks:** a fleet follows one schedule, so all tuggers stop together. Two fleets with different breaks would need each road to be served by both, and a transport is carried by one fleet.

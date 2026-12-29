@@ -8,20 +8,30 @@ Every file starts with its format and version:
 
 | File | `format` | Written by |
 |---|---|---|
-| Model | `simulancer/0.1` | people, the Modeling page |
-| Scenario | `simulancer-scenario/0.1` | people |
-| Layout (`<model>.layout.yaml`) | `simulancer-layout/0.1` | the Modeling page |
-| Project (`project.yaml`) | `simulancer-project/0.1` | the server |
-| Summary (`summary.json`) | `simulancer-summary/0.1` | `run`, the server |
-| Replications (`replications.parquet`, in its metadata) | `simulancer-replications/0.1` | `run`, the server |
-| Over time (`over_time.json`) | `simulancer-over-time/0.1` | `run`, the server |
-| Event log (`events.jsonl`, first line; `events.parquet`, in its metadata) | `simulancer-events/0.1` | `run`, the server |
-| Drawing (`layout.json`) | `simulancer-layout/0.1` | `run`, the server |
-| Comparison (`comparison.json`) | `simulancer-comparison/0.1` | `compare` |
-| Calibration (`calibration.json`) | `simulancer-calibration/0.1` | `calibrate` |
-| Fit (printed) | `simulancer-fit/0.1` | `fit --json` |
+| Model | `simulancer/1` | people, the Modeling page |
+| Scenario | `simulancer-scenario/1` | people |
+| Layout (`<model>.layout.yaml`) | `simulancer-layout/1` | the Modeling page |
+| Project (`project.yaml`) | `simulancer-project/1` | the server |
+| Summary (`summary.json`) | `simulancer-summary/1` | `run`, the server |
+| Replications (`replications.parquet`, in its metadata) | `simulancer-replications/1` | `run`, the server |
+| Over time (`over_time.json`) | `simulancer-over-time/1` | `run`, the server |
+| Event log (`events.jsonl`, first line; `events.parquet`, in its metadata) | `simulancer-events/1` | `run`, the server |
+| Drawing (`layout.json`) | `simulancer-layout/1` | `run`, the server |
+| Comparison (`comparison.json`) | `simulancer-comparison/1` | `compare` |
+| Calibration (`calibration.json`) | `simulancer-calibration/1` | `calibrate` |
+| Fit (printed) | `simulancer-fit/1` | `fit --json` |
 
-**Compatibility, until 1.0:** a release may change a format. A file in an older version is refused, not converted, with a message naming the last release that reads it, and the release notes announce every format change. Adding an optional key doesn't change the version: older files stay valid, but a file using the new key isn't valid for older releases.
+### Compatibility
+
+From SimuLancer 1.0 on, for every format above at version `1`:
+
+- **Your files keep working.** A model, scenario, layout or project that a 1.x release reads is read by every later 1.x release, with the same meaning.
+- **Names stay.** Keys, their values, measure names and the fields of the result files aren't renamed or removed in 1.x.
+- **Releases add.** A 1.x release can add optional keys, values, measures and fields without changing the version. A file that uses a new key isn't valid for older releases, and a program that reads the results should ignore the fields it doesn't know.
+- **A fix can change numbers.** The same model, seed and release always give the same results. A later release can change them when it corrects the engine, and its release notes say so.
+- **Version `2`** of a format can only come with SimuLancer 2.0.
+
+Until 1.0 is out, a release can still change a format, and its release notes say so. Files at version `0.1`, from SimuLancer 0.11 and earlier, are refused, not converted.
 
 **New words in formulas** never take a name from a model. When a release adds a word (as `month` and the `pert` distribution were), an attribute or a variable that already has that name keeps its meaning in that model.
 
@@ -127,7 +137,7 @@ A formula has at most 1,000 terms (numbers, names, draws), and goes at most 64 l
 
 | Key | Required | Contents |
 |---|---|---|
-| `format` | yes | `simulancer/0.1` |
+| `format` | yes | `simulancer/1` |
 | `name` | yes | the model's name |
 | `description` | no | text |
 | `parts` | no | `{ one, many }`: what flows, for people |
@@ -141,7 +151,7 @@ A formula has at most 1,000 terms (numbers, names, draws), and goes at most 64 l
 | `servers`, `conveyors`, `queues`, `transports`, `vehicles`, `lines`, `sinks`, `resources`, `schedules` | no | maps of name → object |
 | `experiment` | yes | `replications` (≥ 1), `run_length` (> 0); optional `seed` (1 if left out), `warmup`, `precision`, `input_uncertainty` (`{ resamples }`, 2 to 200), `starts_on` (the run's first date, a Monday: `2027-03-01`, for formulas that read the date) |
 | `energy_price` | no | what a kWh costs, a number of zero or more |
-| `outputs` | no | `event_log`, `summary`, `throughput_per` |
+| `outputs` | no | `event_log`, `throughput_per` |
 | `measures` | no | the model's own measures: `name: { from, to }`, `{ count }`, `{ level }`, `{ record, at }` or `{ track }`, optional `of` and `when` (not with `level` or `track`); at most 8 with `from` and `to` |
 | `expect` | no | expected results: `object`, `measure`, `at_least` and/or `at_most`, optional `check` |
 | `observed` | no | what the real system did: `object`, `measure`, `value` or `values`, optional `source`, `close_within`, `holdout` |
@@ -160,7 +170,7 @@ Each object's keys are on its page: [sources](objects/sources.md), [servers](obj
 - **Plain numbers worked out from variables** (`capacity: "lanes * 2"`; [where](definitions/variables.md#numbers-that-follow-a-variable)) read only variables no `sets` changes, draw nothing, and are whole where a whole number goes.
 - **Named distributions** are time distributions; a field that names one must name a distribution the model defines. A distribution written out always has parentheses or a number, so a name can't be mistaken for one.
 - **Failures** counting parts (`counts: parts`) are only on servers, and their `uptime` is a [count](#counts). Vehicles' failures count `busy_time` or `clock_time`.
-- **Vehicles:** `carries` is a whole number ≥ 1 and `waits` a time of zero or more; `schedule` names a schedule.
+- **Vehicles:** `carries` is a whole number ≥ 1 and `max_wait` a time of zero or more; `schedule` names a schedule.
 - **Preemption** (`preempts: true` on a queue, with optional `on_preempt: resume | restart`): the queue's `order` ranks parts (by an attribute or by type), it has no `patience`, and it feeds a server that takes one part at a time per slot (not a batch, a kit or a paced line's station).
 - **Units that walk** (`walks` on a resource: `speed`, `home`, optional `distance` and `distances`): `home` is a server; every pair of servers that need it, and its home, has a distance (under `distances`, either way, or `distance`), none negative; parts don't carry (`takes`) a resource that walks.
 - **Tables:** a table's name isn't an attribute's or a variable's; its file has a header and at least one row, `key` is one of its columns, and keys don't repeat. `rows` replace the file's values or add whole rows, and need no `key` without a file. Columns' units are times. By an attribute, keys are numbers. A formula's `table.column` names a table and a column, and a table by part type used in a formula has a row for every part type. A `process_time` written `table.column` reads a time column of a table by part type.
@@ -174,7 +184,7 @@ The loader reports every problem it finds, not only the first, each with its lin
 
 | Key | Required | Contents |
 |---|---|---|
-| `format` | yes | `simulancer-layout/0.1` |
+| `format` | yes | `simulancer-layout/1` |
 | `model` | no | the model file it draws, for people |
 | `units` | no | a length unit for every position; `m` if left out |
 | `objects` | no | source, server or sink → `{ position, model }`: `[x, y, z]`, and what it's drawn as |

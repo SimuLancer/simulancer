@@ -58,7 +58,7 @@ How parts choose a way out of an object with several, and how a server chooses a
         - { to: lane_2 }
     ```
 
-- **What `shortest_queue` counts:** the parts on each connection. With `count: line`, also those at the server it leads to, waiting there or in service, so a lane with a customer at the till counts one more than an empty one. `count: line` works with or without `routes`.
+- **What `shortest_queue` counts:** the parts on each connection. With `count: with_server`, also those at the server it leads to, waiting there or in service, so a lane with a customer at the till counts one more than an empty one. `count: with_server` works with or without `routes`.
 - **`by_type`:** every type that can reach the object must have a route.
 - **`by_condition`:** a list of routes, each with a condition, ending with one without: it takes every other part, so no part is left without a way out.
 
@@ -120,7 +120,7 @@ sources:
     sets: { items: "floor(uniform(1, 21))" }
     output:
       rule: shortest_queue
-      count: line
+      count: with_server
       routes:
         - { to: express, when: "items <= 10" }
         - { to: lane_1 }

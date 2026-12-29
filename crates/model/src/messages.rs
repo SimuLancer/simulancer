@@ -85,7 +85,7 @@ fn is_integer(kind: &str) -> bool {
 /// A required key that's missing, with how to write it.
 fn missing(field: &str) -> String {
     let example = match field {
-        "format" => Some("`format: simulancer/0.1` as the model's first line"),
+        "format" => Some("`format: simulancer/1` as the model's first line"),
         "name" => Some("`name: my-line` near the top of the model"),
         "experiment" => Some(
             "an `experiment:` section, like `experiment: { replications: 30, warmup: \"8 h\", run_length: \"5 d\" }`",

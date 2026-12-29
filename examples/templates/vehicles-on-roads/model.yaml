@@ -16,7 +16,7 @@
 # shifts (a 30-minute break in each) and stop to charge their batteries
 # and, now and then, for a breakdown.
 
-format: simulancer/0.1
+format: simulancer/1
 name: vehicles-on-roads
 description: A store and two assembly lines joined by roads; a fleet of tugger trains carries bins of parts from the store to the lines.
 parts: { one: bin, many: bins }
@@ -42,7 +42,7 @@ vehicles:
     unload_time: "20 s"                      # each bin, at the line
     home: store                              # where they are at the start
     carries: 4                               # up to 4 bins a trip
-    waits: "2 min"                           # waits at most 2 min for more bins
+    max_wait: "2 min"                        # waits at most 2 min for more bins
     schedule: drivers
     failures:
       - { name: charging, uptime: "4 h", downtime: "30 min", counts: busy_time }

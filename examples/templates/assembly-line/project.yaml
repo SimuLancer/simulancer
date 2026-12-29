@@ -2,7 +2,7 @@
 # creates it: which file is the model, and what the Simulation page lets
 # people change and read.
 
-format: simulancer-project/0.1
+format: simulancer-project/1
 name: Washing machine assembly line
 description: Two models on six stations over two shifts, with a final test and rework.
 model: model.yaml

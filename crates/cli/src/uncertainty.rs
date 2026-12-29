@@ -140,7 +140,7 @@ mod tests {
             .collect();
         let data = vec![("data/service.csv".to_string(), format!("seconds\n{values}"))];
         let source = &r#"
-format: simulancer/0.1
+format: simulancer/1
 name: desk
 entities: { customer: {} }
 sources:

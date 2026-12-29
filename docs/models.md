@@ -1,13 +1,13 @@
 # How a model works
 
-A model is one YAML file (format `simulancer/0.1`). The Modeling page writes the same files, so everything here can also be done there.
+A model is one YAML file (format `simulancer/1`). The Modeling page writes the same files, so everything here can also be done there.
 
 - `simulancer validate model.yaml` checks a model and prints what it understood.
 - Errors point to the line and say what's wrong.
 - **Format versions:** until SimuLancer 1.0, a release can change the format. A file in an older format is then refused with a message saying which release reads it; it isn't converted. The release notes announce every format change. The same goes for scenario, project and layout files.
 
 ```yaml
-format: simulancer/0.1
+format: simulancer/1
 name: packing-line
 description: Optional text.
 parts: { one: box, many: boxes }   # optional: what flows, in your words
@@ -179,12 +179,10 @@ servers:
 ```yaml
 outputs:
   event_log: jsonl       # events.jsonl (replication 1) for the animation; parquet for analysis; or [jsonl, parquet]
-  summary: [throughput, time_in_system, server_states, conveyor_occupancy, source_blocked_time]
   throughput_per: two_shifts   # hour (default), day, week, or a schedule's name
 ```
 
 - `event_log` writes every event of one replication (the first, or `simulancer run --log-replication`): `jsonl` is what the animation replays, `parquet` is the same events in a file about a tenth of the size, for pandas, R or DuckDB, and `[jsonl, parquet]` writes both. None by default. See [The event log](results.md#the-event-log).
-- `summary` lists which measures to report; all of them by default.
 - `throughput_per` sets what every throughput (and every [cost](#costs)) is counted per. `hour`, `day` and `week` are calendar time: a line that works 80 hours a week and ships 1,900 machines a week reports 11.3 /h. A schedule's name counts per hour of that schedule's working time instead: the same line reports 23.8 /working h with `throughput_per: two_shifts`.
 
 ## Expected results (`expect`)
@@ -226,7 +224,7 @@ Every run compares them with the model's results and says *consistent*, *close* 
 A model's drawing lives next to it in `<model>.layout.yaml`. The engine never reads it, so moving things around never changes a result. The Modeling page writes it as you draw.
 
 ```yaml
-format: simulancer-layout/0.1
+format: simulancer-layout/1
 model: conveyor-line.yaml
 units: m
 objects:

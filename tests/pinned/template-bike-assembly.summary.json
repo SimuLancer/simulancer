@@ -1,5 +1,5 @@
 {
-  "format": "simulancer-summary/0.1",
+  "format": "simulancer-summary/1",
   "model": "bike-assembly",
   "seed": 20261010,
   "replications": 40,

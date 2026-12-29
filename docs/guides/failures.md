@@ -3,7 +3,7 @@
 Machines fail, jam, run out of tooling or stop for a quality check. Each of these is a **failure** of a server: it stops for a while, and what was in it waits.
 
 ```yaml
-format: simulancer/0.1
+format: simulancer/1
 name: press-line
 entities:
   part: {}

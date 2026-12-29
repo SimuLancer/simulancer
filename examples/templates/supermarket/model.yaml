@@ -21,7 +21,7 @@
 # tills work out each customer's time from their items. See the
 # documentation pages, "How it's modeled".
 
-format: simulancer/0.1
+format: simulancer/1
 name: supermarket
 description: Checkouts of a supermarket, with express, regular and self-checkout lanes, customers who join the shortest line they may use, lanes that open by period, and an extra lane opened when lines get long.
 
@@ -114,7 +114,7 @@ servers:
     process_time: "0 s"
     output:
       rule: shortest_queue
-      count: line
+      count: with_server
       routes:
         - { to: line_lane_6, when: "extra_open == 1" }
         - { to: line_express, when: "items <= 10 and express_on == 1" }

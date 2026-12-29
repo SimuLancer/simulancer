@@ -3,7 +3,7 @@
 Most decisions trade one cost for another: a third clerk costs wages, a long line costs customers' patience. Rates on the objects turn the results into money, so the comparison comes out in one number.
 
 ```yaml
-format: simulancer/0.1
+format: simulancer/1
 name: service-desk-costs
 parts: { one: customer, many: customers }
 schedules:

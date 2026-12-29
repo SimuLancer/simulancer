@@ -1,7 +1,7 @@
 # The project file of the failures template: which file is the model, and what the
 # Simulation page lets people change and read.
 
-format: simulancer-project/0.1
+format: simulancer-project/1
 name: Failures
 description: A press that breaks down at random and a trimmer that changes its tool every 250 parts. Availability, MTBF and MTTR, and why the shape of the stops matters.
 model: model.yaml

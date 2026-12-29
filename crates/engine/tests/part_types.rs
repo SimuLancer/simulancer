@@ -16,7 +16,7 @@ fn run(spec: &Spec) -> ReplicationResult {
 /// Frames and wheels from one source; the mill takes 10 s for a frame and
 /// 30 s for a wheel; after it, each type has its own exit.
 const MIX: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: mix
 entities:
   frame: {}

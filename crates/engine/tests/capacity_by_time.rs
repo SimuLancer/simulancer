@@ -31,7 +31,7 @@ fn h(hours: f64) -> SimTime {
 fn model(arrivals: &str, server: &str, resources: &str, schedules: &str, run: &str) -> String {
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: staffing
 entities:
   part: {{}}
@@ -316,7 +316,7 @@ mod breaks {
     fn yaml(clerks: &str, breaks: &str) -> String {
         format!(
             r#"
-format: simulancer/0.1
+format: simulancer/1
 name: desk
 entities: {{ customer: {{}} }}
 resources:
@@ -347,7 +347,7 @@ experiment: {{ replications: 1, run_length: "30 d", seed: 1 }}
 
     #[test]
     fn units_go_one_after_the_other() {
-        let spec = load("3", r#"{ at: ["12:00", "23:30"], length: "30 min" }"#).unwrap();
+        let spec = load("3", r#"{ at: ["12:00", "23:30"], duration: "30 min" }"#).unwrap();
         let clerk = &spec.resources[0];
         assert_eq!(clerk.capacity, 3);
         let periods = &clerk.capacity_by_time.as_ref().unwrap().periods;
@@ -367,7 +367,7 @@ experiment: {{ replications: 1, run_length: "30 d", seed: 1 }}
         let off = r.resources[0].off_shift;
         assert!((off - 3.0 / 72.0).abs() < 1e-3, "{off}");
         // One unit: nobody on duty during its break.
-        let spec = load("1", r#"{ at: "12:00", length: "1 h" }"#).unwrap();
+        let spec = load("1", r#"{ at: "12:00", duration: "1 h" }"#).unwrap();
         let periods = &spec.resources[0].capacity_by_time.as_ref().unwrap().periods;
         assert_eq!(periods[1], (hm(12, 0), hm(13, 0), 0));
     }
@@ -376,17 +376,17 @@ experiment: {{ replications: 1, run_length: "30 d", seed: 1 }}
     fn break_errors() {
         let error = load(
             r#"{ "08:00-12:00": 2 }"#,
-            r#"{ at: "10:00", length: "15 min" }"#,
+            r#"{ at: "10:00", duration: "15 min" }"#,
         )
         .unwrap_err();
         assert!(error.contains("takes no `breaks`"), "{error}");
-        let error = load("2", r#"{ at: "25:00", length: "15 min" }"#).unwrap_err();
+        let error = load("2", r#"{ at: "25:00", duration: "15 min" }"#).unwrap_err();
         assert!(error.contains("isn't a time of day"), "{error}");
-        let error = load("50", r#"{ at: "10:00", length: "1 h" }"#).unwrap_err();
+        let error = load("50", r#"{ at: "10:00", duration: "1 h" }"#).unwrap_err();
         assert!(error.contains("last more than a day"), "{error}");
-        let error = load("2", r#"{ at: "10:00", length: "0 s" }"#).unwrap_err();
+        let error = load("2", r#"{ at: "10:00", duration: "0 s" }"#).unwrap_err();
         assert!(
-            error.contains("length must be greater than zero"),
+            error.contains("duration must be greater than zero"),
             "{error}"
         );
     }

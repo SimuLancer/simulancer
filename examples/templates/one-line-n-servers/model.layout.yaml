@@ -1,7 +1,7 @@
 # Visual layout for one-line-n-servers (meters, Y up). Used only by the diagram
 # and the animation; the engine never reads it. The queues are drawn straight
 # between their objects: the line in front of the servers, people standing in it.
-format: simulancer-layout/0.1
+format: simulancer-layout/1
 model: model.yaml
 units: m
 

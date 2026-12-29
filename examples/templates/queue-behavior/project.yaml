@@ -1,7 +1,7 @@
 # The project file of the queue-behavior template: which file is the model,
 # and what the Simulation page lets people change and read.
 
-format: simulancer-project/0.1
+format: simulancer-project/1
 name: Queues that behave like people
 description: A walk-in clinic where patients turn away from a full waiting room, give up after a while and urgent ones go first; at the taxi rank, a patient and a taxi leave together.
 model: model.yaml

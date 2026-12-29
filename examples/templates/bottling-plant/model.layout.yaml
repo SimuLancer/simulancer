@@ -2,7 +2,7 @@
 # the longer accumulation conveyors loop out beside it, so each is drawn as
 # long as it is. The plan's queues and the forklifts' trip to the warehouse
 # (150 m in the model) are drawn straight.
-format: simulancer-layout/0.1
+format: simulancer-layout/1
 model: model.yaml
 units: m
 floor: { model: epoxy }

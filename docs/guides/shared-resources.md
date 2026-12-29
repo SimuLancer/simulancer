@@ -3,7 +3,7 @@
 When two machines share one operator, the second waits whenever the operator is busy at the first. A **resource** is a pool of identical units (people, tools, fixtures) that servers need while they work.
 
 ```yaml
-format: simulancer/0.1
+format: simulancer/1
 name: shared-operators
 schedules:
   day: { shifts: ["07:00-17:00"], days: [mon, tue, wed, thu, fri] }

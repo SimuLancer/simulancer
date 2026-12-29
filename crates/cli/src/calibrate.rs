@@ -176,7 +176,7 @@ pub fn calibrate(
     // Runs the model with these values: its outcomes against `observed`, and the distance.
     let evaluate = |x: &[f64]| -> Result<(f64, Vec<observed::Outcome>), String> {
         let scenario_text = format!(
-            "format: simulancer-scenario/0.1\nname: calibration\nbase: model.yaml\nchanges: {}\n",
+            "format: simulancer-scenario/1\nname: calibration\nbase: model.yaml\nchanges: {}\n",
             Value::Object(changes_for(x))
         );
         let scenario = simulancer_model::parse_scenario(&scenario_text)
@@ -303,7 +303,7 @@ mod tests {
         let model = |t: &str, observed: &str| {
             format!(
                 r#"
-format: simulancer/0.1
+format: simulancer/1
 name: line
 entities: {{ part: {{}} }}
 sources:

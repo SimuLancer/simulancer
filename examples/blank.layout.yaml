@@ -1,5 +1,5 @@
 # Layout of blank.yaml, the model a blank project starts from.
-format: simulancer-layout/0.1
+format: simulancer-layout/1
 model: blank.yaml
 units: m
 

@@ -22,7 +22,7 @@
 # Bar stock is always there: the sources keep a bar ready at each saw, so only
 # the cards decide when a shaft is started.
 
-format: simulancer/0.1
+format: simulancer/1
 name: kanban-line
 description: Shafts in two lengths made to stock, each cut only when a kanban card of its length is free.
 

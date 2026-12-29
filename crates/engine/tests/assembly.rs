@@ -26,7 +26,7 @@ fn assert_conserved(r: &ReplicationResult) {
 
 /// A frame a minute, a wheel every 30 s; a bike is a frame and two wheels.
 const BIKES: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: bikes
 entities: { frame: {}, wheel: {}, bike: {} }
 sources:
@@ -126,7 +126,7 @@ fn the_scarcest_component_sets_the_pace() {
 
 /// A part a minute into an oven that bakes 10 at a time for 5 minutes.
 const OVEN: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: oven
 entities: { part: {} }
 resources:
@@ -178,7 +178,7 @@ fn batches_are_processed_together() {
 /// Kits whose size comes from the order (#316): an order every 10 minutes
 /// asks for `cartons`, which wait in an unlimited queue.
 const ORDERS: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: orders
 entities: { order: {}, carton: {}, box: {} }
 attributes:

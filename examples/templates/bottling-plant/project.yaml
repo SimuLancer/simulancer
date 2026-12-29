@@ -2,7 +2,7 @@
 # creates it: which file is the model, and what the Simulation page lets
 # people change and read.
 
-format: simulancer-project/0.1
+format: simulancer-project/1
 name: Bottling plant
 description: Three flavors from a weekly production plan on a seven-machine bottling line, with changeovers, cleaning in place, failures, forklifts, energy and costs.
 model: model.yaml

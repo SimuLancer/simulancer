@@ -180,7 +180,7 @@ With `--json` it prints the same as JSON, for scripts and the [Python package](h
 
 ```json
 {
-  "format": "simulancer-fit/0.1",
+  "format": "simulancer-fit/1",
   "file": "service.csv",
   "column": "minutes",
   "unit": "min",

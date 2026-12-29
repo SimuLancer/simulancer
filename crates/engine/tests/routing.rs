@@ -31,7 +31,7 @@ const C: &str = r#"length: "2 m", speed: "1 m/s", spacing: "0.5 m""#;
 fn split(output: &str, interarrival: &str) -> String {
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: split
 entities: {{ part: {{}} }}
 sources:
@@ -74,7 +74,7 @@ fn round_robin_split_alternates_exactly() {
 fn split_to_servers(output: &str, a_process: &str) -> String {
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: split-servers
 entities: {{ part: {{}} }}
 sources:
@@ -132,7 +132,7 @@ fn shortest_queue_balances_by_parts_on_the_conveyor() {
 fn merge(input: &str) -> String {
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: merge
 entities: {{ part: {{}} }}
 sources:
@@ -257,7 +257,7 @@ mod among_some {
     /// the express lane takes 10 items or fewer, and the second till is
     /// open 10:00-18:00 only.
     const STORE: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: store
 entities:
   shopper: {}
@@ -335,7 +335,7 @@ experiment:
         let yaml = |count: &str| {
             format!(
                 r#"
-format: simulancer/0.1
+format: simulancer/1
 name: count
 entities:
   part: {{}}
@@ -372,7 +372,7 @@ experiment:
                 .nth(1)
         };
         assert_eq!(second(""), Some(0));
-        assert_eq!(second(", count: line"), Some(1));
+        assert_eq!(second(", count: with_server"), Some(1));
     }
 
     #[test]
@@ -381,7 +381,7 @@ experiment:
         // hours parts go to `second`, which is always open; at 08:00 they
         // go back to `first`.
         let yaml = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: closed
 entities:
   part: {}

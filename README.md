@@ -17,7 +17,7 @@ simulancer compare examples/conveyor-line.yaml examples/conveyor-line-longer-c2.
 A scenario doesn't need to copy the whole model. A scenario file lists only what changes:
 
 ```yaml
-format: simulancer-scenario/0.1
+format: simulancer-scenario/1
 name: two-cells-first-available
 base: two-cells.yaml
 changes:

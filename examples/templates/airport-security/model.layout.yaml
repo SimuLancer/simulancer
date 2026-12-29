@@ -4,7 +4,7 @@
 # bottom one (each server is drawn with its largest capacity: 4 lanes of
 # 3 divest places, 4 X-rays, 4 scanners). The bag search tables are above
 # the fast-track lane. The queues are drawn straight between their objects.
-format: simulancer-layout/0.1
+format: simulancer-layout/1
 model: model.yaml
 units: m
 floor: { model: tiles }

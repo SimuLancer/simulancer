@@ -16,7 +16,7 @@ fn run(spec: &Spec) -> ReplicationResult {
 /// Two lathes fed in turn, a part every 20 s, 30 s each: without help, both
 /// keep up (each gets a part every 40 s). Both need the one operator.
 const SHARED: &str = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: shared
 entities: { part: {} }
 resources:
@@ -70,7 +70,7 @@ fn one_operator_limits_two_machines() {
 fn an_operator_limits_a_multi_slot_server_like_one_slot() {
     // M/M/1 in disguise: three slots, but one operator. Utilization λ/μ = 0.6.
     let yaml = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: mm1
 entities: { part: {} }
 resources:
@@ -209,7 +209,7 @@ fn a_part_paused_overnight_doesnt_count_its_resource_busy() {
     // plus off shift can't pass 100%.
     let s = spec(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: overnight
 entities: { part: {} }
 schedules:
@@ -253,7 +253,7 @@ experiment: { replications: 1, run_length: "60 d", seed: 7 }
 fn waiting_split_by_resource() {
     let s = spec(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: split
 entities: { part: {} }
 schedules:
@@ -300,7 +300,7 @@ experiment: { replications: 1, warmup: "1 d", run_length: "20 d", seed: 7 }
 fn walking_counts_for_the_resource_that_walks() {
     let s = spec(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: walk_split
 entities: { part: {} }
 resources:

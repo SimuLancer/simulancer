@@ -19,7 +19,7 @@
 # - measures: a formula recorded for each board (`flow_factor`) and a
 #   formula followed over time (`over_limit`).
 
-format: simulancer/0.1
+format: simulancer/1
 name: logic-without-code
 description: Boards cut on a main saw, with short boards sent to a slower bench saw when the shop holds more than a set number of boards.
 

@@ -6,7 +6,7 @@ const TWO_CELLS: &str = include_str!("../../../examples/two-cells.yaml");
 const CONVEYOR_LINE: &str = include_str!("../../../examples/conveyor-line.yaml");
 
 fn scenario(name: &str, base: &str, changes: &str) -> String {
-    format!("format: simulancer-scenario/0.1\nname: {name}\nbase: {base}\nchanges:\n{changes}")
+    format!("format: simulancer-scenario/1\nname: {name}\nbase: {base}\nchanges:\n{changes}")
 }
 
 fn load(scenario_source: &str, base_source: &str) -> Result<Model, ScenarioError> {
@@ -149,7 +149,7 @@ fn scenario_files_are_recognized() {
     let s = scenario("x", "two-cells.yaml", "  experiment.replications: 2\n");
     assert!(is_scenario(&s));
     assert!(!is_scenario(TWO_CELLS));
-    let wrong = s.replace("simulancer-scenario/0.1", "simulancer-scenario/9");
+    let wrong = s.replace("simulancer-scenario/1", "simulancer-scenario/9");
     assert!(parse_scenario(&wrong).is_err());
 }
 

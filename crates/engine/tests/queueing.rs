@@ -26,7 +26,7 @@ fn single_queue(interarrival: &str, server: &str, extra_conveyor_in: Option<&str
     };
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: queue
 entities:
   part: {{}}
@@ -387,7 +387,7 @@ fn tandem_mm1_queues() {
     let lambda = 1.0 / 60.0;
     let yaml = format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: tandem
 entities:
   part: {{}}
@@ -466,7 +466,7 @@ fn poisson_split_into_two_mm1_queues() {
     // λ₂ = 0.6/min (mean service 1.2 min, ρ = 0.72). W = 1 / (μ − λ).
     let yaml = format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: split
 entities: {{ part: {{}} }}
 sources:
@@ -519,7 +519,7 @@ fn mm1_with_bernoulli_feedback() {
     // Little's law T = 1 / ((1 − p)(μ − λ/(1 − p))) = 3 min.
     let yaml = format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: feedback
 entities: {{ part: {{}} }}
 sources:
@@ -575,7 +575,7 @@ fn queue_line(
     let capacity = capacity.map_or(String::new(), |c| format!(", capacity: {c}"));
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: queues
 entities:
   part: {{}}
@@ -693,7 +693,7 @@ fn mm1_with_two_priority_classes_waits_as_cobham_says() {
     // urgent 0.8 / 0.6 = 1.333 min, normal 0.8 / (0.6 × 0.2) = 6.667 min.
     let yaml = format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: priorities
 entities:
   urgent: {{}}
@@ -746,7 +746,7 @@ fn mm1_with_impatient_customers_gives_up_as_erlang_a_says() {
     let gave_up = waiting * theta / lambda;
     let yaml = format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: impatient
 entities:
   customer: {{}}
@@ -854,7 +854,7 @@ fn two_machine_line_with_a_finite_buffer_blocks_as_the_markov_chain_says() {
     // A source with a short queue in front keeps the first machine supplied.
     let yaml = format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: two-machine-line
 entities:
   part: {{}}
@@ -920,14 +920,14 @@ fn base_stock_with_waiting_orders_behaves_as_erlang_c() {
     let wait = c * r * r / (1.0 - r) * 60.0;
     let yaml = format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: base-stock
 entities:
   part: {{}}
   order: {{}}
   shipped: {{}}
 sources:
-  supplier: {{ creates: part, restocks: stock, reorder_point: {}, order: 1, lead_time: "exponential(3 min)" }}
+  supplier: {{ creates: part, restocks: stock, reorder_point: {}, order_quantity: 1, lead_time: "exponential(3 min)" }}
   customers: {{ creates: order, interarrival: "exponential(1 min)" }}
 servers:
   pick: {{ assembles: {{ order: 1, part: 1 }}, makes: shipped, keeps_clock_of: order, process_time: "0 s", input: {{ rule: first_come }} }}
@@ -981,7 +981,7 @@ fn arrivals_in_groups_wait_as_the_batch_formula_says() {
     let exact = (k + 1.0) / (2.0 * mu * (1.0 - rho));
     let yaml = format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: groups
 entities:
   part: {{}}
@@ -1031,7 +1031,7 @@ fn arrivals_in_groups_of_random_size_wait_as_the_batch_formula_says() {
     let exact = (ex2 / ex + 1.0) / (2.0 * mu * (1.0 - rho));
     let yaml = format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: groups
 entities:
   part: {{}}

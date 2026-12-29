@@ -28,7 +28,7 @@ pub use diagnostic::{Diagnostic, LoadError, Position, Span};
 pub use layout::{
     DrawnAs, LAYOUT_FORMAT, LOOKS, Layout, PlacedConveyor, PlacedObject, load_layout,
 };
-pub use raw::{EventLog, SummaryItem};
+pub use raw::EventLog;
 pub use scenario::{
     Merged, SCENARIO_FORMAT, Scenario, ScenarioError, is_scenario, load_scenario,
     load_scenario_with_data, merge, parse_scenario,
@@ -36,7 +36,7 @@ pub use scenario::{
 pub use yaml_out::to_yaml;
 
 /// The `format:` value this version reads.
-pub const FORMAT: &str = "simulancer/0.1";
+pub const FORMAT: &str = "simulancer/1";
 
 /// A loaded and validated model.
 #[derive(Debug, Clone)]
@@ -117,7 +117,6 @@ impl Default for Words {
 #[derive(Debug, Clone)]
 pub struct Outputs {
     pub event_log: EventLog,
-    pub summary: Vec<SummaryItem>,
     pub throughput_per: ThroughputPer,
     /// Cost rates set on objects (`cost:`): the run reports costs when any is.
     pub costs: Costs,

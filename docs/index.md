@@ -17,7 +17,7 @@ it runs on a laptop, a CI job or a shared server for the whole team.
 [![License](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue)](about.md#license)
 
 !!! warning "Early development"
-    The model format is versioned (`simulancer/0.1`) and can still change.
+    The model format is versioned (`simulancer/1`) and can still change.
 
 ## Features
 

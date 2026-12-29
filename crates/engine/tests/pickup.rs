@@ -28,7 +28,7 @@ fn conserved(r: &ReplicationResult) {
 fn shuttle(up_to: &str) -> String {
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: shuttle
 entities: {{ shuttle: {{}}, rider: {{}} }}
 sources:
@@ -119,7 +119,7 @@ fn the_log_says_who_carried_whom() {
 fn buses(after: &str) -> String {
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: buses
 entities: {{ bus: {{}}, rider: {{}} }}
 sources:

@@ -15,7 +15,7 @@ fn spec(yaml: &str) -> Spec {
 fn presses(technicians: u32, extra: &str) -> String {
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: presses
 entities:
   part: {{}}
@@ -84,7 +84,7 @@ fn a_waiting_repair_goes_before_parts() {
     // The packer needs the technician for every part, all the time; the
     // press's repair still gets the next unit that comes free.
     let yaml = r#"
-format: simulancer/0.1
+format: simulancer/1
 name: before-parts
 entities:
   part: {}

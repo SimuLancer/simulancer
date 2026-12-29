@@ -17,7 +17,7 @@ fn run(yaml: &str) -> ReplicationResult {
 fn model(lines: &str) -> String {
     format!(
         r#"
-format: simulancer/0.1
+format: simulancer/1
 name: paced
 entities:
   part: {{}}

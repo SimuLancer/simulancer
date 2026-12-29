@@ -49,7 +49,7 @@ Where parts come into the model: orders, raw material, trucks at a dock, custome
 | `output` | a [routing rule](routing.md) | | Needed with several ways out. |
 | `sets`, `signals` | formulas; signal names | | [Attributes or variables](../definitions/attributes.md) set on each new part; [signals](queues.md#holding-parts-hold) sent as it's created. |
 | `cost` | `per_part`, `per_order` | | See [Costs](../models.md#costs). |
-| `restocks`, `reorder_point`, `order` or `order_up_to`, `lead_time`, `review_every` | | | Restocking a queue instead of arrivals: see [below](#restocking-a-queue). |
+| `restocks`, `reorder_point`, `order_quantity` or `order_up_to`, `lead_time`, `review_every` | | | Restocking a queue instead of arrivals: see [below](#restocking-a-queue). |
 
 ## How it works
 
@@ -141,7 +141,7 @@ sources:
     creates: pallet
     restocks: racks              # the queue it keeps stocked
     reorder_point: 250           # order when the stock position falls to this
-    order: 25                    # parts per order; or order_up_to: 300
+    order_quantity: 25           # parts per order; or order_up_to: 300
     lead_time: "uniform(18 h, 30 h)"
     review_every: "1 d"          # optional: check periodically instead of all the time
 queues:
@@ -149,7 +149,7 @@ queues:
 ```
 
 - **The stock position** is what the queue holds, plus what the source has delivered that hasn't got to the queue yet (on the dock, being put away), plus what's on order.
-- **Ordering:** when the position is at or below `reorder_point`, the source orders `order` parts at a time, as many orders as it takes to get above the reorder point. With `order_up_to`, it orders enough to bring the position up to that level.
+- **Ordering:** when the position is at or below `reorder_point`, the source orders `order_quantity` parts at a time, as many orders as it takes to get above the reorder point. With `order_up_to`, it orders enough to bring the position up to that level.
 - **When it checks:** every time a part leaves the queue, or with `review_every`, at that interval from time 0.
 - **Deliveries** come after the `lead_time`, all at once, like a group arrival. With a `schedule`, a delivery that comes off shift waits for the next shift.
 - **`starts_with`** on the queue puts parts in it at time 0: `150`, or `{ pallet: 150 }` when more than one part type travels on it.
