@@ -1918,3 +1918,67 @@ fn a_fixed_time_plus_a_distribution() {
         );
     }
 }
+
+#[test]
+fn objects_and_measures_have_no_hyphens() {
+    let line = |object: &str, measure: &str, part: &str| {
+        format!(
+            r#"
+format: simulancer/0.1
+name: a-line
+entities: {{ {part}: {{}} }}
+sources: {{ arrivals: {{ creates: {part}, interarrival: "2 min" }} }}
+servers: {{ {object}: {{ process_time: "1 min" }} }}
+queues:
+  q1: {{ from: arrivals, to: {object} }}
+  q2: {{ from: {object}, to: done }}
+sinks: {{ done: {{}} }}
+measures: {{ {measure}: {{ count: done, when: "type == {part}" }} }}
+experiment: {{ replications: 1, run_length: "8 h" }}
+"#
+        )
+    };
+    // A model and a part type can: formulas read a type only after `type ==`.
+    assert!(load_str(&line("lathe_1", "made", "A-100")).is_ok());
+    for (object, measure, name, better) in [
+        ("lathe-1", "made", "lathe-1", "lathe_1"),
+        ("lathe_1", "parts-made", "parts-made", "parts_made"),
+    ] {
+        let found = errors(&line(object, measure, "part"));
+        assert_eq!(
+            found[0].1,
+            format!(
+                "`{name}` can't be the name of an object or a measure: `-` means minus in formulas (use `_`: `{better}`)"
+            )
+        );
+    }
+}
+
+#[test]
+fn a_models_own_name_comes_before_a_newer_word() {
+    // `month` is a word formulas read with a date. A model with a variable
+    // called that, from before there was one, still means its variable.
+    let model = |variables: &str| {
+        format!(
+            r#"
+format: simulancer/0.1
+name: months
+entities: {{ part: {{}} }}
+attributes: {{ size: {{ default: 0 }} }}
+variables: {{ {variables} }}
+sources: {{ arrivals: {{ creates: part, interarrival: "2 min", sets: {{ size: "month + 1" }} }} }}
+servers: {{ lathe: {{ process_time: "1 min * month" }} }}
+queues:
+  q1: {{ from: arrivals, to: lathe }}
+  q2: {{ from: lathe, to: done }}
+sinks: {{ done: {{}} }}
+experiment: {{ replications: 1, run_length: "8 h", starts_on: 2027-03-01 }}
+"#
+        )
+    };
+    let read = |source: &str| format!("{:?}", load_str(source).unwrap().spec.sources[0].sets);
+    let own = read(&model("month: 3"));
+    assert!(own.contains("Variable(0)"), "{own}");
+    let date = read(&model("other: 3"));
+    assert!(date.contains("Calendar"), "{date}");
+}

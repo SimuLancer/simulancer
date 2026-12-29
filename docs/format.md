@@ -13,9 +13,17 @@ Every file starts with its format and version:
 | Layout (`<model>.layout.yaml`) | `simulancer-layout/0.1` | the Modeling page |
 | Project (`project.yaml`) | `simulancer-project/0.1` | the server |
 | Summary (`summary.json`) | `simulancer-summary/0.1` | `run`, the server |
-| Event log (`events.jsonl`, first line) | `simulancer-events/0.1` | `run`, the server |
+| Replications (`replications.parquet`, in its metadata) | `simulancer-replications/0.1` | `run`, the server |
+| Over time (`over_time.json`) | `simulancer-over-time/0.1` | `run`, the server |
+| Event log (`events.jsonl`, first line; `events.parquet`, in its metadata) | `simulancer-events/0.1` | `run`, the server |
+| Drawing (`layout.json`) | `simulancer-layout/0.1` | `run`, the server |
+| Comparison (`comparison.json`) | `simulancer-comparison/0.1` | `compare` |
+| Calibration (`calibration.json`) | `simulancer-calibration/0.1` | `calibrate` |
+| Fit (printed) | `simulancer-fit/0.1` | `fit --json` |
 
 **Compatibility, until 1.0:** a release may change a format. A file in an older version is refused, not converted, with a message naming the last release that reads it, and the release notes announce every format change. Adding an optional key doesn't change the version: older files stay valid, but a file using the new key isn't valid for older releases.
+
+**New words in formulas** never take a name from a model. When a release adds a word (as `month` and the `pert` distribution were), an attribute or a variable that already has that name keeps its meaning in that model.
 
 ## YAML
 
@@ -35,9 +43,11 @@ length      = number, " ", length-unit | number ;         (* bare: needs units.l
 speed       = number, " ", length-unit, "/", time-unit ;
 percentage  = number, "%" ;
 clock       = hh, ":", mm ;                               (* "00:00" to "24:00" *)
-name        = (letter | "_"), {letter | digit | "_" | "-"} ;
+name        = (letter | "_"), {letter | digit | "_"} ;
+hyphenated  = (letter | "_"), {letter | digit | "_" | "-"} ;
 ```
 
+- Objects, measures, attributes, variables and tables have a `name`, since `-` means minus in formulas. A model, part types, schedules, lines, failures, signals and named distributions can have a `hyphenated` one.
 - A bare number is in the model's default unit (`units: { time: min, length: m }`); without a default, it's an error.
 - Times are rounded to the microsecond when converted. A time the model fixes (a run length, a takt, a wait) can be at most about 36,000 years; a drawn time longer than that, which ends after any run, is cut there.
 
@@ -159,6 +169,43 @@ Each object's keys are on its page: [sources](objects/sources.md), [servers](obj
 - **Costs** (`cost` on sources, servers, queues, vehicles and resources) are numbers of zero or more, and only the rates that kind of object takes.
 
 The loader reports every problem it finds, not only the first, each with its line.
+
+## A layout file
+
+| Key | Required | Contents |
+|---|---|---|
+| `format` | yes | `simulancer-layout/0.1` |
+| `model` | no | the model file it draws, for people |
+| `units` | no | a length unit for every position; `m` if left out |
+| `objects` | no | source, server or sink → `{ position, model }`: `[x, y, z]`, and what it's drawn as |
+| `conveyors` | no | conveyor → `{ path }`: two or more `[x, y, z]` |
+| `connections` | no | conveyor, queue or transport → `{ model, via }`: what it's drawn as, and where a transport's road bends |
+| `vehicles`, `entities` | no | fleet or part type → `{ model }` |
+| `resources` | no | resource → `{ position, model }`: where its idle units wait |
+| `floor` | no | `{ model }` |
+| `background` | no | a floor plan: `{ image, position, width, opacity }` |
+
+## Measure names
+
+`expect`, `observed`, a project's `results` and every result file name a result by its object and its measure, as text. These are all the measures. In a name, `<type>` is a part type, `<resource>` a resource and `<server>` a server. When each one is reported, and what it means, is on its object's page.
+
+| `object_type` | `measure` |
+|---|---|
+| `source` | `blocked`, `held back`, `lost`, `orders placed`, `on order`, `cost` |
+| `server` | `idle`, `busy`, `blocked`, `off shift`, `overtime per week`, `waiting for resources`, `waiting only for <resource>`, `waiting for several at once`, `changeover`, `changeovers`, `failed`, `failures`, `mean stop`, `scrapped`, `preempted`, `mean power (kW)`, `cost` |
+| `resource` | `busy`, `walking`, `meters walked`, `off shift`, `hours on duty`, `overtime per week`, `cost` |
+| `queue` | `mean parts`, `max parts`, `waiting time`, `waiting time (90th percentile)`, `longest wait`, `within target wait`, `waiting time of <type>`, `within target wait of <type>`, `gave up of <type>`, `full`, `wait after preemption`, `gave up`, `empty`, `throughput`, `cost` |
+| `conveyor` | `mean parts`, `max parts`, `full`, `throughput`, `cost` |
+| `transport` | `mean parts`, `waiting for pickup`, `waiting for pickup (90th percentile)`, `longest wait for pickup`, `picked up within target wait`, `throughput` |
+| `vehicles` | `busy`, `empty travel`, `trips`, `parts per trip`, `failed`, `failures`, `off shift`, `mean power (kW)`, `cost` |
+| `line` | `stopped`, `stops`, `moves`, `stops caused by <server>` |
+| `sink` | `throughput`, `units throughput`, `time in system`, `throughput of <type>`, `time in system of <type>`, `value-added time`, `other processing time`, `travel time`, `waiting time`, `value-added share`, `value-added cost`, `other processing cost`, `travel cost`, `waiting cost` |
+| `measure` | `time`, `throughput`, `mean parts`, `mean`, `minimum`, `maximum` |
+| `variable` | `mean`, `maximum` |
+| `energy` | `cost` (its object is `energy`) |
+| `model` | `total cost`, `cost per part`, `cost per unit`, `cost not on parts`, `mean power (kW)`, `energy per part (kWh)`, `energy per unit (kWh)` (its object is `model`) |
+
+The `unit` of a measure in the files is one of `s`, `fraction` (0 to 1), `parts`, `count` (a plain number), `parts/h`, `parts/day`, `parts/week`, `parts/working h`, `cost`, `cost/h`, `cost/day`, `cost/week` and `cost/working h`.
 
 ## Semantics
 

@@ -168,7 +168,8 @@ const SECTIONS: &[&str] = &[
 ];
 
 /// Replaces (or adds, for the last segment of a map) the value at `path`.
-/// `null` removes a map entry: how an object or conveyor is deleted.
+/// `null` removes a map entry: how an object or conveyor is deleted. Removing
+/// one that isn't there is an error, as it's a typo that would change nothing.
 fn set(tree: &mut Value, path: &str, value: Value) -> Result<(), String> {
     let segments: Vec<&str> = path.split('.').collect();
     if segments.iter().any(|s| s.is_empty()) {
@@ -195,7 +196,9 @@ fn set(tree: &mut Value, path: &str, value: Value) -> Result<(), String> {
             Value::Object(map) => {
                 if last {
                     if value.is_null() {
-                        map.shift_remove(*segment);
+                        if map.shift_remove(*segment).is_none() {
+                            return Err(nothing_called(&here, segment, map));
+                        }
                     } else {
                         map.insert(segment.to_string(), value);
                     }
@@ -207,11 +210,7 @@ fn set(tree: &mut Value, path: &str, value: Value) -> Result<(), String> {
                     map.insert(segment.to_string(), Value::Object(Default::default()));
                 }
                 if !map.contains_key(*segment) {
-                    let keys: Vec<&str> = map.keys().map(String::as_str).collect();
-                    return Err(format!(
-                        "{here} has no `{segment}` (it has: {})",
-                        keys.join(", ")
-                    ));
+                    return Err(nothing_called(&here, segment, map));
                 }
                 map.get_mut(*segment).expect("checked above")
             }
@@ -234,6 +233,16 @@ fn set(tree: &mut Value, path: &str, value: Value) -> Result<(), String> {
         };
     }
     unreachable!("the loop returns at the last segment")
+}
+
+fn nothing_called(here: &str, segment: &str, map: &serde_json::Map<String, Value>) -> String {
+    let keys: Vec<&str> = map.keys().map(String::as_str).collect();
+    let has = if keys.is_empty() {
+        "nothing".to_string()
+    } else {
+        keys.join(", ")
+    };
+    format!("{here} has no `{segment}` (it has: {has})")
 }
 
 /// Maps an error in the merged model back to the change that caused it.

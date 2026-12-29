@@ -1,6 +1,7 @@
 # Visual layout for model.yaml (meters, Y up). Used only by the diagram and
 # the animation; the engine never reads it. The queues are drawn straight
 # between the objects they join.
+format: simulancer-layout/0.1
 model: model.yaml
 units: m
 

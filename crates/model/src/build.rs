@@ -380,6 +380,21 @@ impl Builder<'_> {
         }
     }
 
+    /// Objects and measures can't have a hyphen: formulas read objects by
+    /// name (`lane_1.parts`), where `-` means minus.
+    fn check_no_hyphen(&mut self, name: &Spanned<String>) {
+        if name.value.contains('-') {
+            self.error(
+                name,
+                format!(
+                    "`{}` can't be the name of an object or a measure: `-` means minus in formulas (use `_`: `{}`)",
+                    name.value,
+                    name.value.replace('-', "_")
+                ),
+            );
+        }
+    }
+
     fn default_unit(
         &mut self,
         unit: &Option<Spanned<String>>,
@@ -579,6 +594,7 @@ impl Builder<'_> {
         for (names, kind) in &all_names {
             for (i, name) in names.iter().enumerate() {
                 self.check_name(name);
+                self.check_no_hyphen(name);
                 match objects.get(name.value.as_str()) {
                     Some(existing) => self.error(
                         name,

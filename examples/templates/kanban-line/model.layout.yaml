@@ -2,6 +2,7 @@
 # near side, long ones on the far side; each length's orders come in from
 # the outside to its picking station. Every connection is a queue, drawn
 # straight between its objects.
+format: simulancer-layout/0.1
 model: model.yaml
 units: m
 

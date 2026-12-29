@@ -103,8 +103,8 @@ function carriedByField(tree, p) {
 function renameFleet(oldName, newName) {
   const tree = currentTree();
   if (newName === oldName) return;
-  if (!isName(newName) || allNames(tree).includes(newName)) {
-    state.message = { kind: "error", text: `“${newName}” can't be used: names start with a letter, use letters, digits, _ and -, and must be unique.` };
+  if (!isObjectName(newName) || allNames(tree).includes(newName)) {
+    state.message = { kind: "error", text: `“${newName}” can't be used: names start with a letter, use letters, digits and _, and must be unique.` };
     return renderEditor();
   }
   batch(() => {

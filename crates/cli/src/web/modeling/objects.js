@@ -19,6 +19,8 @@ function say(text) {
 
 const sectionOf = (tree, name) => ["sources", "servers", "sinks"].find(s => tree[s] && name in tree[s]);
 const isName = name => /^[A-Za-z][A-Za-z0-9_-]*$/.test(name);
+/** An object's or a measure's: formulas read objects by name, and `-` means minus there. */
+const isObjectName = name => isName(name) && !name.includes("-");
 
 const allNames = tree => ["sources", "servers", "sinks", "conveyors", "queues", "transports", "vehicles", "resources", "measures"].flatMap(s => Object.keys(tree[s] || {}));
 
@@ -188,8 +190,8 @@ function renameInDraft(oldPrefix, newPrefix, oldName, newName) {
 function rename(section, oldName, newName) {
   const tree = currentTree();
   if (newName === oldName) return;
-  if (!isName(newName) || allNames(tree).includes(newName)) {
-    state.message = { kind: "error", text: `“${newName}” can't be used: names start with a letter, use letters, digits, _ and -, and must be unique.` };
+  if (!isObjectName(newName) || allNames(tree).includes(newName)) {
+    state.message = { kind: "error", text: `“${newName}” can't be used: names start with a letter, use letters, digits and _, and must be unique.` };
     return renderEditor();
   }
   batch(() => {

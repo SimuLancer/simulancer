@@ -13,6 +13,9 @@ use crate::units::{DefaultUnits, Dimension, parse_quantity};
 use crate::{Model, parse_yaml};
 use simulancer_engine::spec::Node;
 
+/// The `format:` value of layout files.
+pub const LAYOUT_FORMAT: &str = "simulancer-layout/0.1";
+
 /// What a source, server, sink, fleet of vehicles or part type can be drawn
 /// as (`model:` in a layout), and which kinds of thing can use it. The web pages draw them
 /// (`crates/cli/src/web/art.js`); a test keeps the two lists in step.
@@ -182,6 +185,7 @@ impl PlacedConveyor {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawLayout {
+    format: Spanned<String>,
     /// The model file this layout belongs to; informational.
     #[allow(dead_code)]
     model: Option<String>,
@@ -250,7 +254,25 @@ struct RawConveyorPath {
 /// warnings (problems that don't stop drawing a run, like a drawn conveyor
 /// whose length differs from the model's).
 pub fn load_layout(source: &str, model: &Model) -> Result<(Layout, Vec<Diagnostic>), LoadError> {
-    let raw: RawLayout = parse_yaml(source)?;
+    let raw: RawLayout = parse_yaml(source).map_err(|error| match error {
+        // The message says how a model writes it.
+        LoadError::Syntax(mut d) if d.message.starts_with("`format` is missing") => {
+            d.message = format!(
+                "`format` is missing: add `format: {LAYOUT_FORMAT}` as the layout's first line"
+            );
+            LoadError::Syntax(d)
+        }
+        other => other,
+    })?;
+    if raw.format.value != LAYOUT_FORMAT {
+        return Err(LoadError::Invalid(vec![Diagnostic::new(
+            Position::from_location(&raw.format.referenced),
+            format!(
+                "unsupported layout format `{}` (this version reads `{LAYOUT_FORMAT}`)",
+                raw.format.value
+            ),
+        )]));
+    }
     let spec = &model.spec;
     let mut errors = Vec::new();
     let mut warnings = Vec::new();

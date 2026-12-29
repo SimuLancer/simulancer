@@ -134,7 +134,11 @@ fn run_writes_results_and_event_log() {
     let header: serde_json::Value = serde_json::from_str(lines.next().unwrap()).unwrap();
     assert_eq!(header["format"], "simulancer-events/0.1");
     assert_eq!(header["replication"], 1);
-    assert_eq!(header["conveyors"][0]["capacity"], 24);
+    let belt = &header["conveyors"][0];
+    assert_eq!(belt["capacity"], 24);
+    assert_eq!(belt["accumulating"], true);
+    assert!(belt["length"].is_number() && belt["speed"].is_number());
+    assert_eq!(belt["travel_time"], serde_json::Value::Null);
     let first: serde_json::Value = serde_json::from_str(lines.next().unwrap()).unwrap();
     assert_eq!(first["type"], "created");
     // Every line is valid JSON and time never goes backwards.
@@ -648,5 +652,68 @@ fn variables_and_tracks_over_time_in_their_own_file() {
     ]);
     assert!(dir.join("summary.json").exists());
     assert!(!dir.join("over_time.json").exists());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn the_event_log_says_only_what_the_model_does() {
+    // What the engine uses for a queue with no limit, or a conveyor with only
+    // a travel time, isn't in the log.
+    let dir = temp_dir("event-header");
+    let model = dir.join("model.yaml");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        &model,
+        r#"
+format: simulancer/0.1
+name: connections
+entities: { part: {} }
+sources: { arrivals: { creates: part, interarrival: "2 min" } }
+servers: { a: { process_time: "1 min" }, b: { process_time: "1 min" } }
+vehicles: { carts: { count: 1, speed: "1 m/s", home: a } }
+queues:
+  line: { from: arrivals, to: a }
+  shelf: { from: arrivals, to: b, capacity: 5 }
+conveyors: { chute: { from: b, to: done, travel_time: "30 s" } }
+transports: { road: { from: a, to: done, by: carts, distance: "10 m" } }
+sinks: { done: {} }
+experiment: { replications: 1, run_length: "1 h" }
+outputs: { event_log: jsonl }
+"#
+        .replace(
+            "interarrival: \"2 min\"",
+            "interarrival: \"2 min\", output: { rule: round_robin }",
+        ),
+    )
+    .unwrap();
+    let out = dir.join("out");
+    run(&[
+        "run",
+        model.to_str().unwrap(),
+        "--output-dir",
+        out.to_str().unwrap(),
+    ]);
+    let events = fs::read_to_string(out.join("events.jsonl")).unwrap();
+    let header: serde_json::Value = serde_json::from_str(events.lines().next().unwrap()).unwrap();
+    let connection = |name: &str| {
+        header["conveyors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == name)
+            .unwrap()
+            .clone()
+    };
+    for name in ["line", "shelf", "road", "chute"] {
+        for key in ["length", "speed", "spacing", "accumulating"] {
+            assert!(connection(name)[key].is_null(), "{name}: {key}");
+        }
+    }
+    assert!(connection("line")["capacity"].is_null());
+    assert_eq!(connection("shelf")["capacity"], 5);
+    assert!(connection("road")["capacity"].is_null());
+    assert!(connection("chute")["capacity"].is_null());
+    assert_eq!(connection("chute")["travel_time"], 30.0);
+    assert!(connection("line")["travel_time"].is_null());
     fs::remove_dir_all(dir).unwrap();
 }

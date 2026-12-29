@@ -100,8 +100,8 @@ function partTypesChoice(tree, path) {
 function renameMeasure(oldName, newName) {
   const tree = currentTree();
   if (newName === oldName) return;
-  if (!isName(newName) || allNames(tree).includes(newName)) {
-    state.message = { kind: "error", text: `“${newName}” can't be used: names start with a letter, use letters, digits, _ and -, and must differ from the objects' and other measures' names.` };
+  if (!isObjectName(newName) || allNames(tree).includes(newName)) {
+    state.message = { kind: "error", text: `“${newName}” can't be used: names start with a letter, use letters, digits and _, and must differ from the objects' and other measures' names.` };
     return renderEditor();
   }
   batch(() => {

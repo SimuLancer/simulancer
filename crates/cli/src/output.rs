@@ -53,7 +53,7 @@ pub fn layout_json(layout: &Layout) -> serde_json::Value {
             .collect()
     };
     json!({
-        "format": "simulancer-layout/0.1",
+        "format": simulancer_model::LAYOUT_FORMAT,
         "units": "m",
         "floor": layout.floor.as_ref().map(|f| json!({ "model": f })),
         "background": layout.background.as_ref().map(|b| json!({
@@ -390,6 +390,12 @@ pub struct EventLog<'a, W: Write> {
     error: Option<io::Error>,
 }
 
+/// Whether a connection is a conveyor with a length, a speed and a spacing,
+/// not only a `travel_time` (which has no spacing).
+fn belt(c: &Conveyor) -> bool {
+    c.is_belt() && c.spacing > 0.0
+}
+
 /// The first line of `events.jsonl` (and the metadata of `events.parquet`):
 /// the model's objects, so a reader needs nothing else to make sense of the
 /// events.
@@ -428,11 +434,13 @@ pub fn event_log_header(model_name: &str, spec: &Spec, replication: u32) -> serd
             "transport": transport(spec, c),
             "from": node(c.from),
             "to": node(c.to),
-            "length": c.length,
-            "speed": c.speed,
-            "spacing": c.spacing,
-            "capacity": c.capacity,
-            "accumulating": c.accumulating,
+            // Only a belt has these: the engine gives the others some, for its own use.
+            "length": belt(c).then_some(c.length),
+            "speed": belt(c).then_some(c.speed),
+            "spacing": belt(c).then_some(c.spacing),
+            "accumulating": belt(c).then_some(c.accumulating),
+            "travel_time": (c.is_belt() && !belt(c)).then(|| c.length / c.speed),
+            "capacity": (c.capacity != u32::MAX).then_some(c.capacity),
         })).collect::<Vec<_>>(),
         "sinks": spec.sinks.iter().map(|s| &s.name).collect::<Vec<_>>(),
         "resources": spec.resources.iter().map(|r| {

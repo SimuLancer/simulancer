@@ -1,5 +1,6 @@
 # Visual layout for model.yaml (meters, Y up). The mills side by side, the
 # source splitting the flow on the left and inspection merging it on the right.
+format: simulancer-layout/0.1
 model: model.yaml
 units: m
 

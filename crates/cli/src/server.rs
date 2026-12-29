@@ -1200,7 +1200,9 @@ fn load_with(
 fn layout_text(tree: &Value, model_file: &str) -> String {
     let mut tree = tree.clone();
     if let Some(map) = tree.as_object_mut() {
-        map.remove("format");
+        // First in the file, as in every other.
+        map.shift_remove("format");
+        map.shift_insert(0, "format".into(), json!(simulancer_model::LAYOUT_FORMAT));
         map.insert("model".into(), json!(model_file));
         map.entry("units").or_insert(json!("m"));
         // Drop empty fields (`"model": null` on objects), and a fleet with

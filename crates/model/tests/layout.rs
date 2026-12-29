@@ -57,6 +57,23 @@ fn example_layout_matches_its_model() {
 }
 
 #[test]
+fn a_layout_says_its_format() {
+    let line = "format: simulancer-layout/0.1\n";
+    let missing = errors(&replace(LAYOUT, line, ""));
+    assert_eq!(
+        missing,
+        ["`format` is missing: add `format: simulancer-layout/0.1` as the layout's first line"]
+    );
+    let newer = errors(&replace(LAYOUT, line, "format: simulancer-layout/9\n"));
+    assert_eq!(
+        newer,
+        [
+            "unsupported layout format `simulancer-layout/9` (this version reads `simulancer-layout/0.1`)"
+        ]
+    );
+}
+
+#[test]
 fn units_scale_positions() {
     let layout = replace(LAYOUT, "units: m", "units: cm");
     let (layout, warnings) = load_layout(&layout, &model()).unwrap();
@@ -519,7 +536,7 @@ sinks: { gone: {} }
 experiment: { replications: 1, run_length: "1 h" }
 "#;
     let model = load_str(yaml).unwrap();
-    let layout = "units: m\nobjects:\n  door: { position: [0, 0, 0] }\n  desk: { position: [10, 0, 0] }\n  gone: { position: [20, 0, 0] }\n";
+    let layout = "format: simulancer-layout/0.1\nunits: m\nobjects:\n  door: { position: [0, 0, 0] }\n  desk: { position: [10, 0, 0] }\n  gone: { position: [20, 0, 0] }\n";
     let (placed, warnings) = load_layout(layout, &model).unwrap();
     assert!(warnings.is_empty(), "{warnings:?}");
     let z = |name: &str| {

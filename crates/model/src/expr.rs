@@ -146,6 +146,15 @@ pub fn is_distribution(name: &str) -> bool {
     SIGNATURES.iter().any(|(n, _)| *n == name) || LISTS.contains(&name)
 }
 
+/// Every distribution's name.
+#[cfg(test)]
+pub fn distributions() -> impl Iterator<Item = &'static str> {
+    SIGNATURES
+        .iter()
+        .map(|(n, _)| *n)
+        .chain(LISTS.iter().copied())
+}
+
 /// Distributions that take a list of values.
 const LISTS: &[&str] = &["empirical", "discrete"];
 

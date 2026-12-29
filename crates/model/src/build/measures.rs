@@ -25,6 +25,7 @@ impl Builder<'_> {
         let mut timed = 0;
         for (name, m) in &raw.measures.0 {
             self.check_name(name);
+            self.check_no_hyphen(name);
             if let Some(existing) = objects.get(name.value.as_str()) {
                 self.error(
                     name,

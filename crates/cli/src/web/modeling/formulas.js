@@ -17,9 +17,10 @@ const FORMULA_DATE = { day_of_month: "1 to 31", month: "1 to 12", days_in_month:
 /** In the order they're suggested: `m` is far more often a minute than a millisecond. */
 const FORMULA_UNITS = { s: "seconds", min: "minutes", h: "hours", d: "days", ms: "milliseconds" };
 
-/** Words formulas use, which can't name an attribute. */
+/** Words formulas use, which can't name an attribute. The newer ones can: a model's own name
+ *  comes before them (`NOT_RESERVED` in crates/model/src/formula.rs). */
 const FORMULA_WORDS = ["type", "and", "or", "not", "mm", "cm", "m", "km",
-  ...[FORMULA_FUNCTIONS, FORMULA_CLOCK, FORMULA_WEEK, FORMULA_DATE, FORMULA_UNITS, DISTRIBUTIONS].flatMap(Object.keys)];
+  ...[FORMULA_FUNCTIONS, FORMULA_CLOCK, FORMULA_WEEK, FORMULA_UNITS, DISTRIBUTIONS].flatMap(Object.keys)].filter(w => !["pert", "beta"].includes(w));
 
 /** What formulas read of an object's state, as `name.property`. */
 const FORMULA_STATE = {
@@ -92,6 +93,8 @@ function formulaSuggestions(text, caret, reads, tree, all = false) {
   const changed = reads.fixed ? variablesSet(tree) : new Set();
   const readable = name => /^[A-Za-z_]\w*$/.test(name);
   const objects = (section, what) => Object.keys(tree[section] || {}).filter(readable).map(n => ({ text: n, insert: `${n}.`, what, open: true }));
+  // A model's attribute or variable called `month` is what `month` means there.
+  const own = [...attributesOf(tree), ...variablesOf(tree)];
   return matching(word, [
     ...(reads.part ? attributesOf(tree).map(a => ({ text: a, insert: a, what: "attribute" })) : []),
     ...variablesOf(tree).filter(v => !changed.has(v)).map(v => ({ text: v, insert: v, what: "variable" })),
@@ -100,7 +103,7 @@ function formulaSuggestions(text, caret, reads, tree, all = false) {
     ...(reads.part ? [{ text: "type", insert: "type == ", what: say("the part's type"), open: true }] : []),
     ...(reads.clock ? words(FORMULA_CLOCK) : []),
     ...(reads.date ? words(FORMULA_WEEK) : []),
-    ...(reads.date && tree.experiment?.starts_on ? words(FORMULA_DATE) : []),
+    ...(reads.date && tree.experiment?.starts_on ? words(FORMULA_DATE).filter(w => !own.includes(w.text)) : []),
     ...Object.entries(FORMULA_FUNCTIONS).map(([f, [, what]]) => ({ text: f, insert: `${f}(`, what })),
     ...(reads.draws ? Object.entries(DISTRIBUTIONS).filter(([, d]) => !d.file).map(([k]) => ({ text: k, insert: `${k}(`, what: "random draw" })) : []),
     { text: "not", insert: "not ", what: "a condition that doesn't hold" },

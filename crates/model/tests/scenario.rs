@@ -213,6 +213,26 @@ fn changes_can_start_a_section_and_remove_entries() {
 }
 
 #[test]
+fn removing_what_isnt_there_is_an_error() {
+    for (change, message) in [
+        (
+            "servers.mill_c: null",
+            "`servers` has no `mill_c` (it has: mill_a, mill_b, inspect)",
+        ),
+        (
+            "servers.mill_b.failurs: null",
+            "`servers.mill_b` has no `failurs` (it has: ",
+        ),
+        ("tables: null", "the model has no `tables` (it has: "),
+    ] {
+        let s = scenario("typo", "two-cells.yaml", &format!("  {change}\n"));
+        let errors = scenario_errors(&s, TWO_CELLS);
+        assert!(errors[0].1.starts_with(message), "{change}: {errors:?}");
+        assert!(errors[0].0.is_some(), "{change}: at its line");
+    }
+}
+
+#[test]
 fn a_scenario_can_change_one_period_of_a_capacity() {
     // How a decision on staffing at one time of day works: a path into the
     // capacity's periods.

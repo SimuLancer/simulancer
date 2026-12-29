@@ -1,6 +1,7 @@
 # Visual layout for model.yaml (meters, Y up). One lane per source, flowing
 # left to right, top to bottom: steady, by the hour, trucks, door log.
 # Queues are drawn straight between their objects.
+format: simulancer-layout/0.1
 model: model.yaml
 units: m
 
