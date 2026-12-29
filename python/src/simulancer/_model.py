@@ -16,8 +16,8 @@ from ruamel.yaml import YAML
 from ._engine import Engine, EngineError, ModelError, SimulancerError, find_engine, supports
 from ._results import Calibration, Comparison, Results
 
-SCENARIO_FORMAT = "simulancer-scenario/0.1"
-MODEL_FORMAT = "simulancer/0.1"
+SCENARIO_FORMAT = "simulancer-scenario/1"
+MODEL_FORMAT = "simulancer/1"
 
 
 def _yaml() -> YAML:
@@ -231,7 +231,7 @@ class Model:
         Parameters
         ----------
         tree : mapping
-            The model, as the YAML file would read: ``{"format": "simulancer/0.1", ...}``.
+            The model, as the YAML file would read: ``{"format": "simulancer/1", ...}``.
         folder : str or PathLike, optional
             Where its data files (``file:``) are read from; the current folder by default.
         """

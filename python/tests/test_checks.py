@@ -37,7 +37,7 @@ def test_input_uncertainty(engine, tmp_path):
     (tmp_path / "data" / "service.csv").write_text(f"seconds\n{values}\n")
     desk = simulancer.Model.from_dict(
         {
-            "format": "simulancer/0.1",
+            "format": "simulancer/1",
             "name": "desk",
             "entities": {"customer": {}},
             "sources": {"door": {"creates": "customer", "interarrival": "exponential(2 min)"}},

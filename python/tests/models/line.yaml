@@ -1,5 +1,5 @@
 # A two-machine line with a buffer between them: the tests' model.
-format: simulancer/0.1
+format: simulancer/1
 name: line
 entities:
   part: {}
