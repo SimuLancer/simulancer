@@ -63,6 +63,18 @@ CHECKS = {
   r.seek(r.end);  // 60 parts, the last exits at 3574 s
   check(r.created === 60 && r.exited === 60, `end: 60 created, 60 exited (got ${r.created}, ${r.exited})`);
 """,
+    "connections": """
+  // The log gives a queue no length, and a conveyor with a travel time only that time.
+  const header = JSON.parse(arguments[0].split("\\n")[0]);
+  check(header.conveyors.every(c => c.length === null), "no connection has a length in the log");
+  r.seek(100);  // part 0 in the machine since 0 s, until 90 s; part 1 came at 60 s
+  positions("line", [], "t=100 line");
+  positions("chute", [10 / 20], "t=100 chute");  // part 0, on it since 90 s, for 20 s
+  r.seek(130);  // part 2 came at 120 s; the machine has part 1 until 180 s
+  positions("line", [0], "t=130 line");
+  positions("chute", [], "t=130 chute");
+  check(r.exited === 1, "t=130 part 0 exited");
+""",
     "two-servers": """
   // A moment when the slow server is mid-way through a part: just before it
   // takes the next one, everything upstream is accumulated.

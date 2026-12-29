@@ -185,3 +185,51 @@ fn formulas_suggest_every_word_they_read() {
         .collect();
     assert!(missing.is_empty(), "not in formulas.js: {missing:?}");
 }
+
+/// The format specification lists every measure's name: `expect`, projects and
+/// scripts depend on them. Checked against what the pinned examples report.
+#[test]
+fn the_specification_lists_every_measure() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let page = fs::read_to_string(root.join("docs/format.md")).unwrap();
+    let table = page
+        .split("## Measure names")
+        .nth(1)
+        .and_then(|rest| rest.split("\n## ").next())
+        .expect("the measure names in docs/format.md");
+    let listed: Vec<(&str, Vec<&str>)> = table
+        .lines()
+        .filter_map(|l| l.strip_prefix("| `")?.split_once("` | "))
+        .map(|(object_type, names)| (object_type, names.split('`').skip(1).step_by(2).collect()))
+        .collect();
+    // `throughput of <type>` is any name that starts like it.
+    let matches = |listed: &str, name: &str| match listed.split_once('<') {
+        Some((start, _)) => name
+            .strip_prefix(start)
+            .is_some_and(|rest| !rest.is_empty()),
+        None => listed == name,
+    };
+    let mut checked = 0;
+    let mut missing = Vec::new();
+    for file in fs::read_dir(root.join("tests/pinned")).unwrap().flatten() {
+        let summary: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(file.path()).unwrap()).unwrap();
+        for m in summary["measures"].as_array().unwrap() {
+            let (object_type, name) = (
+                m["object_type"].as_str().unwrap(),
+                m["measure"].as_str().unwrap(),
+            );
+            checked += 1;
+            let found = listed
+                .iter()
+                .any(|(t, names)| *t == object_type && names.iter().any(|n| matches(n, name)));
+            if !found {
+                missing.push(format!("{object_type}: {name}"));
+            }
+        }
+    }
+    assert!(checked > 500, "only {checked} measures in tests/pinned");
+    missing.sort();
+    missing.dedup();
+    assert!(missing.is_empty(), "not in docs/format.md: {missing:?}");
+}

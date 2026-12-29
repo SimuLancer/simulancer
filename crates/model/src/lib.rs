@@ -25,7 +25,9 @@ pub use data::{
     row_count as data_rows,
 };
 pub use diagnostic::{Diagnostic, LoadError, Position, Span};
-pub use layout::{DrawnAs, LOOKS, Layout, PlacedConveyor, PlacedObject, load_layout};
+pub use layout::{
+    DrawnAs, LAYOUT_FORMAT, LOOKS, Layout, PlacedConveyor, PlacedObject, load_layout,
+};
 pub use raw::{EventLog, SummaryItem};
 pub use scenario::{
     Merged, SCENARIO_FORMAT, Scenario, ScenarioError, is_scenario, load_scenario,

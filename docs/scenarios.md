@@ -37,7 +37,7 @@ A scenario is a model with a few changes: a second packer, a longer buffer, fast
     print(first_available.scenario("first available"))  # as a scenario file
     ```
 
-    `with_changes` returns a copy with the changes; `set` changes the model itself. Both use the paths a scenario file does. The [Python package](https://simulancer.github.io/simulancer-python/) can also add and remove objects, which a scenario file can't.
+    `with_changes` returns a copy with the changes; `set` changes the model itself. Both use the paths a scenario file does. The [Python package](https://simulancer.github.io/simulancer-python/) can also build a model from nothing.
 
 === "HTTP API"
 
@@ -57,7 +57,8 @@ A scenario is a model with a few changes: a second packer, a longer buffer, fast
 - **One change can reach several numbers:** make them [formulas over a variable](definitions/variables.md#numbers-that-follow-a-variable), and change the variable.
 - `format`, `name` and `description` go at the top of a scenario file, not among the changes.
 - **Errors point at the change that caused them,** at its line in the scenario file: "with this change: unknown variant `round_robn`, expected one of ...". A wrong path says what exists: "`servers` has no `mil_b` (it has: mill_a, mill_b, inspect)".
-- **Objects can't be removed by a scenario.** To change the structure of a model, copy it, or change it from Python.
+- **`null` removes what's at the path:** `servers.mill.failures: null` is a mill that never fails. Removing something the base doesn't have is an error, as any wrong path.
+- **What's left must be a valid model.** Removing an object means removing its connections too, so for another structure it's simpler to copy the model, or change it from Python.
 - **Decisions keep scenarios safe:** a decision's limits and options are the only changes the Simulation page offers, so whoever decides can't break the model.
 
 ## Next

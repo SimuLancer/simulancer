@@ -1,0 +1,22 @@
+# A part every 60 s, 90 s of processing: the ones that wait do it in a queue,
+# and leave on a conveyor with only a travel time.
+format: simulancer/0.1
+name: connections
+entities:
+  part: {}
+sources:
+  arrivals: { creates: part, interarrival: "60 s" }
+servers:
+  machine: { process_time: "90 s" }
+queues:
+  line: { from: arrivals, to: machine }
+conveyors:
+  chute: { from: machine, to: done, travel_time: "20 s" }
+sinks:
+  done: {}
+experiment:
+  replications: 1
+  run_length: "1 h"
+  seed: 1
+outputs:
+  event_log: jsonl

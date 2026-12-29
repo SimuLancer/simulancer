@@ -757,11 +757,21 @@ function runResults(container, run, view, onView) {
 
 // --- 2D animation ----------------------------------------------------------------------------------
 
+/** The log's connections, with what the drawing moves their parts by: only a belt has a length
+ *  and a speed in the log. A conveyor with only a travel time is a meter long, and a queue or a
+ *  transport has no length. */
+function withBelts(header) {
+  return { ...header, conveyors: header.conveyors.map(c => ({ ...c,
+    length: c.length ?? (c.travel_time ? 1 : 0),
+    speed: c.speed ?? (c.travel_time ? 1 / c.travel_time : 1),
+    spacing: c.spacing ?? 0 })) };
+}
+
 /** Rebuilds the simulation state at any time from the event log, with the
  *  engine's conveyor rules; tests/replay/test_replay.py checks it against the engine. */
 class Replay {
   constructor(header, events) {
-    this.header = header;
+    this.header = withBelts(header);
     this.events = events;
     this.end = header.end;
     this.warmup = header.warmup;
@@ -1009,8 +1019,8 @@ async function startAnimation(container, run) {
     run.files.includes("layout.json") ? fetch(`${API}/runs/${run.id}/files/layout.json`).then(r => r.json()) : null,
   ]);
   const lines = events.split("\n").filter(Boolean).map(l => JSON.parse(l));
-  const header = lines.shift();
-  const replay = new Replay(header, lines);
+  const replay = new Replay(lines.shift(), lines);
+  const header = replay.header;
   const graph = {
     sources: header.sources, servers: header.servers.map(s => s.name), sinks: header.sinks,
     units: Object.fromEntries(header.servers.map(s => [s.name, unitsOf(s.capacity, s.batch)])),

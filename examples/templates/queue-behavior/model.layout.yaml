@@ -2,6 +2,7 @@
 # left and leave on the right; taxis come from the street below and meet
 # their passengers at the rank. The queues are drawn straight between
 # their objects.
+format: simulancer-layout/0.1
 model: model.yaml
 units: m
 

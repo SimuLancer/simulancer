@@ -163,6 +163,8 @@ values.groupby(["object", "measure"])["value"].mean()
 
 `events.jsonl` is [JSON Lines](https://jsonlines.org): a header with the model's structure, then one event per line, with its time in seconds (exact to the microsecond) and objects referred to by name. It covers the whole run, warm-up included. It's the largest file, about 6 MB for five days of the conveyor line, so models only write it when they ask for it.
 
+The header's `conveyors` lists every connection: `queue` is true for a queue, `transport` says who carries a transport's parts, and any other is a conveyor. `length` (meters), `speed` (meters per second), `spacing` and `accumulating` are only a belt's, `travel_time` (seconds) only a conveyor's without them, and `capacity` is `null` when there's no limit; what doesn't apply is `null`.
+
 `events.parquet` holds the same events, one row each, for analysis rather than the animation. Its columns are the keys of `events.jsonl`: `t` (seconds), `type`, then `part`, `source`, `server`, `sink`, `conveyor`, `entity`, `slot`, `resource`, `units`, `failure`, `attribute`, `value`, `fleet`, `vehicle`, `from`, `to`, `until` and `by` (the part carrying it, for `picked_up` and `dropped_off`). Each is null where an event of that type doesn't have it. The header of `events.jsonl` is in the file's metadata, under the key `simulancer`.
 
 It's about a tenth of the size: 3.2 MB against 38 MB for 35 days of the warehouse template, written in about the same time. Ask for both with `event_log: [jsonl, parquet]`.

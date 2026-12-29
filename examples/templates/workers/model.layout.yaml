@@ -2,6 +2,7 @@
 # behind its two benches, loading on the left and unloading on the right; the
 # benches face each other across a 10 m aisle, where the operator walks. The
 # walking distances in model.yaml are measured from these positions.
+format: simulancer-layout/0.1
 model: model.yaml
 units: m
 floor: { model: concrete }

@@ -151,9 +151,13 @@ const FUNCTIONS: &[&str] = &["if", "min", "max", "floor", "mod"];
 const DAYS: &[&str] = &["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const DAY: f64 = 86_400.0;
 
-/// Distributions newer than the models that may already use their names
-/// for attributes: those still load. Before a parenthesis it's the distribution.
-const NOT_RESERVED: &[&str] = &["pert", "beta"];
+/// Words added since models could already use them as names of their own: a
+/// model's attribute or variable with one of these names keeps its meaning,
+/// and the word is only read where the model has no such name. (Before a
+/// parenthesis, a distribution or a function is always itself.) Every word
+/// added from now on goes here, so no release takes a name away from a model;
+/// a test keeps the list of reserved words as it is.
+const NOT_RESERVED: &[&str] = &["pert", "beta", "day_of_month", "month", "days_in_month"];
 
 /// Why `name` can't be an attribute's name, if it can't: formulas would
 /// read it as something else.
@@ -163,12 +167,13 @@ pub fn reserved(name: &str) -> Option<String> {
             "`{name}` can't be an attribute's name: `-` means minus in formulas (use `_`)"
         ));
     }
-    let taken = WORDS.contains(&name)
+    let word = WORDS.contains(&name)
         || FUNCTIONS.contains(&name)
         || DAYS.contains(&name)
         || TIME_UNITS.contains(&name)
         || LENGTH_UNITS.contains(&name)
-        || (is_distribution(name) && !NOT_RESERVED.contains(&name));
+        || is_distribution(name);
+    let taken = word && !NOT_RESERVED.contains(&name);
     taken.then(|| format!("`{name}` can't be an attribute's name: formulas use that word"))
 }
 
@@ -696,7 +701,12 @@ impl Parser<'_> {
             );
             return Ok((weekday, Kind::Number));
         }
-        if let Some(&(_, field)) = DATE_WORDS.iter().find(|(w, _)| *w == word) {
+        // The model's own names come before these (see `NOT_RESERVED`), and
+        // with a dot after it, it's an object or a table.
+        let own = self.rest().starts_with('.')
+            || self.names.attributes.iter().any(|(n, _)| *n == word)
+            || self.names.variables.contains(&word.as_str());
+        if !own && let Some(&(_, field)) = DATE_WORDS.iter().find(|(w, _)| *w == word) {
             let Some(first_day) = self.names.first_day else {
                 return Err(self.wrong(at, format!(
                     "`{word}` in `{}` needs a date for the run to start on: `experiment: {{ starts_on: 2027-03-01 }}` (a Monday)",
@@ -1457,7 +1467,6 @@ mod tests {
     #[test]
     fn reserved_names() {
         assert!(reserved("weekday").is_some());
-        assert!(reserved("month").is_some());
         assert!(reserved("sat").is_some());
         assert!(reserved("max").is_some());
 
@@ -1466,6 +1475,23 @@ mod tests {
         assert!(reserved("min").is_some());
         assert!(reserved("uniform").is_some());
         assert!(reserved("order-size").is_some());
+
+        // The whole list, frozen: a word that isn't here goes in
+        // `NOT_RESERVED`, or models that use it as a name stop loading.
+        let words = [WORDS, FUNCTIONS, DAYS, TIME_UNITS, LENGTH_UNITS].concat();
+        let mut taken: Vec<&str> = words
+            .into_iter()
+            .chain(crate::expr::distributions())
+            .filter(|w| reserved(w).is_some())
+            .collect();
+        taken.sort();
+        taken.dedup();
+        assert_eq!(
+            taken.join(" "),
+            "and cm constant d discrete empirical exponential floor fri gamma h if km lognormal \
+             m max min mm mod mon ms normal not now or s sat sun thu time_of_day triangular tue \
+             type uniform wed weekday weibull"
+        );
 
         // An attribute can have a newer distribution's name.
         assert!(reserved("beta").is_none());

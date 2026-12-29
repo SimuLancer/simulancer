@@ -29,7 +29,7 @@ outputs:    { ... }   # optional
 
 ## Names
 
-- **Allowed characters:** names use letters, digits, `_` and `-`, and start with a letter or `_`.
+- **Allowed characters:** names use letters, digits and `_`, and start with a letter or `_`. Part types, schedules and lines can also have a `-` (a part number like `A-100`); objects can't, since formulas read them by name (`lane_1.parts`) and `-` means minus there.
 - **Uniqueness:** sources, servers, conveyors, queues, transports, vehicles, sinks and resources share one namespace. Part types, attributes, schedules and lines each have their own.
 
 ## What flows (`parts`)
@@ -226,6 +226,7 @@ Every run compares them with the model's results and says *consistent*, *close* 
 A model's drawing lives next to it in `<model>.layout.yaml`. The engine never reads it, so moving things around never changes a result. The Modeling page writes it as you draw.
 
 ```yaml
+format: simulancer-layout/0.1
 model: conveyor-line.yaml
 units: m
 objects:
