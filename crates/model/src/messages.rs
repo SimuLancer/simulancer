@@ -33,8 +33,51 @@ pub(crate) fn friendlier(source: &str, at: Option<(u64, u64)>, message: &str) ->
             )
         };
     }
-    if message == "expected string scalar" {
+    if matches!(
+        message,
+        "expected string scalar"
+            | "expected string key for externally tagged enum"
+            | "externally tagged enum expected scalar or mapping"
+    ) {
         return format!("`{key_name}` takes one value here, not a list or a map");
+    }
+    if message == "data did not match any variant of untagged enum Scalar" {
+        let name = key.map_or("this".to_string(), |k| format!("`{k}`"));
+        return format!("{name} takes a number, or a text like `5 min`, not a list or a map");
+    }
+    if message == "expected sequence start" {
+        return format!("`{key_name}` takes a list here, like `[a, b]`, not `{shown}`");
+    }
+    if message == "invalid boolean (true or false expected)" {
+        return format!("`{key_name}` takes `true` or `false`, not `{shown}`");
+    }
+    if let Some((found, expected)) = message
+        .strip_prefix("invalid type: ")
+        .and_then(|rest| rest.split_once(", expected "))
+        && let Some(found) = found_value(found)
+    {
+        // The position is sometimes the key's and sometimes the value's, so
+        // the key isn't named: the line is shown under the message.
+        return format!("this takes {expected}, not {found}");
+    }
+    if let Some((name, expected)) = message
+        .strip_prefix("unknown variant `")
+        .and_then(|rest| rest.split_once("`, expected "))
+    {
+        let options: Vec<&str> = expected
+            .strip_prefix("one of ")
+            .unwrap_or(expected)
+            .split([',', ' '])
+            .map(|o| o.trim_matches('`'))
+            .filter(|o| !o.is_empty() && *o != "or")
+            .collect();
+        let hint = did_you_mean(name, &options)
+            .map_or(String::new(), |close| format!(" Did you mean `{close}`?"));
+        let options: Vec<String> = options.iter().map(|o| format!("`{o}`")).collect();
+        return format!(
+            "`{name}` isn't an option here: it takes {}.{hint}",
+            options.join(", ")
+        );
     }
     if let Some(field) = message
         .strip_prefix("missing field `")
@@ -73,6 +116,21 @@ pub(crate) fn friendlier(source: &str, at: Option<(u64, u64)>, message: &str) ->
         );
     }
     message.to_string()
+}
+
+/// What the reader found where it expected something else, as a person would
+/// say it: a kind (`map`), or a kind and a value (``integer `5` ``, `string "a"`).
+fn found_value(found: &str) -> Option<String> {
+    match found {
+        "map" => return Some("named settings".into()),
+        "sequence" => return Some("a list".into()),
+        "unit value" | "Option value" => return Some("an empty value".into()),
+        _ => {}
+    }
+    let value = ["integer ", "floating point ", "boolean ", "string "]
+        .iter()
+        .find_map(|kind| found.strip_prefix(kind))?;
+    Some(format!("`{}`", value.trim_matches(['`', '"'])))
 }
 
 fn is_integer(kind: &str) -> bool {
@@ -226,5 +284,54 @@ mod tests {
             "`part` isn't a setting here: it takes `one`, `many`, like `parts: { one: customer, many: customers }`"
         );
         assert_eq!(friendlier("", None, "something else"), "something else");
+    }
+
+    #[test]
+    fn rewrites_the_wrong_kind_of_value() {
+        let scalar = "data did not match any variant of untagged enum Scalar";
+        assert_eq!(
+            friendlier("capacity: { a: 1 }\n", Some((1, 11)), scalar),
+            "`capacity` takes a number, or a text like `5 min`, not a list or a map"
+        );
+        assert_eq!(
+            friendlier("  - - 9.6 min\n", Some((1, 5)), scalar),
+            "this takes a number, or a text like `5 min`, not a list or a map"
+        );
+        assert_eq!(
+            friendlier("days: mon\n", Some((1, 7)), "expected sequence start"),
+            "`days` takes a list here, like `[a, b]`, not `mon`"
+        );
+        assert_eq!(
+            friendlier(
+                "a: b\n",
+                Some((1, 4)),
+                "invalid boolean (true or false expected)"
+            ),
+            "`a` takes `true` or `false`, not `b`"
+        );
+        for (raw, better) in [
+            (
+                "invalid type: string \"patient\", expected a whole number, or `{ part_type: count }`",
+                "this takes a whole number, or `{ part_type: count }`, not `patient`",
+            ),
+            (
+                "invalid type: integer `12`, expected a name, or a list of names",
+                "this takes a name, or a list of names, not `12`",
+            ),
+            (
+                "invalid type: map, expected a time, or a map of part types to times",
+                "this takes a time, or a map of part types to times, not named settings",
+            ),
+            (
+                "unknown variant `part`, expected one of busy_time, clock_time, parts",
+                "`part` isn't an option here: it takes `busy_time`, `clock_time`, `parts`. Did you mean `parts`?",
+            ),
+            (
+                "unknown variant `now`, expected `resume` or `restart`",
+                "`now` isn't an option here: it takes `resume`, `restart`.",
+            ),
+        ] {
+            assert_eq!(friendlier("", None, raw), better);
+        }
     }
 }

@@ -86,7 +86,7 @@ fn errors_point_at_the_change_in_the_scenario_file() {
     assert_eq!(errors.len(), 1, "{errors:?}");
     assert_eq!(errors[0].0, Some(5));
     assert!(
-        errors[0].1.contains("unknown variant `first_availble`"),
+        errors[0].1.contains("Did you mean `first_available`?"),
         "{errors:?}"
     );
 

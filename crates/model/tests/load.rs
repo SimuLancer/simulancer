@@ -209,7 +209,7 @@ fn unknown_option_value() {
         "interarrival:",
         "when_blocked: block\n    interarrival:",
     );
-    assert_one_error(&source, "when_blocked", "unknown variant `block`");
+    assert_one_error(&source, "when_blocked", "`block` isn't an option here");
 }
 
 #[test]
@@ -394,7 +394,7 @@ fn routing_errors() {
         "output: { rule: shortest_queue }",
         "output: { rule: shortest }",
         "output: { rule: shortest }",
-        "unknown variant `shortest`",
+        "`shortest` isn't an option here",
     );
 }
 
