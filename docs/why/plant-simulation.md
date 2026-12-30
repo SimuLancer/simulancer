@@ -75,7 +75,7 @@ The training figure is AnyLogic's published price for a public course, used as a
 - **Tables written during a run** (TableFile). SimuLancer reads CSV files kept with the project, as columns of observed data and as [tables](../definitions/data-files.md#tables-tables) looked up by MU name or attribute, but doesn't write during a run.
 - **Optimization** as broad as the GAWizard's: SimuLancer searches up to six decisions, from the current values or from the best of combinations spread over their ranges, one step at a time, for one key result, and can keep another key result within a target (such as the least cost with throughput at least 60 /h). It isn't a metaheuristic like OptQuest's: past its start, it only looks near the best it has found.
 - **Interfaces** to PLCs and plant systems: OPC UA, MQTT, PLCSIM Advanced, SIMIT. SimuLancer has an [HTTP API](../api.md) and result files.
-- **Maturity.** A vendor with support, courses and consultants. SimuLancer is young, has one maintainer, and its model format can still change.
+- **Maturity.** A vendor with support, courses and consultants. SimuLancer is young and has one maintainer.
 
 If your models depend on SimTalk, worker paths or the Tecnomatix suite, SimuLancer isn't a replacement yet. Most line, cell and buffer-sizing models don't.
 

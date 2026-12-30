@@ -16,8 +16,8 @@ it runs on a laptop, a CI job or a shared server for the whole team.
 [![CI](https://github.com/SimuLancer/simulancer/actions/workflows/ci.yml/badge.svg)](https://github.com/SimuLancer/simulancer/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue)](about.md#license)
 
-!!! warning "Early development"
-    The model format is versioned (`simulancer/1`) and can still change.
+!!! note "A stable model format"
+    A model written for 1.0 works in every later 1.x release ([what's promised](format.md#compatibility)).
 
 ## Features
 

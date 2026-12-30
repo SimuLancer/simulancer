@@ -46,7 +46,7 @@ CI runs all of these, plus `simulancer validate` on every example. Run fmt and c
 
 ## The model format
 
-The format is versioned (`simulancer/1`). From 1.0 on, no 1.x release breaks a file an earlier one reads: a change can add optional keys, values, measures and result fields, but not rename, remove or give a new meaning to any. The [compatibility promise](docs/format.md#compatibility) says it in full. The [format specification](docs/format.md) is the reference for anyone writing another implementation.
+The format is versioned (`simulancer/1`). No 1.x release breaks a file an earlier one reads: a change can add optional keys, values, measures and result fields, but not rename, remove or give a new meaning to any. The [compatibility promise](docs/format.md#compatibility) says it in full. The [format specification](docs/format.md) is the reference for anyone writing another implementation.
 
 ## Templates
 

@@ -66,6 +66,5 @@ close:
   title: Try your next change on a model first.
   text: >-
     Download SimuLancer for Linux, Windows or macOS, or run its Docker image, and start
-    from one of its templates. It is in early development, so the model format can still
-    change.
+    from one of its templates. A model you write today works in every 1.x version.
   needs: Free under the MIT or Apache-2.0 license

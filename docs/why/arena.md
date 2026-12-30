@@ -80,7 +80,7 @@ The training figure is AnyLogic's published price for a public course, used as a
 - **Arena's SIMAN blocks.** Hold, Signal, Match, Search, Pickup and Dropoff have a counterpart (a queue's `hold`, an object's `signals`, `hold: { match }`, an `order` by a formula, a server's `picks_up` and `drops_off`), and so do global variables (`variables`), but there's no scripting language: the model language grows a step at a time as real models need it ([#103](https://github.com/SimuLancer/simulancer/issues/103)). Pull production needs none of it: kanban and CONWIP cards are resources the parts carry, as in the [Kanban line template](../guides/templates.md).
 - **Writing files** during a run. A model reads CSV files kept with the project, as observed data and as [tables](../definitions/data-files.md#tables-tables), when it loads.
 - **OptQuest's metaheuristic** for many decisions: SimuLancer searches up to six, from a wider look over their ranges, one step at a time ([Finding the best values](../methods/comparisons.md#finding-the-best-values)).
-- **Maturity.** Decades of users, courses, consultants and a textbook. SimuLancer is young, has one maintainer, and its model format can still change.
+- **Maturity.** Decades of users, courses, consultants and a textbook. SimuLancer is young and has one maintainer.
 
 If your models depend on the first two, wait or ask for them. Most line, cell, warehouse and service models don't.
 

@@ -31,7 +31,7 @@ Be clear about what you give up:
 - **3D.** Most commercial tools animate in 3D. SimuLancer animates in 2D, on purpose (see [section 8](#8-animation-used-as-a-substitute-for-rigor)), but if a client needs a 3D walkthrough, it won't make one.
 - **Optimization.** Most commercial tools include an optimizer, often OptQuest. SimuLancer tries every value of one decision or every combination of two, and searches up to six from a wider look over their ranges, keeping another result within a target if asked, and picks the best with honest statistics. It has no metaheuristic for large spaces.
 - **Breadth.** Decades of libraries: material handling, pedestrians, fluids, agent-based and system dynamics models. SimuLancer covers the lines, cells, stores and service systems described in [How a model works](../models.md), and not yet the rest.
-- **Maturity and support.** Thousands of users, consultants, courses and support contracts. SimuLancer is in early development, and its model format can still change.
+- **Maturity and support.** Thousands of users, consultants, courses and support contracts. SimuLancer is young and has one maintainer.
 
 ---
 

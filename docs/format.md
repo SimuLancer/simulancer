@@ -23,7 +23,7 @@ Every file starts with its format and version:
 
 ### Compatibility
 
-From SimuLancer 1.0 on, for every format above at version `1`:
+In every 1.x release, for every format above at version `1`:
 
 - **Your files keep working.** A model, scenario, layout or project that a 1.x release reads is read by every later 1.x release, with the same meaning.
 - **Names stay.** Keys, their values, measure names and the fields of the result files aren't renamed or removed in 1.x.
@@ -31,7 +31,7 @@ From SimuLancer 1.0 on, for every format above at version `1`:
 - **A fix can change numbers.** The same model, seed and release always give the same results. A later release can change them when it corrects the engine, and its release notes say so.
 - **Version `2`** of a format can only come with SimuLancer 2.0.
 
-Until 1.0 is out, a release can still change a format, and its release notes say so. Files at version `0.1`, from SimuLancer 0.11 and earlier, are refused, not converted.
+Files at version `0.1`, from SimuLancer 0.11 and earlier, are refused, not converted.
 
 **New words in formulas** never take a name from a model. When a release adds a word (as `month` and the `pert` distribution were), an attribute or a variable that already has that name keeps its meaning in that model.
 
