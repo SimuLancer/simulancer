@@ -330,3 +330,38 @@ experiment: { replications: 1, run_length: "100 h", seed: 3 }
     assert_eq!(b.waiting_for[1].1, 0.0);
     assert_eq!(b.waiting_for_several, 0.0);
 }
+
+/// The shares are of the whole run, however long ago the last wait was: `b`
+/// waits an hour for the one operator, and nothing more happens in the
+/// other 98 of the run's 100.
+#[test]
+fn a_wait_long_ago_is_a_share_of_the_whole_run() {
+    let s = spec(
+        r#"
+format: simulancer/1
+name: long_ago
+entities: { part: {} }
+resources:
+  operator: { capacity: 1 }
+  tool: { capacity: 2 }
+sources:
+  one: { creates: part, interarrival: "1000 h" }
+  two: { creates: part, interarrival: "1000 h" }
+servers:
+  a: { process_time: "1 h", needs: { operator: 1, tool: 1 } }
+  b: { process_time: "1 h", needs: { operator: 1, tool: 1 } }
+queues:
+  q1: { from: one, to: a }
+  q2: { from: two, to: b }
+  q3: { from: a, to: done }
+  q4: { from: b, to: done }
+sinks:
+  done: {}
+experiment: { replications: 1, run_length: "100 h", seed: 1 }
+"#,
+    );
+    let b = &run(&s).servers[1];
+    assert_eq!(b.waiting_for_resources, 0.01);
+    assert_eq!(b.waiting_for, [(0, 0.01), (1, 0.0)]);
+    assert_eq!(b.waiting_for_several, 0.0);
+}

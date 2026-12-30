@@ -1008,9 +1008,9 @@ struct Sim<'a, O: Observer> {
     hold_rng: Rng,
     /// By conveyor: held until a condition that reads the clock.
     clock_gates: Vec<bool>,
-    /// Servers and conveyors whose sampled state may have changed since the
-    /// last sample: only those are sampled after an event, so an event costs
-    /// the same in a model of 10 objects or 10,000.
+    /// What may have changed since the last sample: only that is sampled
+    /// after an event, so an event costs the same in a model of 10 objects
+    /// or 10,000.
     dirty: Dirty,
 }
 
@@ -1018,10 +1018,42 @@ struct Sim<'a, O: Observer> {
 struct Dirty {
     /// Sample everything next time (the start, a shift change, the end).
     all: bool,
-    servers: Vec<usize>,
-    server_marked: Vec<bool>,
-    conveyors: Vec<usize>,
-    conveyor_marked: Vec<bool>,
+    sources: Marks,
+    servers: Marks,
+    /// Servers that may be waiting for resources: looked at after every
+    /// event while they are, since another server taking or returning units
+    /// changes which ones they're short of.
+    waits: Marks,
+    conveyors: Marks,
+    fleets: Marks,
+    resources: Marks,
+}
+
+/// Which objects of a kind to sample, each once.
+#[derive(Default)]
+struct Marks {
+    list: Vec<usize>,
+    marked: Vec<bool>,
+}
+
+impl Marks {
+    fn new(objects: usize) -> Self {
+        Marks {
+            list: Vec::new(),
+            marked: vec![false; objects],
+        }
+    }
+
+    fn mark(&mut self, object: usize) {
+        if !self.marked[object] {
+            self.marked[object] = true;
+            self.list.push(object);
+        }
+    }
+
+    fn mark_all(&mut self) {
+        (0..self.marked.len()).for_each(|object| self.mark(object));
+    }
 }
 
 impl<'a, O: Observer> Sim<'a, O> {
@@ -1394,9 +1426,12 @@ impl<'a, O: Observer> Sim<'a, O> {
                 .collect(),
             dirty: Dirty {
                 all: true,
-                server_marked: vec![false; spec.servers.len()],
-                conveyor_marked: vec![false; spec.conveyors.len()],
-                ..Dirty::default()
+                sources: Marks::new(spec.sources.len()),
+                servers: Marks::new(spec.servers.len()),
+                waits: Marks::new(spec.servers.len()),
+                conveyors: Marks::new(spec.conveyors.len()),
+                fleets: Marks::new(spec.vehicles.len()),
+                resources: Marks::new(spec.resources.len()),
             },
         }
     }
@@ -1580,6 +1615,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                     let on_duty = profile.at(self.now) as usize;
                     let rose = on_duty > self.fleets[fleet].on_duty;
                     self.fleets[fleet].on_duty = on_duty;
+                    self.dirty.fleets.mark(fleet);
                     if rose {
                         self.dispatch(fleet);
                     }
@@ -1749,7 +1785,10 @@ impl<'a, O: Observer> Sim<'a, O> {
                 continue;
             }
             match source_spec.when_blocked {
-                WhenBlocked::Wait => self.sources[source].held.push_back((part, target)),
+                WhenBlocked::Wait => {
+                    self.dirty.sources.mark(source);
+                    self.sources[source].held.push_back((part, target));
+                }
                 WhenBlocked::Drop => {
                     self.sources[source].lost += 1;
                     self.totals.lost += 1;
@@ -1845,6 +1884,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 return; // validated: up-to levels are above the reorder point
             }
             let s = &mut self.sources[source];
+            self.dirty.sources.mark(source);
             s.on_order += quantity as u64;
             s.orders += 1;
             let lead = duration(s.lead_rng.sample(&r.lead_time));
@@ -1862,6 +1902,7 @@ impl<'a, O: Observer> Sim<'a, O> {
     /// An order arrives: delivered now, or at the next shift if off shift.
     fn delivery(&mut self, source: usize, parts: u32) {
         let s = &mut self.sources[source];
+        self.dirty.sources.mark(source);
         s.on_order -= u64::from(parts);
         if s.off_shift {
             s.pending.push_back(parts);
@@ -2420,6 +2461,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         let capacity = profile.at(self.now);
         let rose = capacity > self.resources[r].capacity;
         self.resources[r].capacity = capacity;
+        self.dirty.resources.mark(r);
         rose
     }
 
@@ -2458,6 +2500,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                     let res = &mut self.resources[r];
                     res.closing = false;
                     res.off_shift = true;
+                    self.dirty.resources.mark(r);
                 }
             }
         }
@@ -2588,6 +2631,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 self.wait_for(target, outputs);
                 return;
             }
+            self.dirty.sources.mark(source);
             self.sources[source].held.pop_front();
         }
         self.schedule_arrival(source);
@@ -3283,6 +3327,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             let v = &mut self.fleets[fleet].vehicles[vehicle];
             let from = v.at;
             v.phase = Phase::ToPickup;
+            self.dirty.fleets.mark(fleet);
             v.at = c.from;
             v.job = Some(Job {
                 conveyor,
@@ -3391,6 +3436,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 .sample(&self.spec.vehicles[fleet].load_time),
         );
         self.fleets[fleet].vehicles[vehicle].phase = Phase::Loading;
+        self.dirty.fleets.mark(fleet);
         self.events
             .schedule(self.now + load, Event::Vehicle { fleet, vehicle });
     }
@@ -3416,6 +3462,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             self.charged += share * job.parts.len() as f64;
         }
         v.phase = Phase::Carrying;
+        self.dirty.fleets.mark(fleet);
         v.at = c.to;
         self.observer.record(
             self.now,
@@ -3466,6 +3513,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 } else {
                     let v = &mut self.fleets[fleet].vehicles[vehicle];
                     v.phase = Phase::Waiting;
+                    self.dirty.fleets.mark(fleet);
                     v.wait_generation += 1;
                     let generation = v.wait_generation;
                     self.events.schedule(
@@ -3483,6 +3531,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 // Parked: free for the next job, or it fails now if a failure came on the way.
                 let v = &mut self.fleets[fleet].vehicles[vehicle];
                 v.phase = Phase::Idle;
+                self.dirty.fleets.mark(fleet);
                 if let Some(mode) = v.due.take() {
                     self.fail_vehicle(fleet, vehicle, mode);
                 } else {
@@ -3551,6 +3600,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             self.charged += cost;
         }
         self.fleets[fleet].vehicles[vehicle].phase = Phase::Unloading;
+        self.dirty.fleets.mark(fleet);
         self.events
             .schedule(self.now + unload, Event::Vehicle { fleet, vehicle });
     }
@@ -3563,6 +3613,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         let v = &mut fs.vehicles[vehicle];
         let from = v.job.take().map(|j| j.conveyor);
         v.phase = Phase::Idle;
+        self.dirty.fleets.mark(fleet);
         if let Some(mode) = v.due.take() {
             self.fail_vehicle(fleet, vehicle, mode);
         } else {
@@ -3597,6 +3648,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         let until = self.now + duration(meters / f.empty_speed);
         let v = &mut self.fleets[fleet].vehicles[vehicle];
         v.phase = Phase::Parking;
+        self.dirty.fleets.mark(fleet);
         v.at = to;
         self.observer.record(
             self.now,
@@ -3638,6 +3690,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         let fs = &mut self.fleets[fleet];
         fs.closing = None;
         fs.off_shift = true;
+        self.dirty.fleets.mark(fleet);
         for vehicle in 0..self.fleets[fleet].vehicles.len() {
             self.update_vehicle_clocks(fleet, vehicle);
         }
@@ -3705,6 +3758,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         fs.failure_count += 1;
         let v = &mut fs.vehicles[vehicle];
         v.phase = Phase::Down;
+        self.dirty.fleets.mark(fleet);
         let downtime = v.failures[mode]
             .downtime_rng
             .sample(&self.spec.vehicles[fleet].failures[mode].downtime);
@@ -3730,6 +3784,7 @@ impl<'a, O: Observer> Sim<'a, O> {
     fn repair_vehicle(&mut self, fleet: usize, vehicle: usize, mode: usize) {
         let v = &mut self.fleets[fleet].vehicles[vehicle];
         v.phase = Phase::Idle;
+        self.dirty.fleets.mark(fleet);
         let state = &mut v.failures[mode];
         (state.remaining, _) = draw_uptime(
             &mut state.uptime_rng,
@@ -3854,6 +3909,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 self.resources[r].units[unit].free = true;
             }
             for &(r, units) in &spec.servers[server].needs {
+                self.dirty.resources.mark(r);
                 self.resources[r].in_use -= units;
             }
         }
@@ -3906,6 +3962,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             let Some(w) = &spec.resources[r].walks else {
                 continue;
             };
+            self.dirty.resources.mark(r);
             for _ in 0..n {
                 let res = &mut self.resources[r];
                 let on_duty = res.capacity as usize;
@@ -4280,6 +4337,7 @@ impl<'a, O: Observer> Sim<'a, O> {
     fn start_batch(&mut self, server: usize, parts: Vec<Part>) {
         self.mark_server(server);
         for &(r, units) in &self.spec.servers[server].needs {
+            self.dirty.resources.mark(r);
             self.resources[r].in_use += units;
             self.observer.record(
                 self.now,
@@ -4397,6 +4455,7 @@ impl<'a, O: Observer> Sim<'a, O> {
     /// A part starting at `server` takes the units in its `takes`, and carries them.
     fn take_carried(&mut self, server: usize, part: &mut Part) {
         for &(r, units) in &self.spec.servers[server].takes {
+            self.dirty.resources.mark(r);
             self.resources[r].in_use += units;
             part.carrying[self.carried[r].expect("taken resources are carried")] += units;
         }
@@ -4413,6 +4472,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             if resources.is_some_and(|list| !list.contains(&r)) || part.carrying[slot] == 0 {
                 continue;
             }
+            self.dirty.resources.mark(r);
             self.resources[r].in_use -= part.carrying[slot];
             part.carrying[slot] = 0;
             any = true;
@@ -4511,6 +4571,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         self.mark_server(server);
         if holds {
             for &(r, units) in &self.spec.servers[server].needs {
+                self.dirty.resources.mark(r);
                 self.resources[r].in_use += units;
                 self.observer.record(
                     self.now,
@@ -4644,6 +4705,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                 self.resources[r].units[unit].free = true;
             }
             for &(r, units) in &spec.needs {
+                self.dirty.resources.mark(r);
                 self.resources[r].in_use -= units;
                 self.observer.record(
                     self.now,
@@ -4933,6 +4995,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             return false;
         }
         for &(r, units) in needs {
+            self.dirty.resources.mark(r);
             self.resources[r].in_use += units;
         }
         let s = &mut self.servers[server];
@@ -4963,6 +5026,7 @@ impl<'a, O: Observer> Sim<'a, O> {
                     self.resources[r].units[unit].free = true;
                 }
                 for &(r, units) in &spec.needs {
+                    self.dirty.resources.mark(r);
                     self.resources[r].in_use -= units;
                     self.observer.record(
                         self.now,
@@ -5001,6 +5065,7 @@ impl<'a, O: Observer> Sim<'a, O> {
         self.mark_server(server);
         let needs = &self.spec.servers[server].failures[mode].needs;
         for &(r, units) in needs {
+            self.dirty.resources.mark(r);
             self.resources[r].in_use -= units;
         }
         let s = &mut self.servers[server];
@@ -5128,20 +5193,12 @@ impl<'a, O: Observer> Sim<'a, O> {
 
     // --- Statistics ---
 
-    /// Records the current state of everything. Called after every event,
-    /// so time averages are exact.
     fn mark_server(&mut self, server: usize) {
-        if !self.dirty.server_marked[server] {
-            self.dirty.server_marked[server] = true;
-            self.dirty.servers.push(server);
-        }
+        self.dirty.servers.mark(server);
     }
 
     fn mark_conveyor(&mut self, conveyor: usize) {
-        if !self.dirty.conveyor_marked[conveyor] {
-            self.dirty.conveyor_marked[conveyor] = true;
-            self.dirty.conveyors.push(conveyor);
-        }
+        self.dirty.conveyors.mark(conveyor);
     }
 
     /// What a server's time averages should hold now: off, busy, blocked,
@@ -5233,47 +5290,150 @@ impl<'a, O: Observer> Sim<'a, O> {
         c.full.set(now, full);
     }
 
-    /// Brings the time averages up to now. Servers and conveyors only when
-    /// marked (their state may have changed); the rest, few in any model,
-    /// every time. A time average whose value didn't change gives the same
-    /// exact (integer) area whether it's set again or not.
+    /// What a resource's time averages should hold now: busy, walking, off
+    /// duty, overtime, units on duty in overtime.
+    fn resource_sample(&self, r: usize) -> [u64; 5] {
+        let (res, spec) = (&self.resources[r], &self.spec.resources[r]);
+        // Units held off shift (a part paused on the bench overnight)
+        // count as off shift, not busy.
+        let busy = if res.off_shift { 0 } else { res.in_use };
+        let walking = res.units.iter().filter(|u| u.until > self.now).count();
+        // With a capacity by time of day: units off duty, of the most
+        // there are (units finishing a part count as on duty).
+        let working = res.capacity.max(res.in_use).min(spec.capacity);
+        let (off, on_duty) = match spec.capacity_by_time {
+            Some(_) if res.off_shift => (spec.capacity, working),
+            Some(_) => (spec.capacity - working, working),
+            None => (u32::from(res.off_shift), spec.capacity),
+        };
+        [
+            u64::from(busy),
+            walking as u64,
+            u64::from(off),
+            u64::from(res.closing),
+            if res.closing { u64::from(on_duty) } else { 0 },
+        ]
+    }
+
+    /// What a fleet's time averages should hold now: vehicles busy, driving
+    /// empty and failed, the fleet off shift, vehicles on break.
+    fn fleet_sample(&self, fleet: usize) -> [u64; 5] {
+        let f = &self.fleets[fleet];
+        let (mut busy, mut empty, mut failed) = (0, 0, 0);
+        for v in &f.vehicles {
+            busy += usize::from(v.busy());
+            empty += u64::from(matches!(v.phase, Phase::ToPickup | Phase::Parking));
+            failed += u64::from(v.phase == Phase::Down);
+        }
+        // On break: those not on duty, less those finishing a trip.
+        let on_break = if f.off_shift {
+            0
+        } else {
+            f.vehicles.len() - f.on_duty.max(busy).min(f.vehicles.len())
+        };
+        [
+            busy as u64,
+            empty,
+            failed,
+            u64::from(f.off_shift),
+            on_break as u64,
+        ]
+    }
+
+    /// Whether to look at the source again after the next event: while it
+    /// holds a part, what it would have received adds up.
+    fn sample_source(&mut self, source: usize) -> bool {
+        let now = self.now;
+        let s = &mut self.sources[source];
+        s.blocked.set(now, u64::from(!s.held.is_empty()));
+        s.on_order_avg.set(now, s.on_order);
+        if s.holding && now > s.held_since {
+            let spec = &self.spec.sources[source];
+            s.held_back += expected_arrivals(spec, &s.day_factors, s.held_since, now);
+        }
+        s.holding = !s.held.is_empty() && !s.off_shift;
+        s.held_since = now;
+        s.holding
+    }
+
+    /// Whether to look at the resource again after the next event: units get
+    /// where they're walking to with no change here.
+    fn sample_resource(&mut self, resource: usize) -> bool {
+        let now = self.now;
+        let [busy, walking, off, overtime, overtime_units] = self.resource_sample(resource);
+        let r = &mut self.resources[resource];
+        r.busy.set(now, busy);
+        r.walking.set(now, walking);
+        r.off.set(now, off);
+        r.overtime.set(now, overtime);
+        r.overtime_units.set(now, overtime_units);
+        walking > 0
+    }
+
+    fn sample_fleet(&mut self, fleet: usize) {
+        let now = self.now;
+        let [busy, empty, failed, off, on_break] = self.fleet_sample(fleet);
+        let f = &mut self.fleets[fleet];
+        f.busy.set(now, busy);
+        f.empty.set(now, empty);
+        f.failed.set(now, failed);
+        f.off.set(now, off);
+        f.on_break.set(now, on_break);
+    }
+
+    /// Samples the marked objects of a kind. Those `sample` says true for
+    /// stay marked for the next event.
+    fn sample_marked(
+        &mut self,
+        kind: impl Fn(&mut Dirty) -> &mut Marks,
+        sample: impl Fn(&mut Self, usize) -> bool,
+    ) {
+        if kind(&mut self.dirty).list.is_empty() {
+            return;
+        }
+        let mut marks = std::mem::take(kind(&mut self.dirty));
+        marks.list.retain(|&object| {
+            let again = sample(self, object);
+            marks.marked[object] = again;
+            again
+        });
+        *kind(&mut self.dirty) = marks;
+    }
+
+    /// Brings the time averages up to now. Called after every event, so
+    /// they're exact, but only for what's marked (its state may have
+    /// changed) and the paced lines, few in any model. A time average whose
+    /// value didn't change gives the same exact (integer) area whether it's
+    /// set again or not.
     fn sample_state(&mut self) {
         let now = self.now;
-        for (s, spec) in self.sources.iter_mut().zip(&self.spec.sources) {
-            s.blocked.set(now, u64::from(!s.held.is_empty()));
-            s.on_order_avg.set(now, s.on_order);
-            if s.holding && now > s.held_since {
-                s.held_back += expected_arrivals(spec, &s.day_factors, s.held_since, now);
-            }
-            s.holding = !s.held.is_empty() && !s.off_shift;
-            s.held_since = now;
+        if std::mem::take(&mut self.dirty.all) {
+            self.dirty.sources.mark_all();
+            self.dirty.servers.mark_all();
+            self.dirty.conveyors.mark_all();
+            self.dirty.fleets.mark_all();
+            self.dirty.resources.mark_all();
         }
-        let all = std::mem::take(&mut self.dirty.all);
-        if all {
-            for server in 0..self.servers.len() {
-                self.sample_server(server);
-            }
-            for conveyor in 0..self.conveyors.len() {
-                self.sample_conveyor(conveyor);
-            }
-        } else {
-            #[cfg(debug_assertions)]
-            self.check_unmarked();
-            for i in 0..self.dirty.servers.len() {
-                self.sample_server(self.dirty.servers[i]);
-            }
-            for i in 0..self.dirty.conveyors.len() {
-                self.sample_conveyor(self.dirty.conveyors[i]);
-            }
-        }
-        for &server in &self.dirty.servers {
-            self.dirty.server_marked[server] = false;
-        }
-        for &conveyor in &self.dirty.conveyors {
-            self.dirty.conveyor_marked[conveyor] = false;
-        }
-        self.dirty.servers.clear();
-        self.dirty.conveyors.clear();
+        #[cfg(debug_assertions)]
+        self.check_unmarked();
+        self.sample_marked(|d| &mut d.sources, Self::sample_source);
+        self.sample_marked(
+            |d| &mut d.servers,
+            |sim, server| {
+                sim.sample_server(server);
+                if !sim.servers[server].waiting_on.is_empty() {
+                    sim.dirty.waits.mark(server);
+                }
+                false
+            },
+        );
+        self.sample_marked(
+            |d| &mut d.conveyors,
+            |sim, conveyor| {
+                sim.sample_conveyor(conveyor);
+                false
+            },
+        );
         for (i, spec) in self.spec.lines.iter().enumerate() {
             // Waiting for a station counts as stopped only while on shift.
             let off = spec.stations.iter().any(|&s| self.servers[s].off_shift);
@@ -5282,103 +5442,64 @@ impl<'a, O: Observer> Sim<'a, O> {
                 .set(now, u64::from(l.waiting_since.is_some() && !off));
             l.on.set(now, u64::from(!off));
         }
-        self.sample_waiting_on();
+        self.sample_marked(|d| &mut d.waits, Self::sample_waiting_on);
         self.sample_tracks();
-        for f in &mut self.fleets {
-            let count =
-                |phase: Phase| f.vehicles.iter().filter(|v| v.phase == phase).count() as u64;
-            f.busy
-                .set(now, f.vehicles.iter().filter(|v| v.busy()).count() as u64);
-            f.empty
-                .set(now, count(Phase::ToPickup) + count(Phase::Parking));
-            f.failed.set(now, count(Phase::Down));
-            f.off.set(now, u64::from(f.off_shift));
-            // On break: those not on duty, less those finishing a trip.
-            let working = f.vehicles.iter().filter(|v| v.busy()).count();
-            let on_break = if f.off_shift {
-                0
-            } else {
-                f.vehicles.len() - f.on_duty.max(working).min(f.vehicles.len())
-            };
-            f.on_break.set(now, on_break as u64);
-        }
-        for (r, spec) in self.resources.iter_mut().zip(&self.spec.resources) {
-            // Units held off shift (a part paused on the bench overnight)
-            // count as off shift, not busy.
-            r.busy
-                .set(now, if r.off_shift { 0 } else { u64::from(r.in_use) });
-            r.walking
-                .set(now, r.units.iter().filter(|u| u.until > now).count() as u64);
-            // With a capacity by time of day: units off duty, of the most
-            // there are (units finishing a part count as on duty).
-            let off = match spec.capacity_by_time {
-                Some(_) if r.off_shift => spec.capacity,
-                Some(_) => spec.capacity - r.capacity.max(r.in_use).min(spec.capacity),
-                None => u32::from(r.off_shift),
-            };
-            r.off.set(now, u64::from(off));
-            r.overtime.set(now, u64::from(r.closing));
-            let on_duty = match spec.capacity_by_time {
-                Some(_) => r.capacity.max(r.in_use).min(spec.capacity),
-                None => spec.capacity,
-            };
-            r.overtime_units
-                .set(now, if r.closing { u64::from(on_duty) } else { 0 });
-        }
+        self.sample_marked(
+            |d| &mut d.fleets,
+            |sim, fleet| {
+                sim.sample_fleet(fleet);
+                false
+            },
+        );
+        self.sample_marked(|d| &mut d.resources, Self::sample_resource);
     }
 
-    /// Each server's waiting for each resource it uses (#318): for one alone,
-    /// or for several at once. Every time, not only when marked: another
-    /// server taking units can make one short without touching this one.
-    /// Cheap for a server not waiting.
-    fn sample_waiting_on(&mut self) {
+    /// Whether units are on their way to the server for a part in it.
+    fn units_walking_to(&self, server: usize) -> bool {
+        self.servers[server].is_up() && self.walkers[server].iter().any(|w| !w.is_empty())
+    }
+
+    /// A server's waiting for each resource it uses (#318): for one alone,
+    /// or for several at once. Whether to look again after the next event:
+    /// while it waits, another server taking units can make one short
+    /// without touching this one.
+    fn sample_waiting_on(&mut self, server: usize) -> bool {
         let now = self.now;
-        for server in 0..self.servers.len() {
-            let s = &self.servers[server];
-            if s.waiting_on.is_empty() {
-                continue;
+        let walking = self.units_walking_to(server);
+        let s = &self.servers[server];
+        // The resources holding it up: short, or walking there.
+        let holds = |k: usize| {
+            let r = s.waiting_on[k].0;
+            let walks_here = walking
+                && self.walkers[server]
+                    .iter()
+                    .flatten()
+                    .any(|&(x, i)| x == r && self.resources[r].units[i].until > now);
+            walks_here || (s.waiting_for_resources && self.short_of(server, r))
+        };
+        let mut count = 0;
+        let mut alone = None;
+        for k in 0..s.waiting_on.len() {
+            if holds(k) {
+                count += 1;
+                alone = Some(k);
             }
-            let walking = s.is_up() && self.walkers[server].iter().any(|w| !w.is_empty());
-            if !s.waiting_for_resources
-                && !walking
-                && s.waiting_on_several.current() == 0
-                && s.waiting_on.iter().all(|(_, w)| w.current() == 0)
-            {
-                continue;
-            }
-            // The resources holding it up: short, or walking there.
-            let holds = |k: usize| {
-                let r = s.waiting_on[k].0;
-                let walks_here = walking
-                    && self.walkers[server]
-                        .iter()
-                        .flatten()
-                        .any(|&(x, i)| x == r && self.resources[r].units[i].until > now);
-                walks_here || (s.waiting_for_resources && self.short_of(server, r))
-            };
-            let mut count = 0;
-            let mut alone = None;
-            for k in 0..s.waiting_on.len() {
-                if holds(k) {
-                    count += 1;
-                    alone = Some(k);
-                }
-            }
-            let s = &mut self.servers[server];
-            for (k, (_, w)) in s.waiting_on.iter_mut().enumerate() {
-                w.set(now, u64::from(count == 1 && alone == Some(k)));
-            }
-            s.waiting_on_several.set(now, u64::from(count > 1));
         }
+        let s = &mut self.servers[server];
+        for (k, (_, w)) in s.waiting_on.iter_mut().enumerate() {
+            w.set(now, u64::from(count == 1 && alone == Some(k)));
+        }
+        s.waiting_on_several.set(now, u64::from(count > 1));
+        walking || s.waiting_for_resources
     }
 
-    /// In debug builds (every test): a server or conveyor that wasn't marked
-    /// must still hold the values it was last sampled with, or a change
-    /// somewhere forgot to mark it.
+    /// In debug builds (every test): what wasn't marked must still hold the
+    /// values it was last sampled with, or a change somewhere forgot to mark
+    /// it.
     #[cfg(debug_assertions)]
     fn check_unmarked(&self) {
         for server in 0..self.servers.len() {
-            if self.dirty.server_marked[server] {
+            if self.dirty.servers.marked[server] {
                 continue;
             }
             let s = &self.servers[server];
@@ -5398,9 +5519,16 @@ impl<'a, O: Observer> Sim<'a, O> {
                 "server {server} changed at {:?} without being marked",
                 self.now
             );
+            assert!(
+                self.dirty.waits.marked[server]
+                    || s.waiting_on.is_empty()
+                    || !(s.waiting_for_resources || self.units_walking_to(server)),
+                "server {server} waits for resources at {:?} without being marked",
+                self.now
+            );
         }
         for conveyor in 0..self.conveyors.len() {
-            if self.dirty.conveyor_marked[conveyor] {
+            if self.dirty.conveyors.marked[conveyor] {
                 continue;
             }
             let c = &self.conveyors[conveyor];
@@ -5409,6 +5537,48 @@ impl<'a, O: Observer> Sim<'a, O> {
                 held,
                 self.conveyor_sample(conveyor),
                 "conveyor {conveyor} changed at {:?} without being marked",
+                self.now
+            );
+        }
+        for source in (0..self.sources.len()).filter(|&s| !self.dirty.sources.marked[s]) {
+            let s = &self.sources[source];
+            assert!(
+                s.blocked.current() == u64::from(!s.held.is_empty())
+                    && s.on_order_avg.current() == s.on_order
+                    && (s.held.is_empty() || s.off_shift),
+                "source {source} changed at {:?} without being marked",
+                self.now
+            );
+        }
+        for r in (0..self.resources.len()).filter(|&r| !self.dirty.resources.marked[r]) {
+            let x = &self.resources[r];
+            let held = [
+                x.busy.current(),
+                x.walking.current(),
+                x.off.current(),
+                x.overtime.current(),
+                x.overtime_units.current(),
+            ];
+            assert_eq!(
+                held,
+                self.resource_sample(r),
+                "resource {r} changed at {:?} without being marked",
+                self.now
+            );
+        }
+        for fleet in (0..self.fleets.len()).filter(|&f| !self.dirty.fleets.marked[f]) {
+            let f = &self.fleets[fleet];
+            let held = [
+                f.busy.current(),
+                f.empty.current(),
+                f.failed.current(),
+                f.off.current(),
+                f.on_break.current(),
+            ];
+            assert_eq!(
+                held,
+                self.fleet_sample(fleet),
+                "fleet {fleet} changed at {:?} without being marked",
                 self.now
             );
         }
