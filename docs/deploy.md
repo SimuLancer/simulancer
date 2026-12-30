@@ -35,7 +35,7 @@ docker run -d --name simulancer --restart unless-stopped \
   ghcr.io/simulancer/simulancer:latest
 ```
 
-- **Image:** about 41 MB: the binary plus git on Alpine. It runs as an unprivileged user (uid 65532).
+- **Image:** about 70 MB: the binary, its documentation and git on Alpine. It runs as an unprivileged user (uid 65532).
 - **Data:** `/data/projects` and `/data/runs` live in the volume.
 - **Host folder instead of a volume:** make it writable by uid 65532 (`sudo chown -R 65532:65532 /srv/simulancer`).
 - **Stopping:** `docker stop` shuts down cleanly in well under a second.
