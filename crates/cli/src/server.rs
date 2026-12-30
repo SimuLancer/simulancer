@@ -728,6 +728,7 @@ impl AppState {
         threads: usize,
     ) -> Arc<AppState> {
         let (queue, jobs_ready) = mpsc::channel::<String>();
+        projects.clear_stale_locks();
         let (jobs, comparisons, next_id) = restore(&runs, &projects);
         let state = Arc::new(AppState {
             projects,
@@ -1597,6 +1598,7 @@ async fn update_project(
     UrlPath(id): UrlPath<String>,
     Json(body): Json<ProjectDetails>,
 ) -> Response {
+    let _writing = state.projects.writing();
     match state
         .projects
         .set_details(&id, body.name.as_deref(), body.description.as_deref())
@@ -1617,6 +1619,7 @@ async fn archive_project(
     State(state): State<Arc<AppState>>,
     UrlPath(id): UrlPath<String>,
 ) -> Response {
+    let _writing = state.projects.writing();
     match state.projects.archive(&id) {
         Ok(()) => Json(json!({ "id": id, "archived": true })).into_response(),
         Err(e) if e.contains("already exists") => error(StatusCode::CONFLICT, e),
@@ -1628,6 +1631,7 @@ async fn restore_project(
     State(state): State<Arc<AppState>>,
     UrlPath(id): UrlPath<String>,
 ) -> Response {
+    let _writing = state.projects.writing();
     match state.projects.restore(&id) {
         Ok(()) => Json(json!({ "id": id, "archived": false })).into_response(),
         Err(e) if e.contains("already exists") => error(StatusCode::CONFLICT, e),
@@ -1642,6 +1646,7 @@ async fn delete_project(
     State(state): State<Arc<AppState>>,
     UrlPath(id): UrlPath<String>,
 ) -> Response {
+    let _writing = state.projects.writing();
     if state.projects.dir(&id).is_ok() {
         return error(
             StatusCode::CONFLICT,
@@ -1697,6 +1702,7 @@ async fn create_project(
     State(state): State<Arc<AppState>>,
     Json(body): Json<CreateProject>,
 ) -> Response {
+    let _writing = state.projects.writing();
     if let Some(template) = &body.template {
         if body.from.is_some() {
             return error(
@@ -2053,6 +2059,7 @@ async fn save(
             "nothing to save: there are no changes",
         );
     }
+    let _writing = state.projects.writing();
     let loaded = match load_with(&state, &id, None, &body.changes, body.layout.as_ref()) {
         Ok(l) => l,
         Err(problem) => return problem.into_response(),
@@ -2192,6 +2199,7 @@ async fn put_image(
             format!("{name} isn't a {} file", kind[6..].to_uppercase()),
         );
     }
+    let _writing = state.projects.writing();
     let images = match state.projects.images(&id) {
         Ok(images) => images,
         Err(e) => return not_found_or_bad(e),
@@ -2229,6 +2237,7 @@ async fn delete_image(
     UrlPath((id, name)): UrlPath<(String, String)>,
 ) -> Response {
     let path = format!("{IMAGES_DIR}/{name}");
+    let _writing = state.projects.writing();
     match state.projects.read_bytes(&id, None, &path) {
         Ok(Some(_)) if image_type(&name).is_some() => {}
         Ok(_) => return error(StatusCode::NOT_FOUND, format!("there's no image `{name}`")),
@@ -2278,6 +2287,7 @@ async fn rename_page(
             );
         }
     }
+    let _writing = state.projects.writing();
     let pages = match state.projects.doc_pages(&id, None) {
         Ok(pages) => pages,
         Err(e) => return not_found_or_bad(e),
@@ -2351,6 +2361,7 @@ async fn publish(
     UrlPath(id): UrlPath<String>,
     Json(body): Json<Publish>,
 ) -> Response {
+    let _writing = state.projects.writing();
     if let Err(problem) = load(&state, &id, None, &Map::new()) {
         return problem.into_response();
     }
@@ -2468,6 +2479,7 @@ async fn add_data(
         }
         paths.push(path);
     }
+    let _writing = state.projects.writing();
     let replaced = matches!(
         state.projects.read_optional(&id, None, &paths[0]),
         Ok(Some(_))
@@ -2516,6 +2528,7 @@ async fn delete_data(
             format!("a sheet can't be removed on its own: it's part of the workbook {workbook}"),
         );
     }
+    let _writing = state.projects.writing();
     let project = match state.projects.project_file(&id, None) {
         Ok(p) => p,
         Err(e) => return not_found_or_bad(e),
@@ -4388,6 +4401,65 @@ mod tests {
         let (_, reused) = call(&app, "POST", "/api/v1/comparisons", Some(request)).await;
         assert_ne!(reused["id"], json!(id));
         assert_eq!(reused["current"]["run"], started["current"]["run"]);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Saves at the same moment are all kept, each its own version; one that
+    /// fails leaves nothing behind; and a lock git left when it was stopped
+    /// halfway goes when the server starts.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 6)]
+    async fn saves_dont_step_on_each_other() {
+        let (app, root) = app("saves");
+        let dir = root.join("projects/two-cells");
+        let saves = [
+            ("experiment.replications", json!(27)),
+            ("experiment.seed", json!(99)),
+            ("servers.mill_a.capacity", json!(3)),
+            ("servers.mill_b.capacity", json!(4)),
+            ("servers.inspect.capacity", json!(5)),
+        ];
+        let save =
+            |path: &str, value: &Value| json!({ "changes": { path: value }, "message": path });
+        let uri = "/api/v1/projects/two-cells/save";
+        let mut tasks = Vec::new();
+        for (path, value) in &saves {
+            let (app, body) = (app.clone(), save(path, value));
+            tasks.push(tokio::spawn(async move {
+                call(&app, "POST", uri, Some(body)).await
+            }));
+        }
+        for task in tasks {
+            let (status, answer) = task.await.unwrap();
+            assert_eq!(status, StatusCode::OK, "{answer}");
+        }
+        let model = projects::git(&dir, &["show", "HEAD:model.yaml"]).unwrap();
+        for line in [
+            "replications: 27",
+            "seed: 99",
+            "capacity: 3",
+            "capacity: 4",
+            "capacity: 5",
+        ] {
+            assert!(model.contains(line), "{line} in:\n{model}");
+        }
+        let log = projects::git(&dir, &["log", "--format=%s"]).unwrap();
+        for (path, _) in &saves {
+            assert_eq!(log.lines().filter(|l| l == path).count(), 1, "{log}");
+        }
+
+        let lock = dir.join(".git/index.lock");
+        fs::write(&lock, "").unwrap();
+        let body = save("experiment.seed", &json!(7));
+        let (status, answer) = call(&app, "POST", uri, Some(body.clone())).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{answer}");
+        let why = answer["error"].as_str().unwrap();
+        assert!(why.starts_with("another program is using"), "{why}");
+        assert_eq!(fs::read_to_string(dir.join("model.yaml")).unwrap(), model);
+
+        let app = reopen(&root);
+        assert!(!lock.exists());
+        let (status, answer) = call(&app, "POST", uri, Some(body)).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
         fs::remove_dir_all(root).unwrap();
     }
 
