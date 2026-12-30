@@ -6,6 +6,9 @@ SimuLancer is licensed under either of the
 [Apache License 2.0](https://github.com/SimuLancer/simulancer/blob/main/LICENSE-APACHE) or the
 [MIT license](https://github.com/SimuLancer/simulancer/blob/main/LICENSE-MIT), at your option.
 
+The downloads and the Docker image come with the licenses of the software built into them, in
+`THIRD-PARTY-LICENSES.txt`.
+
 ## Credits
 
 SimuLancer is written in Rust. The command line uses [clap](https://github.com/clap-rs/clap),

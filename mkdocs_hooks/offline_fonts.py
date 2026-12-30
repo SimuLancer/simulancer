@@ -5,10 +5,13 @@ subset Google Fonts offers: Cyrillic, Vietnamese and so on. After the build,
 this drops the @font-face rules whose characters no page uses, and their files.
 A page that starts using new characters keeps the subsets they need on the
 next build; a character outside the kept subsets would show in a system font.
+
+That copy also gets THIRD-PARTY-LICENSES.txt: the licenses of the theme and the fonts.
 """
 
 import os
 import re
+from importlib import metadata
 from pathlib import Path
 
 FACE = re.compile(r"(?:/\* [\w-]+ \*/\s*)?@font-face\s*\{(?P<body>.*?)\}\s*", re.S)
@@ -39,10 +42,32 @@ def _used_characters(site):
     return used
 
 
+def _licenses():
+    """The licenses of what the copy ships besides SimuLancer's own pages."""
+    theme = metadata.distribution("mkdocs-material")
+    files = [f for f in theme.files if f.name.upper().startswith("LICENSE")]
+    own = next(f for f in files if ".dist-info" in str(f))
+    icons = sorted({f.read_text().strip() for f in files if f != own})
+    font = (Path(__file__).parent / "OFL-1.1.txt").read_text(encoding="utf-8")
+    rule = "\n\n" + "-" * 80 + "\n\n"
+    return rule.join([
+        "This documentation is part of SimuLancer (MIT or Apache-2.0). It's built with the\n"
+        "software and fonts below, under the licenses that follow.",
+        f"Material for MkDocs {theme.version} (MIT), https://squidfunk.github.io/mkdocs-material/\n"
+        "Its scripts include clipboard.js, escape-html, Lunr and lunr-languages (MIT), RxJS (Apache-2.0),\n"
+        "focus-visible (W3C) and tslib (0BSD).\n\n" + own.read_text().strip(),
+        *(f"An icon set that comes with the theme\n\n{text}" for text in icons),
+        "Roboto. Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)\n"
+        "Roboto Mono. Copyright 2015 The Roboto Mono Project Authors (https://github.com/googlefonts/robotomono)\n\n"
+        + font.strip(),
+    ]) + "\n"
+
+
 def on_post_build(config, **kwargs):
     if os.environ.get("SIMULANCER_OFFLINE_DOCS", "").lower() != "true":
         return
     site = Path(config["site_dir"])
+    (site / "THIRD-PARTY-LICENSES.txt").write_text(_licenses(), encoding="utf-8")
     external = site / "assets" / "external"
     used = _used_characters(site)
     kept_files = set()
