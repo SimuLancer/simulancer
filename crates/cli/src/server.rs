@@ -4141,6 +4141,33 @@ mod tests {
         assert_eq!(caught(|| Ok(1)), Ok(1));
     }
 
+    /// JSON nested past any limit, hidden in serde_json's own marker for raw
+    /// JSON (RUSTSEC-2026-0650), is refused: it took the whole server down.
+    #[tokio::test]
+    async fn json_nested_too_deep_is_refused() {
+        let (app, root) = app("deep-json");
+        let mut nested = "1".to_string();
+        for _ in 0..200 {
+            let text = format!("{}{nested}{}", "[".repeat(120), "]".repeat(120))
+                .replace('\\', "\\u005c")
+                .replace('"', "\\u0022");
+            nested = format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#);
+        }
+        for uri in ["/api/v1/runs", "/api/v1/projects/two-cells/check"] {
+            let request = Request::builder()
+                .method("POST")
+                .uri(uri)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(format!(
+                    r#"{{"project":"two-cells","changes":{{"a":{nested}}}}}"#
+                )))
+                .unwrap();
+            let status = app.clone().oneshot(request).await.unwrap().status();
+            assert!(status.is_client_error(), "{uri}: {status}");
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
     /// A drawn time longer than any run (a typo like `1e14 min`) doesn't stop the
     /// run, and the queue goes on with the next one (issue #252).
     #[tokio::test]

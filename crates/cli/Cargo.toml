@@ -15,12 +15,12 @@ simulancer-engine.workspace = true
 simulancer-model.workspace = true
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = { version = "1.0.151", features = ["preserve_order"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
 axum = "0.8.9"
-tokio = { version = "1.53.2", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
+tokio = { version = "1.53.3", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
 tower-http = { version = "0.7.1", features = ["compression-gzip"] }
 serde-saphyr = "1.3.0"
-pulldown-cmark = { version = "0.13.5", default-features = false, features = ["html"] }
+pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 parquet = { version = "60", default-features = false, features = ["snap"] }
 bytes = "1"
 calamine = { version = "0.40.0", default-features = false }
