@@ -2,6 +2,9 @@
 
 SimuLancer is one program, `simulancer`, for Linux, Windows and macOS. Its commands: `validate`, `run` and `test` for a model, `compare` for two of them, `fit` for observed data, and `serve` for the web app.
 
+!!! note "These pages describe 1.0, now a release candidate"
+    The commands below install `v1.0.0-rc.1`. The latest stable release, v0.11.0, reads the earlier file format, without the names used here; the Docker tag `latest` and the Python package are still at it. Its own documentation comes with it, under *Help*.
+
 ## Install
 
 === "Download (Linux)"
@@ -9,7 +12,7 @@ SimuLancer is one program, `simulancer`, for Linux, Windows and macOS. Its comma
     Each release on the [releases page](https://github.com/SimuLancer/simulancer/releases) has a static Linux binary (x86_64) packed with the examples, the documentation and the deploy files. Set `v` to the latest version listed there:
 
     ```sh
-    v=v0.11.0
+    v=v1.0.0-rc.1
     base=https://github.com/SimuLancer/simulancer/releases/download/$v
     curl -LO $base/simulancer-$v-x86_64-linux.tar.gz
     curl -LO $base/simulancer-$v-x86_64-linux.tar.gz.sha256
@@ -47,7 +50,7 @@ SimuLancer is one program, `simulancer`, for Linux, Windows and macOS. Its comma
 === "Docker"
 
     ```sh
-    docker run -d --name simulancer -p 127.0.0.1:8080:8080 -v simulancer-data:/data ghcr.io/simulancer/simulancer:latest
+    docker run -d --name simulancer -p 127.0.0.1:8080:8080 -v simulancer-data:/data ghcr.io/simulancer/simulancer:v1.0.0-rc.1
     ```
 
     The image runs the web app and includes git. Open <http://localhost:8080>.
