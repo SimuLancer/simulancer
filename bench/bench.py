@@ -69,7 +69,11 @@ def model(name, lines, stations, run_length="7 d", queue_capacity=10, load=0.85,
 
 
 def timed(args):
-    """Runs a command; returns its wall time (s) and peak memory (MB)."""
+    """Runs a command; returns its wall time (s) and peak memory (MB).
+
+    On Linux a child's peak starts at what this script had when it started
+    the child, so the script stays small until every run is done: `measure`
+    reads no results, `results` does, after them all."""
     start = time.perf_counter()
     child = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     _, status, usage = os.wait4(child.pid, 0)
@@ -92,21 +96,18 @@ def measure(name, text, repeat=3):
         elapsed, rss = timed([BIN, "run", path, "-t", "1", "-o", out])
         best = elapsed if best is None else min(best, elapsed)
         peak = max(peak, rss)
+    return {"name": name, "objects": objects, "load_s": load, "run_s": best, "peak_mb": peak}
+
+
+def results(row):
+    """What a case's run wrote: parts per hour, events and log size."""
+    out = WORK / row["name"]
     summary = json.loads((out / "summary.json").read_text())
     parts = next(m["mean"] for m in summary["measures"] if m["object"] == "done" and m["measure"] == "throughput")
     log = out / "events.jsonl"
     events = sum(1 for _ in log.open()) - 1 if log.exists() else None
     size = log.stat().st_size / 1e6 if log.exists() else None
-    return {
-        "name": name,
-        "objects": objects,
-        "load_s": load,
-        "run_s": best,
-        "parts_per_h": parts,
-        "events": events,
-        "log_mb": size,
-        "peak_mb": peak,
-    }
+    return {**row, "parts_per_h": parts, "events": events, "log_mb": size}
 
 
 def main():
@@ -129,6 +130,7 @@ def main():
     for name, kw in cases:
         print(f"running {name}...", file=sys.stderr)
         rows.append(measure(name, model(name, **kw), repeat=1 if quick else 3))
+    rows = [results(r) for r in rows]
     # Events per second: the event-log case counts the events of the same
     # model as objects-1000, whose run has no log.
     events_1000 = next((r["events"] for r in rows if r["name"] == "event-log"), None)
