@@ -87,7 +87,7 @@ The training figure is AnyLogic's published price for a public course, used as a
 - **The Fluid library**, **A\* navigation**, the **People** module for healthcare, and **emulation** against real PLCs.
 - **Global tables written during a run.** SimuLancer reads CSV files kept with the project, as columns of observed data and as [tables](../definitions/data-files.md#tables-tables) looked up by part type or attribute, but doesn't write during a run.
 - **Optimization** as broad as OptQuest's: SimuLancer searches up to six decisions, from the current values or from the best of combinations spread over their ranges, one step at a time, for one key result, and can keep another key result within a target (such as the least cost with throughput at least 60 /h). It isn't a metaheuristic like OptQuest's: past its start, it only looks near the best it has found.
-- **Maturity.** A vendor with support, courses and consultants. SimuLancer is young, has one maintainer, and its model format can still change.
+- **Maturity.** A vendor with support, courses and consultants. SimuLancer is young and has one maintainer.
 
 If your models depend on task sequences, detailed conveyors or warehousing, SimuLancer isn't a replacement yet. Most line, cell and service models don't.
 
