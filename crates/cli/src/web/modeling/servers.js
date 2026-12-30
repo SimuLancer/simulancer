@@ -145,13 +145,16 @@ function valueAddedField(p, node) {
       say("Adds value (for the value-added time in the report)")));
 }
 
-/** The most a capacity ever is: the number, or the largest of its periods. */
-function maxCapacity(value, fallback = 1) {
+/** The most a capacity ever is: the number, or the largest of its periods.
+ *  `tree` is the model it's in, for formulas over its variables. The caller
+ *  gives the one it has: the diagram asks once per object, and each
+ *  `currentTree()` copies the whole model. */
+function maxCapacity(value, tree, fallback = 1) {
   if (value && typeof value === "object") {
-    const values = Object.values(eachNumber(value, currentTree())).filter(n => Number.isFinite(n));
+    const values = Object.values(eachNumber(value, tree)).filter(n => Number.isFinite(n));
     return values.length ? Math.max(...values) : fallback;
   }
-  return numberOf(value, currentTree()) || fallback;
+  return numberOf(value, tree) || fallback;
 }
 
 /** A server's or resource's capacity: one number, or one per period of the
@@ -168,7 +171,7 @@ function capacityByTimeField({ path, label, placeholder, hint, fixedOnly }) {
     return el("div", {}, number,
       el("button", { class: "link", id: `f-${key}-by-time`, style: "padding: 0 0 8px",
         onclick: () => {
-          const n = maxCapacity(value);
+          const n = maxCapacity(value, currentTree());
           setChange(path, { "08:00-12:00": n, "12:00-17:00": n });
         } }, "Varies by time of day…"));
   }
@@ -178,7 +181,7 @@ function capacityByTimeField({ path, label, placeholder, hint, fixedOnly }) {
       label: `${label}, by time of day (every day)`, valueLabel: label, newValue: 1, hint, expose: label,
     }),
     el("button", { class: "link", id: `f-${key}-all-day`, style: "padding: 0 0 8px",
-      onclick: () => setChange(path, maxCapacity(value)) }, "The same all day"));
+      onclick: () => setChange(path, maxCapacity(value, currentTree())) }, "The same all day"));
 }
 
 /** Setup time when the part type changes: one time for any change here;

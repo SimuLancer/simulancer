@@ -74,7 +74,7 @@ function panel(tree) {
     case "servers": {
       const sec = (id, title, opts, ...fields) => section("servers", id, title, opts, ...fields);
       const time = node.process_time;
-      const capacity = node.capacity && typeof node.capacity === "object" ? "capacity by time of day" : maxCapacity(node.capacity) > 1 ? `capacity ${node.capacity}` : "";
+      const capacity = node.capacity && typeof node.capacity === "object" ? "capacity by time of day" : maxCapacity(node.capacity, tree) > 1 ? `capacity ${node.capacity}` : "";
       const works = node.assembles ? say(`makes ${node.makes}`) : node.batch ? `batches of ${node.batch}` : capacity;
       const units = { ...node.needs };
       for (const [r, n] of Object.entries(node.takes || {})) units[r] = (numberOf(units[r], tree) || 0) + (numberOf(n, tree) ?? 1);
