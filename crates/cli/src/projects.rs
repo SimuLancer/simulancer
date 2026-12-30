@@ -23,6 +23,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -119,6 +120,8 @@ pub struct Commit {
 
 pub struct Projects {
     pub root: PathBuf,
+    /// Held while a request reads a project, changes it and saves it.
+    writing: Mutex<()>,
 }
 
 /// Project ids are folder names: lowercase letters, digits, `-` and `_`.
@@ -161,7 +164,44 @@ pub fn valid_id(id: &str) -> bool {
 
 impl Projects {
     pub fn new(root: PathBuf) -> Projects {
-        Projects { root }
+        Projects {
+            root,
+            writing: Mutex::new(()),
+        }
+    }
+
+    /// Whoever changes a project holds this from its first read to the end:
+    /// saves at the same moment go one after the other, each on top of the last.
+    pub fn writing(&self) -> MutexGuard<'_, ()> {
+        self.writing.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Removes the locks git leaves in a repository when it's stopped halfway
+    /// (a power cut, a killed container), which would refuse every later save.
+    /// For when the server starts and runs no git of its own yet.
+    pub fn clear_stale_locks(&self) {
+        for root in [self.root.clone(), self.archive_root()] {
+            for project in fs::read_dir(root).into_iter().flatten().flatten() {
+                let git = project.path().join(".git");
+                let mut folders = vec![git.join("refs")];
+                let mut locks = vec![git.join("index.lock"), git.join("HEAD.lock")];
+                while let Some(folder) = folders.pop() {
+                    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+                        let path = entry.path();
+                        if path.is_dir() {
+                            folders.push(path);
+                        } else if path.extension().is_some_and(|e| e == "lock") {
+                            locks.push(path);
+                        }
+                    }
+                }
+                for lock in locks {
+                    if fs::remove_file(&lock).is_ok() {
+                        println!("removed a lock git left behind: {}", lock.display());
+                    }
+                }
+            }
+        }
     }
 
     pub fn dir(&self, id: &str) -> Result<PathBuf, String> {
@@ -522,30 +562,29 @@ impl Projects {
         message: &str,
     ) -> Result<Commit, String> {
         let dir = self.dir(id)?;
-        for (name, content) in files {
-            let result = match content {
-                Some(content) => dir
-                    .join(name)
-                    .parent()
-                    .map_or(Ok(()), fs::create_dir_all)
-                    .and_then(|()| fs::write(dir.join(name), content)),
-                None => match fs::remove_file(dir.join(name)) {
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                    other => other,
-                },
-            };
-            result.map_err(|e| e.to_string())?;
+        let before: Vec<Option<Vec<u8>>> = files
+            .iter()
+            .map(|(name, _)| fs::read(dir.join(name)).ok())
+            .collect();
+        let saved = write_files(&dir, files).and_then(|()| commit_all(&dir, message));
+        if let Err(e) = saved {
+            // Not saved: the files go back to what they were, so the next save
+            // doesn't take this one's changes along.
+            let back: Vec<(&str, Option<&[u8]>)> = files
+                .iter()
+                .zip(&before)
+                .map(|((name, _), content)| (*name, content.as_deref()))
+                .collect();
+            let _ = write_files(&dir, &back);
+            let _ = git(&dir, &["reset", "-q"]);
+            return Err(if e.contains(".lock") {
+                "another program is using the project's git repository, so nothing was saved: \
+                 try again in a moment, or restart the server if it goes on"
+                    .into()
+            } else {
+                e
+            });
         }
-        git(&dir, &["add", "-A"])?;
-        if git(&dir, &["status", "--porcelain"])?.trim().is_empty() {
-            return Err("nothing changed since the last saved version".into());
-        }
-        let message = if message.trim().is_empty() {
-            "Saved from the builder"
-        } else {
-            message
-        };
-        git(&dir, &["commit", "-q", "-m", message])?;
         Ok(self.history(id)?.remove(0))
     }
 
@@ -666,6 +705,40 @@ fn parse_project_file(id: &str, text: &str) -> Result<ProjectFile, String> {
         ));
     }
     Ok(file)
+}
+
+/// Writes files in a project's folder; one with no content is removed.
+fn write_files(dir: &Path, files: &[(&str, Option<&[u8]>)]) -> Result<(), String> {
+    for (name, content) in files {
+        let path = dir.join(name);
+        let result = match content {
+            Some(content) => path
+                .parent()
+                .map_or(Ok(()), fs::create_dir_all)
+                .and_then(|()| fs::write(&path, content)),
+            None => match fs::remove_file(&path) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                other => other,
+            },
+        };
+        result.map_err(|e| format!("can't write {name}: {e}"))?;
+    }
+    Ok(())
+}
+
+/// Saves everything in a project's folder as a version (a commit).
+fn commit_all(dir: &Path, message: &str) -> Result<(), String> {
+    git(dir, &["add", "-A"])?;
+    if git(dir, &["status", "--porcelain"])?.trim().is_empty() {
+        return Err("nothing changed since the last saved version".into());
+    }
+    let message = if message.trim().is_empty() {
+        "Saved from the builder"
+    } else {
+        message
+    };
+    git(dir, &["commit", "-q", "-m", message])?;
+    Ok(())
 }
 
 /// Runs git in `dir` with a fixed identity and no user configuration
