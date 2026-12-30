@@ -262,7 +262,7 @@ Be clear about what you give up:
 
 | Problem | Answer | Status |
 |---|---|---|
-| Large models, big experiments | A fast native engine on all cores. [Benchmarked](../performance.md) up to 10,000 objects: about 4 million events per second, 5.6 s per replication of 8 simulated days for 1,000 objects, under 3 minutes for 10,000; the benchmark is in the repository for anyone to rerun. | done |
+| Large models, big experiments | A fast native engine on all cores. [Benchmarked](../performance.md) up to 10,000 objects: about 2.8 million events per second, 8.5 s per replication of 8 simulated days for 1,000 objects, a little over 3 minutes for 10,000; the benchmark is in the repository for anyone to rerun. | done |
 | No distributed engine | One machine only, for now. | open |
 
 ## 14. Modern workflows and AI
