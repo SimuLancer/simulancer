@@ -190,7 +190,7 @@ function diagram(tree) {
   for (const [r, crew] of Object.entries(layout.crews || {})) {
     if (!tree.resources?.[r]) continue;
     const look = artFor("resources", crew.model);
-    const n = Math.min(Math.max(1, Math.floor(maxCapacity(tree.resources[r].capacity))), MAX_CREW);
+    const n = Math.min(Math.max(1, Math.floor(maxCapacity(tree.resources[r].capacity, tree))), MAX_CREW);
     const g = svg("g", {
       class: "crew", "data-crew": r, "data-model": look.kind,
       onclick: e => {
@@ -286,7 +286,7 @@ const OBJECT_LABEL = 0.7, CONNECTION_LABEL = 0.6;
 /** An object's name as the diagram shows it, with ×N for several units drawn as one. */
 function objectLabel(tree, graph, layout, name) {
   const section = sectionIn(graph, name);
-  const capacity = section === "servers" ? maxCapacity(tree.servers[name]?.capacity) : 1;
+  const capacity = section === "servers" ? maxCapacity(tree.servers[name]?.capacity, tree) : 1;
   return name + (capacity > 1 && !lookOf(graph, layout, name).units ? ` ×${capacity}` : "");
 }
 
@@ -318,7 +318,7 @@ function diagramObstacles(tree, graph, layout) {
   for (const [r, crew] of Object.entries(layout.crews || {})) {
     if (!tree.resources?.[r]) continue;
     const look = artFor("resources", crew.model);
-    const n = Math.min(Math.max(1, Math.floor(maxCapacity(tree.resources[r].capacity))), MAX_CREW);
+    const n = Math.min(Math.max(1, Math.floor(maxCapacity(tree.resources[r].capacity, tree))), MAX_CREW);
     for (const [x, z] of crewSpots(crew.at, n)) add(artBox(look, x, z));
     const [w, h] = labelSize(r, 0.6);
     boxes.push([crew.at[0] - w / 2, crew.at[1] - 1.5 - h, crew.at[0] + w / 2, crew.at[1] - 1.3]);

@@ -202,6 +202,16 @@ check(abs(pinched - 2) < 0.01, f"two fingers moving apart zoom in ({pinched}x)")
 zoomed = b.js(f"return {VIEW}")
 b.js("renderEditor()")
 check(b.js(f"return {VIEW}") == zoomed, "the zoom outlives a redraw of the diagram")
+# Each copy of the model costs as much as the model is big: one per object made
+# a click take 0.6 s with 1,000 objects.
+copies = b.js("""
+  const tree = currentTree(), copy = currentTree;
+  let n = 0;
+  currentTree = () => { n++; return copy(); };
+  try { diagram(tree); } finally { currentTree = copy; }
+  return n;
+""")
+check(copies == 0, f"the diagram draws from the model it's given, without copying it again ({copies} copies)")
 moved = b.js(f"""
   const cx = () => +document.querySelector('.diagram [data-key="servers.packer"]').dataset.cx, x0 = cx();
   const r = {obj('packer')}, box = r.getBoundingClientRect(), px = document.querySelector('.diagram > svg').getScreenCTM().a;
