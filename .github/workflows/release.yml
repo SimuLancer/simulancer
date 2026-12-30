@@ -102,6 +102,9 @@ jobs:
         with:
           name: docs-site
           path: site
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Package
         shell: bash
         run: |
@@ -116,6 +119,7 @@ jobs:
             exe=target/$target/release/simulancer
             [ -f "$exe.exe" ] && exe="$exe.exe"
             cp "$exe" README.md LICENSE-MIT LICENSE-APACHE "$name/"
+            python packaging/third_party_licenses.py "$target" "$name/THIRD-PARTY-LICENSES.txt"
             cp -r examples deploy "$name/"
             # Next to the binary, where `serve` looks for it.
             cp -r site "$name/docs"

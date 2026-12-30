@@ -5,16 +5,17 @@
 #   docker build -t simulancer .
 #   docker run -d -p 8080:8080 -v simulancer-data:/data simulancer
 #
-# /data/projects holds the projects (an empty volume gets the example
-# projects); /data/runs holds results. See docs/deploy.md.
+# /data/projects holds the projects (none in an empty volume: they start
+# from templates); /data/runs holds results. See docs/deploy.md.
 
 FROM rust:1-alpine AS build
-RUN apk add --no-cache musl-dev
+RUN apk add --no-cache musl-dev python3
 WORKDIR /src
 COPY . .
 # Alpine's Rust targets musl, so this is a static binary.
 RUN cargo build --release --locked -p simulancer \
- && cp target/release/simulancer /simulancer
+ && cp target/release/simulancer /simulancer \
+ && python3 packaging/third_party_licenses.py "$(uname -m)-unknown-linux-musl" /THIRD-PARTY-LICENSES.txt
 
 # The documentation, with its fonts downloaded, so the help works without
 # internet.
@@ -33,6 +34,8 @@ RUN apk add --no-cache git \
  && ln -s /opt/simulancer/simulancer /usr/local/bin/simulancer
 # The server looks for the documentation in a docs folder next to the binary.
 COPY --from=build /simulancer /opt/simulancer/simulancer
+COPY --from=build /THIRD-PARTY-LICENSES.txt /opt/simulancer/
+COPY LICENSE-MIT LICENSE-APACHE /opt/simulancer/
 COPY --from=docs /site /opt/simulancer/docs
 USER 65532:65532
 ENV HOME=/data
