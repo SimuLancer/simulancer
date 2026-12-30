@@ -226,6 +226,7 @@ Checks changes against the working copy. Nothing is saved.
 Applies the changes to the working copy and saves a version.
 
 - **With `decisions` and/or `results`,** `project.yaml` is updated in the same version. With `layout`, so is the layout file. With `documentation`, so is `README.md`; an empty one removes it. With `pages` (page name → Markdown, `""` for `README.md`), so is each page, however many: empty or `null` removes one. A page name is lowercase letters, digits, `-` and `_` (`400` otherwise).
+- **With `pages_before`** (page name → the Markdown it had when you read it, `null` for a new page), a page someone saved since isn't replaced: the answer is `409`, with the pages in `pages_changed`, and nothing is saved. Without it, the pages you send replace what's there.
 - **Formatting:** the files are rewritten in standard formatting, and comments in them aren't kept.
 
 Responses:
@@ -233,6 +234,7 @@ Responses:
 | Status | When |
 |---|---|
 | `200` | `{ "ok": true, "saved": <commit>, "decision_problems": [...] }` |
+| `409` | a page in `pages_before` was saved since: `{ "error", "pages_changed": ["tellers"] }` (nothing is saved) |
 | `422` | the changes have errors (nothing is saved) |
 | `400` | no changes, decisions, results, layout or documentation |
 

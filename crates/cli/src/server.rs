@@ -12,6 +12,7 @@
 //! `run.json` that brings the run back after a restart, and each comparison to
 //! `<data>/runs/comparisons/<id>.json`.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::net::{IpAddr, SocketAddr};
 use std::panic::{self, AssertUnwindSafe};
@@ -1217,7 +1218,7 @@ pub(crate) struct ProjectData<'a> {
     projects: &'a Projects,
     id: &'a str,
     version: Option<&'a str>,
-    read: std::cell::RefCell<std::collections::BTreeMap<String, String>>,
+    read: std::cell::RefCell<BTreeMap<String, String>>,
 }
 
 impl<'a> ProjectData<'a> {
@@ -2135,6 +2136,10 @@ struct Changes {
     /// New text for documentation pages: page name ("" for `README.md`) ->
     /// Markdown; empty or null removes the page.
     pages: Option<Map<String, Value>>,
+    /// For saving: the text the pages had when they were opened (null for a
+    /// new one). If one was saved with another since, nothing is saved.
+    #[serde(default)]
+    pages_before: BTreeMap<String, Option<String>>,
     /// For saving: what changed, in a few words.
     #[serde(default)]
     message: String,
@@ -2244,6 +2249,28 @@ async fn check(
     Json(response).into_response()
 }
 
+/// The pages whose saved text isn't the one given: someone saved them since.
+fn changed_since<'a>(
+    state: &AppState,
+    id: &str,
+    before: &'a BTreeMap<String, Option<String>>,
+) -> Result<Vec<&'a str>, String> {
+    let mut changed = Vec::new();
+    for (page, before) in before {
+        if !page.is_empty() && !valid_page(page) {
+            return Err(format!(
+                "`{page}` isn't a page name: lowercase letters, digits, `-` and `_`"
+            ));
+        }
+        let now = state.projects.read_optional(id, None, &page_file(page))?;
+        // The home page is there, empty, before anyone writes it.
+        if now.unwrap_or_default() != before.as_deref().unwrap_or_default() {
+            changed.push(page.as_str());
+        }
+    }
+    Ok(changed)
+}
+
 /// Applies pending changes to the working copy and saves a version (a commit).
 async fn save(
     State(state): State<Arc<AppState>>,
@@ -2262,6 +2289,22 @@ async fn save(
         );
     }
     let _writing = state.projects.writing();
+    match changed_since(&state, &id, &body.pages_before) {
+        Ok(pages) if pages.is_empty() => {}
+        Ok(pages) => {
+            let files: Vec<String> = pages.iter().map(|p| page_file(p)).collect();
+            let message = format!(
+                "nothing was saved: {} changed since you opened the documentation",
+                files.join(", ")
+            );
+            return (
+                StatusCode::CONFLICT,
+                Json(json!({ "error": message, "pages_changed": pages })),
+            )
+                .into_response();
+        }
+        Err(e) => return not_found_or_bad(e),
+    }
     let loaded = match load_with(&state, &id, None, &body.changes, body.layout.as_ref()) {
         Ok(l) => l,
         Err(problem) => return problem.into_response(),
@@ -5958,6 +6001,80 @@ mod tests {
         let (status, _) = call(&app, "POST", &format!("{uri}/save"), Some(remove)).await;
         assert_eq!(status, StatusCode::OK);
         assert!(!root.join("projects/bank-branch/docs/queues.md").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A page saved from an old tab doesn't replace what was saved since.
+    #[tokio::test]
+    async fn pages_changed_since_are_not_replaced() {
+        let (app, root) = app("doc-conflicts");
+        let uri = "/api/v1/projects/bank-branch";
+        let save = format!("{uri}/save");
+        let (_, opened) = call(&app, "GET", uri, None).await;
+        let home = opened["pages"][0]["text"].clone();
+        let versions = opened["history"].as_array().unwrap().len();
+        let write = |pages: Value, before: Value| json!({ "pages": pages, "pages_before": before });
+
+        // Two people open it; the first to save goes through.
+        let first = write(
+            json!({ "": "# First", "rules": "# Rules" }),
+            json!({ "": home, "rules": null }),
+        );
+        let (status, saved) = call(&app, "POST", &save, Some(first)).await;
+        assert_eq!(status, StatusCode::OK, "{saved}");
+        // The second's page, the same new page, a removal, and what goes with
+        // them (another page, the model) are all refused.
+        let text = "# First\n";
+        for (mut body, changed) in [
+            (
+                write(json!({ "": "# Second" }), json!({ "": home })),
+                json!([""]),
+            ),
+            (
+                write(json!({ "rules": "# Mine" }), json!({ "rules": null })),
+                json!(["rules"]),
+            ),
+            (write(json!({ "": null }), json!({ "": home })), json!([""])),
+            (
+                write(
+                    json!({ "": "# Second", "more": "# More" }),
+                    json!({ "": home, "more": null }),
+                ),
+                json!([""]),
+            ),
+        ] {
+            body["changes"] = json!({ "experiment.seed": 77 });
+            let (status, answer) = call(&app, "POST", &save, Some(body)).await;
+            assert_eq!(status, StatusCode::CONFLICT, "{answer}");
+            assert_eq!(answer["pages_changed"], changed);
+        }
+        let (_, now) = call(&app, "GET", uri, None).await;
+        assert_eq!(now["pages"][0]["text"], text);
+        assert_ne!(now["tree"]["experiment"]["seed"], 77);
+        assert_eq!(now["history"].as_array().unwrap().len(), versions + 1);
+        assert!(!root.join("projects/bank-branch/docs/more.md").exists());
+
+        // From what's saved now it goes through, and so does a script that
+        // doesn't say what it started from.
+        let again = write(json!({ "": "# Second" }), json!({ "": text }));
+        let (status, _) = call(&app, "POST", &save, Some(again)).await;
+        assert_eq!(status, StatusCode::OK);
+        let script = json!({ "pages": { "": "# Script" } });
+        let (status, _) = call(&app, "POST", &save, Some(script)).await;
+        assert_eq!(status, StatusCode::OK);
+        // A page someone removed is no longer what was opened.
+        let gone = json!({ "pages": { "rules": null } });
+        call(&app, "POST", &save, Some(gone)).await;
+        let late = write(
+            json!({ "rules": "# Late" }),
+            json!({ "rules": "# Rules\n" }),
+        );
+        let (status, _) = call(&app, "POST", &save, Some(late)).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        // Names are checked before any file is read.
+        let outside = write(json!({ "": "# X" }), json!({ "../../x": "a" }));
+        let (status, _) = call(&app, "POST", &save, Some(outside)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
         fs::remove_dir_all(root).unwrap();
     }
 

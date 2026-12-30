@@ -78,7 +78,7 @@ function setChange(path, value) {
 }
 
 function snapshot() {
-  return clone({ changes: state.changes, layout: state.layout, layoutChanged: state.layoutChanged, draft: state.draft, docs: state.docs, written: [...state.written], selected: state.selected });
+  return clone({ changes: state.changes, layout: state.layout, layoutChanged: state.layoutChanged, draft: state.draft, docRenames: state.docRenames, written: [...state.written], selected: state.selected });
 }
 
 function restore(snap) {
