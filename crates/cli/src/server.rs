@@ -234,7 +234,7 @@ fn read_run(dir: &Path) -> Result<Job, String> {
     let model_text = read("model.yaml")?;
     let inputs = crate::files::KeptData(dir.join(RUN_INPUTS));
     let model = simulancer_model::load_with_data(&model_text, &inputs).map_err(|errors| {
-        let first = errors.diagnostics().into_iter().next();
+        let first = errors.diagnostics().first();
         let why = first.map_or_else(|| "it has errors".to_string(), |d| d.message.clone());
         format!("model.yaml: {why}")
     })?;
