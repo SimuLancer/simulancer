@@ -124,12 +124,14 @@ fn run_number(name: &str) -> Option<u64> {
 }
 
 /// The finished runs and the comparisons an earlier start left in `runs`, and
-/// the next free id number. A run folder without a readable `run.json` (it was
-/// queued or running when the server stopped) is removed; anything not named
-/// like a run is left alone.
+/// the next free id number. A run folder without a `run.json` (it was queued or
+/// running when the server stopped) is removed. One this version can't read
+/// (written by another one, or damaged) is kept, out of the list: its results
+/// are still good. Anything not named like a run is left alone.
 fn restore(runs: &Path, projects: &Projects) -> (Vec<Job>, Vec<ComparisonJob>, u64) {
     let mut jobs = Vec::new();
     let mut removed = 0;
+    let mut unreadable = Vec::new();
     let mut next = 1;
     for entry in fs::read_dir(runs).into_iter().flatten().flatten() {
         let path = entry.path();
@@ -139,21 +141,30 @@ fn restore(runs: &Path, projects: &Projects) -> (Vec<Job>, Vec<ComparisonJob>, u
         if !path.is_dir() {
             continue;
         }
+        // Only a missing record says it's unfinished: one that can't be looked
+        // at now (a folder's permissions, say) may be there.
+        if matches!(path.join(RUN_RECORD).try_exists(), Ok(false)) {
+            if fs::remove_dir_all(&path).is_ok() {
+                removed += 1;
+            }
+            continue;
+        }
+        next = next.max(n + 1);
         match read_run(&path) {
-            Some(job) => {
-                next = next.max(n + 1);
-                jobs.push((job.queued_at, n, job));
-            }
-            None => {
-                if fs::remove_dir_all(&path).is_ok() {
-                    removed += 1;
-                }
-            }
+            Ok(job) => jobs.push((job.queued_at, n, job)),
+            Err(e) => unreadable.push(format!("{}: {e}", path.display())),
         }
     }
     if removed > 0 {
         let runs = if removed == 1 { "run" } else { "runs" };
         println!("removed {removed} unfinished {runs} from an earlier start");
+    }
+    if !unreadable.is_empty() {
+        unreadable.sort();
+        eprintln!("finished runs this version can't read, kept on disk but out of the list:");
+        for run in &unreadable {
+            eprintln!("  {run}");
+        }
     }
     jobs.sort_by_key(|(at, n, _)| (*at, *n));
     let jobs: Vec<Job> = jobs.into_iter().map(|(_, _, job)| job).collect();
@@ -212,25 +223,35 @@ fn write_model(dir: &Path, job: &Job) -> std::io::Result<()> {
     Ok(())
 }
 
-/// A finished run as its `run.json`, model and results describe it.
-fn read_run(dir: &Path) -> Option<Job> {
+/// A finished run as its `run.json`, model and results describe it, or why it
+/// can't be read.
+fn read_run(dir: &Path) -> Result<Job, String> {
+    let read = |file: &str| {
+        fs::read_to_string(dir.join(file)).map_err(|e| format!("can't read {file}: {e}"))
+    };
     let stored: StoredRun =
-        serde_json::from_str(&fs::read_to_string(dir.join(RUN_RECORD)).ok()?).ok()?;
-    let model_text = fs::read_to_string(dir.join("model.yaml")).ok()?;
+        serde_json::from_str(&read(RUN_RECORD)?).map_err(|e| format!("{RUN_RECORD}: {e}"))?;
+    let model_text = read("model.yaml")?;
     let inputs = crate::files::KeptData(dir.join(RUN_INPUTS));
-    let model = simulancer_model::load_with_data(&model_text, &inputs).ok()?;
+    let model = simulancer_model::load_with_data(&model_text, &inputs).map_err(|errors| {
+        let first = errors.diagnostics().first();
+        let why = first.map_or_else(|| "it has errors".to_string(), |d| d.message.clone());
+        format!("model.yaml: {why}")
+    })?;
     let (measures, done) = match stored.status {
         Status::Done => (
-            Some(Arc::new(read_measures(
-                &model,
-                &dir.join("replications.csv"),
-            )?)),
+            Some(Arc::new(
+                read_measures(&model, &dir.join("replications.csv"))
+                    .ok_or("replications.csv doesn't have the model's measures")?,
+            )),
             stored.total,
         ),
         Status::Failed => (None, 0),
-        Status::Queued | Status::Running => return None,
+        Status::Queued | Status::Running => {
+            return Err(format!("{RUN_RECORD}: the run isn't finished"));
+        }
     };
-    Some(Job {
+    Ok(Job {
         id: stored.id,
         label: stored.label,
         project: stored.project,
@@ -1566,12 +1587,19 @@ async fn list_projects(
             .collect();
         return Json(json!({ "projects": projects })).into_response();
     }
+    // One that can't be opened (another version's format, say) is listed as
+    // such, not left out as if it were gone.
+    let mut unreadable: Vec<Value> = Vec::new();
     let projects: Vec<Value> = state
         .projects
         .ids()
         .iter()
         .filter_map(|id| {
-            let file = state.projects.project_file(id, None).ok()?;
+            let file = state
+                .projects
+                .project_file(id, None)
+                .map_err(|e| unreadable.push(json!({ "id": id, "error": e })))
+                .ok()?;
             let latest = state.projects.latest_version(id).ok().flatten();
             Some(json!({
                 "id": id,
@@ -1581,7 +1609,7 @@ async fn list_projects(
             }))
         })
         .collect();
-    Json(json!({ "projects": projects })).into_response()
+    Json(json!({ "projects": projects, "unreadable": unreadable })).into_response()
 }
 
 #[derive(Deserialize)]
@@ -4415,6 +4443,52 @@ mod tests {
         let (_, reused) = call(&app, "POST", "/api/v1/comparisons", Some(request)).await;
         assert_ne!(reused["id"], json!(id));
         assert_eq!(reused["current"]["run"], started["current"]["run"]);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Another version's runs and projects (or damaged ones) aren't thrown
+    /// away: the runs stay on disk, and the projects are listed with the reason.
+    #[tokio::test]
+    async fn what_this_version_cant_read_is_kept() {
+        let (app, root) = app("unreadable");
+        let mut ids = Vec::new();
+        for _ in 0..3 {
+            let body = json!({ "project": "two-cells", "replications": 1 });
+            let (_, run) = call(&app, "POST", "/api/v1/runs", Some(body)).await;
+            let id = run["id"].as_str().unwrap().to_string();
+            wait_for(&app, &id).await;
+            ids.push(id);
+        }
+        let runs = root.join("runs");
+        let older = |file: PathBuf| {
+            let text = fs::read_to_string(&file).unwrap();
+            assert!(text.contains("/1\n"), "{text}");
+            fs::write(&file, text.replacen("/1\n", "/0.1\n", 1)).unwrap();
+        };
+        older(runs.join(&ids[0]).join("model.yaml"));
+        fs::write(runs.join(&ids[1]).join(RUN_RECORD), "{").unwrap();
+        older(root.join("projects/two-cells/project.yaml"));
+
+        let app = reopen(&root);
+        for id in &ids {
+            assert!(runs.join(id).join("report.html").exists(), "{id}");
+        }
+        let (_, list) = call(&app, "GET", "/api/v1/runs", None).await;
+        let listed = list["runs"].as_array().unwrap();
+        assert_eq!(listed.len(), 1, "{list}");
+        assert_eq!(listed[0]["id"], json!(ids[2]));
+        let (_, list) = call(&app, "GET", "/api/v1/projects", None).await;
+        assert_eq!(list["unreadable"][0]["id"], "two-cells", "{list}");
+        let why = list["unreadable"][0]["error"].as_str().unwrap();
+        assert!(why.contains("simulancer-project/0.1"), "{why}");
+        assert_eq!(list["unreadable"].as_array().unwrap().len(), 1);
+
+        // A new run doesn't take a kept one's number.
+        let body = json!({ "project": "bank-branch", "replications": 1 });
+        let (_, run) = call(&app, "POST", "/api/v1/runs", Some(body)).await;
+        let number = |id: &str| run_number(id).unwrap();
+        assert!(number(run["id"].as_str().unwrap()) > number(&ids[2]));
+        wait_for(&app, run["id"].as_str().unwrap()).await;
         fs::remove_dir_all(root).unwrap();
     }
 

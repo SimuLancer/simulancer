@@ -22,7 +22,7 @@ simulancer serve --data ./data --host 0.0.0.0       # other machines (put it beh
 - **Changes** map dotted paths in the model to new values (`null` removes an entry, e.g. `"conveyors.c3": null`), e.g. `{"servers.mill_b.capacity": 2, "sources.arrivals.output": {"rule": "round_robin"}}`. List items by index: `servers.mill_b.failures.0.downtime`. Paths address the `tree` that `GET /projects/{id}` returns.
 - **Decisions and results** are what the Simulation page lets people change and read, set in `project.yaml` (below). A **scenario** picks a value for some decisions; it's stored with the published version it was made on, outside the project's git history.
 - **Comparisons** run the current setup and some scenarios with the same random numbers and describe each result's change in plain language.
-- **Runs** are queued and executed one at a time, each using all CPU cores (or `--threads`). Each run's results, including the exact model text that ran, go to `<data>/runs/<id>/`. Finished runs and comparisons are kept there (`run.json` next to each run's results, comparisons in `<data>/runs/comparisons/`), so a restarted server lists them as before. Runs that were queued or running when it stopped are dropped, and their folders removed.
+- **Runs** are queued and executed one at a time, each using all CPU cores (or `--threads`). Each run's results, including the exact model text that ran, go to `<data>/runs/<id>/`. Finished runs and comparisons are kept there (`run.json` next to each run's results, comparisons in `<data>/runs/comparisons/`), so a restarted server lists them as before. Runs that were queued or running when it stopped are dropped, and their folders removed. A finished run this version can't read (written by another version, say) stays on disk, out of the list, and the log says why.
 
 ## Decisions and results in `project.yaml`
 
@@ -102,10 +102,11 @@ The role of whoever asks: `modeler` or `decider`. `roles` is false when the serv
 
 ```json
 { "projects": [ { "id": "two-cells", "name": "Two cells", "description": "...",
-                  "published": { "name": "v2", "date": "2026-10-10T00:05:16Z", "message": "Second spindle" } } ] }
+                  "published": { "name": "v2", "date": "2026-10-10T00:05:16Z", "message": "Second spindle" } } ],
+  "unreadable": [] }
 ```
 
-`published` is `null` until the first publish. `?archived=true` lists the archived projects instead (`id`, `name`, `description`).
+`unreadable` lists the projects this version can't open, with the reason (`id`, `error`): a `project.yaml` in another version's format, for example. `published` is `null` until the first publish. `?archived=true` lists the archived projects instead (`id`, `name`, `description`).
 
 ### `POST /api/v1/projects`
 

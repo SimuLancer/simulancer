@@ -7,6 +7,7 @@
 
 const state = {
   projects: [],
+  unreadable: [],     // { id, error }: projects this version can't open
   archived: [],
   templates: [],
   creating: null,     // the new-project form: { name, from, query, tags, error }; from is "", "template:<id>" or a project id
@@ -23,12 +24,13 @@ async function loadProjects() {
   const [{ data }, { data: archived }, { data: templates }] = await Promise.all([
     api("GET", "projects"), api("GET", "projects?archived=true"), api("GET", "templates")]);
   state.projects = data.projects || [];
+  state.unreadable = data.unreadable || [];
   state.archived = archived.projects || [];
   state.templates = templates.templates || [];
   state.decider = (await ME).role === "decider";
   if (!state.archived.length) state.showArchived = false;
   // Nothing yet: the first thing to do is start a project.
-  if (!state.decider && !state.projects.length && !state.archived.length && !state.creating) startCreating();
+  if (!state.decider && !state.projects.length && !state.unreadable.length && !state.archived.length && !state.creating) startCreating();
   render();
 }
 
@@ -43,7 +45,7 @@ function render() {
   document.getElementById("projects").replaceChildren(...(creating ? [] : [
     // Deciders only see what's published: the rest is a modeler's work in progress.
     ...state.projects.filter(p => !state.decider || p.published).map(p => state.editing?.id === p.id ? editForm(p) : projectCard(p)),
-    ...(state.decider ? [] : [newProjectCard()])]));
+    ...(state.decider ? [] : [...state.unreadable.map(unreadableCard), newProjectCard()])]));
   document.getElementById("archived").replaceChildren(...(creating || state.decider ? [] : archivedSection()));
   const again = focused && document.getElementById(focused);
   if (again && again !== document.activeElement) {
@@ -78,6 +80,15 @@ function projectCard(p) {
         : el("span", { class: "hint", style: "margin: 0" }, "Publish a version to simulate scenarios.")),
     // The model's assumptions, for whoever builds it and whoever decides with it (#169).
     el("a", { class: "doc-link", href: `documentation?project=${enc(p.id)}` }, icon("documentation"), "Read the documentation"));
+}
+
+// A project whose files this version can't read: it's still there, and this says why.
+function unreadableCard(p) {
+  return el("div", { class: "door project", "data-unreadable": p.id },
+    el("span", { class: "who" }, "Can't be opened"),
+    el("h2", {}, p.id),
+    el("p", {}, p.error),
+    el("p", { class: "hint", style: "margin: 0" }, "Its files are still in the server's data folder."));
 }
 
 // A click anywhere else closes the ⋯ menu.
@@ -210,7 +221,7 @@ const templateNamed = from => from.startsWith("template:") ? state.templates.fin
 
 function newProjectView() {
   const c = state.creating;
-  const first = !state.projects.length && !state.archived.length;
+  const first = !state.projects.length && !state.unreadable.length && !state.archived.length;
   const cancel = () => { state.creating = null; render(); };
   const choice = (from, ...children) => el("button", {
     class: "choice" + (c.from === from ? " selected" : ""), "data-from": from, "aria-pressed": c.from === from ? "true" : "false",

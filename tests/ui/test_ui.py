@@ -5,7 +5,7 @@ Usage: test_ui.py <server url> <marionette port> <screenshot dir>
 Run by tests/ui/run.sh, which starts the server (on a new, empty data
 folder) and Firefox.
 """
-import json, os, re, sys, time, urllib.request
+import json, os, pathlib, re, shutil, sys, time, urllib.request
 from marionette import Browser
 
 url, port, out = sys.argv[1].rstrip("/"), int(sys.argv[2]), sys.argv[3]
@@ -878,6 +878,17 @@ b.screenshot(f"{out}/11-archive.png")
 b.js("document.querySelector('[data-archived=packing-line] [data-action=confirm-delete]').click()")
 b.wait("return document.querySelector('.notice')?.textContent.includes('Packing line 2 was deleted') && document.getElementById('show-archived') === null")
 check(b.js(f"return {card('packing-line')}") is None, "deleted")
+
+# A project in another version's format is listed with the reason, not left out.
+old = pathlib.Path(os.environ["DATA"]) / "projects" / "old-line"
+old.mkdir()
+(old / "project.yaml").write_text("format: simulancer-project/0.1\nname: Old line\nmodel: model.yaml\n")
+b.go(url + "/")
+b.wait("return document.querySelector('[data-unreadable=old-line]') !== null")
+check("simulancer-project/0.1" in b.js("return document.querySelector('[data-unreadable=old-line]').textContent"),
+      "a project this version can't open says why")
+b.screenshot(f"{out}/11b-unreadable.png")
+shutil.rmtree(old)
 
 # --- New project from a template: published right away, a free address. ---------
 from_fixture("bank-branch")
