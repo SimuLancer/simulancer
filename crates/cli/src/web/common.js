@@ -169,12 +169,13 @@ function svg(tag, attrs = {}, ...children) {
   return node;
 }
 
-/** Who's looking: { role: "modeler" | "decider", roles }. Deciders (when the
- *  proxy sets roles) don't see what they can't do. */
+/** Who's looking: { role, login, name }. With accounts (login), the role is "admin" or "user", and
+ *  what they may do in a project comes with it (`access`). Without, it's "modeler", or "decider"
+ *  when the reverse proxy says so. */
 const ME = fetch(`${API}/me`)
   .then(r => (r.ok ? r.json() : null))
   .catch(() => null)
-  .then(me => me || { role: "modeler", roles: false });
+  .then(me => me || { role: "modeler", login: false });
 
 async function api(method, path, body) {
   const response = await fetch(`${API}/${path}`, {
@@ -194,7 +195,7 @@ ME.then(me => {
   const theme = document.querySelector("[data-theme-picker]");
   if (!me.login || !theme) return;
   const pop = el("div", { class: "theme-pop account-pop", popover: "auto", id: "account-menu" },
-    el("div", { class: "who" }, el("b", {}, me.name), el("span", { class: "hint" }, { admin: "Administrator", modeler: "Modeler", decider: "Decider" }[me.role])),
+    el("div", { class: "who" }, el("b", {}, me.name), el("span", { class: "hint" }, { admin: "Administrator", user: "User" }[me.role])),
     el("a", { href: "account" }, me.role === "admin" ? "Accounts and password" : "Change password"),
     el("button", { type: "button", id: "sign-out", onclick: async () => { await api("POST", "logout"); location.href = "login"; } }, "Sign out"));
   const button = el("button", { type: "button", class: `theme-btn ${theme.classList.contains("doors-theme") ? "doors-account" : ""}`, id: "account-button",
@@ -688,7 +689,6 @@ function pageProject() {
     link.title = PAGES[page];
   }
   document.getElementById("project-name").textContent = id;
-  ME.then(me => { if (me.role === "decider") document.getElementById("to-modeling").hidden = true; });
   return id;
 }
 
@@ -708,8 +708,11 @@ function icon(page) {
   return svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" }, ...shapes.map(([tag, attrs]) => svg(tag, attrs)));
 }
 
-/** Shows the project's name in the top bar and the tab title. */
-function showProjectName(name, page) {
+/** Shows the project's name in the top bar and the tab title, and only the pages they may open. */
+function showProjectName({ name, id, access }, page) {
+  name = name || id;
+  document.getElementById("to-modeling").hidden = !access.modeling;
+  document.getElementById("to-simulation").hidden = !access.simulation;
   document.getElementById("project-name").textContent = name;
   document.title = `${name} · ${page} · SimuLancer`;
 }

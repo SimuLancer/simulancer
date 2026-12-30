@@ -19,8 +19,8 @@ use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::Semaphore;
 
-use crate::accounts::{Accounts, Refused, SESSION_DAYS, SignedIn};
-use crate::roles::Role;
+use crate::access::Viewer;
+use crate::accounts::{Accounts, Person, Refused, Role, SESSION_DAYS, Sharing, Welcome};
 use crate::server::{AppState, error, is_asset};
 
 /// `serve --login`.
@@ -66,7 +66,7 @@ impl Login {
     }
 
     /// Who sent a request, by its session cookie.
-    pub fn who(&self, headers: &HeaderMap) -> Result<Option<SignedIn>, Refused> {
+    pub fn who(&self, headers: &HeaderMap) -> Result<Option<Person>, Refused> {
         let name = self.accounts.cookie()?;
         for cookie in headers
             .get_all(header::COOKIE)
@@ -158,8 +158,9 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/api/v1/accounts", get(list).post(add))
         .route("/api/v1/accounts/{name}", patch(change_role).delete(remove))
         .route("/api/v1/accounts/{name}/password", post(reset))
-        // Anyone can send these: a name and a password are short.
-        .layer(DefaultBodyLimit::max(16 * 1024))
+        .route("/api/v1/projects/{id}/access", get(sharing).put(share))
+        // Anyone can send some of these, and they're all short.
+        .layer(DefaultBodyLimit::max(64 * 1024))
 }
 
 fn login(state: &AppState) -> Result<Arc<Login>, Refused> {
@@ -172,9 +173,9 @@ fn login(state: &AppState) -> Result<Arc<Login>, Refused> {
 }
 
 /// The accounts, for an administrator's request only.
-fn managed(state: &AppState, who: Option<Extension<SignedIn>>) -> Result<Arc<Login>, Refused> {
+fn managed(state: &AppState, viewer: &Viewer) -> Result<Arc<Login>, Refused> {
     let login = login(state)?;
-    if who.is_some_and(|Extension(who)| who.role == Role::Admin) {
+    if viewer.person().is_some_and(|p| p.admin) {
         return Ok(login);
     }
     Err(Refused(
@@ -201,12 +202,8 @@ fn cookie(login: &Login, headers: &HeaderMap, token: &str) -> Result<String, Ref
     ))
 }
 
-fn welcome(
-    login: &Login,
-    headers: &HeaderMap,
-    (who, token): (SignedIn, String),
-) -> Result<Response, Refused> {
-    let cookie = cookie(login, headers, &token)?;
+fn welcome(login: &Login, headers: &HeaderMap, who: Welcome) -> Result<Response, Refused> {
+    let cookie = cookie(login, headers, &who.token)?;
     let who = json!({ "name": who.name, "role": who.role });
     Ok(([(header::SET_COOKIE, cookie)], Json(who)).into_response())
 }
@@ -278,11 +275,11 @@ async fn set_up(
 
 async fn sign_out(
     State(state): State<Arc<AppState>>,
-    who: Option<Extension<SignedIn>>,
+    Extension(viewer): Extension<Viewer>,
     headers: HeaderMap,
 ) -> Result<Response, Refused> {
     let login = login(&state)?;
-    if let Some(Extension(who)) = who {
+    if let Viewer::Person(who) = viewer {
         login.work(move |a| a.sign_out(&who)).await?;
     }
     let cookie = cookie(&login, &headers, "")?;
@@ -298,11 +295,11 @@ struct NewPassword {
 async fn change_password(
     State(state): State<Arc<AppState>>,
     from: From,
-    who: Option<Extension<SignedIn>>,
+    Extension(viewer): Extension<Viewer>,
     Json(p): Json<NewPassword>,
 ) -> Result<StatusCode, Refused> {
     let login = login(&state)?;
-    let Some(Extension(who)) = who else {
+    let Viewer::Person(who) = viewer else {
         return Err(Refused(StatusCode::UNAUTHORIZED, "sign in first".into()));
     };
     let from = address(from);
@@ -314,9 +311,9 @@ async fn change_password(
 
 async fn list(
     State(state): State<Arc<AppState>>,
-    who: Option<Extension<SignedIn>>,
+    Extension(viewer): Extension<Viewer>,
 ) -> Result<Response, Refused> {
-    let login = managed(&state, who)?;
+    let login = managed(&state, &viewer)?;
     Ok(Json(json!({ "accounts": login.accounts.list()? })).into_response())
 }
 
@@ -328,10 +325,10 @@ struct NewAccount {
 
 async fn add(
     State(state): State<Arc<AppState>>,
-    who: Option<Extension<SignedIn>>,
+    Extension(viewer): Extension<Viewer>,
     Json(new): Json<NewAccount>,
 ) -> Result<Response, Refused> {
-    let login = managed(&state, who)?;
+    let login = managed(&state, &viewer)?;
     let name = new.name.trim().to_string();
     let password = login.work(move |a| a.add(&new.name, new.role)).await?;
     let made = json!({ "name": name, "role": new.role, "password": password });
@@ -345,33 +342,65 @@ struct NewRole {
 
 async fn change_role(
     State(state): State<Arc<AppState>>,
-    who: Option<Extension<SignedIn>>,
+    Extension(viewer): Extension<Viewer>,
     UrlPath(name): UrlPath<String>,
     Json(new): Json<NewRole>,
 ) -> Result<StatusCode, Refused> {
-    let login = managed(&state, who)?;
+    let login = managed(&state, &viewer)?;
     login.work(move |a| a.set_role(&name, new.role)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn remove(
     State(state): State<Arc<AppState>>,
-    who: Option<Extension<SignedIn>>,
+    Extension(viewer): Extension<Viewer>,
     UrlPath(name): UrlPath<String>,
 ) -> Result<StatusCode, Refused> {
-    let login = managed(&state, who)?;
+    let login = managed(&state, &viewer)?;
     login.work(move |a| a.remove(&name)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn reset(
     State(state): State<Arc<AppState>>,
-    who: Option<Extension<SignedIn>>,
+    Extension(viewer): Extension<Viewer>,
     UrlPath(name): UrlPath<String>,
 ) -> Result<Response, Refused> {
-    let login = managed(&state, who)?;
+    let login = managed(&state, &viewer)?;
     let password = login.work(move |a| a.reset(&name)).await?;
     Ok(Json(json!({ "password": password })).into_response())
+}
+
+/// Who opens a project, for who manages it (see `access::need`).
+async fn sharing(
+    State(state): State<Arc<AppState>>,
+    UrlPath(id): UrlPath<String>,
+) -> Result<Response, Refused> {
+    let login = login(&state)?;
+    known(&state, &id)?;
+    Ok(Json(login.accounts.sharing(&id)?).into_response())
+}
+
+async fn share(
+    State(state): State<Arc<AppState>>,
+    Extension(viewer): Extension<Viewer>,
+    UrlPath(id): UrlPath<String>,
+    Json(new): Json<Sharing>,
+) -> Result<Response, Refused> {
+    let login = login(&state)?;
+    let Viewer::Person(by) = viewer else {
+        return Err(Refused(StatusCode::UNAUTHORIZED, "sign in first".into()));
+    };
+    known(&state, &id)?;
+    let project = id.clone();
+    login.work(move |a| a.share(&project, &by, &new)).await?;
+    Ok(Json(login.accounts.sharing(&id)?).into_response())
+}
+
+fn known(state: &AppState, project: &str) -> Result<(), Refused> {
+    state
+        .project_exists(project)
+        .map_err(|e| Refused(StatusCode::NOT_FOUND, e))
 }
 
 #[cfg(test)]
@@ -587,10 +616,7 @@ mod tests {
         assert_eq!(code, None);
         let (status, _, me) = send(&app, &cookie, "GET", "/api/v1/me", Value::Null).await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(
-            me,
-            json!({ "role": "admin", "roles": true, "login": true, "name": "ana" })
-        );
+        assert_eq!(me, json!({ "role": "admin", "login": true, "name": "ana" }));
         let (status, _, _) = send(&app, &cookie, "POST", "/api/v1/logout", Value::Null).await;
         assert_eq!(status, StatusCode::NO_CONTENT);
         let (status, _, _) = send(&app, &cookie, "GET", "/api/v1/me", Value::Null).await;
@@ -598,91 +624,323 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
+    /// Adds an account as `ana`, and signs it in.
+    async fn join(app: &Router, ana: &str, name: &str) -> String {
+        let new = json!({ "name": name, "role": "user" });
+        let (status, _, made) = send(app, ana, "POST", "/api/v1/accounts", new).await;
+        assert_eq!(status, StatusCode::CREATED, "{made}");
+        sign_in(app, name, made["password"].as_str().unwrap())
+            .await
+            .unwrap()
+    }
+
+    async fn status(app: &Router, who: &str, method: &str, uri: &str, body: Value) -> StatusCode {
+        send(app, who, method, uri, body).await.0
+    }
+
     #[tokio::test]
     async fn administrators_manage_the_accounts() {
         let (app, root, ana) = with_ana("manage").await;
+        let all = "/api/v1/accounts";
         let add = |name: &str, role: &str| json!({ "name": name, "role": role });
-        let (status, _, bob) = send(
-            &app,
-            &ana,
-            "POST",
-            "/api/v1/accounts",
-            add("Bob", "decider"),
-        )
-        .await;
-        assert_eq!(status, StatusCode::CREATED);
-        let (status, _, _) = send(
-            &app,
-            &ana,
-            "POST",
-            "/api/v1/accounts",
-            add("bob", "modeler"),
-        )
-        .await;
-        assert_eq!(status, StatusCode::CONFLICT);
-        let (status, _, _) = send(
-            &app,
-            &ana,
-            "POST",
-            "/api/v1/accounts",
-            add("x/y", "modeler"),
-        )
-        .await;
-        assert_eq!(status, StatusCode::BAD_REQUEST);
-
-        // Names are the same in capitals or not.
-        let bobs = sign_in(&app, "BOB", bob["password"].as_str().unwrap())
-            .await
-            .unwrap();
-        let (_, _, me) = send(&app, &bobs, "GET", "/api/v1/me", Value::Null).await;
-        assert_eq!(me["role"], "decider");
-        let blank = json!({ "id": "line", "name": "Line" });
-        let (status, _, _) = send(&app, &bobs, "POST", "/api/v1/projects", blank.clone()).await;
-        assert_eq!(status, StatusCode::FORBIDDEN);
-
-        // A new role counts at once, but only an administrator gives it.
-        for who in ["decider", "modeler"] {
-            let role = json!({ "role": who });
-            let (status, _, _) = send(&app, &ana, "PATCH", "/api/v1/accounts/bob", role).await;
-            assert_eq!(status, StatusCode::NO_CONTENT);
-            for (method, uri, body) in [
-                ("GET", "/api/v1/accounts", Value::Null),
-                ("POST", "/api/v1/accounts", add("eve", "admin")),
-                ("PATCH", "/api/v1/accounts/bob", json!({ "role": "admin" })),
-                ("POST", "/api/v1/accounts/ana/password", Value::Null),
-                ("DELETE", "/api/v1/accounts/ana", Value::Null),
-            ] {
-                let (status, _, _) = send(&app, &bobs, method, uri, body).await;
-                assert_eq!(status, StatusCode::FORBIDDEN, "{who} {method} {uri}");
-            }
+        let bob = join(&app, &ana, "Bob").await;
+        for (body, answer) in [
+            (add("bob", "user"), StatusCode::CONFLICT),
+            (add("x/y", "user"), StatusCode::BAD_REQUEST),
+            (add("eve", "modeler"), StatusCode::UNPROCESSABLE_ENTITY),
+        ] {
+            assert_eq!(status(&app, &ana, "POST", all, body).await, answer);
         }
-        let (status, _, _) = send(&app, &bobs, "POST", "/api/v1/projects", blank).await;
-        assert_eq!(status, StatusCode::CREATED);
-        let (_, _, list) = send(&app, &ana, "GET", "/api/v1/accounts", Value::Null).await;
+        let (_, _, me) = send(&app, &bob, "GET", "/api/v1/me", Value::Null).await;
+        assert_eq!(me, json!({ "role": "user", "login": true, "name": "Bob" }));
+
+        for (method, uri, body) in [
+            ("GET", all, Value::Null),
+            ("POST", all, add("eve", "admin")),
+            ("PATCH", "/api/v1/accounts/bob", json!({ "role": "admin" })),
+            ("POST", "/api/v1/accounts/ana/password", Value::Null),
+            ("DELETE", "/api/v1/accounts/ana", Value::Null),
+        ] {
+            let got = status(&app, &bob, method, uri, body).await;
+            assert_eq!(got, StatusCode::FORBIDDEN, "{method} {uri}");
+        }
+        // The last administrator stays one; a second one counts at once.
+        let ana_too = "/api/v1/accounts/ana";
+        let demote = json!({ "role": "user" });
+        assert_eq!(
+            status(&app, &ana, "PATCH", ana_too, demote.clone()).await,
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            status(&app, &ana, "DELETE", ana_too, Value::Null).await,
+            StatusCode::CONFLICT
+        );
+        let promote = json!({ "role": "admin" });
+        let bobs = "/api/v1/accounts/bob";
+        assert_eq!(
+            status(&app, &ana, "PATCH", bobs, promote).await,
+            StatusCode::NO_CONTENT
+        );
+        let (_, _, list) = send(&app, &bob, "GET", all, Value::Null).await;
         assert_eq!(
             list["accounts"],
-            json!([{ "name": "ana", "role": "admin" }, { "name": "Bob", "role": "modeler" }])
+            json!([{ "name": "ana", "role": "admin" }, { "name": "Bob", "role": "admin" }])
         );
-
-        // The last administrator stays one.
-        let role = json!({ "role": "modeler" });
-        let (status, _, _) = send(&app, &ana, "PATCH", "/api/v1/accounts/ana", role).await;
-        assert_eq!(status, StatusCode::CONFLICT);
-        let (status, _, _) = send(&app, &ana, "DELETE", "/api/v1/accounts/ana", Value::Null).await;
-        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(
+            status(&app, &ana, "PATCH", bobs, demote).await,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            status(&app, &bob, "GET", all, Value::Null).await,
+            StatusCode::FORBIDDEN
+        );
 
         // A new password signs out who had the old one; so does a removal.
         let uri = "/api/v1/accounts/bob/password";
         let (_, _, new) = send(&app, &ana, "POST", uri, Value::Null).await;
-        let (status, _, _) = send(&app, &bobs, "GET", "/api/v1/me", Value::Null).await;
-        assert_eq!(status, StatusCode::UNAUTHORIZED);
-        let bobs = sign_in(&app, "bob", new["password"].as_str().unwrap())
+        let me = "/api/v1/me";
+        assert_eq!(
+            status(&app, &bob, "GET", me, Value::Null).await,
+            StatusCode::UNAUTHORIZED
+        );
+        // Names are the same in capitals or not.
+        let bob = sign_in(&app, "BOB", new["password"].as_str().unwrap())
             .await
             .unwrap();
-        let (status, _, _) = send(&app, &ana, "DELETE", "/api/v1/accounts/bob", Value::Null).await;
-        assert_eq!(status, StatusCode::NO_CONTENT);
-        let (status, _, _) = send(&app, &bobs, "GET", "/api/v1/me", Value::Null).await;
-        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            status(&app, &ana, "DELETE", bobs, Value::Null).await,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            status(&app, &bob, "GET", me, Value::Null).await,
+            StatusCode::UNAUTHORIZED
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Whoever makes a project opens its pages to others, one by one.
+    #[tokio::test]
+    async fn projects_open_to_who_their_owner_says() {
+        let (app, root, ana) = with_ana("access").await;
+        let bob = join(&app, &ana, "bob").await;
+        let eve = join(&app, &ana, "eve").await;
+        let new = json!({ "id": "line", "template": "two-cells" });
+        assert_eq!(
+            status(&app, &bob, "POST", "/api/v1/projects", new).await,
+            StatusCode::CREATED
+        );
+        let run = json!({ "project": "line", "replications": 1 });
+        let (_, _, working) = send(&app, &bob, "POST", "/api/v1/runs", run.clone()).await;
+        let working = format!("/api/v1/runs/{}", working["id"].as_str().unwrap());
+        let picks = json!({ "project": "line", "replications": 1,
+            "scenarios": [{ "name": "Two", "decisions": { "inspectors": 2 } }] });
+        let (_, _, c) = send(&app, &bob, "POST", "/api/v1/comparisons", picks.clone()).await;
+        let comparison = format!("/api/v1/comparisons/{}", c["id"].as_str().unwrap());
+
+        // (method, address, body, which page it takes)
+        let post = |uri: &str, body: Value| ("POST", format!("/api/v1/{uri}"), body);
+        let get = |uri: &str| ("GET", uri.to_string(), Value::Null);
+        let modeling = [
+            get("/modeling?project=line"),
+            get("/api/v1/projects/line"),
+            get("/api/v1/projects/line/data"),
+            get("/api/v1/projects/line/images"),
+            get(&working),
+            get(&format!("{working}/files/summary.json")),
+            post("projects/line/check", json!({ "changes": {} })),
+            post(
+                "projects/line/save",
+                json!({ "message": "m", "changes": { "experiment.seed": 5 } }),
+            ),
+            post("projects/line/publish", json!({})),
+            post("runs", run.clone()),
+            post("projects", json!({ "id": "copy", "from": "line" })),
+            (
+                "PATCH",
+                "/api/v1/projects/line".into(),
+                json!({ "name": "The line" }),
+            ),
+        ];
+        let simulation = [
+            get("/simulation?project=line"),
+            get("/api/v1/projects/line/scenarios"),
+            get(&comparison),
+            post(
+                "projects/line/scenarios",
+                json!({ "version": "v1", "name": "Two", "decisions": { "inspectors": 2 } }),
+            ),
+            post("comparisons", picks),
+        ];
+        let either = [
+            get("/documentation?project=line"),
+            get("/api/v1/projects/line?version=v1"),
+            post(
+                "runs",
+                json!({ "project": "line", "version": "v1", "replications": 1 }),
+            ),
+        ];
+        let manage = [
+            get("/api/v1/projects/line/access"),
+            (
+                "PUT",
+                "/api/v1/projects/line/access".into(),
+                json!({ "owner": "bob", "people": [] }),
+            ),
+            post("projects/line/archive", Value::Null),
+            post("projects/line/restore", Value::Null),
+            ("DELETE", "/api/v1/projects/line".into(), Value::Null),
+        ];
+        let access = "/api/v1/projects/line/access";
+        for (m, s) in [(false, false), (true, false), (false, true), (true, true)] {
+            let people = json!([{ "name": "EVE", "modeling": m, "simulation": s }]);
+            let body = json!({ "owner": "bob", "people": people });
+            let (got, _, now) = send(&app, &bob, "PUT", access, body).await;
+            assert_eq!(got, StatusCode::OK, "{now}");
+            assert_eq!(
+                now,
+                json!({ "owner": "bob", "people": [{ "name": "eve", "modeling": m, "simulation": s }] })
+            );
+            for (group, open) in [
+                (&modeling[..], m),
+                (&simulation[..], s),
+                (&either[..], m || s),
+                (&manage[..], false),
+            ] {
+                for (method, uri, body) in group {
+                    let got = status(&app, &eve, method, uri, body.clone()).await;
+                    let refused = got == StatusCode::FORBIDDEN || got == StatusCode::NOT_FOUND;
+                    // A file of a run that's still going isn't there yet.
+                    let early = open && uri.ends_with("summary.json");
+                    assert!(
+                        refused != open || early,
+                        "modeling {m}, simulation {s}: {method} {uri}: {got}"
+                    );
+                }
+            }
+            // The lists have what opens, and only that.
+            let (_, _, list) = send(&app, &eve, "GET", "/api/v1/projects", Value::Null).await;
+            let lines = list["projects"].as_array().unwrap();
+            assert_eq!(lines.iter().any(|p| p["id"] == "line"), m || s);
+            let (_, _, list) = send(&app, &eve, "GET", "/api/v1/comparisons", Value::Null).await;
+            assert_eq!(!list["comparisons"].as_array().unwrap().is_empty(), s);
+            let (_, _, list) = send(&app, &eve, "GET", "/api/v1/runs", Value::Null).await;
+            let runs = list["runs"].as_array().unwrap();
+            assert_eq!(
+                runs.iter()
+                    .any(|r| r["project"] == "line" && r["version"] == "working"),
+                m
+            );
+            assert_eq!(runs.iter().any(|r| r["project"] == "line"), m || s);
+        }
+        // Not the owner's to give away, nor to someone unknown.
+        for (body, answer) in [
+            (
+                json!({ "owner": "eve", "people": [] }),
+                StatusCode::FORBIDDEN,
+            ),
+            (
+                json!({ "owner": null, "people": [] }),
+                StatusCode::FORBIDDEN,
+            ),
+            (
+                json!({ "owner": "bob", "people": [{ "name": "zed", "modeling": true }] }),
+                StatusCode::NOT_FOUND,
+            ),
+        ] {
+            assert_eq!(status(&app, &bob, "PUT", access, body).await, answer);
+        }
+        // Administrators open everything, and may give it to someone else.
+        assert_eq!(
+            status(&app, &ana, "GET", "/api/v1/projects/line", Value::Null).await,
+            StatusCode::OK
+        );
+        let body = json!({ "owner": "eve", "people": [{ "name": "bob", "simulation": true }] });
+        assert_eq!(
+            status(&app, &ana, "PUT", access, body).await,
+            StatusCode::OK
+        );
+        assert_eq!(
+            status(&app, &eve, "GET", access, Value::Null).await,
+            StatusCode::OK
+        );
+        assert_eq!(
+            status(&app, &bob, "GET", access, Value::Null).await,
+            StatusCode::FORBIDDEN
+        );
+
+        // An account by the name of one that's gone doesn't get its projects.
+        for name in ["bob", "eve"] {
+            let uri = format!("/api/v1/accounts/{name}");
+            assert_eq!(
+                status(&app, &ana, "DELETE", &uri, Value::Null).await,
+                StatusCode::NO_CONTENT
+            );
+            let again = join(&app, &ana, name).await;
+            let got = status(
+                &app,
+                &again,
+                "GET",
+                "/api/v1/projects/line?version=v1",
+                Value::Null,
+            )
+            .await;
+            assert_eq!(got, StatusCode::FORBIDDEN);
+        }
+        let (_, _, now) = send(&app, &ana, "GET", access, Value::Null).await;
+        assert_eq!(now["owner"], Value::Null);
+        // The runs write into root until they finish.
+        for _ in 0..600 {
+            let (_, _, list) = send(&app, &ana, "GET", "/api/v1/runs", Value::Null).await;
+            let runs = list["runs"].as_array().unwrap();
+            if runs
+                .iter()
+                .all(|r| r["status"] == "done" || r["status"] == "failed")
+            {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A project made again under a deleted one's name starts closed.
+    #[tokio::test]
+    async fn a_deleted_projects_access_goes_with_it() {
+        let (app, root, ana) = with_ana("again").await;
+        let bob = join(&app, &ana, "bob").await;
+        let line = "/api/v1/projects/line";
+        let new = json!({ "id": "line" });
+        assert_eq!(
+            status(&app, &bob, "POST", "/api/v1/projects", new.clone()).await,
+            StatusCode::CREATED
+        );
+        let archive = format!("{line}/archive");
+        assert_eq!(
+            status(&app, &bob, "POST", &archive, Value::Null).await,
+            StatusCode::OK
+        );
+        assert_eq!(
+            status(&app, &bob, "DELETE", line, Value::Null).await,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            status(&app, &ana, "POST", "/api/v1/projects", new).await,
+            StatusCode::CREATED
+        );
+        assert_eq!(
+            status(&app, &bob, "GET", line, Value::Null).await,
+            StatusCode::FORBIDDEN
+        );
+        // Making it again doesn't take it over.
+        let taken = json!({ "id": "line" });
+        assert_eq!(
+            status(&app, &bob, "POST", "/api/v1/projects", taken).await,
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            status(&app, &bob, "GET", line, Value::Null).await,
+            StatusCode::FORBIDDEN
+        );
         fs::remove_dir_all(root).unwrap();
     }
 

@@ -248,7 +248,7 @@ Be clear about what you give up:
 
 | Problem | Answer | Status |
 |---|---|---|
-| Not built for teams | Separate pages for building (Modeling: build, save, publish) and deciding (Simulation: published versions only), plus the API for scripts and other programs. People [sign in](../deploy.md#accounts-and-signing-in) with an account or through your SSO, and their role keeps people who decide out of the Modeling page and away from every change to a model. Concurrent editing comes later. | partial |
+| Not built for teams | Separate pages for building (Modeling: build, save, publish) and deciding (Simulation: published versions only), plus the API for scripts and other programs. People [sign in](../deploy.md#accounts-and-signing-in) with an account, and whoever makes a project says [who opens](../deploy.md#who-opens-a-project) its Modeling page and who its Simulation page. Behind your SSO, groups do that for every project at once. Concurrent editing comes later. | partial |
 | Hard to share with stakeholders | Anyone with the link opens the Simulation page, builds [scenarios](../scenarios.md) from the decisions the model offers (options and bounded numbers, so they can't break the model) and reads comparisons in plain language. Exporting a comparison for a meeting is planned. | partial |
 | Hard to put into production | The server and API are the product: a static binary or a Docker image, health checks and [deployment docs](../deploy.md). Webhooks are planned. | partial |
 

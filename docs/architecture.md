@@ -59,6 +59,8 @@ The binary: the command line, the server and everything around a run.
 | `compare`, `plain` | Paired comparisons on common random numbers, and the same in plain language for the Simulation page. |
 | `projects`, `scenarios`, `decisions` | Projects as git repositories (save = commit, publish = tag), managers' scenarios, and what a project exposes to them. |
 | `server` | The HTTP API (axum) and the web pages, with the queue of runs. |
+| `accounts`, `login` | The accounts people sign in with, who has access to each project, and their HTTP side. |
+| `access` | What each request takes: a project's Modeling page, its Simulation page, or managing it. |
 | `roles` | Modelers and deciders, from a header the reverse proxy sets. |
 | `web/` | The pages: plain HTML, CSS and JavaScript, compiled into the binary. No build step, no npm, nothing loaded from the internet. The Modeling page's scripts are in `web/modeling/`, one file per subject (the diagram, servers, data files...); they share one scope, and `modeling.html` loads them in order: `state.js` first, `start.js` last. |
 

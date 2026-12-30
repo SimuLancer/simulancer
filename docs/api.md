@@ -29,12 +29,22 @@ curl -b cookies.txt https://simulator.example.com/api/v1/projects
 | `POST /logout` | Signs out |
 | `PUT /password` | `{"current", "new"}`: changes one's own password |
 | `GET /accounts` | Administrators only, like the rest below: `{"accounts": [{"name", "role"}]}` |
-| `POST /accounts` | `{"name", "role"}`, a role being `decider`, `modeler` or `admin`: adds an account, and answers with its `password` |
-| `PATCH /accounts/{name}` | `{"role"}`: changes a role. The last administrator can't lose theirs (`409`) |
+| `POST /accounts` | `{"name", "role"}`, a role being `user` or `admin`: adds an account, and answers with its `password` |
+| `PATCH /accounts/{name}` | `{"role"}`: makes a user an administrator, or the other way around. The last administrator stays one (`409`) |
 | `POST /accounts/{name}/password` | Gives a new `password`, and signs the account out everywhere |
 | `DELETE /accounts/{name}` | Removes an account |
 
 All of them are under `/api/v1`. Without signing in, only `/health`, `/login` and `/setup` answer.
+
+Once signed in, a request about a project takes [access](deploy.md#who-opens-a-project) to its Modeling or its Simulation page, whichever it's for, and answers `403` without it. Lists leave out what one has no access to. A project's `access`, in `GET /projects` and `GET /projects/{id}`, says what whoever asks may do: `{"modeling", "simulation", "manage"}`.
+
+### `GET /api/v1/projects/{id}/access`
+
+Who has access, for the project's owner and administrators. `PUT` takes the same, and closes the project to whoever isn't in it. Only an administrator changes `owner`.
+
+```json
+{ "owner": "ana", "people": [{ "name": "bob", "modeling": false, "simulation": true }] }
+```
 
 ## Concepts
 
@@ -118,10 +128,10 @@ For load balancers and monitoring.
 ### `GET /api/v1/me`
 
 ```json
-{ "role": "decider", "roles": true, "login": true, "name": "bob" }
+{ "role": "user", "login": true, "name": "bob" }
 ```
 
-The role of whoever asks: `admin`, `modeler` or `decider`. `login` says whether they signed in with an account of this server, called `name`. `roles` is false when nobody signs in and there's no `--role-header`, and then everyone is a modeler. A decider gets `403` on every request that changes a model or a project; see [Deploying](deploy.md#accounts-and-signing-in).
+Whoever asks. With `login`, they signed in with the account `name`, an `admin`'s or a `user`'s. Without, the role is `modeler`, who can do everything, or `decider`, when [the proxy](deploy.md#logins-in-the-proxy-instead) says so.
 
 ### `GET /api/v1/projects`
 

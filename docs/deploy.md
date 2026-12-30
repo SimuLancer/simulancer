@@ -49,13 +49,25 @@ A server that other machines can reach (`--host 0.0.0.0`, as in the Docker image
 
 1. **The first account is the administrator's.** Open the page: it asks for a name, a password and a code, which the server prints in its log when it starts (`docker logs simulancer`, or `journalctl -u simulancer`). The code keeps anyone else on the network from making that account first, and stops working once it's made.
 2. **The administrator adds the others** on the *Account* page, from the button with a person at the top right. Each new account gets a password, shown once, that its owner can change on the same page.
-3. **Each account has a role:**
+3. **Anyone with an account makes projects.** Whoever makes one is its owner, and opens it to others.
 
-| Role | Can |
+There are two types of account. A **user** opens the projects they made and the ones others gave them access to. An **administrator** opens every project, and manages the accounts.
+
+### Who opens a project
+
+Its owner decides, account by account, on the projects' page: **⋯ → Who has access…**
+
+| Access to | Lets them |
 |---|---|
-| **Decider** | See published projects, build scenarios, compare them, and run published versions as they are |
-| **Modeler** | Everything a decider does, and build, save, publish and delete models and projects |
-| **Administrator** | Everything a modeler does, and manage the accounts |
+| **Modeling** | See the model as it's being built, change it, save and publish versions, run it, and edit the documentation |
+| **Simulation** | See the published versions, build scenarios and compare them |
+
+- They're independent: someone may have one, the other or both. Either one opens the documentation.
+- A project nobody opened to you isn't in your list, and neither are its runs.
+- Archiving a project, deleting it and saying who has access stay with its owner and the administrators.
+- Projects from before there were accounts, or whose owner's account was removed, have no owner. Only administrators open them, and can pick an owner in the same place.
+
+### When people sign in
 
 `--login` says when people sign in:
 
@@ -69,7 +81,7 @@ Good to know:
 - **A sign-in lasts 30 days** in that browser, also when the server restarts. Changing a password signs out that person's other browsers; an administrator giving a new one, or removing the account, signs out all of them.
 - **Wrong passwords:** after five for a name from one address, it waits 30 seconds between tries.
 - **An administrator who lost their password** gets a new one on the server, also while it runs: `simulancer reset-password <name> --data /var/lib/simulancer`, or `docker exec simulancer simulancer reset-password <name> --data /data`.
-- **Where they are:** `accounts.json` in the data folder, readable only by the server's user. It has each password's hash (Argon2id), not the password.
+- **Where they are:** `accounts.json` in the data folder, readable only by the server's user, with who has access to each project. It has each password's hash (Argon2id), not the password.
 - **Scripts** sign in as a person does and send the cookie back; see the [HTTP API](api.md#signing-in).
 
 ## HTTPS and network access
@@ -91,8 +103,8 @@ simulancer serve --role-header X-Forwarded-Groups --modelers engineering,simulat
 ```
 
 - **Modelers**, users in one of the `--modelers` groups (`modeler` by default), can do everything.
-- **Deciders**, everyone else, see only published projects. They open the Simulation page, build scenarios, compare them, and run published versions as they are. The Modeling page and every request that changes a model or a project (create, save, publish, archive, delete, run a working copy or changes, delete a run) answer `403`.
-- The server then has no accounts of its own, and no sign-in page.
+- **Deciders**, everyone else, see only published projects, all of them. They open the Simulation page, build scenarios, compare them, and run published versions as they are. The Modeling page and every request that changes a model or a project (create, save, publish, archive, delete, run a working copy or changes, delete a run) answer `403`.
+- The server then has no accounts of its own, no sign-in page, and no access by project: a group counts everywhere.
 - Groups in the header are separated by commas, semicolons or spaces, and compared ignoring case. Most SSO proxies can send them: oauth2-proxy (`X-Forwarded-Groups`), Authelia and Authentik (`Remote-Groups`), Keycloak gatekeepers, or a `map` of `$remote_user` in nginx with basic auth.
 
 **The header must come from the proxy only.** Make the proxy always set it (overwriting whatever the browser sent), and keep the server reachable only through the proxy (the default `--host 127.0.0.1`, or a firewall). Otherwise anyone could claim to be a modeler by sending the header. With nginx and basic auth:

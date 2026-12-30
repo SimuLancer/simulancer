@@ -32,7 +32,8 @@ use serde_json::{Map, Value, json};
 use simulancer_model::{DataFiles, Diagnostic, Layout, Model, ScenarioError};
 use tower_http::compression::CompressionLayer;
 
-use crate::accounts::{Accounts, SignedIn};
+use crate::access::{Door, Need, Viewer, need};
+use crate::accounts::Accounts;
 use crate::compare::compare_pair;
 use crate::decisions::{self, Better, Exposed, Target};
 use crate::docs_site;
@@ -48,7 +49,7 @@ use crate::projects::{
     self, DATA_DIR, DOCUMENTATION_FILE, IMAGES_DIR, PROJECT_FILE, ProjectFile, Projects,
     image_type, is_image, page_file, valid_page,
 };
-use crate::roles::{Role, Roles, decider_may};
+use crate::roles::{Role, Roles};
 use crate::runner::{self, RunOptions};
 use crate::scenarios::Scenarios;
 use crate::thread_count;
@@ -479,7 +480,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         )
         .layer(axum::middleware::from_fn_with_state(
             Arc::clone(&state),
-            enforce_roles,
+            enforce_access,
         ))
         .layer(axum::middleware::from_fn_with_state(
             Arc::clone(&state),
@@ -519,62 +520,48 @@ async fn keep_other_sites_out(
     response
 }
 
-/// With accounts on, answers only who's signed in; with roles on, keeps
-/// deciders to what they may do. Tells handlers the role of each request,
-/// and who made it.
-async fn enforce_roles(
+/// With accounts on, answers only who's signed in. Keeps everyone to the
+/// projects and pages they have access to, and tells handlers who's asking.
+async fn enforce_access(
     State(state): State<Arc<AppState>>,
     mut request: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> Response {
-    let role = match state.login() {
-        None => state.role(request.headers()),
+    let viewer = match state.login() {
+        None => match state.role(request.headers()) {
+            Role::Modeler => Viewer::Anyone,
+            Role::Decider => Viewer::Decider,
+        },
         Some(_) if login::open_to_all(request.method(), request.uri().path()) => {
             return next.run(request).await;
         }
         Some(login) => match login.who(request.headers()) {
-            Ok(Some(who)) => {
-                let role = who.role;
-                request.extensions_mut().insert(who);
-                role
-            }
+            Ok(Some(who)) => Viewer::Person(who),
             Ok(None) => return login::sign_in_first(request.uri()),
             Err(refused) => return refused.into_response(),
         },
     };
-    if role == Role::Decider && !decider_may(request.method(), request.uri().path()) {
-        if request.uri().path() == "/modeling" {
-            return (
-                StatusCode::FORBIDDEN,
-                [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
-                "<!doctype html><meta charset=utf-8><title>SimuLancer</title>\
-                 <p style=\"font: 16px system-ui; margin: 40px\">The Modeling page is for the people who build the models. \
-                 You can compare scenarios of the published versions on the <a href=\"./\">projects' Simulation pages</a>.</p>",
-            )
-                .into_response();
-        }
-        return error(
-            StatusCode::FORBIDDEN,
-            "this needs a modeler: people who decide build and compare scenarios of published versions",
-        );
+    if let Err(refusal) = state.lets(&viewer, request.method(), request.uri()) {
+        return refusal;
     }
-    request.extensions_mut().insert(role);
+    request.extensions_mut().insert(viewer);
     next.run(request).await
 }
 
-/// The role of whoever asks, so the pages show only what they may do.
-async fn me(
-    State(state): State<Arc<AppState>>,
-    axum::Extension(role): axum::Extension<Role>,
-    who: Option<axum::Extension<SignedIn>>,
-) -> Response {
-    let login = who.is_some();
-    let roles = login || state.roles.lock().expect("roles lock").is_some();
-    let mut me = json!({ "role": role, "roles": roles, "login": login });
-    if let Some(axum::Extension(who)) = who {
-        me["name"] = json!(who.name);
-    }
-    Json(me).into_response()
+/// Who's asking, for the pages. What they may do in a project comes with it.
+async fn me(axum::Extension(viewer): axum::Extension<Viewer>) -> Response {
+    Json(match viewer {
+        Viewer::Anyone => json!({ "role": "modeler", "login": false }),
+        Viewer::Decider => json!({ "role": "decider", "login": false }),
+        Viewer::Person(p) => {
+            json!({ "role": if p.admin { "admin" } else { "user" }, "login": true, "name": p.name })
+        }
+    })
+    .into_response()
+}
+
+fn no_project(id: &str, pages: &str) -> String {
+    format!("there's no project `{id}`, or you don't have access to {pages}: ask whoever made it")
 }
 
 // --- the documentation, from the folder next to the binary --------------------
@@ -774,6 +761,11 @@ struct StoredRun {
 }
 
 impl Job {
+    /// Whether it ran a published version, not someone's work in progress.
+    fn published(&self) -> bool {
+        self.version != "working"
+    }
+
     fn stored(&self) -> StoredRun {
         StoredRun {
             id: self.id.clone(),
@@ -956,6 +948,75 @@ impl AppState {
     fn with_docs(self: Arc<Self>, docs: Option<PathBuf>) -> Arc<Self> {
         *self.docs.lock().expect("docs lock") = docs;
         self
+    }
+
+    pub fn project_exists(&self, id: &str) -> Result<(), String> {
+        self.projects.dir(id).map(|_| ())
+    }
+
+    /// Whether a request goes through, or the answer that refuses it.
+    fn lets(
+        &self,
+        viewer: &Viewer,
+        method: &axum::http::Method,
+        uri: &axum::http::Uri,
+    ) -> Result<(), Response> {
+        // A run or a comparison one can't see answers as if it weren't there.
+        let gone = |what: &str, id: &str| error(StatusCode::NOT_FOUND, format!("no {what} `{id}`"));
+        match need(method, uri.path(), uri.query()) {
+            Need::Nothing => Ok(()),
+            Need::Unlisted if viewer.may_all() => Ok(()),
+            Need::Unlisted => Err(error(StatusCode::NOT_FOUND, "there's nothing here")),
+            Need::Project(id, door) if viewer.may(id).open(door) => Ok(()),
+            Need::Project(id, door) => {
+                let pages = match door {
+                    Door::Modeling => "its Modeling page",
+                    Door::Simulation => "its Simulation page",
+                    Door::Either => "it",
+                    Door::Manage => "managing it",
+                };
+                let message = no_project(id, pages);
+                if uri.path().starts_with("/api/") {
+                    return Err(error(StatusCode::FORBIDDEN, message));
+                }
+                Err((
+                    StatusCode::FORBIDDEN,
+                    [(header::CONTENT_TYPE, HTML)],
+                    format!(
+                        "<!doctype html><meta charset=utf-8><title>SimuLancer</title>\
+                         <p style=\"font: 16px system-ui; margin: 40px\">{} \
+                         <a href=\"./\">Back to the projects</a></p>",
+                        message.replace('&', "&amp;").replace('<', "&lt;")
+                    ),
+                )
+                    .into_response())
+            }
+            Need::Run(id, remove) => {
+                let jobs = self.jobs.lock().expect("jobs lock");
+                let Some(job) = jobs.iter().find(|j| j.id == id) else {
+                    return Err(gone("run", id));
+                };
+                let may = viewer.may(&job.project);
+                if !may.see(job.published()) {
+                    return Err(gone("run", id));
+                }
+                if remove && !may.modeling {
+                    return Err(error(
+                        StatusCode::FORBIDDEN,
+                        no_project(&job.project, "its Modeling page"),
+                    ));
+                }
+                Ok(())
+            }
+            Need::Comparison(id) => {
+                let comparisons = self.comparisons.lock().expect("comparisons lock");
+                let project = comparisons.iter().find(|c| c.id == id).map(|c| &c.project);
+                match project {
+                    Some(p) if viewer.may(p).simulation => Ok(()),
+                    _ => Err(gone("comparison", id)),
+                }
+            }
+        }
     }
 
     fn role(&self, headers: &axum::http::HeaderMap) -> Role {
@@ -1648,6 +1709,7 @@ struct ListProjectsQuery {
 
 async fn list_projects(
     State(state): State<Arc<AppState>>,
+    axum::Extension(viewer): axum::Extension<Viewer>,
     Query(query): Query<ListProjectsQuery>,
 ) -> Response {
     if query.archived {
@@ -1655,6 +1717,7 @@ async fn list_projects(
             .projects
             .archived_ids()
             .iter()
+            .filter(|id| viewer.may(id).manage)
             .filter_map(|id| {
                 let file = state.projects.archived_project_file(id).ok()?;
                 Some(json!({ "id": id, "name": file.name, "description": file.description }))
@@ -1669,14 +1732,25 @@ async fn list_projects(
         .projects
         .ids()
         .iter()
-        .filter_map(|id| {
+        .map(|id| (id, viewer.may(id)))
+        .filter(|(_, may)| may.open(Door::Either))
+        .filter_map(|(id, may)| {
             let file = state
                 .projects
                 .project_file(id, None)
-                .map_err(|e| unreadable.push(json!({ "id": id, "error": e })))
+                .map_err(|e| {
+                    if may.modeling {
+                        unreadable.push(json!({ "id": id, "error": e }));
+                    }
+                })
                 .ok()?;
             let latest = state.projects.latest_version(id).ok().flatten();
+            // The rest is still the work of who builds the model.
+            if !may.see(latest.is_some()) {
+                return None;
+            }
             Some(json!({
+                "access": may,
                 "id": id,
                 "name": file.name,
                 "description": file.description,
@@ -1766,7 +1840,10 @@ async fn delete_project(
             .scenarios
             .remove_all(&id)
             .and_then(|()| state.forget_project(&id))
-        {
+            .and_then(|()| match state.login() {
+                Some(login) => login.accounts().forget_project(&id).map_err(|r| r.1),
+                None => Ok(()),
+            }) {
             Ok(()) => StatusCode::NO_CONTENT.into_response(),
             Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e),
         },
@@ -1802,8 +1879,17 @@ async fn list_templates() -> Response {
 
 async fn create_project(
     State(state): State<Arc<AppState>>,
+    axum::Extension(viewer): axum::Extension<Viewer>,
     Json(body): Json<CreateProject>,
 ) -> Response {
+    if !viewer.may_create() {
+        return error(StatusCode::FORBIDDEN, "making projects needs a modeler");
+    }
+    if let Some(from) = &body.from
+        && !viewer.may(from).modeling
+    {
+        return error(StatusCode::FORBIDDEN, no_project(from, "its Modeling page"));
+    }
     let _writing = state.projects.writing();
     if let Some(template) = &body.template {
         if body.from.is_some() {
@@ -1821,7 +1907,7 @@ async fn create_project(
             template,
             body.name.as_deref(),
         ) {
-            Ok(()) => created(&state, &body.id),
+            Ok(()) => created(&state, &body.id, &viewer),
             Err(e) if e.contains("already exists") => error(StatusCode::CONFLICT, e),
             Err(e) => error(StatusCode::BAD_REQUEST, e),
         };
@@ -1869,7 +1955,7 @@ async fn create_project(
         }
     }
     match state.projects.create(&body.id, &files, &message) {
-        Ok(()) => created(&state, &body.id),
+        Ok(()) => created(&state, &body.id, &viewer),
         Err(e) if e.contains("already exists") => error(StatusCode::CONFLICT, e),
         Err(e) => error(StatusCode::BAD_REQUEST, e),
     }
@@ -1877,9 +1963,14 @@ async fn create_project(
 
 /// A new project's answer. Results still kept under its id belong to a project
 /// deleted before deleting took them along, so they go.
-fn created(state: &AppState, id: &str) -> Response {
+fn created(state: &AppState, id: &str, viewer: &Viewer) -> Response {
     if let Err(e) = state.forget_project(id) {
         eprintln!("{e}");
+    }
+    if let (Some(login), Some(who)) = (state.login(), viewer.person())
+        && let Err(refused) = login.accounts().own(id, &who.name)
+    {
+        return refused.into_response();
     }
     (StatusCode::CREATED, Json(json!({ "id": id }))).into_response()
 }
@@ -1892,10 +1983,18 @@ struct VersionQuery {
 
 async fn get_project(
     State(state): State<Arc<AppState>>,
+    axum::Extension(viewer): axum::Extension<Viewer>,
     UrlPath(id): UrlPath<String>,
     Query(query): Query<VersionQuery>,
 ) -> Response {
     let version = query.version.as_deref();
+    let may = viewer.may(&id);
+    if !may.see(version.is_some()) {
+        return error(
+            StatusCode::FORBIDDEN,
+            "the working copy is for who builds the model: ask for a published version, like `?version=latest`",
+        );
+    }
     let resolved = match version {
         None => None,
         Some(v) => match state.projects.version_tag(&id, v) {
@@ -1921,6 +2020,7 @@ async fn get_project(
     };
     let mut body = json!({
         "id": id,
+        "access": may,
         "name": current.name,
         "description": current.description,
         "version": resolved.clone().unwrap_or_else(|| "working".into()),
@@ -2686,15 +2786,18 @@ struct RunRequest {
 
 async fn start_run(
     State(state): State<Arc<AppState>>,
-    axum::Extension(role): axum::Extension<Role>,
+    axum::Extension(viewer): axum::Extension<Viewer>,
     Json(request): Json<RunRequest>,
 ) -> Response {
-    if role == Role::Decider
-        && (request.version.is_none() || !request.changes.is_empty() || request.layout.is_some())
-    {
+    let as_published =
+        request.version.is_some() && request.changes.is_empty() && request.layout.is_none();
+    if !viewer.may(&request.project).see(as_published) {
         return error(
             StatusCode::FORBIDDEN,
-            "people who decide can run published versions as they are; running the working copy or changes needs a modeler",
+            no_project(
+                &request.project,
+                "its Modeling page, which running the working copy or changes takes",
+            ),
         );
     }
     if request.replications == Some(0) {
@@ -2813,9 +2916,17 @@ fn same_run(
         .map(|j| j.id.clone())
 }
 
-async fn list_runs(State(state): State<Arc<AppState>>) -> Response {
+async fn list_runs(
+    State(state): State<Arc<AppState>>,
+    axum::Extension(viewer): axum::Extension<Viewer>,
+) -> Response {
     let jobs = state.jobs.lock().expect("jobs lock");
-    let runs: Vec<Value> = jobs.iter().rev().map(Job::to_json).collect();
+    let runs: Vec<Value> = jobs
+        .iter()
+        .rev()
+        .filter(|j| viewer.may(&j.project).see(j.published()))
+        .map(Job::to_json)
+        .collect();
     Json(json!({ "runs": runs })).into_response()
 }
 
@@ -3380,9 +3491,16 @@ const MAX_SCENARIOS: usize = 12;
 
 async fn start_comparison(
     State(state): State<Arc<AppState>>,
+    axum::Extension(viewer): axum::Extension<Viewer>,
     Json(request): Json<CompareRequest>,
 ) -> Response {
     let project = request.project.as_str();
+    if !viewer.may(project).simulation {
+        return error(
+            StatusCode::FORBIDDEN,
+            no_project(project, "its Simulation page"),
+        );
+    }
     if request.scenarios.is_empty() || request.scenarios.len() > MAX_SCENARIOS {
         return error(
             StatusCode::BAD_REQUEST,
@@ -3520,10 +3638,18 @@ async fn start_comparison(
     (StatusCode::ACCEPTED, Json(body)).into_response()
 }
 
-async fn list_comparisons(State(state): State<Arc<AppState>>) -> Response {
+async fn list_comparisons(
+    State(state): State<Arc<AppState>>,
+    axum::Extension(viewer): axum::Extension<Viewer>,
+) -> Response {
     let comparisons = state.comparisons.lock().expect("comparisons lock").clone();
     let jobs = state.jobs.lock().expect("jobs lock");
-    let list: Vec<Value> = comparisons.iter().rev().map(|c| c.to_json(&jobs)).collect();
+    let list: Vec<Value> = comparisons
+        .iter()
+        .rev()
+        .filter(|c| viewer.may(&c.project).simulation)
+        .map(|c| c.to_json(&jobs))
+        .collect();
     Json(json!({ "comparisons": list })).into_response()
 }
 
@@ -3584,6 +3710,7 @@ const SELECT_LIMIT: u32 = 2000;
 /// ordinary comparisons.
 async fn select_step(
     State(state): State<Arc<AppState>>,
+    axum::Extension(viewer): axum::Extension<Viewer>,
     Json(request): Json<SelectRequest>,
 ) -> Response {
     let Some(comparison) = state
@@ -3591,7 +3718,7 @@ async fn select_step(
         .lock()
         .expect("comparisons lock")
         .iter()
-        .find(|c| c.id == request.comparison)
+        .find(|c| c.id == request.comparison && viewer.may(&c.project).simulation)
         .cloned()
     else {
         return error(
@@ -5509,16 +5636,18 @@ mod tests {
         let modeler = as_who("staff, engineering");
 
         let (_, me) = decider("GET", "/api/v1/me".into(), None).await;
-        assert_eq!(
-            me,
-            json!({ "role": "decider", "roles": true, "login": false })
-        );
+        assert_eq!(me, json!({ "role": "decider", "login": false }));
         let (_, me) = modeler("GET", "/api/v1/me".into(), None).await;
         assert_eq!(me["role"], "modeler");
 
         // What a decider may do.
-        let (status, _) = decider("GET", "/api/v1/projects/two-cells".into(), None).await;
+        let published = "/api/v1/projects/two-cells?version=latest";
+        let (status, project) = decider("GET", published.into(), None).await;
         assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            project["access"],
+            json!({ "modeling": false, "simulation": true, "manage": false })
+        );
         let (status, scenario) = decider(
             "POST",
             "/api/v1/projects/two-cells/scenarios".into(),
@@ -5550,7 +5679,8 @@ mod tests {
 
         // What only modelers may do.
         for (method, uri, body) in [
-            ("GET", "/modeling".to_string(), None),
+            ("GET", "/modeling?project=two-cells".to_string(), None),
+            ("GET", "/api/v1/projects/two-cells".to_string(), None),
             (
                 "POST",
                 "/api/v1/projects".to_string(),

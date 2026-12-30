@@ -1,15 +1,18 @@
-//! The server's own accounts: who may sign in, and what each person may do.
+//! The server's own accounts: who may sign in, and who has access to which
+//! project.
 //!
 //! They live in `<data>/accounts.json`, readable only by the server's user:
-//! a name, a role and a password's Argon2id hash each, and the open sessions,
-//! by the hash of their token, so the file signs nobody in. `simulancer
+//! a name, whether it's an administrator's and a password's Argon2id hash
+//! each; the open sessions, by the hash of their token, so the file signs
+//! nobody in; and each project's owner and who else opens its pages.
+//! `simulancer
 //! reset-password` writes the same file while the server runs, so every read
 //! checks whether it changed and every change happens under a lock file.
 //!
 //! The first account is an administrator's, made on the sign-in page with a
 //! code from the server's log, so nobody else on the network makes it first.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::net::IpAddr;
@@ -25,7 +28,7 @@ use blake2::{Blake2s256, Digest};
 use clap::Args;
 use serde::{Deserialize, Serialize};
 
-use crate::roles::Role;
+use crate::access::May;
 
 const FORMAT: &str = "simulancer-accounts/1";
 /// How long a sign-in lasts.
@@ -55,6 +58,24 @@ fn broken(message: impl Into<String>) -> Refused {
     Refused(StatusCode::INTERNAL_SERVER_ERROR, message.into())
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    /// Opens every project, and manages the accounts.
+    Admin,
+    /// Opens the projects they made and those opened to them.
+    User,
+}
+
+/// Who opens a project. One without an owner, made before the accounts or by
+/// an account that's gone, is the administrators' to give.
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Access {
+    owner: Option<String>,
+    modeling: Vec<String>,
+    simulation: Vec<String>,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 struct Account {
     name: String,
@@ -80,6 +101,7 @@ struct Book {
     id: String,
     accounts: Vec<Account>,
     sessions: Vec<Session>,
+    projects: BTreeMap<String, Access>,
 }
 
 impl Book {
@@ -116,12 +138,56 @@ impl Book {
 }
 
 /// Whoever a request comes from, once signed in.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SignedIn {
+#[derive(Clone)]
+pub struct Person {
     pub name: String,
-    pub role: Role,
+    pub admin: bool,
     /// The session's token, hashed.
     session: String,
+    /// The accounts as they were when the request came.
+    book: Arc<Book>,
+}
+
+impl Person {
+    pub fn may(&self, project: &str) -> May {
+        if self.admin {
+            return May::ALL;
+        }
+        let access = self.book.projects.get(project);
+        if access.is_some_and(|a| a.owner.as_ref() == Some(&self.name)) {
+            return May::ALL;
+        }
+        May {
+            modeling: access.is_some_and(|a| a.modeling.contains(&self.name)),
+            simulation: access.is_some_and(|a| a.simulation.contains(&self.name)),
+            manage: false,
+        }
+    }
+}
+
+/// Who opens a project, as its owner sees it and sends it back.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Sharing {
+    pub owner: Option<String>,
+    /// Everyone but the owner and the administrators, who open it anyway.
+    pub people: Vec<Shared>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Shared {
+    pub name: String,
+    #[serde(default)]
+    pub modeling: bool,
+    #[serde(default)]
+    pub simulation: bool,
+}
+
+/// Someone who just signed in, with the token for their browser.
+#[derive(Debug)]
+pub struct Welcome {
+    pub name: String,
+    pub role: Role,
+    pub token: String,
 }
 
 /// An account as the Account page lists it.
@@ -253,6 +319,7 @@ impl Accounts {
                 id: hex(&random::<4>()),
                 accounts: Vec::new(),
                 sessions: Vec::new(),
+                projects: BTreeMap::new(),
             };
             store
                 .write(&book)
@@ -290,7 +357,7 @@ impl Accounts {
         name: &str,
         password: &str,
         from: Option<IpAddr>,
-    ) -> Result<(SignedIn, String), Refused> {
+    ) -> Result<Welcome, Refused> {
         // Names can't be empty, so the code has tries of its own.
         self.try_once("", from)?;
         let right = self
@@ -324,13 +391,13 @@ impl Accounts {
         Ok(signed_in)
     }
 
-    /// Signs someone in: who they are, and the token for their browser.
+    /// Signs someone in.
     pub fn sign_in(
         &self,
         name: &str,
         password: &str,
         from: Option<IpAddr>,
-    ) -> Result<(SignedIn, String), Refused> {
+    ) -> Result<Welcome, Refused> {
         let name = name.trim();
         self.try_once(name, from)?;
         let book = self.store.book().map_err(broken)?;
@@ -353,7 +420,7 @@ impl Accounts {
     }
 
     /// Who a browser's token belongs to, if it's still good.
-    pub fn who(&self, token: &str) -> Result<Option<SignedIn>, Refused> {
+    pub fn who(&self, token: &str) -> Result<Option<Person>, Refused> {
         let book = self.store.book().map_err(broken)?;
         let token = digest(token);
         let session = book
@@ -362,15 +429,16 @@ impl Accounts {
             .find(|s| s.token == token && s.expires > now());
         Ok(session.and_then(|s| {
             let account = book.accounts.iter().find(|a| a.name == s.name)?;
-            Some(SignedIn {
+            Some(Person {
                 name: account.name.clone(),
-                role: account.role,
+                admin: account.role == Role::Admin,
                 session: token,
+                book: Arc::clone(&book),
             })
         }))
     }
 
-    pub fn sign_out(&self, who: &SignedIn) -> Result<(), Refused> {
+    pub fn sign_out(&self, who: &Person) -> Result<(), Refused> {
         self.store.change(|book| {
             book.sessions.retain(|s| s.token != who.session);
             Ok(())
@@ -380,7 +448,7 @@ impl Accounts {
     /// Changes one's own password, and signs out one's other browsers.
     pub fn change_password(
         &self,
-        who: &SignedIn,
+        who: &Person,
         current: &str,
         new: &str,
         from: Option<IpAddr>,
@@ -460,8 +528,14 @@ impl Accounts {
     pub fn remove(&self, name: &str) -> Result<(), Refused> {
         self.store.change(|book| {
             let i = book.known(name)?;
-            let gone = book.accounts.remove(i);
-            book.sign_out(&gone.name);
+            let gone = book.accounts.remove(i).name;
+            book.sign_out(&gone);
+            // Or a later account by that name would open their projects.
+            for access in book.projects.values_mut() {
+                access.owner.take_if(|o| *o == gone);
+                access.modeling.retain(|n| *n != gone);
+                access.simulation.retain(|n| *n != gone);
+            }
             book.keep_an_admin()
         })
     }
@@ -477,6 +551,81 @@ impl Accounts {
         }
         let mut memory = self.memory.lock().expect("memory lock");
         check(password, hash, &mut memory).unwrap_or(false)
+    }
+
+    // --- who opens which project ----------------------------------------------
+
+    /// Gives a new project to who made it, and to nobody else yet.
+    pub fn own(&self, project: &str, name: &str) -> Result<(), Refused> {
+        self.store.change(|book| {
+            let access = Access {
+                owner: Some(name.into()),
+                ..Access::default()
+            };
+            book.projects.insert(project.into(), access);
+            Ok(())
+        })
+    }
+
+    pub fn forget_project(&self, project: &str) -> Result<(), Refused> {
+        self.store.change(|book| {
+            book.projects.remove(project);
+            Ok(())
+        })
+    }
+
+    pub fn sharing(&self, project: &str) -> Result<Sharing, Refused> {
+        let book = self.store.book().map_err(broken)?;
+        let access = book.projects.get(project).cloned().unwrap_or_default();
+        let mut people: Vec<Shared> = book
+            .accounts
+            .iter()
+            .filter(|a| a.role == Role::User && access.owner.as_ref() != Some(&a.name))
+            .map(|a| Shared {
+                name: a.name.clone(),
+                modeling: access.modeling.contains(&a.name),
+                simulation: access.simulation.contains(&a.name),
+            })
+            .collect();
+        people.sort_by_key(|p| p.name.to_lowercase());
+        Ok(Sharing {
+            owner: access.owner,
+            people,
+        })
+    }
+
+    /// Opens a project's pages to the people given, and closes them to
+    /// everyone else. Only an administrator gives it another owner.
+    pub fn share(&self, project: &str, by: &Person, new: &Sharing) -> Result<(), Refused> {
+        self.store.change(|book| {
+            let known = |name: &str| book.known(name).map(|i| book.accounts[i].name.clone());
+            let owner = new.owner.as_deref().map(known).transpose()?;
+            let before = book.projects.get(project).and_then(|a| a.owner.clone());
+            if owner != before && !by.admin {
+                return refused(
+                    StatusCode::FORBIDDEN,
+                    "only an administrator gives a project another owner",
+                );
+            }
+            let mut access = Access {
+                owner,
+                ..Access::default()
+            };
+            for person in &new.people {
+                let name = known(&person.name)?;
+                if access.owner.as_ref() == Some(&name) {
+                    continue;
+                }
+                if person.modeling && !access.modeling.contains(&name) {
+                    access.modeling.push(name.clone());
+                }
+                if person.simulation && !access.simulation.contains(&name) {
+                    access.simulation.push(name);
+                }
+            }
+            book.projects.insert(project.into(), access);
+            Ok(())
+        })
     }
 
     // --- guessing -------------------------------------------------------------
@@ -537,7 +686,7 @@ fn reset(store: &Store, name: &str) -> Result<String, Refused> {
     })
 }
 
-fn open_session(book: &mut Book, account: usize) -> (SignedIn, String) {
+fn open_session(book: &mut Book, account: usize) -> Welcome {
     let token = hex(&random::<32>());
     let Account { name, role, .. } = book.accounts[account].clone();
     let now = now();
@@ -553,15 +702,7 @@ fn open_session(book: &mut Book, account: usize) -> (SignedIn, String) {
         extra -= usize::from(drop);
         !drop
     });
-    let session = digest(&token);
-    (
-        SignedIn {
-            name,
-            role,
-            session,
-        },
-        token,
-    )
+    Welcome { name, role, token }
 }
 
 fn check_name(name: &str) -> Result<&str, Refused> {

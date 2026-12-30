@@ -1,13 +1,13 @@
 "use strict";
 // The Account page (/account): changing one's own password and, for
-// administrators, everyone's accounts: adding and removing them, what each
-// may do, and new passwords. Shared code: common.js.
+// administrators, everyone's accounts: adding and removing them, who else is
+// an administrator, and new passwords. Who opens which project is on the
+// projects' page. Shared code: common.js.
 
 const enc = encodeURIComponent;
 const ROLES = {
-  decider: ["Decider", "compares scenarios of published models"],
-  modeler: ["Modeler", "builds and publishes models"],
-  admin: ["Administrator", "does everything, and manages the accounts"],
+  user: ["User", "makes projects, and opens the ones others give access to"],
+  admin: ["Administrator", "opens every project, and manages the accounts"],
 };
 const state = {
   me: null,
@@ -95,7 +95,7 @@ function everyone() {
     el("div", { class: "people" }, ...state.accounts.map(person)),
     el("form", { class: "add-person", onsubmit: add },
       el("div", { class: "field" }, el("label", { for: "new-name" }, "New account's name"), el("input", { id: "new-name", required: true, autocomplete: "off", autocapitalize: "off", spellcheck: "false" })),
-      el("div", { class: "field" }, el("label", { for: "new-role" }, "Role"), roleSelect({ id: "new-role" }, "modeler")),
+      el("div", { class: "field" }, el("label", { for: "new-role" }, "Type"), roleSelect({ id: "new-role" }, "user")),
       el("button", { class: "primary", type: "submit", id: "add-account" }, "Add account")));
 }
 
@@ -115,7 +115,7 @@ function person(a) {
       el("button", { class: "danger", onclick: () => change("DELETE", path, null, a.name) }, "Remove"),
       el("button", { onclick: () => { state.removing = null; render(); } }, "Keep"),
     ] : [
-      roleSelect({ "aria-label": `Role of ${a.name}`, onchange: e => change("PATCH", path, { role: e.target.value }, a.name) }, a.role),
+      roleSelect({ "aria-label": `Type of ${a.name}'s account`, onchange: e => change("PATCH", path, { role: e.target.value }, a.name) }, a.role),
       you ? null : el("button", { onclick: () => change("POST", `${path}/password`, null, a.name) }, "New password"),
       el("button", { onclick: () => { state.removing = a.name; render(); } }, "Remove…"),
     ]));

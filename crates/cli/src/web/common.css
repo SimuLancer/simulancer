@@ -653,6 +653,16 @@
   .account-pop .who .hint { margin: 0; }
   .account-pop a, .account-pop button { display: block; width: 100%; padding: 7px 8px; border-radius: 6px; background: none; box-shadow: none; color: inherit; text-align: left; text-decoration: none; font: inherit; }
   .account-pop a:hover, .account-pop button:hover { background: var(--accent-wash); }
+  /* Who opens a project's pages: a row for each person, a box for each page. */
+  .door.sharing { box-shadow: 0 0 0 2px var(--accent); overflow-wrap: anywhere; }
+  .sharing table { width: 100%; margin: 8px 0 12px; border-collapse: collapse; font-size: 13px; }
+  .sharing th { padding: 6px 4px; font-weight: 600; text-align: center; color: var(--ink-2); }
+  .sharing th:first-child { text-align: left; }
+  .sharing tbody th { font-weight: 400; color: var(--ink); }
+  .sharing td { text-align: center; }
+  .sharing tr { box-shadow: 0 1px 0 var(--ring); }
+  .sharing input[type=checkbox] { width: 16px; height: 16px; margin: 0; box-shadow: none; }
+  .sharing .hint { margin: 0 0 12px; }
   /* /login and /account. */
   .doors.signing { max-width: 400px; margin-top: 14vh; }
   .doors.account { max-width: 640px; }
