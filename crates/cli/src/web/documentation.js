@@ -2,7 +2,7 @@
 // The Documentation page (/documentation): the project's pages, for everyone who uses the model.
 // The home page is README.md and the others are docs/<page>.md; they link to each other with
 // plain relative links, as on GitHub (issue #177). It opens on the published version, the one the
-// Simulation page runs, so the people who decide read the assumptions behind the numbers.
+// Simulation page runs, so whoever compares scenarios reads the assumptions behind the numbers.
 // Engineers edit the working copy: saving makes a version with only the documentation changed,
 // however many pages were edited.
 
@@ -45,16 +45,14 @@ const state = {
 const enc = encodeURIComponent;
 
 async function openProject(id, version = null) {
-  const me = await ME;
-  state.modeler = me.role !== "decider";
-  const { ok, data: working } = await api("GET", `projects/${enc(id)}`);
+  // The working copy is for who builds the model; the others start from what's published.
+  let { ok, status, data: working } = await api("GET", `projects/${enc(id)}`);
+  if (status === 403) ({ ok, data: working } = await api("GET", `projects/${enc(id)}?version=latest`));
   if (!ok) return projectMissing(document.getElementById("main"), working.error || `The project ${id} can't be opened.`);
+  state.modeler = working.access.modeling;
   state.versions = [...(working.versions || [])].sort((a, b) => b.number - a.number);
   // The published version by default; the working copy before anything is published.
   state.version = version || (state.versions.length ? state.versions[0].name : WORKING);
-  if (!state.modeler && state.version === WORKING) {
-    return projectMissing(document.getElementById("main"), `${working.name} isn't published yet.`);
-  }
   if (state.version === WORKING) state.detail = working;
   else {
     const { ok: found, data } = await api("GET", `projects/${enc(id)}?version=${enc(state.version)}`);
@@ -63,7 +61,7 @@ async function openProject(id, version = null) {
   }
   state.project = id;
   if (state.modeler && state.version === WORKING) await loadImages();
-  showProjectName(working.name || id, PAGES.documentation);
+  showProjectName(working, PAGES.documentation);
   render();
 }
 
@@ -545,7 +543,7 @@ function fillMarkdown(node, html) {
 }
 
 /** A link to something in the model (#178): to the Modeling page with it selected, for engineers;
- *  its name alone for the people who decide, who have no Modeling page. A link to what this
+ *  its name alone for people without access to the Modeling page. A link to what this
  *  version's model doesn't have shows as broken. */
 function modelLink(a, target) {
   const at = target.indexOf(".");

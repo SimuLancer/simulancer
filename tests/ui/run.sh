@@ -2,7 +2,8 @@
 # Browser test of the web pages: starts `simulancer serve` on a fresh data
 # folder (which starts with no projects) and a headless Firefox, then drives
 # an engineer's and a manager's session
-# (tests/ui/test_ui.py), and checks contrast in every theme (test_contrast.py),
+# (tests/ui/test_ui.py), signs in and out (test_login.py), and checks
+# contrast in every theme (test_contrast.py),
 # after checking the animation's replay against the
 # engine (tests/replay/test_replay.py). Screenshots go to $SHOTS (default: a temp folder).
 #
@@ -20,8 +21,9 @@ PORT="${PORT:-18190}"
 MARIONETTE="${MARIONETTE:-2830}"
 cleanup() {
   [ -n "${SERVER:-}" ] && kill "$SERVER" 2>/dev/null || true
+  [ -n "${LOGIN_SERVER:-}" ] && kill "$LOGIN_SERVER" 2>/dev/null || true
   [ -n "${BROWSER:-}" ] && kill "$BROWSER" 2>/dev/null || true
-  rm -rf "$WORK/data" "$WORK/profile"
+  rm -rf "$WORK/data" "$WORK/login-data" "$WORK/profile"
 }
 trap cleanup EXIT
 
@@ -29,6 +31,9 @@ cargo build -q --release --manifest-path "$ROOT/Cargo.toml"
 mkdir -p "$WORK/profile"
 "$ROOT/target/release/simulancer" serve --data "$WORK/data" --port "$PORT" >"$WORK/server.log" 2>&1 &
 SERVER=$!
+# Another, where people sign in (test_login.py).
+"$ROOT/target/release/simulancer" serve --data "$WORK/login-data" --port "$((PORT + 1))" --login always >"$WORK/login-server.log" 2>&1 &
+LOGIN_SERVER=$!
 echo "user_pref(\"marionette.port\", $MARIONETTE);" >"$WORK/profile/user.js"
 firefox --headless --marionette --no-remote --profile "$WORK/profile" >"$WORK/firefox.log" 2>&1 &
 BROWSER=$!
@@ -47,6 +52,7 @@ for model in deterministic connections two-servers routing kits non-accumulating
   "$ROOT/target/release/simulancer" run "$ROOT/tests/replay/fixtures/$model.yaml" --output-dir "$WORK/replay/$model" >/dev/null
 done
 python3 "$ROOT/tests/replay/test_replay.py" "http://127.0.0.1:$PORT/" "$MARIONETTE" "$WORK/replay"
+python3 "$ROOT/tests/ui/test_login.py" "http://127.0.0.1:$((PORT + 1))/" "$MARIONETTE" "$SHOTS" "$WORK/login-server.log"
 DATA="$WORK/data" python3 "$ROOT/tests/ui/test_ui.py" "http://127.0.0.1:$PORT/" "$MARIONETTE" "$SHOTS"
 python3 "$ROOT/tests/ui/test_contrast.py" "http://127.0.0.1:$PORT/" "$MARIONETTE"
 echo "screenshots: $SHOTS"

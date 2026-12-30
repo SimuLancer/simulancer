@@ -1,6 +1,6 @@
 # Command line
 
-`simulancer` has seven commands. Each takes `--help`. Models and [scenario files](scenarios.md) work anywhere a model is expected.
+`simulancer` has eight commands. Each takes `--help`. Models and [scenario files](scenarios.md) work anywhere a model is expected.
 
 A model reads its data files (`file:`) relative to its own folder, and a scenario relative to its base's. `--data-dir` reads them from another folder, for a model written somewhere else, such as one a program generates in a temporary folder.
 
@@ -126,17 +126,35 @@ Usage: simulancer serve [OPTIONS]
 
 Options:
       --data <DATA>                Data folder: `projects/` (one git repository per project), `scenarios/` (managers' scenarios) and `runs/`. Created if missing. A new one starts with no projects [default: data]
-      --host <HOST>                Address to listen on. The default only accepts connections from this machine; use 0.0.0.0 to serve other machines (behind IT's proxy) [default: 127.0.0.1]
+      --host <HOST>                Address to listen on. The default only accepts connections from this machine; use 0.0.0.0 to serve other machines, which then have to sign in (see `--login`) [default: 127.0.0.1]
+      --login <WHEN>               Whether people sign in with an account of this server. `auto`: when it listens to other machines and `--role-header` doesn't say who's who. `always`: also on this machine only, for a proxy that adds HTTPS and no logins. `never`: whoever reaches the server can do everything [default: auto] [possible values: auto, always, never]
       --allowed-host <NAME>        A name people reach the server by, such as the proxy's public name (repeat it, or separate names with commas). The server answers only requests for its IP address, `localhost` and these names, so a page on another site can't reach it by pointing a name of its own at it
       --port <PORT>                [default: 8080]
   -t, --threads <THREADS>          Threads per run [default: all CPU cores]
-      --role-header <ROLE_HEADER>  Turns roles on: the header the reverse proxy sets with the user's groups (e.g. `X-Forwarded-Groups`). Users in a modeler group can build and publish models; everyone else only builds and compares scenarios. Without it, everyone can do everything
+      --role-header <ROLE_HEADER>  Turns roles on: the header the reverse proxy sets with the user's groups (e.g. `X-Forwarded-Groups`). Users in a modeler group can build and publish models; everyone else only builds and compares scenarios. The proxy signs people in then, not this server
       --modelers <MODELERS>        The groups, in the role header, of people who build models (comma-separated) [default: modeler]
       --max-replications <N>       The most replications a run may ask for, resampling included; a bigger one is refused, so a typo can't hold the server for days [default: 10000]
       --max-simulated-days <DAYS>  The longest a replication may simulate, warm-up included, in days [default: 3650]
       --max-parts <N>              The most parts in a model at once: a run that passes it stops with an error, before parts piling up without end take all the memory [default: 1000000]
   -h, --help                       Print help
 ```
+
+## `reset-password`
+
+```text
+Give an account of the server a new password, printed once: for an administrator who lost theirs. Works while the server runs
+
+Usage: simulancer reset-password [OPTIONS] <NAME>
+
+Arguments:
+  <NAME>  The account's name
+
+Options:
+      --data <DATA>  The server's data folder [default: data]
+  -h, --help         Print help
+```
+
+Run it on the server, as the user it runs as or as root; the account is signed out everywhere. See [Accounts](deploy.md#accounts-and-signing-in).
 
 ## `fit`
 

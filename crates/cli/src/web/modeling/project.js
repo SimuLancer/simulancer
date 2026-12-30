@@ -7,7 +7,7 @@ async function openProject(id, keepMessage = false) {
     api("GET", `projects/${encodeURIComponent(id)}/data`),
   ]);
   if (!ok) return projectMissing(document.getElementById("main"), data.error || `The project ${id} can't be opened.`);
-  showProjectName(data.name || id, PAGES.modeling);
+  showProjectName(data, PAGES.modeling);
   Object.assign(state, {
     project: id,
     detail: data,

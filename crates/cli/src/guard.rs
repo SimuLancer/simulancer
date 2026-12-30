@@ -1,8 +1,8 @@
 //! Keeps other websites out of the server (issue #265).
 //!
-//! The server has no logins of its own, so a browser that can reach it can
-//! do anything. Three ways a page on another site could use the browser of
-//! someone who has the server open are closed here:
+//! A browser that can reach the server, and is signed in if it asks for that,
+//! can do what its person can. Three ways a page on another site could use
+//! the browser of someone who has the server open are closed here:
 //!
 //! - **DNS rebinding:** a page on `evil.example` makes its own name resolve to
 //!   127.0.0.1, and from then on the browser treats the server as part of

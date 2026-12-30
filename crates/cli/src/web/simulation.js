@@ -22,12 +22,13 @@ const enc = encodeURIComponent;
 async function openProject(id, version = "latest") {
   const { ok, data } = await api("GET", `projects/${enc(id)}?version=${enc(version)}`);
   if (!ok) {
+    // Only who builds the model sees that there's one, not published yet.
     const { ok: exists, data: working } = await api("GET", `projects/${enc(id)}`);
     return projectMissing(document.getElementById("main"), exists
       ? `${working.name} isn't published yet. Publish a version from its Modeling page to simulate scenarios here.`
       : data.error || `The project ${id} can't be opened.`);
   }
-  showProjectName(data.name || id, PAGES.simulation);
+  showProjectName(data, PAGES.simulation);
   stopAnimation();
   Object.assign(state, { project: id, detail: data, editing: null, details: null, message: null, comparison: null, finding: null, selection: null });
   state.selected = new Set();

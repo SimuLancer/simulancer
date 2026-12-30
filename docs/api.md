@@ -4,12 +4,47 @@
 
 ```sh
 simulancer serve --data ./data --port 8080          # this machine only
-simulancer serve --data ./data --host 0.0.0.0       # other machines (put it behind your proxy)
+simulancer serve --data ./data --host 0.0.0.0       # other machines, which have to sign in
 ```
 
 - All bodies are JSON. Responses are gzip-compressed when the client accepts it.
-- There's no built-in authentication. Put the server behind your reverse proxy (HTTPS, SSO) for anything beyond localhost.
+- A server that other machines can reach takes requests only from who's [signed in](#signing-in), and answers `401` to the rest.
 - Errors are `{"error": "..."}` with a 4xx/5xx status. Model problems also carry an `errors` list (see below).
+
+## Signing in
+
+Where people sign in ([Deploying](deploy.md#accounts-and-signing-in) says when), a script does too, with an account made for it, and sends the cookie it gets with each request:
+
+```sh
+curl -c cookies.txt https://simulator.example.com/api/v1/login \
+  -H 'content-type: application/json' -d '{"name": "nightly", "password": "..."}'
+curl -b cookies.txt https://simulator.example.com/api/v1/projects
+```
+
+| Request | What it does |
+|---|---|
+| `GET /login` | `{"login", "setup", "signed_in"}`: whether people sign in here, whether the first account is still to be made, and whether this request is signed in |
+| `POST /login` | `{"name", "password"}`: signs in, with a cookie that lasts 30 days. `401` when they're wrong, `429` after five wrong tries |
+| `POST /setup` | `{"code", "name", "password"}`: makes the first account, an administrator's, and signs it in |
+| `POST /logout` | Signs out |
+| `PUT /password` | `{"current", "new"}`: changes one's own password |
+| `GET /accounts` | Administrators only, like the rest below: `{"accounts": [{"name", "role"}]}` |
+| `POST /accounts` | `{"name", "role"}`, a role being `user` or `admin`: adds an account, and answers with its `password` |
+| `PATCH /accounts/{name}` | `{"role"}`: makes a user an administrator, or the other way around. The last administrator stays one (`409`) |
+| `POST /accounts/{name}/password` | Gives a new `password`, and signs the account out everywhere |
+| `DELETE /accounts/{name}` | Removes an account |
+
+All of them are under `/api/v1`. Without signing in, only `/health`, `/login` and `/setup` answer.
+
+Once signed in, a request about a project takes [access](deploy.md#who-opens-a-project) to its Modeling or its Simulation page, whichever it's for, and answers `403` without it. Lists leave out what one has no access to. A project's `access`, in `GET /projects` and `GET /projects/{id}`, says what whoever asks may do: `{"modeling", "simulation", "manage"}`.
+
+### `GET /api/v1/projects/{id}/access`
+
+Who has access, for the project's owner and administrators. `PUT` takes the same, and closes the project to whoever isn't in it. Only an administrator changes `owner`.
+
+```json
+{ "owner": "ana", "people": [{ "name": "bob", "modeling": false, "simulation": true }] }
+```
 
 ## Concepts
 
@@ -93,10 +128,10 @@ For load balancers and monitoring.
 ### `GET /api/v1/me`
 
 ```json
-{ "role": "decider", "roles": true }
+{ "role": "user", "login": true, "name": "bob" }
 ```
 
-The role of whoever asks: `modeler` or `decider`. `roles` is false when the server runs without `--role-header`, and then everyone is a modeler. With roles on, a decider gets `403` on every request that changes a model or a project; see [Deploying](deploy.md#roles-modelers-and-deciders).
+Whoever asks. With `login`, they signed in with the account `name`, an `admin`'s or a `user`'s. Without, the role is `modeler`, who can do everything, or `decider`, when [the proxy](deploy.md#logins-in-the-proxy-instead) says so.
 
 ### `GET /api/v1/projects`
 

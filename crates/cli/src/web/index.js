@@ -13,6 +13,7 @@ const state = {
   creating: null,     // the new-project form: { name, from, query, tags, error }; from is "", "template:<id>" or a project id
   menu: null,         // id of the project whose ⋯ menu is open
   editing: null,      // { id, name, description, error }: renaming a project
+  sharing: null,      // { id, name, owner, before, people, error }: who has access to a project
   notice: null,       // { text, undo? }: what just happened
   showArchived: false,
   deleting: null,     // id of the archived project asking "delete for good?"
@@ -27,10 +28,11 @@ async function loadProjects() {
   state.unreadable = data.unreadable || [];
   state.archived = archived.projects || [];
   state.templates = templates.templates || [];
-  state.decider = (await ME).role === "decider";
+  state.me = await ME;
+  state.creates = state.me.role !== "decider";
   if (!state.archived.length) state.showArchived = false;
   // Nothing yet: the first thing to do is start a project.
-  if (!state.decider && !state.projects.length && !state.unreadable.length && !state.archived.length && !state.creating) startCreating();
+  if (state.creates && !state.projects.length && !state.unreadable.length && !state.archived.length && !state.creating) startCreating();
   render();
 }
 
@@ -43,10 +45,9 @@ function render() {
   document.getElementById("lead").hidden = creating;
   document.getElementById("create").replaceChildren(...(creating ? [newProjectView()] : []));
   document.getElementById("projects").replaceChildren(...(creating ? [] : [
-    // Deciders only see what's published: the rest is a modeler's work in progress.
-    ...state.projects.filter(p => !state.decider || p.published).map(p => state.editing?.id === p.id ? editForm(p) : projectCard(p)),
-    ...(state.decider ? [] : [...state.unreadable.map(unreadableCard), newProjectCard()])]));
-  document.getElementById("archived").replaceChildren(...(creating || state.decider ? [] : archivedSection()));
+    ...state.projects.map(p => state.editing?.id === p.id ? editForm(p) : state.sharing?.id === p.id ? sharingForm() : projectCard(p)),
+    ...state.unreadable.map(unreadableCard), ...(state.creates ? [newProjectCard()] : [])]));
+  document.getElementById("archived").replaceChildren(...(creating ? [] : archivedSection()));
   const again = focused && document.getElementById(focused);
   if (again && again !== document.activeElement) {
     again.focus();
@@ -67,15 +68,16 @@ function noticeBar() {
 function projectCard(p) {
   return el("div", { class: "door project", "data-project": p.id },
     el("span", { class: "who" }, p.published ? `Published ${p.published.name} · ${new Date(p.published.date).toLocaleDateString()}` : "Not published yet"),
-    state.decider ? null : el("button", { class: "more", title: "More", "aria-label": `More for ${p.name}`, onclick: e => { e.stopPropagation(); state.menu = state.menu === p.id ? null : p.id; render(); } }, "⋯"),
+    p.access.modeling || p.access.manage ? el("button", { class: "more", title: "More", "aria-label": `More for ${p.name}`, onclick: e => { e.stopPropagation(); state.menu = state.menu === p.id ? null : p.id; render(); } }, "⋯") : null,
     state.menu === p.id ? el("div", { class: "menu" },
-      el("button", { "data-action": "rename", onclick: () => startEditing(p) }, "Rename and describe…"),
-      el("button", { "data-action": "archive", onclick: () => archive(p) }, "Archive")) : null,
+      p.access.modeling ? el("button", { "data-action": "rename", onclick: () => startEditing(p) }, "Rename and describe…") : null,
+      p.access.manage && state.me.login ? el("button", { "data-action": "share", onclick: () => startSharing(p) }, "Who has access…") : null,
+      p.access.manage ? el("button", { "data-action": "archive", onclick: () => archive(p) }, "Archive") : null) : null,
     el("h2", {}, p.name),
     el("p", {}, p.description || ""),
     el("div", { class: "actions" },
-      state.decider ? null : el("a", { class: "button", href: `modeling?project=${enc(p.id)}` }, icon("modeling"), PAGES.modeling),
-      p.published
+      p.access.modeling ? el("a", { class: "button", href: `modeling?project=${enc(p.id)}` }, icon("modeling"), PAGES.modeling) : null,
+      !p.access.simulation ? null : p.published
         ? el("a", { class: "button primary", href: `simulation?project=${enc(p.id)}` }, icon("simulation"), PAGES.simulation)
         : el("span", { class: "hint", style: "margin: 0" }, "Publish a version to simulate scenarios.")),
     // The model's assumptions, for whoever builds it and whoever decides with it (#169).
@@ -97,7 +99,7 @@ document.addEventListener("click", e => {
 });
 
 function startEditing(p) {
-  Object.assign(state, { menu: null, creating: null, editing: { id: p.id, name: p.name, description: p.description || "", error: null } });
+  Object.assign(state, { menu: null, creating: null, sharing: null, editing: { id: p.id, name: p.name, description: p.description || "", error: null } });
   render();
 }
 
@@ -125,6 +127,52 @@ async function saveDetails() {
   if (!ok) { e.error = data.error || "The changes couldn't be saved."; return render(); }
   state.editing = null;
   state.notice = data.saved ? { text: `Saved ${data.name}.` } : null;
+  loadProjects();
+}
+
+// --- who has access (with accounts on) ---------------------------------------------------
+
+async function startSharing(p) {
+  const { ok, data } = await api("GET", `projects/${enc(p.id)}/access`);
+  Object.assign(state, { menu: null, creating: null, editing: null });
+  if (ok) state.sharing = { id: p.id, name: p.name, before: data.owner, ...data, error: null };
+  else state.notice = { text: data.error };
+  render();
+  document.querySelector(".sharing input, .sharing select, .sharing button")?.focus();
+}
+
+/** Who opens each page: a row for each person, a box for each page. */
+function sharingForm() {
+  const s = state.sharing;
+  const cancel = () => { state.sharing = null; render(); };
+  const people = s.people.filter(p => p.name !== s.owner);
+  const box = (p, page) => el("td", {}, el("input", { type: "checkbox", id: `share-${page}-${p.name}`, checked: p[page], "aria-label": `${PAGES[page]} for ${p.name}`,
+    onchange: e => { p[page] = e.target.checked; } }));
+  return el("div", { class: "door sharing", "data-project": s.id, onkeydown: e => { if (e.key === "Escape") cancel(); } },
+    el("h2", {}, `Who has access to ${s.name}`),
+    state.me.role === "admin"
+      ? el("div", { class: "field" }, el("label", { for: "share-owner" }, "Owner"),
+          el("select", { id: "share-owner", onchange: e => { s.owner = e.target.value || null; render(); } },
+            el("option", { value: "", selected: !s.owner }, "Nobody"),
+            ...[...new Set([s.before, ...s.people.map(p => p.name)])].filter(Boolean).map(name => el("option", { value: name, selected: name === s.owner }, name))))
+      : null,
+    people.length
+      ? el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Account"), el("th", {}, PAGES.modeling), el("th", {}, PAGES.simulation))),
+          el("tbody", {}, ...people.map(p => el("tr", { "data-person": p.name }, el("th", { scope: "row" }, p.name), box(p, "modeling"), box(p, "simulation")))))
+      : el("p", {}, "There's nobody else to give access to yet: administrators add accounts."),
+    el("p", { class: "hint" }, "Modeling is for building and publishing the model, Simulation for comparing scenarios of what's published. Either opens the documentation. The owner and administrators open everything."),
+    s.error ? el("div", { class: "status", role: "alert" }, s.error) : null,
+    el("div", { class: "actions" },
+      el("button", { class: "primary", id: "save-sharing", onclick: saveSharing }, "Save"),
+      el("button", { onclick: cancel }, "Cancel")));
+}
+
+async function saveSharing() {
+  const s = state.sharing;
+  const { ok, data } = await api("PUT", `projects/${enc(s.id)}/access`, { owner: s.owner, people: s.people.filter(p => p.name !== s.owner) });
+  if (!ok) { s.error = data.error || "The access couldn't be saved."; return render(); }
+  state.sharing = null;
+  state.notice = { text: `Saved who has access to ${s.name}.` };
   loadProjects();
 }
 
@@ -302,7 +350,12 @@ async function createProject() {
   const body = { id, name };
   if (template) body.template = template.id;
   else if (c.from) body.from = c.from;
-  const { ok, data } = await api("POST", "projects", body);
+  let { ok, status, data } = await api("POST", "projects", body);
+  // Taken by a project they have no access to, so it isn't in the list.
+  for (let n = 2; status === 409 && n < 50; n++) {
+    id = body.id = `${base.slice(0, 60)}-${n}`;
+    if (!taken.has(id)) ({ ok, status, data } = await api("POST", "projects", body));
+  }
   if (!ok) { c.error = data.error || "The project couldn't be created."; return render(); }
   location.href = `modeling?project=${enc(id)}`;
 }

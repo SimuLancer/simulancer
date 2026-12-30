@@ -6,7 +6,8 @@
 #   docker run -d -p 8080:8080 -v simulancer-data:/data simulancer
 #
 # /data/projects holds the projects (none in an empty volume: they start
-# from templates); /data/runs holds results. See docs/deploy.md.
+# from templates); /data/runs holds results. People sign in: the first
+# account takes the code in `docker logs`. See docs/deploy.md.
 
 FROM rust:1-alpine AS build
 RUN apk add --no-cache musl-dev python3
