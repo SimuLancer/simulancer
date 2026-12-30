@@ -35,6 +35,10 @@ jobs:
             models+=("$model")
           done
           cargo run -q --release -- test "${models[@]}" --output-dir "$RUNNER_TEMP/test-results"
+      # Not for the times, which a shared runner can't tell: so the script behind
+      # docs/performance.md keeps working as the format changes.
+      - name: The benchmark still runs (its two smallest cases)
+        run: python3 bench/bench.py --quick
 
   web-ui:
     # Checks the animation's replay against the engine, then drives the web

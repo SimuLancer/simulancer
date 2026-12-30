@@ -64,7 +64,6 @@ def model(name, lines, stations, run_length="7 d", queue_capacity=10, load=0.85,
         "  seed: 1",
         "outputs:",
         f"  event_log: {'jsonl' if event_log else 'none'}",
-        "  summary: [throughput, time_in_system, server_states]",
     ]
     return "\n".join(out) + "\n"
 
