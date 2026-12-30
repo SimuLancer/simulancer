@@ -73,10 +73,11 @@ pub fn fit_every(values: &[f64], unit: &str) -> Vec<Candidate> {
     let n = data.len() as f64;
     let mean = data.iter().sum::<f64>() / n;
     let (min, max) = (data[0], data[data.len() - 1]);
-    let t = |v: f64| format!("{} {unit}", short(v));
     let mut out: Vec<Fitted> = from_zero(&data, unit);
-    if max > min {
+    let apart = apart(min, max);
+    if apart {
         let (a, b) = (min, max);
+        let t = |v: f64| format!("{} {unit}", within(v, b - a));
         out.push((
             format!("uniform({}, {})", t(a), t(b)),
             Box::new(move |x| ((x - a) / (b - a)).clamp(0.0, 1.0)),
@@ -95,7 +96,7 @@ pub fn fit_every(values: &[f64], unit: &str) -> Vec<Candidate> {
         ));
     }
     let sd = (data.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / n).sqrt();
-    if max > min {
+    if apart {
         // A PERT rarely gets near its ends, so its range is the data's made
         // wider on both sides until its sd, √((mean − a)(b − mean) / 7), is
         // the data's. Its mean is (a + 4c + b) / 6.
@@ -106,6 +107,7 @@ pub fn fit_every(values: &[f64], unit: &str) -> Vec<Candidate> {
         let c = ((6.0 * mean - a - b) / 4.0).clamp(a, b);
         let (alpha, beta) = pert_shapes(a, c, b);
         let pert_mean = (a + 4.0 * c + b) / 6.0;
+        let t = |v: f64| format!("{} {unit}", within(v, b - a));
         out.push((
             format!("pert({}, {}, {})", t(a), t(c), t(b)),
             Box::new(move |x| incomplete_beta(alpha, beta, (x - a) / (b - a))),
@@ -115,12 +117,13 @@ pub fn fit_every(values: &[f64], unit: &str) -> Vec<Candidate> {
     }
     // The range a little wider than the data's, since the ends of what's
     // possible are rarely seen; then the shapes that match the mean and sd.
-    if max > min {
+    if apart {
         let wider = (max - min) / n;
         let (a, b) = ((min - wider).max(0.0), max + wider);
         let m = (mean - a) / (b - a);
         let spread = m * (1.0 - m) / (sd / (b - a)).powi(2) - 1.0;
         let (alpha, beta) = (m * spread, (1.0 - m) * spread);
+        let t = |v: f64| format!("{} {unit}", within(v, b - a));
         if alpha > 0.0 && beta > 0.0 {
             out.push((
                 format!(
@@ -138,12 +141,16 @@ pub fn fit_every(values: &[f64], unit: &str) -> Vec<Candidate> {
     }
     // A normal only where the cut at zero barely touches it: closer to zero,
     // the data are skewed, and the cut would move the mean away from the data's.
-    if sd > 0.0 && mean >= 3.0 * sd {
+    if apart && mean >= 3.0 * sd {
         // Cut at zero, as the model draws it.
         let (mu, sigma) = (mean, sd);
         let below = normal_cdf(-mu / sigma);
         out.push((
-            format!("normal(mean: {}, sd: {})", t(mu), t(sigma)),
+            format!(
+                "normal(mean: {} {unit}, sd: {} {unit})",
+                within(mu, sigma),
+                short(sigma)
+            ),
             Box::new(move |x| ((normal_cdf((x - mu) / sigma) - below) / (1.0 - below)).max(0.0)),
             simulancer_engine::spec::Distribution::Normal {
                 mean: mu,
@@ -192,7 +199,7 @@ fn from_zero(data: &[f64], unit: &str) -> Vec<Fitted> {
         ));
     }
     // The rest need every value above zero.
-    if min <= 0.0 || max <= min {
+    if min <= 0.0 || !apart(min, max) {
         return out;
     }
     let logs: Vec<f64> = data.iter().map(|x| x.ln()).collect();
@@ -201,9 +208,13 @@ fn from_zero(data: &[f64], unit: &str) -> Vec<Fitted> {
     if sd_log > 0.0 {
         let (mu, sigma) = (mean_log, sd_log);
         let ln_mean = (mu + sigma * sigma / 2.0).exp();
-        let ln_sd = ln_mean * ((sigma * sigma).exp() - 1.0).sqrt();
+        let ln_sd = ln_mean * (sigma * sigma).exp_m1().sqrt();
         out.push((
-            format!("lognormal(mean: {}, sd: {})", t(ln_mean), t(ln_sd)),
+            format!(
+                "lognormal(mean: {} {unit}, sd: {} {unit})",
+                within(ln_mean, ln_sd),
+                short(ln_sd)
+            ),
             Box::new(move |x| normal_cdf((x.ln() - mu) / sigma)),
             ln_mean,
             ln_sd,
@@ -326,8 +337,25 @@ pub fn short(v: f64) -> String {
     trimmed(&format!("{v:.*}", decimals(v))).to_string()
 }
 
-/// The decimals that give `v` four significant digits.
+/// `v` as [`short`] writes it, with more digits when a `spread` around it is
+/// much smaller: 100000.1 and 100000.3 are apart, and `short` would write
+/// 100000 for both. The rounding is at most 0.5% of the spread.
+fn within(v: f64, spread: f64) -> String {
+    let digits = decimals(v).max(decimals(spread).saturating_sub(1));
+    trimmed(&format!("{v:.digits$}")).to_string()
+}
+
+/// Whether the shortest and the longest value differ once written: by less
+/// than that, the values are all the same.
+fn apart(min: f64, max: f64) -> bool {
+    max > min && within(min, max - min) != within(max, max - min)
+}
+
+/// The decimals that give `v` four significant digits; none for zero.
 fn decimals(v: f64) -> usize {
+    if v == 0.0 {
+        return 0;
+    }
     (3 - v.abs().log10().floor() as i32).clamp(0, 10) as usize
 }
 
@@ -713,6 +741,40 @@ mod tests {
         }
     }
 
+    /// Values close to each other and far from zero keep apart when written:
+    /// the model reads back what was fitted.
+    #[test]
+    fn nearly_equal_values_are_fitted() {
+        let data: Vec<f64> = (0..15).map(|i| 100_000.1 + 0.1 * (i % 3) as f64).collect();
+        let fits = fit_every(&data, "s");
+        for name in [
+            "uniform",
+            "triangular",
+            "pert",
+            "beta",
+            "normal",
+            "lognormal",
+        ] {
+            let c = fits
+                .iter()
+                .find(|c| name_of(&c.expression) == name)
+                .unwrap_or_else(|| panic!("no {name}"));
+            let read = crate::expr::parse_time_distribution(&c.expression, &Default::default());
+            let mean = read
+                .unwrap_or_else(|e| panic!("{}: {e}", c.expression))
+                .mean();
+            assert!((mean - 100_000.2).abs() < 0.001, "{}: {mean}", c.expression);
+        }
+        // Apart by less than any time a model takes: the same value, as far as
+        // a range goes, so none is suggested rather than one the model refuses.
+        for data in [&[0.3, 0.1 + 0.2][..], &[5.0, 5.0 + 1e-14]] {
+            for c in fit_every(data, "s") {
+                let read = crate::expr::parse_time_distribution(&c.expression, &Default::default());
+                assert!(read.is_ok(), "{}: {read:?}", c.expression);
+            }
+        }
+    }
+
     #[test]
     fn special_functions() {
         // P(1, x) is the exponential CDF; P(a, x) for a = 2.5 at x = 2.5 is 0.584.
@@ -734,5 +796,9 @@ mod tests {
         assert_eq!(short(1234.6), "1235");
         assert_eq!(short(0.012345), "0.01235");
         assert_eq!(short(2.0), "2");
+        // As `short`, unless the spread needs more.
+        assert_eq!(within(52.3456, 20.0), "52.35");
+        assert_eq!(within(1234.6, 300.0), "1235");
+        assert_eq!(within(100_000.1, 0.2), "100000.1");
     }
 }

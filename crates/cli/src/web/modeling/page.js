@@ -104,13 +104,20 @@ function unshownProblems(aside) {
 const PLACE = { typing: null, waiting: false, next: null, drawn: null };
 const CONTROLS = "input, select, textarea, button, summary, a[href]";
 
-/** A control of the panel, told apart in a way that survives a redraw. */
-function placeOf(node) {
-  const key = n => n.id || [n.tagName, n.type, n.getAttribute("aria-label"), JSON.stringify(n.dataset), n.matches("button, summary, a") ? n.textContent : ""].join("|");
-  const panel = document.getElementById("properties");
-  const same = [...panel.querySelectorAll(CONTROLS)].filter(n => key(n) === key(node));
-  const nth = same.indexOf(node), wanted = key(node);
-  return () => [...panel.querySelectorAll(CONTROLS)].filter(n => key(n) === wanted)[nth];
+/** A control of the page (`all`: which kind), told apart in a way that survives a redraw: the
+ *  function it gives finds it again. `sure` is false when it can't be told from others that
+ *  came or went. */
+function placeOf(node, all = CONTROLS) {
+  // A section's title also says what's in it, which the edit may have changed.
+  const text = n => n.matches("summary") ? n.firstChild?.textContent : n.matches("button, a") ? n.textContent : "";
+  const key = n => n.id || n.dataset.key || [n.tagName, n.type, n.getAttribute("aria-label"), JSON.stringify(n.dataset), text(n)].join("|");
+  const part = document.getElementById(node.closest("#properties, #side, #main")?.id);
+  const wanted = key(node);
+  const same = () => [...part.querySelectorAll(all)].filter(n => key(n) === wanted);
+  const before = same(), nth = before.indexOf(node);
+  const find = () => same()[nth];
+  find.sure = () => same().length === before.length;
+  return find;
 }
 
 /** Remembers which control has the focus, or is getting it; the function it gives puts it back. */
@@ -161,6 +168,29 @@ function keepPlace(aside) {
     const node = e.target.closest(CONTROLS) || e.target.closest("label")?.control;
     if (node?.isConnected && node !== document.activeElement) going(placeOf(node), true);
   }, true);
+}
+
+/** Entering a field redraws the page, and pressing the mouse elsewhere is what enters it: what
+ *  was pressed is gone before the button is released, and the browser makes no click of it. The
+ *  one drawn in its place gets the click. */
+{
+  const CLICKED = "button, summary, a[href], input[type=checkbox], input[type=radio], .diagram [data-key], .diagram [data-crew]";
+  let pressed = null;
+  document.addEventListener("mousedown", e => {
+    const node = e.button === 0 ? e.target.closest?.(CLICKED) || e.target.closest?.("label")?.control : null;
+    pressed = node?.matches(CLICKED) && node.closest("#properties, #side, #main") && !node.disabled
+      ? { node, find: placeOf(node, CLICKED), at: [e.clientX, e.clientY] } : null;
+  }, true);
+  document.addEventListener("mouseup", e => {
+    const was = pressed;
+    pressed = null;
+    // Moved away before releasing: a drag, or a change of mind.
+    if (!was || was.node.isConnected || Math.hypot(e.clientX - was.at[0], e.clientY - was.at[1]) >= 5) return;
+    const node = was.find();
+    if (!node || node.disabled || !was.find.sure()) return;
+    node.focus({ preventScroll: true });
+    node.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window, detail: e.detail || 1, clientX: e.clientX, clientY: e.clientY }));
+  });
 }
 
 /** Save, publish, run, above the diagram. */
