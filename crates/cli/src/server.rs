@@ -4187,6 +4187,65 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    /// Saves at the same moment are all kept, each its own version; one that
+    /// fails leaves nothing behind; and a lock git left when it was stopped
+    /// halfway goes when the server starts.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 6)]
+    async fn saves_dont_step_on_each_other() {
+        let (app, root) = app("saves");
+        let dir = root.join("projects/two-cells");
+        let saves = [
+            ("experiment.replications", json!(27)),
+            ("experiment.seed", json!(99)),
+            ("servers.mill_a.capacity", json!(3)),
+            ("servers.mill_b.capacity", json!(4)),
+            ("servers.inspect.capacity", json!(5)),
+        ];
+        let save =
+            |path: &str, value: &Value| json!({ "changes": { path: value }, "message": path });
+        let uri = "/api/v1/projects/two-cells/save";
+        let mut tasks = Vec::new();
+        for (path, value) in &saves {
+            let (app, body) = (app.clone(), save(path, value));
+            tasks.push(tokio::spawn(async move {
+                call(&app, "POST", uri, Some(body)).await
+            }));
+        }
+        for task in tasks {
+            let (status, answer) = task.await.unwrap();
+            assert_eq!(status, StatusCode::OK, "{answer}");
+        }
+        let model = projects::git(&dir, &["show", "HEAD:model.yaml"]).unwrap();
+        for line in [
+            "replications: 27",
+            "seed: 99",
+            "capacity: 3",
+            "capacity: 4",
+            "capacity: 5",
+        ] {
+            assert!(model.contains(line), "{line} in:\n{model}");
+        }
+        let log = projects::git(&dir, &["log", "--format=%s"]).unwrap();
+        for (path, _) in &saves {
+            assert_eq!(log.lines().filter(|l| l == path).count(), 1, "{log}");
+        }
+
+        let lock = dir.join(".git/index.lock");
+        fs::write(&lock, "").unwrap();
+        let body = save("experiment.seed", &json!(7));
+        let (status, answer) = call(&app, "POST", uri, Some(body.clone())).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{answer}");
+        let why = answer["error"].as_str().unwrap();
+        assert!(why.starts_with("another program is using"), "{why}");
+        assert_eq!(fs::read_to_string(dir.join("model.yaml")).unwrap(), model);
+
+        let app = reopen(&root);
+        assert!(!lock.exists());
+        let (status, answer) = call(&app, "POST", uri, Some(body)).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        fs::remove_dir_all(root).unwrap();
+    }
+
     /// Deleting a queued or running run cancels it: it leaves the list at once,
     /// its folder goes once it stops, and the queue goes on with the next one.
     /// A run bigger than the server's limits is refused before it's queued.
@@ -4401,65 +4460,6 @@ mod tests {
         let (_, reused) = call(&app, "POST", "/api/v1/comparisons", Some(request)).await;
         assert_ne!(reused["id"], json!(id));
         assert_eq!(reused["current"]["run"], started["current"]["run"]);
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    /// Saves at the same moment are all kept, each its own version; one that
-    /// fails leaves nothing behind; and a lock git left when it was stopped
-    /// halfway goes when the server starts.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 6)]
-    async fn saves_dont_step_on_each_other() {
-        let (app, root) = app("saves");
-        let dir = root.join("projects/two-cells");
-        let saves = [
-            ("experiment.replications", json!(27)),
-            ("experiment.seed", json!(99)),
-            ("servers.mill_a.capacity", json!(3)),
-            ("servers.mill_b.capacity", json!(4)),
-            ("servers.inspect.capacity", json!(5)),
-        ];
-        let save =
-            |path: &str, value: &Value| json!({ "changes": { path: value }, "message": path });
-        let uri = "/api/v1/projects/two-cells/save";
-        let mut tasks = Vec::new();
-        for (path, value) in &saves {
-            let (app, body) = (app.clone(), save(path, value));
-            tasks.push(tokio::spawn(async move {
-                call(&app, "POST", uri, Some(body)).await
-            }));
-        }
-        for task in tasks {
-            let (status, answer) = task.await.unwrap();
-            assert_eq!(status, StatusCode::OK, "{answer}");
-        }
-        let model = projects::git(&dir, &["show", "HEAD:model.yaml"]).unwrap();
-        for line in [
-            "replications: 27",
-            "seed: 99",
-            "capacity: 3",
-            "capacity: 4",
-            "capacity: 5",
-        ] {
-            assert!(model.contains(line), "{line} in:\n{model}");
-        }
-        let log = projects::git(&dir, &["log", "--format=%s"]).unwrap();
-        for (path, _) in &saves {
-            assert_eq!(log.lines().filter(|l| l == path).count(), 1, "{log}");
-        }
-
-        let lock = dir.join(".git/index.lock");
-        fs::write(&lock, "").unwrap();
-        let body = save("experiment.seed", &json!(7));
-        let (status, answer) = call(&app, "POST", uri, Some(body.clone())).await;
-        assert_eq!(status, StatusCode::CONFLICT, "{answer}");
-        let why = answer["error"].as_str().unwrap();
-        assert!(why.starts_with("another program is using"), "{why}");
-        assert_eq!(fs::read_to_string(dir.join("model.yaml")).unwrap(), model);
-
-        let app = reopen(&root);
-        assert!(!lock.exists());
-        let (status, answer) = call(&app, "POST", uri, Some(body)).await;
-        assert_eq!(status, StatusCode::OK, "{answer}");
         fs::remove_dir_all(root).unwrap();
     }
 
