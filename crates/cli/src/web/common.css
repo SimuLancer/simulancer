@@ -315,7 +315,7 @@
   /* Unsaved edits: Save version stands out, in the color of changed fields. */
   button.unsaved { box-shadow: 0 0 0 2px var(--changed); font-weight: 600; }
   button.unsaved::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 7px 1px 0; border-radius: 50%; background: var(--changed); }
-  .status { margin: 12px 0; padding: 10px 12px; border-radius: 8px; background: var(--danger-wash); color: var(--danger); }
+  .status { margin: 12px 0; padding: 10px 12px; border-radius: 8px; background: var(--danger-wash); color: color-mix(in srgb, var(--danger) 80%, var(--ink)); }
   .status ul { margin: 4px 0 0; padding-left: 18px; }
   .status.ok { background: var(--accent-wash); color: var(--ink-2); }
   .status.warn { background: color-mix(in srgb, var(--blocked) 12%, transparent); color: var(--ink); }
@@ -642,10 +642,35 @@
   .doors-theme { position: absolute; top: 6px; right: 56px; }
   .doors-help { position: absolute; top: 6px; right: 16px; }
   /* The documentation link looks like the theme button beside it. */
+  .doors-account { position: absolute; top: 6px; right: 96px; }
   a.theme-btn { display: inline-grid; padding: 0; text-decoration: none; border-radius: 8px; background: var(--surface); box-shadow: 0 0 0 1px var(--ring); }
   a.theme-btn:hover { box-shadow: 0 0 0 1px var(--axis); }
   .topbar .theme-btn + .theme-btn { margin-left: -8px; }
   .theme-pop { position: fixed; z-index: 20; width: 230px; padding: 10px; border-radius: 10px; background: var(--surface); box-shadow: 0 0 0 1px var(--ring), 0 8px 24px rgba(0, 0, 0, 0.18); }
+  /* Who's signed in, from the button beside the theme's. */
+  .account-pop { inset: auto; margin: 0; border: 0; color: var(--ink); }
+  .account-pop .who { display: grid; margin: 2px 8px 8px; overflow-wrap: anywhere; }
+  .account-pop .who .hint { margin: 0; }
+  .account-pop a, .account-pop button { display: block; width: 100%; padding: 7px 8px; border-radius: 6px; background: none; box-shadow: none; color: inherit; text-align: left; text-decoration: none; font: inherit; }
+  .account-pop a:hover, .account-pop button:hover { background: var(--accent-wash); }
+  /* /login and /account. */
+  .doors.signing { max-width: 400px; margin-top: 14vh; }
+  .doors.account { max-width: 640px; }
+  .signing h2, .account h2 { font-size: 18px; margin: 0 0 8px; }
+  .signing form > .hint, .account .card > .hint { margin: 0 0 14px; font-size: 13px; }
+  .signing form > .hint:last-child { margin: 14px 0 0; }
+  .signing .card, .account .card { padding: 22px; }
+  .account .card { margin-top: 16px; }
+  .account form.card .field { max-width: 320px; }
+  .account .back { display: inline-block; margin-bottom: 14px; color: var(--ink-2); text-decoration: none; }
+  .account .back:hover { color: var(--ink); }
+  .account .roles { padding: 0; list-style: none; }
+  .person { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; box-shadow: 0 1px 0 var(--ring); }
+  .person .name { flex: 1; min-width: 140px; overflow-wrap: anywhere; }
+  .person select { width: auto; }
+  .person .confirm { color: var(--danger); font-size: 13px; }
+  .add-person { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 18px; }
+  .add-person .field { flex: 1; min-width: 150px; margin: 0; }
   .theme-pop__title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 600; margin: 2px 4px 8px; }
   .theme-pop__modes { display: flex; gap: 3px; padding: 3px; margin-bottom: 8px; border-radius: 8px; background: var(--page); box-shadow: inset 0 0 0 1px var(--ring); }
   .theme-pop__modes button { flex: 1; padding: 4px 6px; border-radius: 6px; background: none; box-shadow: none; color: var(--ink-2); font-size: 12.5px; }

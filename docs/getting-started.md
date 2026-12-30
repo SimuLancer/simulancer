@@ -84,7 +84,7 @@ SimuLancer is one program, `simulancer`, for Linux, Windows and macOS. Its comma
 
     See [Installation](https://simulancer.github.io/simulancer-python/installation/) in the package's documentation.
 
-Running it as a service (systemd, HTTPS, logins) is in [Deploying](deploy.md).
+Running it as a service (systemd, HTTPS, accounts) is in [Deploying](deploy.md).
 
 ### On your own computer
 

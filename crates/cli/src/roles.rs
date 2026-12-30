@@ -1,16 +1,20 @@
-//! Roles, when the reverse proxy says who's who: *modelers* build, save and
-//! publish models; *deciders* only use what's published, building scenarios
-//! and comparing them on the Simulation page. Logins stay in the proxy, which
-//! sets a header with the user's groups (`--role-header`); a user in one of
-//! the modeler groups (`--modelers`) is a modeler, anyone else a decider.
-//! Without `--role-header`, everyone is a modeler, as before.
+//! Roles: *modelers* build, save and publish models; *deciders* only use
+//! what's published, building scenarios and comparing them on the Simulation
+//! page; *administrators* do what modelers do and manage the accounts. The
+//! role comes from the account someone signed in with (see `accounts`), or
+//! from the reverse proxy, when logins stay there: it sets a header with the
+//! user's groups (`--role-header`), and a user in one of the modeler groups
+//! (`--modelers`) is a modeler, anyone else a decider. With neither, everyone
+//! is a modeler.
 
 use axum::http::{HeaderMap, HeaderName, Method};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
+    /// Only from an account: the proxy's header has no administrators.
+    Admin,
     Modeler,
     Decider,
 }
@@ -52,7 +56,7 @@ pub fn decider_may(method: &Method, path: &str) -> bool {
         Method::POST => {
             matches!(
                 segments.as_slice(),
-                ["api", "v1", "comparisons"] | ["api", "v1", "runs"]
+                ["api", "v1", "comparisons"] | ["api", "v1", "runs"] | ["api", "v1", "logout"]
             ) || matches!(
                 segments.as_slice(),
                 ["api", "v1", "projects", _, "scenarios"]
@@ -61,7 +65,7 @@ pub fn decider_may(method: &Method, path: &str) -> bool {
         Method::PUT | Method::DELETE => {
             matches!(
                 segments.as_slice(),
-                ["api", "v1", "projects", _, "scenarios", _]
+                ["api", "v1", "projects", _, "scenarios", _] | ["api", "v1", "password"]
             )
         }
         _ => false,

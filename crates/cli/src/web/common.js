@@ -188,6 +188,27 @@ async function api(method, path, body) {
   return { ok: response.ok, status: response.status, data };
 }
 
+/** With accounts on, a button beside the theme's on every page: who's signed
+ *  in, their account, and signing out. */
+ME.then(me => {
+  const theme = document.querySelector("[data-theme-picker]");
+  if (!me.login || !theme) return;
+  const pop = el("div", { class: "theme-pop account-pop", popover: "auto", id: "account-menu" },
+    el("div", { class: "who" }, el("b", {}, me.name), el("span", { class: "hint" }, { admin: "Administrator", modeler: "Modeler", decider: "Decider" }[me.role])),
+    el("a", { href: "account" }, me.role === "admin" ? "Accounts and password" : "Change password"),
+    el("button", { type: "button", id: "sign-out", onclick: async () => { await api("POST", "logout"); location.href = "login"; } }, "Sign out"));
+  const button = el("button", { type: "button", class: `theme-btn ${theme.classList.contains("doors-theme") ? "doors-account" : ""}`, id: "account-button",
+    title: `Signed in as ${me.name}`, "aria-label": `Account: signed in as ${me.name}`, popovertarget: "account-menu" },
+    svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("circle", { cx: 12, cy: 8.5, r: 3.8 }), svg("path", { d: "M4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6" })));
+  pop.addEventListener("beforetoggle", () => {
+    const r = button.getBoundingClientRect();
+    pop.style.top = `${Math.round(r.bottom + 6)}px`;
+    pop.style.right = `${Math.max(8, Math.round(document.documentElement.clientWidth - r.right))}px`;
+  });
+  theme.before(button);
+  document.body.append(pop);
+});
+
 const clone = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();

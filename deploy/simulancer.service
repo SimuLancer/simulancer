@@ -6,9 +6,10 @@
 #   sudo systemctl enable --now simulancer
 #
 # Needs git (projects are git repositories): sudo apt install git
-# Projects live in /var/lib/simulancer/projects (the first start creates
-# the example projects), results in /var/lib/simulancer/runs. The server listens on 127.0.0.1 only: put your
-# reverse proxy (HTTPS, logins) in front of it (deploy/nginx.conf).
+# Projects live in /var/lib/simulancer/projects, results in
+# /var/lib/simulancer/runs. The server listens on 127.0.0.1 only: put your
+# reverse proxy (HTTPS) in front of it (deploy/nginx.conf). People sign in: the
+# first account takes the code in the log (journalctl -u simulancer).
 
 [Unit]
 Description=SimuLancer simulation server
@@ -23,7 +24,7 @@ Group=simulancer
 StateDirectory=simulancer
 Environment=HOME=/var/lib/simulancer
 # Behind deploy/nginx.conf, add the name people use: --allowed-host simulator.example.com
-ExecStart=/usr/local/bin/simulancer serve --data /var/lib/simulancer --host 127.0.0.1 --port 8080
+ExecStart=/usr/local/bin/simulancer serve --data /var/lib/simulancer --host 127.0.0.1 --port 8080 --login always
 Restart=on-failure
 
 # Sandboxing: the server only needs its state folder and the network.

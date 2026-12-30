@@ -61,7 +61,7 @@ One static Linux binary (about 17 MB, plus git on the system) or a 70 MB Docker 
 docker run -d -p 127.0.0.1:8080:8080 -v simulancer-data:/data ghcr.io/simulancer/simulancer:latest
 ```
 
-`docs/deploy.md` covers the systemd service (`deploy/simulancer.service`), HTTPS and logins through your reverse proxy (`deploy/nginx.conf`), sizing, backups and upgrades. The binary is on the [releases page](https://github.com/SimuLancer/simulancer/releases); tagging a version (`git tag v0.1.0 && git push --tags`) publishes both.
+`docs/deploy.md` covers the systemd service (`deploy/simulancer.service`), the accounts people sign in with, HTTPS through your reverse proxy (`deploy/nginx.conf`), sizing, backups and upgrades. The binary is on the [releases page](https://github.com/SimuLancer/simulancer/releases); tagging a version (`git tag v0.1.0 && git push --tags`) publishes both.
 
 ## Routing and merging
 

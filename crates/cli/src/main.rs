@@ -1,3 +1,4 @@
+mod accounts;
 mod after_run;
 mod calibrate;
 mod columnar;
@@ -11,6 +12,7 @@ mod fit;
 mod guard;
 mod kn;
 mod line;
+mod login;
 mod markdown;
 mod measures;
 mod observed;
@@ -82,6 +84,9 @@ enum Command {
     Compare(CompareArgs),
     /// Serve the web application and its HTTP API.
     Serve(server::ServeArgs),
+    /// Give an account of the server a new password, printed once: for an
+    /// administrator who lost theirs. Works while the server runs.
+    ResetPassword(accounts::ResetPasswordArgs),
     /// Run models and check their expected results (`expect:`); fails when
     /// one isn't met, for CI.
     Test(TestArgs),
@@ -318,6 +323,7 @@ fn main() -> ExitCode {
         Command::Fit(args) => report_errors(fit_command(args)),
         Command::Calibrate(args) => report_errors(calibrate_command(args)),
         Command::Serve(args) => report_errors(server::serve(args)),
+        Command::ResetPassword(args) => report_errors(accounts::reset_password(args)),
     }
 }
 

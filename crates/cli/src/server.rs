@@ -32,11 +32,13 @@ use serde_json::{Map, Value, json};
 use simulancer_model::{DataFiles, Diagnostic, Layout, Model, ScenarioError};
 use tower_http::compression::CompressionLayer;
 
+use crate::accounts::{Accounts, SignedIn};
 use crate::compare::compare_pair;
 use crate::decisions::{self, Better, Exposed, Target};
 use crate::docs_site;
 use crate::fit;
 use crate::guard::{self, Hosts};
+use crate::login::{self, Login, LoginMode};
 use crate::markdown;
 use crate::measures::{self, Measure};
 use crate::output::layout_json;
@@ -59,9 +61,16 @@ pub struct ServeArgs {
     #[arg(long, default_value = "data")]
     data: PathBuf,
     /// Address to listen on. The default only accepts connections from this
-    /// machine; use 0.0.0.0 to serve other machines (behind IT's proxy).
+    /// machine; use 0.0.0.0 to serve other machines, which then have to sign
+    /// in (see `--login`).
     #[arg(long, default_value = "127.0.0.1")]
     host: IpAddr,
+    /// Whether people sign in with an account of this server. `auto`: when it
+    /// listens to other machines and `--role-header` doesn't say who's who.
+    /// `always`: also on this machine only, for a proxy that adds HTTPS and
+    /// no logins. `never`: whoever reaches the server can do everything.
+    #[arg(long, value_enum, default_value_t = LoginMode::Auto, value_name = "WHEN")]
+    login: LoginMode,
     /// A name people reach the server by, such as the proxy's public name
     /// (repeat it, or separate names with commas). The server answers only
     /// requests for its IP address, `localhost` and these names, so a page on
@@ -76,7 +85,7 @@ pub struct ServeArgs {
     /// Turns roles on: the header the reverse proxy sets with the user's
     /// groups (e.g. `X-Forwarded-Groups`). Users in a modeler group can build
     /// and publish models; everyone else only builds and compares scenarios.
-    /// Without it, everyone can do everything.
+    /// The proxy signs people in then, not this server.
     #[arg(long)]
     role_header: Option<String>,
     /// The groups, in the role header, of people who build models
@@ -327,12 +336,19 @@ pub fn serve(args: &ServeArgs) -> Result<(), String> {
             r.header
         );
     }
+    let login = if args.login.on(args.host, roles.is_some())? {
+        Some(Login::new(Accounts::open(&args.data)?))
+    } else {
+        None
+    };
+    let code = login.as_ref().and_then(|l| l.accounts().code());
     let hosts = Hosts::new(&args.allowed_host)?;
     if !hosts.names().is_empty() {
         println!("also answering to {}", hosts.names().join(", "));
     }
     let state = AppState::start(projects, scenarios, runs_dir, thread_count(args.threads))
         .with_roles(roles)
+        .with_login(login)
         .with_hosts(hosts)
         .with_limits(Limits {
             replications: args.max_replications,
@@ -346,7 +362,13 @@ pub fn serve(args: &ServeArgs) -> Result<(), String> {
             .await
             .map_err(|e| format!("can't listen on {address}: {e}"))?;
         println!("serving {} on http://{address}", args.data.display());
-        axum::serve(listener, router(state))
+        if let Some(code) = code {
+            println!(
+                "no accounts yet: open the page and make the administrator's with the code {code}"
+            );
+        }
+        let app = router(state).into_make_service_with_connect_info::<SocketAddr>();
+        axum::serve(listener, app)
             .with_graceful_shutdown(shutdown_signal())
             .await
             .map_err(|e| e.to_string())
@@ -389,12 +411,15 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/modeling", get(page("modeling.html")))
         .route("/simulation", get(page("simulation.html")))
         .route("/documentation", get(page("documentation.html")))
+        .route("/login", get(page("login.html")))
+        .route("/account", get(page("account.html")))
         .route("/favicon.ico", get(asset("favicon-32.png")))
         .route("/docs", get(docs_folder))
         .route("/docs/", get(docs_home))
         .route("/docs/{*path}", get(docs_page))
         .route("/api/v1/health", get(health))
         .route("/api/v1/me", get(me))
+        .merge(login::routes())
         .route("/api/v1/projects", get(list_projects).post(create_project))
         .route("/api/v1/templates", get(list_templates))
         .route(
@@ -494,14 +519,29 @@ async fn keep_other_sites_out(
     response
 }
 
-/// With roles on, keeps deciders to what they may do, and tells handlers
-/// the role of each request.
+/// With accounts on, answers only who's signed in; with roles on, keeps
+/// deciders to what they may do. Tells handlers the role of each request,
+/// and who made it.
 async fn enforce_roles(
     State(state): State<Arc<AppState>>,
     mut request: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> Response {
-    let role = state.role(request.headers());
+    let role = match state.login() {
+        None => state.role(request.headers()),
+        Some(_) if login::open_to_all(request.method(), request.uri().path()) => {
+            return next.run(request).await;
+        }
+        Some(login) => match login.who(request.headers()) {
+            Ok(Some(who)) => {
+                let role = who.role;
+                request.extensions_mut().insert(who);
+                role
+            }
+            Ok(None) => return login::sign_in_first(request.uri()),
+            Err(refused) => return refused.into_response(),
+        },
+    };
     if role == Role::Decider && !decider_may(request.method(), request.uri().path()) {
         if request.uri().path() == "/modeling" {
             return (
@@ -523,9 +563,18 @@ async fn enforce_roles(
 }
 
 /// The role of whoever asks, so the pages show only what they may do.
-async fn me(State(state): State<Arc<AppState>>, headers: axum::http::HeaderMap) -> Response {
-    let roles = state.roles.lock().expect("roles lock").is_some();
-    Json(json!({ "role": state.role(&headers), "roles": roles })).into_response()
+async fn me(
+    State(state): State<Arc<AppState>>,
+    axum::Extension(role): axum::Extension<Role>,
+    who: Option<axum::Extension<SignedIn>>,
+) -> Response {
+    let login = who.is_some();
+    let roles = login || state.roles.lock().expect("roles lock").is_some();
+    let mut me = json!({ "role": role, "roles": roles, "login": login });
+    if let Some(axum::Extension(who)) = who {
+        me["name"] = json!(who.name);
+    }
+    Json(me).into_response()
 }
 
 // --- the documentation, from the folder next to the binary --------------------
@@ -568,7 +617,9 @@ const WEB: &[(&str, &str, &[u8])] = web_files! {
         "index.html",
         "modeling.html",
         "simulation.html",
-        "documentation.html";
+        "documentation.html",
+        "login.html",
+        "account.html";
     CSS:
         "common.css";
     JS:
@@ -576,6 +627,8 @@ const WEB: &[(&str, &str, &[u8])] = web_files! {
         "common.js",
         "theme.js",
         "index.js",
+        "login.js",
+        "account.js",
         "modeling/state.js",
         "modeling/project.js",
         "modeling/runs.js",
@@ -612,6 +665,15 @@ const WEB: &[(&str, &str, &[u8])] = web_files! {
         "icon-180.png";
 };
 
+/// Whether a path is one of the pages' scripts, styles or pictures: the
+/// same for everyone, so the sign-in page can use them.
+pub fn is_asset(path: &str) -> bool {
+    path.strip_prefix('/').is_some_and(|name| {
+        name == "favicon.ico"
+            || (!name.ends_with(".html") && WEB.iter().any(|(known, _, _)| *known == name))
+    })
+}
+
 fn serve_web(name: &str) -> Response {
     let (_, media_type, body) = WEB.iter().find(|(n, _, _)| *n == name).expect("known file");
     (
@@ -645,6 +707,8 @@ pub struct AppState {
     next_id: AtomicU64,
     /// Who may change models, when the proxy says (`--role-header`).
     roles: Mutex<Option<Roles>>,
+    /// The server's own accounts, when people sign in here.
+    login: Mutex<Option<Arc<Login>>>,
     /// The built documentation next to the binary, served at `/docs/`.
     docs: Mutex<Option<PathBuf>>,
     limits: Mutex<Limits>,
@@ -761,6 +825,7 @@ impl AppState {
             queue,
             next_id: AtomicU64::new(next_id),
             roles: Mutex::new(None),
+            login: Mutex::new(None),
             docs: Mutex::new(docs_site::beside_executable()),
             limits: Mutex::new(Limits::default()),
             hosts: Mutex::new(Hosts::default()),
@@ -870,6 +935,15 @@ impl AppState {
     pub fn with_hosts(self: Arc<Self>, hosts: Hosts) -> Arc<Self> {
         *self.hosts.lock().expect("hosts lock") = hosts;
         self
+    }
+
+    pub fn with_login(self: Arc<Self>, login: Option<Login>) -> Arc<Self> {
+        *self.login.lock().expect("login lock") = login.map(Arc::new);
+        self
+    }
+
+    pub fn login(&self) -> Option<Arc<Login>> {
+        self.login.lock().expect("login lock").clone()
     }
 
     pub fn with_roles(self: Arc<Self>, roles: Option<Roles>) -> Arc<Self> {
@@ -1030,7 +1104,7 @@ fn internal_error(payload: &(dyn std::any::Any + Send)) -> String {
     )
 }
 
-fn error(status: StatusCode, message: impl Into<String>) -> Response {
+pub fn error(status: StatusCode, message: impl Into<String>) -> Response {
     (status, Json(json!({ "error": message.into() }))).into_response()
 }
 
@@ -5435,7 +5509,10 @@ mod tests {
         let modeler = as_who("staff, engineering");
 
         let (_, me) = decider("GET", "/api/v1/me".into(), None).await;
-        assert_eq!(me, json!({ "role": "decider", "roles": true }));
+        assert_eq!(
+            me,
+            json!({ "role": "decider", "roles": true, "login": false })
+        );
         let (_, me) = modeler("GET", "/api/v1/me".into(), None).await;
         assert_eq!(me["role"], "modeler");
 

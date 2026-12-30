@@ -27,3 +27,9 @@ opt-level = 3
 [workspace.dependencies]
 simulancer-engine = { path = "crates/engine" }
 simulancer-model = { path = "crates/model" }
+
+# Hashing a password is slow on purpose, and too slow for the tests without
+# optimization.
+[profile.dev.package]
+argon2 = { opt-level = 3 }
+blake2 = { opt-level = 3 }
