@@ -930,48 +930,62 @@ impl AppState {
         });
         if job.cancel.load(Ordering::Relaxed) {
             // Cancelled: `DELETE /runs/{id}` took it off the list; its folder goes too.
-            if let Err(e) = fs::remove_dir_all(&out_dir)
-                && e.kind() != std::io::ErrorKind::NotFound
-            {
-                eprintln!("can't remove cancelled run {id}'s folder: {e}");
-            }
+            remove_cancelled(id, &out_dir);
             return;
         }
         if result.is_err() {
             // A failed run keeps its model too, so it can be listed after a restart.
             let _ = fs::create_dir_all(&out_dir).and_then(|()| write_model(&out_dir, &job));
         }
-        self.update(id, |j| match result {
+        let mut finished = job;
+        match result {
             Ok(outcome) => {
-                j.status = Status::Done;
-                j.files = outcome
+                finished.status = Status::Done;
+                finished.files = outcome
                     .files
                     .iter()
                     .filter_map(|f| f.file_name()?.to_str().map(String::from))
                     .chain(["model.yaml".to_string()])
                     .collect();
-                j.measures = Some(Arc::new(
+                finished.measures = Some(Arc::new(
                     outcome.measures.into_iter().map(|(m, _)| m).collect(),
                 ));
             }
             Err(error) => {
-                j.status = Status::Failed;
-                j.error = Some(error);
-            }
-        });
-        let record = self
-            .jobs
-            .lock()
-            .expect("jobs lock")
-            .iter()
-            .find(|j| j.id == id)
-            .map(Job::stored);
-        if let Some(record) = record {
-            let text = serde_json::to_string_pretty(&record).expect("a run record is plain data");
-            if let Err(e) = fs::write(out_dir.join(RUN_RECORD), text) {
-                eprintln!("run {id} won't be kept after a restart: can't write {RUN_RECORD}: {e}");
+                finished.status = Status::Failed;
+                finished.error = Some(error);
             }
         }
+        self.finish(finished, &out_dir);
+    }
+
+    /// Lists a run as finished once everything it keeps is on disk, `run.json`
+    /// last: whoever sees it finished can delete it, or stop the server.
+    fn finish(&self, finished: Job, out_dir: &Path) {
+        let id = finished.id.clone();
+        let text =
+            serde_json::to_string_pretty(&finished.stored()).expect("a run record is plain data");
+        if let Err(e) = fs::write(out_dir.join(RUN_RECORD), text) {
+            eprintln!("run {id} won't be kept after a restart: can't write {RUN_RECORD}: {e}");
+        }
+        let mut deleted = true;
+        self.update(&id, |j| {
+            *j = finished;
+            deleted = false;
+        });
+        if deleted {
+            // Deleted while its results were being written.
+            remove_cancelled(&id, out_dir);
+        }
+    }
+}
+
+/// Removes what a cancelled run wrote.
+fn remove_cancelled(id: &str, out_dir: &Path) {
+    if let Err(e) = fs::remove_dir_all(out_dir)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        eprintln!("can't remove cancelled run {id}'s folder: {e}");
     }
 }
 
@@ -4062,6 +4076,52 @@ mod tests {
         assert!(runs.join("notes").exists() && runs.join("2-2").exists());
         let (_, list) = call(&app, "GET", "/api/v1/runs", None).await;
         assert_eq!(list["runs"], json!([]));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A run listed as finished has everything on disk already, so it can be
+    /// deleted, or the server stopped, right then. One deleted while its
+    /// results were being written leaves nothing behind.
+    #[tokio::test]
+    async fn a_finished_run_is_all_on_disk() {
+        let root =
+            std::env::temp_dir().join(format!("simulancer-serve-{}-on-disk", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("projects")).unwrap();
+        let projects = Projects::new(root.join("projects"));
+        projects::create_from_template(&projects, "two-cells", "two-cells", None).unwrap();
+        let state = AppState::start(
+            projects,
+            Scenarios::new(root.join("scenarios")),
+            root.join("runs"),
+            1,
+        );
+        let app = router(Arc::clone(&state));
+        for _ in 0..20 {
+            let body = json!({ "project": "two-cells", "replications": 1 });
+            let (_, run) = call(&app, "POST", "/api/v1/runs", Some(body)).await;
+            let id = run["id"].as_str().unwrap();
+            let record = root.join("runs").join(id).join(RUN_RECORD);
+            // Looks without a pause, holding the list, to catch the very moment it's done.
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            loop {
+                let jobs = state.jobs.lock().unwrap();
+                let job = jobs.iter().find(|j| j.id == id).unwrap();
+                if job.status == Status::Done {
+                    assert!(record.exists(), "{id} is done without its record");
+                    break;
+                }
+                drop(jobs);
+                assert!(std::time::Instant::now() < deadline, "{id} didn't finish");
+                thread::yield_now();
+            }
+        }
+
+        let deleted = state.jobs.lock().unwrap().pop().unwrap();
+        let folder = root.join("runs").join(&deleted.id);
+        assert!(folder.exists());
+        state.finish(deleted, &folder);
+        assert!(!folder.exists());
         fs::remove_dir_all(root).unwrap();
     }
 
