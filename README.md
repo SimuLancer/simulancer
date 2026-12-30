@@ -55,7 +55,7 @@ Runs execute on the server, one at a time on all cores.
 
 ## Deploying
 
-One static Linux binary (about 6 MB, plus git on the system) or a 41 MB Docker image:
+One static Linux binary (about 17 MB, plus git on the system) or a 70 MB Docker image:
 
 ```sh
 docker run -d -p 127.0.0.1:8080:8080 -v simulancer-data:/data ghcr.io/simulancer/simulancer:latest
