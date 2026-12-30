@@ -3,6 +3,8 @@
 #   (Apple silicon and Intel), each packed with the examples, the built
 #   documentation (served at /docs/) and the deploy files, plus its SHA-256;
 # - a Docker image at ghcr.io/<owner>/simulancer:<tag> and :latest.
+# A tag with a hyphen (v1.0.0-rc.1) is a pre-release: GitHub marks it so, and
+# neither its "latest" release nor the image's :latest moves to it.
 # Windows and macOS run the tests first (only here, not on pull requests);
 # the release isn't published unless they pass.
 name: Release
@@ -154,7 +156,10 @@ jobs:
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" simulancer-*.tar.gz simulancer-*.zip simulancer-*.sha256 --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+        run: |
+          prerelease=()
+          case "$GITHUB_REF_NAME" in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" simulancer-*.tar.gz simulancer-*.zip simulancer-*.sha256 --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes "${prerelease[@]}"
 
   image:
     # Published with the release or not at all.
@@ -163,8 +168,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Image name (registry names are lowercase)
-        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - name: Image tags (registry names are lowercase)
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          tags="$image:$GITHUB_REF_NAME"
+          case "$GITHUB_REF_NAME" in *-*) ;; *) tags="$tags,$image:latest" ;; esac
+          echo "TAGS=$tags" >> "$GITHUB_ENV"
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -178,6 +187,4 @@ jobs:
         with:
           context: .
           push: true
-          tags: |
-            ${{ env.IMAGE }}:${{ github.ref_name }}
-            ${{ env.IMAGE }}:latest
+          tags: ${{ env.TAGS }}
