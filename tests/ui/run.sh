@@ -47,6 +47,6 @@ for model in deterministic connections two-servers routing kits non-accumulating
   "$ROOT/target/release/simulancer" run "$ROOT/tests/replay/fixtures/$model.yaml" --output-dir "$WORK/replay/$model" >/dev/null
 done
 python3 "$ROOT/tests/replay/test_replay.py" "http://127.0.0.1:$PORT/" "$MARIONETTE" "$WORK/replay"
-python3 "$ROOT/tests/ui/test_ui.py" "http://127.0.0.1:$PORT/" "$MARIONETTE" "$SHOTS"
+DATA="$WORK/data" python3 "$ROOT/tests/ui/test_ui.py" "http://127.0.0.1:$PORT/" "$MARIONETTE" "$SHOTS"
 python3 "$ROOT/tests/ui/test_contrast.py" "http://127.0.0.1:$PORT/" "$MARIONETTE"
 echo "screenshots: $SHOTS"
