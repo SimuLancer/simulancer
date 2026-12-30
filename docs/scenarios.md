@@ -56,7 +56,7 @@ A scenario is a model with a few changes: a second packer, a longer buffer, fast
 - **Each change replaces the value at a dotted path:** `conveyors.c2.length`, or `servers.mill.failures.0.downtime` for an item of a list (by index). The last part of the path can also be a key the base doesn't set yet, such as `servers.lathe.capacity`.
 - **One change can reach several numbers:** make them [formulas over a variable](definitions/variables.md#numbers-that-follow-a-variable), and change the variable.
 - `format`, `name` and `description` go at the top of a scenario file, not among the changes.
-- **Errors point at the change that caused them,** at its line in the scenario file: "with this change: unknown variant `round_robn`, expected one of ...". A wrong path says what exists: "`servers` has no `mil_b` (it has: mill_a, mill_b, inspect)".
+- **Errors point at the change that caused them,** at its line in the scenario file: "with this change: `round_robn` isn't an option here: it takes ...". A wrong path says what exists: "`servers` has no `mil_b` (it has: mill_a, mill_b, inspect)".
 - **`null` removes what's at the path:** `servers.mill.failures: null` is a mill that never fails. Removing something the base doesn't have is an error, as any wrong path.
 - **What's left must be a valid model.** Removing an object means removing its connections too, so for another structure it's simpler to copy the model, or change it from Python.
 - **Decisions keep scenarios safe:** a decision's limits and options are the only changes the Simulation page offers, so whoever decides can't break the model.
