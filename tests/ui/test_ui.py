@@ -1193,6 +1193,43 @@ b.js("window.confirm = () => true; document.getElementById('doc-delete').click()
 b.wait("return document.querySelector('.status.ok')?.textContent.startsWith('Saved: Deleted the page') && document.querySelectorAll('.doc-pages button').length === 1", 10)
 check(b.js("return document.querySelector('#doc-view a.broken')?.textContent") == "the advisors' rules", "a link to a deleted page shows as broken")
 
+# --- Someone else saves the page while it's being edited: nothing of anyone's is lost.
+def save_elsewhere(pages):
+    """Another tab's save, on top of whatever's there."""
+    status = b.js("return fetch('api/v1/projects/bank-branch/save', {method: 'POST', headers: {'content-type': 'application/json'}, body: arguments[0]}).then(r => r.status)"
+                  .replace("arguments[0]", json.dumps(json.dumps({"pages": pages, "message": "Elsewhere"}))))
+    check(status == 200, f"another tab saves: {status}")
+
+
+original = b.js("return fetch('api/v1/projects/bank-branch').then(r => r.json()).then(d => d.pages[0].text)")
+save_elsewhere({"": original + "\nWritten elsewhere, before.\n"})
+b.js("document.getElementById('doc-edit').click()")
+b.wait("return document.getElementById('doc-text')?.value.includes('Written elsewhere, before.')", 10)
+set_value("doc-text", original + "\nWritten here.\n", "input")
+save_elsewhere({"": original + "\nWritten elsewhere, meanwhile.\n"})
+b.js("document.getElementById('doc-save').click()")
+b.wait("return document.getElementById('doc-conflict') !== null", 10)
+check("Written here." in b.js("return document.getElementById('doc-text').value"), "what was written stays in the editor")
+check("Written elsewhere, meanwhile." in b.js("return document.getElementById('doc-theirs').value"), "beside what was saved meanwhile")
+saved = "return fetch('api/v1/projects/bank-branch').then(r => r.json()).then(d => d.pages[0].text)"
+check("Written elsewhere, meanwhile." in b.js(saved), "which wasn't replaced")
+b.screenshot(f"{out}/15f-documentation-conflict.png")
+set_value("doc-text", original + "\nWritten here and elsewhere.\n", "input")
+b.js("document.getElementById('doc-save').click()")
+b.wait("return document.querySelector('.status.ok')?.textContent.startsWith('Saved:') && document.getElementById('doc-conflict') === null", 10)
+check("Written here and elsewhere." in b.js(saved), "saving again, having seen it, goes through")
+b.js("document.getElementById('doc-edit').click()")
+b.wait("return document.getElementById('doc-text') !== null", 10)
+set_value("doc-text", "# Mine\n", "input")
+save_elsewhere({"": original})
+b.js("document.getElementById('doc-save').click()")
+b.wait("return document.getElementById('doc-use-saved') !== null", 10)
+b.js("document.getElementById('doc-use-saved').click()")
+b.wait("return document.getElementById('doc-conflict') === null")
+check(b.js("return document.getElementById('doc-text').value") == original and not leaving_asks(), "or theirs is kept")
+b.js("document.getElementById('doc-cancel').click()")
+b.wait("return document.getElementById('doc-edit') !== null")
+
 # --- Links to the model (#178): from a page to Modeling, "Documented in", and renames carried.
 b.js("document.getElementById('doc-edit').click()")
 b.wait("return document.getElementById('doc-link-model') !== null")
@@ -1216,12 +1253,15 @@ b.screenshot(f"{out}/15d-documented-in.png")
 b.js("const i = document.querySelector('[data-schedule=doors_open]'); i.value = 'branch_open'; i.dispatchEvent(new Event('change'))")
 b.wait("return document.querySelector('[data-schedule=branch_open]') !== null")
 check(leaving_asks(), "the documentation's rename is unsaved with the model's")
+# Meanwhile, someone writes on that page: the link is changed in what they wrote.
+save_elsewhere({"": b.js(saved) + "\nHolidays are closed.\n"})
 set_value("save-message", "Renamed the doors' schedule", "input")
 b.js("document.getElementById('save').click()")
+b.wait("return document.querySelector('.status.ok')?.textContent.startsWith(\"Saved: Renamed the doors' schedule\")", 10)
 b.wait("return document.querySelector('#documented-in li')?.textContent === 'branch_open: Home › Opening hours'", 10)
 b.go(url + "/documentation?project=bank-branch&version=working")
 b.wait("return document.querySelector('#doc-view a.model-ref[href*=\"select=schedules.branch_open\"]') !== null", 10)
-check(True, "renaming in Modeling changes the documentation's links, in the same version")
+check("Holidays are closed." in b.js("return document.getElementById('doc-view').textContent"), "renaming in Modeling changes the documentation's links, and keeps what was written meanwhile")
 
 # --- Images (#179): added from the editor, shown, and offered for removal once no page shows them.
 b.js("document.getElementById('doc-edit').click()")
@@ -1243,6 +1283,7 @@ b.wait("const i = document.querySelector('#doc-view img'); return i !== null && 
 check(b.js("return document.getElementById('unused-images')") is None, "a shown image isn't offered for removal")
 b.screenshot(f"{out}/15e-documentation-image.png")
 b.js("document.getElementById('doc-edit').click()")
+b.wait("return document.getElementById('doc-text') !== null", 10)
 set_value("doc-text", b.js("return document.getElementById('doc-text').value").replace("![Front door](docs/images/front-door.png)\n", ""), "input")
 b.wait("return document.querySelector('#unused-images [data-image=\"front-door.png\"]') !== null", 10)
 b.js("document.getElementById('doc-save').click()")
@@ -1253,7 +1294,7 @@ check(True, "an image no page shows can be removed")
 b.go(url + "/modeling?project=bank-branch")
 b.wait("return document.querySelector('.diagram > svg') !== null", 10)
 versions = b.js("return document.querySelector('.versions').textContent")
-check("Explained the advisors" in versions and "Wrote the advisors' rules" in versions, "versions of their own")
+check("Linked the doors" in versions and "Showed the front door" in versions, "versions of their own")
 
 # --- Side panels: each icon opens its panel, and clicking it again closes it.
 b.js("document.getElementById('show-runs').click()")

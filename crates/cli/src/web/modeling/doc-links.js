@@ -2,17 +2,18 @@
 // The documentation's links to the model (#178), and the pages that explain each part of it.
 
 /** A documentation page's text, with the renames not saved yet. */
-const docText = p => state.docs[p.page] ?? p.text ?? "";
+const docText = p => state.docRenames.reduce((text, [from, to]) => {
+  const escaped = from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.replace(new RegExp(`model:${escaped}(?![A-Za-z0-9_-])`, "g"), `model:${to}`);
+}, p.text ?? "");
+
+/** The pages those renames change: { page: text }. */
+const changedDocs = () => Object.fromEntries((state.detail.pages || []).map(p => [p.page, docText(p), p.text ?? ""])
+  .filter(([, text, saved]) => text !== saved));
 
 /** Renaming `servers.mill_a` changes the documentation's links to it, saved with the model. */
 function renameInDocs(oldPrefix, newPrefix) {
-  const escaped = oldPrefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const link = new RegExp(`model:${escaped}(?![A-Za-z0-9_-])`, "g");
-  for (const p of state.detail.pages || []) {
-    const text = docText(p);
-    const fixed = text.replace(link, `model:${newPrefix}`);
-    if (fixed !== text) state.docs[p.page] = fixed;
-  }
+  state.docRenames.push([oldPrefix, newPrefix]);
 }
 
 /** Where the documentation links to the model: [{ target, page, title, heading }], in page order. */

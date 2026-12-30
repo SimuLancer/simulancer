@@ -24,7 +24,7 @@ async function openProject(id, keepMessage = false) {
     written: new Set(),
     layout: data.tree ? layoutOf(graphOf(data.tree), data.layout) : null,
     layoutChanged: false,
-    docs: {},
+    docRenames: [],
     connect: null,
     undo: [], redo: [],
     exposed: { decisions: data.decisions, results: data.results, decision_problems: data.decision_problems },
@@ -49,7 +49,7 @@ function savedDraft(detail) {
 const draftChanged = () => state.draft && !equal(state.draft, savedDraft(state.detail));
 /** How many unsaved edits: model changes, plus decisions and layout as one each. */
 const unsaved = () => Object.keys(state.changes).length + (draftChanged() ? 1 : 0) + (state.layoutChanged ? 1 : 0)
-  + (Object.keys(state.docs || {}).length ? 1 : 0);
+  + (state.docRenames?.length && Object.keys(changedDocs()).length ? 1 : 0);
 
 // Leaving with unsaved edits (closing, reloading, ← Projects, Simulation) asks first.
 // Browsers show their own question; pages can't change its words.
@@ -64,7 +64,8 @@ function pending() {
   const body = { changes: state.changes };
   if (draftChanged()) Object.assign(body, state.draft);
   if (state.layoutChanged) body.layout = layoutTree();
-  if (Object.keys(state.docs).length) body.pages = state.docs;
+  const docs = changedDocs();
+  if (Object.keys(docs).length) body.pages = docs;
   return body;
 }
 
@@ -96,7 +97,19 @@ const checkSoon = debounce(async () => {
 
 async function saveVersion() {
   const id = encodeURIComponent(state.project);
-  const { ok, data } = await api("POST", `projects/${id}/save`, { ...pending(), message: state.saveMessage });
+  const send = () => {
+    const body = pending();
+    const saved = (state.detail.pages || []).filter(p => p.page in (body.pages || {})).map(p => [p.page, p.text]);
+    return api("POST", `projects/${id}/save`, { ...body, pages_before: Object.fromEntries(saved), message: state.saveMessage });
+  };
+  let { ok, data } = await send();
+  // Someone wrote a page this changes a link in: the link is changed in what they wrote.
+  for (let tries = 0; !ok && data.pages_changed && tries < 3; tries++) {
+    const fresh = await api("GET", `projects/${id}`);
+    if (!fresh.ok) break;
+    state.detail.pages = fresh.data.pages;
+    ({ ok, data } = await send());
+  }
   if (!ok) {
     state.errors = data.errors || state.errors;
     state.message = { kind: "error", text: data.error || "Couldn't save." };

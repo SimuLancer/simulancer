@@ -32,7 +32,8 @@ const state = {
   modeler: true,
   page: "",           // the page shown: "" is the home page (README.md)
   editing: false,     // the editor is open (on the working copy)
-  edits: {},          // page -> { text, html, links }: what's changed and not saved, new pages too
+  edits: {},          // page -> { text, html, links, before, conflict }: what's changed and not saved, new pages too.
+                      // before: the saved text it started from (null: none); conflict: someone saved another since
   message: "",        // the version message, while editing
   query: "",          // the search in the list of pages
   creating: null,     // { title, error }: the new page form
@@ -63,6 +64,22 @@ async function openProject(id, version = null) {
   if (state.modeler && state.version === WORKING) await loadImages();
   showProjectName(working, PAGES.documentation);
   render();
+}
+
+/** Reads the working copy again, keeping the edits. */
+async function refresh() {
+  const { ok, data } = await api("GET", `projects/${enc(state.project)}`);
+  if (ok && state.version === WORKING) state.detail = data;
+  return ok;
+}
+
+/** A page's saved text; null when there's no such page. */
+const savedText = page => (state.detail.pages || []).find(p => p.page === page)?.text ?? null;
+
+/** The edit of a page, or a new one from the page as it's saved. */
+function editOf(page) {
+  const p = pageOf(page);
+  return state.edits[page] || { html: p?.html || "", links: p?.links || [], before: savedText(page) };
 }
 
 async function loadImages() {
@@ -240,6 +257,8 @@ async function addImages(page, files) {
       render();
       continue;
     }
+    // Named after the images there are now, not to replace one just added elsewhere.
+    await loadImages();
     const name = imageName(file);
     const response = await fetch(`${API}/projects/${enc(state.project)}/images/${enc(name)}`, { method: "PUT", body: file });
     const data = await response.json().catch(() => ({}));
@@ -259,7 +278,7 @@ async function addImages(page, files) {
     const written = `${gap}${link}\n`;
     const next = before + written + text.slice(to);
     state.status = { kind: "ok", text: `Saved: ${data.saved.message}. Its place in the page is saved with the page.` };
-    state.edits[page] = { ...(state.edits[page] || {}), text: next };
+    state.edits[page] = { ...editOf(page), text: next };
     render();
     const fresh = document.getElementById("doc-text");
     if (fresh) { fresh.focus(); fresh.setSelectionRange(from + written.length, from + written.length); }
@@ -286,7 +305,7 @@ function newPageForm() {
     const title = c.title.trim();
     if (!title) { c.error = "Give the page a title."; return renderPages(); }
     const page = nameFor(title);
-    state.edits[page] = { text: `# ${title}\n\n`, html: "", links: [] };
+    state.edits[page] = { text: `# ${title}\n\n`, html: "", links: [], before: null };
     state.editing = true;
     state.focus = true;
     go(page);
@@ -352,7 +371,7 @@ function missing() {
       editable ? " or " : null,
       editable ? el("button", { class: "link", id: "doc-create-missing", onclick: () => {
         const title = state.page.replace(/[-_]+/g, " ").replace(/^./, c => c.toUpperCase());
-        state.edits[state.page] = { text: `# ${title}\n\n`, html: "", links: [] };
+        state.edits[state.page] = { text: `# ${title}\n\n`, html: "", links: [], before: null };
         state.editing = true;
         state.focus = true;
         render();
@@ -364,6 +383,7 @@ function missing() {
 function editor(p) {
   const changed = changedPages();
   return el("div", {},
+    state.edits[p.page]?.conflict ? conflict(p) : null,
     el("div", { class: "doc-edit" },
       el("div", { class: "doc-source" },
         el("textarea", {
@@ -396,6 +416,23 @@ function editor(p) {
         : "Saving makes a version with only the documentation changed.")));
 }
 
+/** Someone saved the page while it was being edited: theirs, to bring over what's wanted. */
+function conflict(p) {
+  const theirs = savedText(p.page);
+  const drop = () => {
+    delete state.edits[p.page];
+    state.status = null;
+    if (theirs === null) go("");
+    else render();
+  };
+  return el("div", { class: "status warn doc-conflict", id: "doc-conflict", role: "alert" },
+    el("p", {}, el("b", {}, theirs === null ? "This page was deleted while you were writing." : "This page was saved with other changes while you were writing."),
+      theirs === null ? " Your text is still here, not saved. Saving again brings the page back with it."
+        : " Your text is still here, not saved. Copy what you want to keep from the saved page into yours: saving again replaces it."),
+    theirs === null ? null : el("textarea", { id: "doc-theirs", readonly: true, rows: "10", "aria-label": `${listName(p)} as saved now, in Markdown` }, theirs),
+    el("button", { id: "doc-use-saved", onclick: drop }, theirs === null ? "Leave it deleted" : "Use the saved page, dropping mine"));
+}
+
 function renameForm(p) {
   const r = state.renaming;
   const rename = async () => {
@@ -421,7 +458,9 @@ function renameForm(p) {
 
 // --- editing -----------------------------------------------------------------------------------
 
-function startEditing() {
+async function startEditing() {
+  // From the page as it's saved now: this tab may have been open for days.
+  await refresh();
   state.editing = true;
   state.focus = true;
   state.status = null;
@@ -429,8 +468,7 @@ function startEditing() {
 }
 
 function edit(page, text) {
-  const p = pageOf(page);
-  state.edits[page] = { ...(state.edits[page] || { html: p?.html || "", links: p?.links || [] }), text };
+  state.edits[page] = { ...editOf(page), text };
   preview();
   // The list and the buttons follow without redrawing the editor.
   renderPages();
@@ -463,8 +501,18 @@ async function save() {
   const changed = changedPages();
   const message = state.message.trim()
     || (changed.length === 1 ? `Updated ${changed[0].fresh ? "a new page, " : "the page "}${listName(changed[0])}` : "Updated the documentation");
-  const body = { pages: Object.fromEntries(changed.map(p => [p.page, p.text])), message };
+  const body = {
+    pages: Object.fromEntries(changed.map(p => [p.page, p.text])),
+    pages_before: Object.fromEntries(changed.map(p => [p.page, state.edits[p.page].before])),
+    message,
+  };
   const { ok, data } = await api("POST", `projects/${enc(state.project)}/save`, body);
+  if (!ok && data.pages_changed && await refresh()) {
+    // The next save starts from what's shown now.
+    for (const page of data.pages_changed) Object.assign(state.edits[page], { before: savedText(page), conflict: true });
+    state.status = null;
+    return go(data.pages_changed.includes(state.page) ? state.page : data.pages_changed[0]);
+  }
   if (!ok) {
     state.status = { kind: "error", text: data.error || "Couldn't save." };
     return render();
@@ -491,7 +539,11 @@ async function deletePage(p) {
   const from = pages().filter(o => o.page !== p.page && (o.links || []).includes(p.page)).map(listName);
   const linked = from.length ? ` ${from.join(", ")} link${from.length === 1 ? "s" : ""} to it: ${from.length === 1 ? "that link" : "those links"} will show as broken.` : "";
   if (!confirm(`Delete the page “${p.title}”?${linked} Earlier versions keep it.`)) return;
-  const { ok, data } = await api("POST", `projects/${enc(state.project)}/save`, { pages: { [p.page]: null }, message: `Deleted the page “${p.title}”` });
+  const { ok, data } = await api("POST", `projects/${enc(state.project)}/save`, { pages: { [p.page]: null }, pages_before: { [p.page]: savedText(p.page) }, message: `Deleted the page “${p.title}”` });
+  if (!ok && data.pages_changed) {
+    state.status = { kind: "error", text: `“${p.title}” was changed since you opened it, so it wasn't deleted. This is how it's saved now.` };
+    return openProject(state.project, WORKING);
+  }
   if (!ok) {
     state.status = { kind: "error", text: data.error || "Couldn't delete it." };
     return render();

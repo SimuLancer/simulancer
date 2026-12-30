@@ -455,6 +455,8 @@
   .doc-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 14px 0 10px; }
   .doc-bar .hint { margin: 0; }
   .doc-edit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .doc-conflict p { margin: 0 0 8px; }
+  .doc-conflict textarea { display: block; width: 100%; margin: 0 0 8px; padding: 10px; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
   .doc-source { position: sticky; top: 12px; }
   .doc-source textarea { min-height: 460px; height: calc(100vh - 300px); padding: 12px; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
   .doc-source .hint { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
