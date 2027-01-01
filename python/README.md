@@ -1,8 +1,6 @@
-<p align="center"><img src="https://raw.githubusercontent.com/SimuLancer/simulancer-python/main/.github/readme-banner.webp" alt="SimuLancer" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/SimuLancer/simulancer/main/docs/assets/readme-banner.webp" alt="SimuLancer" width="100%"></p>
 
 **SimuLancer from Python.** Build, run, compare and calibrate [SimuLancer](https://github.com/SimuLancer/simulancer) models from a notebook or a script, with results as pandas DataFrames. The package is an interface: SimuLancer's binary does the simulating, and every number comes from it.
-
-> **Early development.** This repository was [`siamese-optimizer`](https://pypi.org/project/siamese-optimizer/), a line simulator on SimPy (2022). It restarts as `simulancer`, an interface to SimuLancer. Its line-design ideas went into SimuLancer itself: a line's V-graph ([SimuLancer#158](https://github.com/SimuLancer/simulancer/issues/158)) and an optimizer for speeds and buffers ([SimuLancer#159](https://github.com/SimuLancer/simulancer/issues/159)), which the package will read and call.
 
 ```python
 import simulancer
@@ -16,15 +14,9 @@ comparison = simulancer.compare(line, {"queues.buffer.capacity": 20})
 comparison.measures  # each result's difference, its confidence interval and a verdict
 ```
 
-**Documentation:** [simulancer.github.io/simulancer-python](https://simulancer.github.io/simulancer-python/)
+**Documentation:** [simulancer.github.io/simulancer/docs/python](https://simulancer.github.io/simulancer/docs/python/)
 
-## Development
-
-```sh
-uv sync --dev
-uv run ruff check . && uv run ruff format --check .
-uv run pytest      # downloads the binary on the first run, unless one is found
-```
+The package is developed with SimuLancer, in the [`python` folder](https://github.com/SimuLancer/simulancer/tree/main/python) of its repository, and released with it, with the same version. [CONTRIBUTING.md](https://github.com/SimuLancer/simulancer/blob/main/CONTRIBUTING.md) says how to test a change.
 
 ## License
 

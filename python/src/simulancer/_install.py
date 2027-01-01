@@ -84,7 +84,7 @@ def install(version: str | None = None, *, force: bool = False) -> Engine:
     Parameters
     ----------
     version : str, optional
-        The release, such as ``"0.3.0"``. By default, the one this package is tested with.
+        The release, such as ``"1.0.0"``. By default, the one this package is tested with.
     force : bool
         Download again even if the binary is already there.
 

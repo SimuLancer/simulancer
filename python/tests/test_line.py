@@ -42,6 +42,6 @@ def test_draws_the_v_graph(results):
 
 
 def test_no_line_section_means_none(tmp_path):
-    """A model that isn't a serial line, or a SimuLancer older than 0.4.0."""
+    """A model that isn't a serial line."""
     (tmp_path / "summary.json").write_text(json.dumps({"model": "m", "measures": []}))
     assert simulancer.Results(tmp_path).line is None

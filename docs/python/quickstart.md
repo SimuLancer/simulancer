@@ -1,6 +1,6 @@
 # Quick start
 
-A model is a SimuLancer YAML file. This one is a two-machine line with a buffer between them (it's the package's test model, [`tests/models/line.yaml`](https://github.com/SimuLancer/simulancer-python/blob/main/tests/models/line.yaml)):
+A model is a SimuLancer YAML file. This one is a two-machine line with a buffer between them (it's the package's test model, [`tests/models/line.yaml`](https://github.com/SimuLancer/simulancer/blob/main/python/tests/models/line.yaml)):
 
 ```yaml
 format: simulancer/1
@@ -38,11 +38,11 @@ results.mean("shipping", "throughput")  # parts per hour
 results.report  # the HTML report, to open in a browser
 ```
 
-`run` finds the `simulancer` binary on its own (see [Installation](installation.md)), writes SimuLancer's files to a temporary folder (or `output_dir=`) and reads them back. `seed=` and `replications=` override the model's experiment. With `excel=True` it also writes the Excel workbook the app downloads, every measure and every replication: `results.excel` is its path (from SimuLancer 0.8.0). A run with more than 1,000,000 parts in the model at once stops with an `EngineError` that names the queue holding the most: `max_parts=` changes the limit (from SimuLancer 0.11.0).
+`run` finds the `simulancer` binary on its own (see [Installation](installation.md)), writes SimuLancer's files to a temporary folder (or `output_dir=`) and reads them back. `seed=` and `replications=` override the model's experiment. With `excel=True` it also writes the Excel workbook the app downloads, every measure and every replication: `results.excel` is its path. A run with more than 1,000,000 parts in the model at once stops with an `EngineError` that names the queue holding the most: `max_parts=` changes the limit.
 
 ## Change it
 
-Changes use the same dotted paths as a [scenario file](https://simulancer.github.io/simulancer/docs/scenarios/). The model file isn't touched: the changes are kept apart, and the run reads the data files and the layout next to the model. To add or remove objects, or to build a model from nothing, see [Building models](building.md).
+Changes use the same dotted paths as a [scenario file](../scenarios.md). The model file isn't touched: the changes are kept apart, and the run reads the data files and the layout next to the model. To add or remove objects, or to build a model from nothing, see [Building models](building.md).
 
 ```python
 line.get("queues.buffer.capacity")  # 5
@@ -63,11 +63,11 @@ comparison.measures  # base, scenario, difference, half_width and verdict per me
 print(comparison.text)
 ```
 
-Both run the same replications on the same random numbers, so each difference has a narrow confidence interval and a verdict: *higher*, *lower*, *no clear difference* or *identical*. `excel=True` writes the comparison as a workbook too (`comparison.excel`). See [Comparing scenarios](https://simulancer.github.io/simulancer/docs/methods/comparisons/) for how this works.
+Both run the same replications on the same random numbers, so each difference has a narrow confidence interval and a verdict: *higher*, *lower*, *no clear difference* or *identical*. `excel=True` writes the comparison as a workbook too (`comparison.excel`). See [Comparing scenarios](../methods/comparisons.md) for how this works.
 
 ## A line's V-graph
 
-When the model is a serial line, as this one is, SimuLancer computes its [V-graph](https://simulancer.github.io/simulancer/docs/methods/v-graph/) (from SimuLancer 0.4.0): each machine's rate, the bottleneck, and each buffer in time of the bottleneck's output, with whether it covers an average stop of the machine beside it. `results.line` reads it; for any other model it's `None`.
+When the model is a serial line, as this one is, SimuLancer computes its [V-graph](../methods/v-graph.md): each machine's rate, the bottleneck, and each buffer in time of the bottleneck's output, with whether it covers an average stop of the machine beside it. `results.line` reads it; for any other model it's `None`.
 
 ```python
 line_graph = results.line
@@ -77,13 +77,13 @@ line_graph.buffers  # capacity, time, the machine whose stops it absorbs, covere
 line_graph.plot()  # with matplotlib: pip install "simulancer[plot]"
 ```
 
-![line.plot() for SimuLancer's bottling-line example](images/plot-vgraph.webp)
+![line.plot() for SimuLancer's bottling-line example](../images/python-v-graph.webp)
 
 The package computes nothing here: the numbers are SimuLancer's, the same as in its report.
 
 ## Over time
 
-A model's [variables](https://simulancer.github.io/simulancer/docs/definitions/variables/) and [measures followed over time](https://simulancer.github.io/simulancer/docs/definitions/measures/) (`track`) have a path over the run, which the report draws in its *Over time* chart (from SimuLancer 0.10.0). `results.over_time` has the same numbers: one row per series and stretch of the run, warm-up included, with the mean in that stretch across replications. Without variables or `track` measures it's `None`.
+A model's [variables](../definitions/variables.md) and [measures followed over time](../definitions/measures.md) (`track`) have a path over the run, which the report draws in its *Over time* chart. `results.over_time` has the same numbers: one row per series and stretch of the run, warm-up included, with the mean in that stretch across replications. Without variables or `track` measures it's `None`.
 
 ```python
 tracked = line.add("measures.press_idle", {"track": "press.parts == 0"})

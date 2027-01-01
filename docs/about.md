@@ -9,6 +9,9 @@ SimuLancer is licensed under either of the
 The downloads and the Docker image come with the licenses of the software built into them, in
 `THIRD-PARTY-LICENSES.txt`.
 
+The [Python package](python/index.md) has the
+[MIT license](https://github.com/SimuLancer/simulancer/blob/main/python/LICENSE).
+
 ## Credits
 
 SimuLancer is written in Rust. The command line uses [clap](https://github.com/clap-rs/clap),
@@ -18,6 +21,11 @@ the model files are read with [serde](https://serde.rs) and
 documentation is rendered with [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark).
 The web pages use no third-party code and no web fonts. The wordmark is set in
 [Montserrat](https://github.com/JulietaUla/Montserrat) (SIL OFL), outlined.
+
+The Python package began in 2022 as
+[siamese-optimizer](https://pypi.org/project/siamese-optimizer/), which simulated lines on SimPy.
+Its ideas for designing a line went into SimuLancer itself, in the
+[V-graph](methods/v-graph.md) and the search for the [best values](run/best-values.md).
 
 ## Contributing
 

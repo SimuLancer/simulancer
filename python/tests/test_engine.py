@@ -15,6 +15,14 @@ def test_finds_the_engine_and_its_version(engine):
     )
 
 
+@pytest.mark.parametrize(
+    ("package", "release"),
+    [("1.0.0", "1.0.0"), ("1.0.0rc1", "1.0.0-rc.1"), ("1.2.0b3", "1.2.0-beta.3")],
+)
+def test_install_downloads_the_release_of_the_packages_version(package, release):
+    assert simulancer._engine._release(package) == release
+
+
 def test_simulancer_bin_wins(monkeypatch, engine):
     monkeypatch.setenv("SIMULANCER_BIN", str(engine.path))
     assert simulancer.find_engine().path == engine.path

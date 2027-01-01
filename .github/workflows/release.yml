@@ -2,9 +2,13 @@
 # - binaries for Linux (x86_64, static, musl), Windows (x86_64) and macOS
 #   (Apple silicon and Intel), each packed with the examples, the built
 #   documentation (served at /docs/) and the deploy files, plus its SHA-256;
-# - a Docker image at ghcr.io/<owner>/simulancer:<tag> and :latest.
+# - a Docker image at ghcr.io/<owner>/simulancer:<tag> and :latest;
+# - the Python package (python/) on PyPI, last, since it downloads the binaries.
+# All have the same version: nothing is built if Cargo.toml, python/pyproject.toml
+# and the tag disagree.
 # A tag with a hyphen (v1.0.0-rc.1) is a pre-release: GitHub marks it so, and
-# neither its "latest" release nor the image's :latest moves to it.
+# neither its "latest" release nor the image's :latest moves to it, and pip
+# installs it only when asked for (pip install --pre).
 # Windows and macOS run the tests first (only here, not on pull requests);
 # the release isn't published unless they pass.
 name: Release
@@ -22,10 +26,20 @@ permissions:
   packages: write
 
 jobs:
+  versions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python packaging/check_versions.py ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+
   # Windows and macOS: build, test (pinned results included), and validate the
   # examples. They run here, before a release, not on every pull request: they
   # aren't priorities, and their runners were often slow to start.
   other-platforms:
+    needs: versions
     strategy:
       fail-fast: false
       matrix:
@@ -43,10 +57,19 @@ jobs:
             case "$model" in *.layout.yaml) continue ;; esac
             cargo run -q -- validate "$model"
           done
+      - uses: astral-sh/setup-uv@v5
+      - name: Test the Python package with this binary
+        shell: bash
+        working-directory: python
+        run: |
+          binary="$(cd .. && pwd)/target/debug/simulancer"
+          if [ "$RUNNER_OS" = Windows ]; then binary="$(cygpath -w "$binary").exe"; fi
+          SIMULANCER_BIN="$binary" uv run --frozen --python 3.12 pytest
 
   # The documentation as the app serves it, with its fonts downloaded, built
   # once for every archive.
   docs-site:
+    needs: versions
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -142,8 +165,9 @@ jobs:
           path: dist/*
 
   release:
-    # Nothing is published unless Windows and macOS pass their tests.
-    needs: [binary, other-platforms]
+    # Nothing is published unless Windows and macOS pass their tests and the
+    # Python package builds.
+    needs: [binary, other-platforms, python-package]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
@@ -188,3 +212,40 @@ jobs:
           context: .
           push: true
           tags: ${{ env.TAGS }}
+
+  python-package:
+    # Builds it in pull requests too; only a tag publishes it. PyPI trusts this
+    # workflow in the `pypi` environment (trusted publishing), so no token is stored.
+    needs: versions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v5
+      - run: uv build --out-dir dist python
+      - uses: actions/upload-artifact@v4
+        with:
+          # Not named after a platform, so the release job leaves it out.
+          name: python-dist
+          path: dist/*
+
+  pypi:
+    # After the release: the package's install() downloads its binaries.
+    needs: [release, python-package]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: python-dist
+          path: dist
+      - uses: astral-sh/setup-uv@v5
+      - name: The built package downloads this release and runs it
+        run: |
+          uv run --no-project --python 3.12 --with dist/*.whl python -c "
+          import simulancer
+          engine = simulancer.install()
+          print(simulancer.__version__, engine.version)
+          assert 'v' + engine.version == '$GITHUB_REF_NAME'"
+      - uses: pypa/gh-action-pypi-publish@release/v1

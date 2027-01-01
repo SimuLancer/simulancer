@@ -20,11 +20,11 @@ results.warmup_check  # Welch's method and the MSER rule, as in the report
 results.warnings  # what only the results show: a match that never ran, a division by zero
 ```
 
-`results.warnings` is a list of sentences, empty when all is well (SimuLancer 0.9.0 or later writes them). The verdicts are *consistent*, *close* or *off*; see [Validating your model](https://simulancer.github.io/simulancer/docs/methods/model-validation/).
+`results.warnings` is a list of sentences, empty when all is well. The verdicts are *consistent*, *close* or *off*; see [Validating your model](../methods/model-validation.md).
 
 ## How much the data adds
 
-With `experiment.input_uncertainty`, SimuLancer resamples the observed data files and says how much each interval widens because the data is short. `results.input_uncertainty` is that table, or `None` when the experiment doesn't ask for it. See [How much the data adds](https://simulancer.github.io/simulancer/docs/methods/input-uncertainty/).
+With `experiment.input_uncertainty`, SimuLancer resamples the observed data files and says how much each interval widens because the data is short. `results.input_uncertainty` is that table, or `None` when the experiment doesn't ask for it. See [How much the data adds](../methods/input-uncertainty.md).
 
 ## The event log
 
@@ -32,7 +32,7 @@ With `outputs: { event_log: parquet }` (or `jsonl`), `results.events` has one ro
 
 ## Calibrating
 
-`calibrate` finds the values of some numbers, within limits, that bring the results closest to the observed ones. It needs SimuLancer 0.7.0 or later.
+`calibrate` finds the values of some numbers, within limits, that bring the results closest to the observed ones.
 
 ```python
 line = simulancer.Model("line.yaml")
@@ -44,4 +44,4 @@ calibration.observed  # each observed result: the model's mean before and after,
 calibration.model.run()  # the model with the calibrated values
 ```
 
-A calibrated model matches the period it was tuned to: check it against a period it wasn't calibrated on before trusting it. See [Calibrating](https://simulancer.github.io/simulancer/docs/methods/model-validation/#calibrating).
+A calibrated model matches the period it was tuned to: check it against a period it wasn't calibrated on before trusting it. See [Calibrating](../methods/model-validation.md#calibrating).

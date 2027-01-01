@@ -1,9 +1,6 @@
 # Building models
 
-A model can come from a file, from a dict, or from nothing, and gain or lose objects from Python: a line of twenty stations written in a loop, a fleet added to try it, a queue replaced by a transport. The paths are the model file's, as a [scenario](https://simulancer.github.io/simulancer/docs/scenarios/) writes them.
-
-!!! note "SimuLancer 0.7.0 or later"
-    Running a model built or reduced from Python needs the binary's `--data-dir`, from SimuLancer 0.7.0. With an older binary, a model from a file can still change its values (`set`, `with_changes`), which run as a scenario of the file.
+A model can come from a file, from a dict, or from nothing, and gain or lose objects from Python: a line of twenty stations written in a loop, a fleet added to try it, a queue replaced by a transport. The paths are the model file's, as a [scenario](../scenarios.md) writes them.
 
 ## From nothing
 
@@ -51,7 +48,7 @@ line.run(replications=5).mean("to_press", "waiting for pickup")  # seconds
 
 ## One change, several numbers
 
-A capacity, a count or another plain number can be a formula over the model's [variables](https://simulancer.github.io/simulancer/docs/definitions/variables/#numbers-that-follow-a-variable) (from SimuLancer 0.11.0). A scenario then changes the variable, and every number that reads it follows:
+A capacity, a count or another plain number can be a formula over the model's [variables](../definitions/variables.md#numbers-that-follow-a-variable). A scenario then changes the variable, and every number that reads it follows:
 
 ```python
 line = simulancer.Model("line.yaml")
@@ -77,7 +74,7 @@ line = simulancer.Model("line.yaml")
 line.set("servers.press.process_time", fitted.best)
 ```
 
-`fitted.empirical` is the values as they are, as `empirical(...)`, to use instead of a fitted distribution. A file's column is `column=`, by header name or position. This needs SimuLancer 0.10.0 or later, whose `fit` prints JSON. From 0.11.0 it also tries a PERT, a beta and a fixed time plus a distribution, like `5 min + gamma(2, 1 min)`.
+`fitted.empirical` is the values as they are, as `empirical(...)`, to use instead of a fitted distribution. A file's column is `column=`, by header name or position. It also tries a PERT, a beta and a fixed time plus a distribution, like `5 min + gamma(2, 1 min)`.
 
 ## How it runs
 

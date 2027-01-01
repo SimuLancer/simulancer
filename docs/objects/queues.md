@@ -23,7 +23,7 @@ Use a queue when the time to get from one object to the next doesn't matter, or 
 
 === "Python"
 
-    With the [Python package](https://simulancer.github.io/simulancer-python/):
+    With the [Python package](../python/index.md):
 
     ```python
     from simulancer import Model

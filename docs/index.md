@@ -44,7 +44,7 @@ The tabs at the top follow what you're doing:
 - **Recipes:** [modeling guides](guides/index.md) that start from what a real system does (failures, shifts, shared operators, rework, restocking, priorities, costs), each with a complete model.
 - **Run and decide:** [running a model](run/running.md), [scenarios](scenarios.md), [comparing them](run/comparing.md), [finding the best values](run/best-values.md), [checking a model](run/checking.md) against what the real system did, and [the results](results.md), from the web app, the command line, Python or the HTTP API.
 - **Methods:** [the statistics](methods/replications.md) behind replications, warm-up and comparisons, and how the engine is validated.
-- **Reference:** the [command line](cli.md), the [HTTP API](api.md), the [Python package](https://simulancer.github.io/simulancer-python/) and the [format specification](format.md).
+- **Reference:** the [command line](cli.md), the [HTTP API](api.md), the [Python package](python/index.md) and the [format specification](format.md).
 - **Why SimuLancer:** [what's wrong with commercial simulation tools](why/index.md) and how SimuLancer answers each problem; and, tool by tool, what [Arena](why/arena.md), [Simio](why/simio.md), [FlexSim](why/flexsim.md), [Plant Simulation](why/plant-simulation.md) and [AnyLogic](why/anylogic.md) cost and what changes when you switch, and [what changes for SimPy users](why/simpy.md).
 - **About:** [license, credits and contributing](about.md).
 

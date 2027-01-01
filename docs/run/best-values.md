@@ -75,7 +75,7 @@ Which number of packers, which buffer size, which routing rule gives the best re
 
 === "Command line and Python"
 
-    Not yet: the command line and the Python package compare models and scenarios, and leave choosing the best to you. The [Python package](https://simulancer.github.io/simulancer-python/) can run a sweep of values and compare each with the base on common random numbers:
+    Not yet: the command line and the Python package compare models and scenarios, and leave choosing the best to you. The [Python package](../python/index.md) can run a sweep of values and compare each with the base on common random numbers:
 
     ```python
     import simulancer

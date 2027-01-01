@@ -460,13 +460,13 @@ class Model:
             event log). A new temporary folder by default.
         excel : bool, default False
             Also write ``results.xlsx``, every measure and every replication as an Excel
-            workbook (:attr:`Results.excel`). Needs SimuLancer 0.8.0 or later.
+            workbook (:attr:`Results.excel`).
         engine : str, PathLike or Engine, optional
             The binary to use; see :func:`find_engine`.
         max_parts : int, optional
             The most parts in the model at once: a run that passes it stops with an
             :class:`EngineError`, before parts piling up without end take all the memory.
-            1,000,000 by default. Needs SimuLancer 0.11.0 or later.
+            1,000,000 by default.
 
         Returns
         -------
@@ -593,8 +593,7 @@ def compare(
         The scenario's name in the results.
     excel : bool, default False
         Also write ``comparison.xlsx``, every measure of both with their difference and
-        its interval, as an Excel workbook (:attr:`Comparison.excel`). Needs SimuLancer
-        0.8.0 or later.
+        its interval, as an Excel workbook (:attr:`Comparison.excel`).
 
     Returns
     -------

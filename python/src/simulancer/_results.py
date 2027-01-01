@@ -46,8 +46,8 @@ class Results:
 
     @cached_property
     def line(self) -> Line | None:
-        """The line's V-graph, when the model is a serial line (SimuLancer 0.4.0 or
-        later computes it); ``None`` otherwise."""
+        """The line's V-graph, when the model is a serial line; ``None``
+        otherwise."""
         data = self.summary.get("line")
         return Line(data) if data else None
 
@@ -88,7 +88,7 @@ class Results:
         """Mistakes in the model that only its results show, as sentences, as the report
         and ``simulancer run`` give them: a queue in a match that never got a part, a
         measure followed over time that was undefined (a division by zero). Empty when
-        there are none, and with SimuLancer before 0.9.0, which doesn't write them."""
+        there are none."""
         return list(self.summary.get("warnings") or [])
 
     @cached_property
@@ -113,8 +113,7 @@ class Results:
         ``end`` in seconds and ``mean``, the series' mean in that stretch averaged across
         replications (NaN where it was never defined). ``kind`` is ``variable`` or
         ``measure``; ``unit`` is ``number``, ``share`` (a condition: 1 while it holds) or
-        ``time`` (seconds). ``None`` when the model has neither, and with SimuLancer
-        before 0.10.0, which doesn't write ``over_time.json``."""
+        ``time`` (seconds). ``None`` when the model has neither."""
         path = self.output_dir / "over_time.json"
         if not path.is_file():
             return None

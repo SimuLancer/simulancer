@@ -10,12 +10,12 @@ from ruamel.yaml import YAML
 import simulancer
 from simulancer._engine import _parse, supports
 
-ROOT = Path(__file__).parent.parent
+DOCS = Path(__file__).parents[2] / "docs" / "python"
 MODELS = Path(__file__).parent / "models"
 
 
 def blocks(page: str, language: str) -> list[str]:
-    text = (ROOT / "docs" / page).read_text(encoding="utf-8")
+    text = (DOCS / page).read_text(encoding="utf-8")
     return re.findall(rf"```{language}\n(.*?)```", text, flags=re.S)
 
 

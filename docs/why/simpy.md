@@ -120,7 +120,7 @@ The SimPy version is the right size for this question. Each next question costs 
 
 ## Keeping Python
 
-Python stays useful around the model. The [`simulancer` package](https://simulancer.github.io/simulancer-python/) runs SimuLancer from a notebook or a script, and returns the results as pandas DataFrames:
+Python stays useful around the model. The [`simulancer` package](../python/index.md) runs SimuLancer from a notebook or a script, and returns the results as pandas DataFrames:
 
 ```python
 import simulancer

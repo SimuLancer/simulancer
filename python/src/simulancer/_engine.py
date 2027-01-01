@@ -8,12 +8,21 @@ import shutil
 import subprocess
 import warnings
 from dataclasses import dataclass
+from importlib.metadata import version as _installed_version
 from pathlib import Path
 
-#: The oldest SimuLancer release the package works with.
-MIN_VERSION = "0.3.0"
-#: The release the package is tested against; :func:`simulancer.install` downloads it.
-TESTED_VERSION = "0.11.0"
+
+def _release(version: str) -> str:
+    """The SimuLancer release of a package version: 1.0.0rc1 on PyPI is 1.0.0-rc.1."""
+    stages = {"a": "alpha", "b": "beta", "rc": "rc"}
+    return re.sub(r"(a|b|rc)(\d+)$", lambda m: f"-{stages[m[1]]}.{m[2]}", version)
+
+
+#: The oldest SimuLancer release the package works with: the first with format version 1.
+MIN_VERSION = "1.0.0"
+#: The release the package is tested with and released with, of the same version;
+#: :func:`simulancer.install` downloads it.
+TESTED_VERSION = _release(_installed_version("simulancer"))
 
 
 class SimulancerError(Exception):
@@ -45,7 +54,7 @@ class Engine:
     path : Path
         Where the binary is.
     version : str
-        Its version, as ``simulancer --version`` prints it (``"0.3.0"``).
+        Its version, as ``simulancer --version`` prints it (``"1.0.0"``).
     """
 
     path: Path
@@ -106,10 +115,10 @@ def _check(path: Path) -> Engine:
             f"{path} is SimuLancer {version or '(unknown version)'}; this package needs "
             f"{MIN_VERSION} or later. simulancer.install() downloads {TESTED_VERSION}."
         )
-    if _parse(version)[:2] > _parse(TESTED_VERSION)[:2]:
+    if _parse(version)[0] > _parse(TESTED_VERSION)[0]:
         warnings.warn(
-            f"SimuLancer {version} is newer than the {TESTED_VERSION} this package was tested "
-            "with; until SimuLancer 1.0 its file formats may change.",
+            f"SimuLancer {version} is a major version ahead of the {TESTED_VERSION} this package "
+            "was tested with; its file formats may have changed.",
             stacklevel=3,
         )
     engine = Engine(path, version)

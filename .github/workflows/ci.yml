@@ -40,6 +40,32 @@ jobs:
       - name: The benchmark still runs (its two smallest cases)
         run: python3 bench/bench.py --quick
 
+  python:
+    # The Python package, against the binary built from the same commit.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: python/uv.lock
+      - name: The same version as SimuLancer's
+        run: uv run --no-project --python 3.12 packaging/check_versions.py
+      - run: cargo build -p simulancer
+      - name: Lint
+        working-directory: python
+        run: uv run --frozen ruff check . && uv run --frozen ruff format --check .
+      - name: Test on every Python it supports
+        working-directory: python
+        env:
+          SIMULANCER_BIN: ${{ github.workspace }}/target/debug/simulancer
+        run: |
+          for python in 3.11 3.12 3.13 3.14; do
+            uv run --frozen --isolated --python "$python" pytest
+          done
+
   web-ui:
     # Checks the animation's replay against the engine, then drives the web
     # interface in a real (headless) Firefox, and keeps the

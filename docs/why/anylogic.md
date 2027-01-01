@@ -156,7 +156,7 @@ The biggest difference is how the flowchart is drawn:
 | Warm-up, written into the experiment | `warmup`; the **Warm-up check** says whether it's long enough and suggests one |
 | Datasets, statistics, charts on the canvas | The report, and `summary.json`, `replications.csv` or `replications.parquet` |
 | AnyLogic Cloud | The Simulation page, on your own server |
-| Exported Java application | The `simulancer` binary or the Docker image, and the [Python package](https://simulancer.github.io/simulancer-python/) |
+| Exported Java application | The `simulancer` binary or the Docker image, and the [Python package](../python/index.md) |
 
 ## Moving a model over
 

@@ -29,7 +29,7 @@ Use them when parts are carried, not conveyed, and the carriers can be the bottl
 
 === "Python"
 
-    The [Python package](https://simulancer.github.io/simulancer-python/) changes a fleet the model has, with the paths a [scenario](../scenarios.md) uses, and runs it:
+    The [Python package](../python/index.md) changes a fleet the model has, with the paths a [scenario](../scenarios.md) uses, and runs it:
 
     ```python
     from simulancer import Model
