@@ -4,15 +4,15 @@
 name: SimuLancer
 tagline: open-source discrete event simulation
 class: dragoon
-url: https://simulancer.github.io/simulancer/
+url: https://castle.dev.br/SimuLancer/
 icon: docs/assets/icon.png
 icon_alt: "SimuLancer icon: a dragoon with a spear under a full moon"
 favicon: docs/assets/favicon.png
 card: docs/assets/readme-banner.webp
 links:
   start: docs/getting-started/
-  source: https://github.com/SimuLancer/simulancer
-  releases: https://github.com/SimuLancer/simulancer/releases
+  source: https://github.com/castle-suite/SimuLancer
+  releases: https://github.com/castle-suite/SimuLancer/releases
 labels:
   start_close: Get started
 hero:

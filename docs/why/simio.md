@@ -46,7 +46,7 @@ What the worksheet leaves out:
 
 - **People's time**, the largest cost with either tool. Building and validating a model takes the same thinking in both. Rebuilding existing Simio models in SimuLancer is a one-time cost on top, covered at the [end of this page](#moving-a-model-over).
 - **Implementation and consultants**, which the guide above puts in the tens of thousands for a Simio deployment.
-- **Support.** Simio comes with the vendor's support while you pay. SimuLancer has no paid support: you get the source, the docs and the [issue tracker](https://github.com/SimuLancer/simulancer/issues).
+- **Support.** Simio comes with the vendor's support while you pay. SimuLancer has no paid support: you get the source, the docs and the [issue tracker](https://github.com/castle-suite/SimuLancer/issues).
 
 The training figure is AnyLogic's published price for a public course, used as a reference. The workstation range is our estimate for a Windows machine with enough memory and a graphics card for Simio's 3D views. The server range assumes a small machine is enough, which the [benchmarks](../performance.md) support.
 
@@ -77,7 +77,7 @@ The training figure is AnyLogic's published price for a public course, used as a
 ## What you give up
 
 - **3D**, Gantt charts and planning. SimuLancer animates in 2D and is for design decisions, not daily schedules.
-- **Processes** and add-on process triggers. SimuLancer's logic is attributes, variables, formulas, routing rules and held queues; there's no process language, and the model language grows a step at a time as real models need it ([#103](https://github.com/SimuLancer/simulancer/issues/103)).
+- **Processes** and add-on process triggers. SimuLancer's logic is attributes, variables, formulas, routing rules and held queues; there's no process language, and the model language grows a step at a time as real models need it ([#103](https://github.com/castle-suite/SimuLancer/issues/103)).
 - **Data tables written during a run**, and binding them to spreadsheets or databases. SimuLancer reads CSV files and Excel workbooks kept with the project, as columns of observed data and as [tables](../definitions/data-files.md#tables-tables) looked up by part type or attribute, but doesn't write during a run.
 - **Your own objects:** there's no way to build a new kind of object.
 - **Task sequences** on a server, and workers that carry parts. Workers [walk](../definitions/resources.md#units-that-walk) between the servers that need them.
@@ -158,7 +158,7 @@ The biggest difference is where parts wait:
 | **Data tables**, table row referencing | Values per part type go in the model (process time per type, routes by type). Columns of CSV files kept with the project feed distributions and arrival times ([Using observed data](../definitions/data-files.md#using-observed-data)); no table read or written during a run |
 | **Sequence tables** | Partly: `by_type` routing at each object |
 | **States**, **Events** (Fire, Wait) | Attributes (per part), variables (model states: `variables`), signals (`signals:` fires one; a queue's `hold: { signal: … }` waits for it) and holds on a condition (`hold: { until: "…" }`) |
-| **Processes** and add-on process triggers | None: logic is `sets` (on a source, server or sink), formulas, routing rules, signals and held queues ([#103](https://github.com/SimuLancer/simulancer/issues/103)) |
+| **Processes** and add-on process triggers | None: logic is `sets` (on a source, server or sink), formulas, routing rules, signals and held queues ([#103](https://github.com/castle-suite/SimuLancer/issues/103)) |
 | **Functions** | Formulas on attributes, variables and `now` |
 | **Elements**: failure | `failures` on a server |
 | **Elements**: material (bill of materials) | An assembly's kit (`assembles`); restocking a queue from a source (`restocks`, `reorder_point`) |
@@ -194,7 +194,7 @@ Rebuild the model object by object with the tables above, starting from the temp
 
 ## Sources
 
-Checked on 2026-12-12. Prices change: if one here is out of date, [open an issue](https://github.com/SimuLancer/simulancer/issues).
+Checked on 2026-12-12. Prices change: if one here is out of date, [open an issue](https://github.com/castle-suite/SimuLancer/issues).
 
 - Simio: [academic licensing](https://www.simio.com/academic-licensing/) (free, equivalent to RPS, non-commercial), [commercial download](https://www.simio.com/commercial-download-simio) (Trial, Academic and Student models don't open in commercial versions), [trial edition](https://www.simio.com/trial-edition-download) (30 days, models tied to the machine), [installing on a Mac](https://myaccount.simio.com/articles/KB_SoftwareBestPractices/How-to-Install-Simio-on-a-Mac-26-6-2024) (checked on 2026-11-25).
 - Simio price and deployment estimates: [Software Finder](https://softwarefinder.com/manufacturing-software/simio) (October 2026), which bases them on "publicly available third-party information and industry benchmarks"; US$ 11,244 a year: [NexGen Solutions](https://nexgensolutions.com/software/flexsim/), a FlexSim reseller.

@@ -165,5 +165,5 @@ def find_engine(path: str | os.PathLike | Engine | None = None) -> Engine:
     raise EngineNotFound(
         "The simulancer binary wasn't found (on PATH or at SIMULANCER_BIN). "
         "simulancer.install() downloads it, or get it from "
-        "https://github.com/SimuLancer/simulancer/releases."
+        "https://github.com/castle-suite/SimuLancer/releases."
     )

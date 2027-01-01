@@ -40,7 +40,7 @@ A typical team: three engineers who build models, and fifteen managers and analy
 What the worksheet leaves out:
 
 - **People's time**, the largest cost with either tool. Building and validating a model takes the same thinking in both. Rebuilding existing Plant Simulation models in SimuLancer is a one-time cost on top, covered at the [end of this page](#moving-a-model-over).
-- **Support and consultants.** Plant Simulation comes with Siemens' or a partner's support while you pay. SimuLancer has no paid support: you get the source, the docs and the [issue tracker](https://github.com/SimuLancer/simulancer/issues).
+- **Support and consultants.** Plant Simulation comes with Siemens' or a partner's support while you pay. SimuLancer has no paid support: you get the source, the docs and the [issue tracker](https://github.com/castle-suite/SimuLancer/issues).
 
 The training figure is AnyLogic's published price for a public course, used as a reference. The workstation range is our estimate for a Windows machine able to run Plant Simulation's 3D. The server range assumes a small machine is enough, which the [benchmarks](../performance.md) support.
 
@@ -69,7 +69,7 @@ The training figure is AnyLogic's published price for a public course, used as a
 ## What you give up
 
 - **3D** and the Tecnomatix suite around it: CAD import, robotics and process planning in the same data. SimuLancer animates in 2D.
-- **SimTalk.** SimuLancer's logic is attributes, variables, formulas, routing rules, signals and held queues; there's no process language, and the model language grows a step at a time as real models need it ([#103](https://github.com/SimuLancer/simulancer/issues/103)).
+- **SimTalk.** SimuLancer's logic is attributes, variables, formulas, routing rules, signals and held queues; there's no process language, and the model language grows a step at a time as real models need it ([#103](https://github.com/castle-suite/SimuLancer/issues/103)).
 - **Libraries** for footpaths and work places, transporters on tracks, turntables and transfer stations, fluids, and value stream maps. Workers [walk](../definitions/resources.md#units-that-walk) straight between servers.
 - **Costs as detailed as the Cost Analyzer's,** and standby in the energy analysis. SimuLancer has [costs](../models.md#costs) per object and per part, and [energy](../models.md#energy) from the power in each state.
 - **Tables written during a run** (TableFile). SimuLancer reads CSV files kept with the project, as columns of observed data and as [tables](../definitions/data-files.md#tables-tables) looked up by MU name or attribute, but doesn't write during a run.
@@ -168,7 +168,7 @@ Rebuild the model object by object with the tables above, starting from the temp
 
 ## Sources
 
-Checked on 2026-12-12. Prices change: if one here is out of date, [open an issue](https://github.com/SimuLancer/simulancer/issues).
+Checked on 2026-12-12. Prices change: if one here is out of date, [open an issue](https://github.com/castle-suite/SimuLancer/issues).
 
 - Plant Simulation X tiers, limits and prices (subscription, named user; shown in US$ from the United States, in euros from Europe: €4,859.21, €12,166.25, €24,235.07 and €2,423.53 for one year): [Essentials](https://www.siemens.com/en-us/products/tecnomatix/offerings/plant-simulation-x-essentials/), [Standard](https://www.siemens.com/en-us/products/tecnomatix/offerings/plant-simulation-x-standard/), [Advanced](https://www.siemens.com/en-us/products/tecnomatix/offerings/plant-simulation-x-advanced/) and [Runtime](https://www.siemens.com/en-us/products/tecnomatix/offerings/plant-simulation-x-runtime/). The interfaces (ActiveX, C, MQTT, ODBC, OPC UA, PLCSIM Advanced, SIMIT, SQL, Socket) and the Runtime's GA optimization and neural networks are from the same pages.
 - Student edition (80 objects, private use, Windows): [student download](https://resources.sw.siemens.com/en-US/download-tecnomatix-plant-simulation-student-software). The 30-day trial: [Siemens' Tecnomatix blog](https://blogs.sw.siemens.com/tecnomatix/try-tecnomatix-plant-simulation-software-free-for-30-days).

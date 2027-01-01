@@ -1162,7 +1162,7 @@ fn internal_error(payload: &(dyn std::any::Any + Send)) -> String {
         .or_else(|| payload.downcast_ref::<String>().cloned())
         .unwrap_or_default();
     format!(
-        "the run stopped on an error in SimuLancer itself ({detail}); please report it with the model at https://github.com/SimuLancer/simulancer/issues"
+        "the run stopped on an error in SimuLancer itself ({detail}); please report it with the model at https://github.com/castle-suite/SimuLancer/issues"
     )
 }
 
@@ -6668,7 +6668,7 @@ mod tests {
         assert_eq!(status, StatusCode::FOUND);
         assert_eq!(
             headers[header::LOCATION],
-            "https://simulancer.github.io/simulancer/docs/objects/servers/?q=1"
+            "https://castle.dev.br/SimuLancer/docs/objects/servers/?q=1"
         );
         let (_, headers, _) = call_bytes(&app, "GET", "/docs/", vec![]).await;
         assert_eq!(headers[header::LOCATION], docs_site::PUBLIC);

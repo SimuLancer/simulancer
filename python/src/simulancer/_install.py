@@ -15,7 +15,7 @@ from pathlib import Path
 
 from ._engine import TESTED_VERSION, Engine, EngineError, EngineNotFound, _check
 
-RELEASES = "https://github.com/SimuLancer/simulancer/releases/download"
+RELEASES = "https://github.com/castle-suite/SimuLancer/releases/download"
 
 
 def cache_dir() -> Path:
@@ -41,7 +41,7 @@ def _target() -> str:
     if None in (arch, system) or target in ("aarch64-linux", "aarch64-windows"):
         raise EngineNotFound(
             f"SimuLancer has no release binary for {sys.platform} on {machine}. Build it from "
-            "source (https://github.com/SimuLancer/simulancer) and set SIMULANCER_BIN."
+            "source (https://github.com/castle-suite/SimuLancer) and set SIMULANCER_BIN."
         )
     return target
 

@@ -3,14 +3,14 @@
 ## License
 
 SimuLancer is licensed under either of the
-[Apache License 2.0](https://github.com/SimuLancer/simulancer/blob/main/LICENSE-APACHE) or the
-[MIT license](https://github.com/SimuLancer/simulancer/blob/main/LICENSE-MIT), at your option.
+[Apache License 2.0](https://github.com/castle-suite/SimuLancer/blob/main/LICENSE-APACHE) or the
+[MIT license](https://github.com/castle-suite/SimuLancer/blob/main/LICENSE-MIT), at your option.
 
 The downloads and the Docker image come with the licenses of the software built into them, in
 `THIRD-PARTY-LICENSES.txt`.
 
 The [Python package](python/index.md) has the
-[MIT license](https://github.com/SimuLancer/simulancer/blob/main/python/LICENSE).
+[MIT license](https://github.com/castle-suite/SimuLancer/blob/main/python/LICENSE).
 
 ## Credits
 
@@ -29,7 +29,7 @@ Its ideas for designing a line went into SimuLancer itself, in the
 
 ## Contributing
 
-[`CONTRIBUTING.md`](https://github.com/SimuLancer/simulancer/blob/main/CONTRIBUTING.md) has the details: tests, pull requests and where decisions are recorded. [Architecture](architecture.md) is the map of the code, and the [format specification](format.md) the reference for the files.
+[`CONTRIBUTING.md`](https://github.com/castle-suite/SimuLancer/blob/main/CONTRIBUTING.md) has the details: tests, pull requests and where decisions are recorded. [Architecture](architecture.md) is the map of the code, and the [format specification](format.md) the reference for the files.
 
 Build and test with Cargo:
 
@@ -49,7 +49,7 @@ request:
 ```sh
 UPDATE_PINNED=1 cargo test -p simulancer --test pinned
 ```
-See [CONTRIBUTING.md](https://github.com/SimuLancer/simulancer/blob/main/CONTRIBUTING.md) for
+See [CONTRIBUTING.md](https://github.com/castle-suite/SimuLancer/blob/main/CONTRIBUTING.md) for
 how changes are made and where a new feature goes in the web pages.
 
 This site is built with [MkDocs Material](https://squidfunk.github.io/mkdocs-material/). To

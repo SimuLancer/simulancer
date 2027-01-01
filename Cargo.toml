@@ -6,7 +6,7 @@ members = ["crates/*"]
 version = "1.0.0-rc.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/SimuLancer/simulancer"
+repository = "https://github.com/castle-suite/SimuLancer"
 
 # Release builds are what ship: no debug symbols, cross-crate optimization.
 [profile.release]
