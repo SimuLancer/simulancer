@@ -2,7 +2,7 @@
 name = "simulancer"
 # The same as SimuLancer's, in ../Cargo.toml (1.0.0-rc.1 there is 1.0.0rc1 here):
 # packaging/check_versions.py checks it. install() downloads that release.
-version = "1.0.0rc1"
+version = "1.0.0rc2"
 description = "SimuLancer from Python: run and compare discrete event simulation models, with results as pandas DataFrames."
 readme = "README.md"
 license = "MIT"
