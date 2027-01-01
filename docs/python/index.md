@@ -35,4 +35,4 @@ comparison.measures  # each result's difference, its confidence interval and a v
 - [Checking a model](validation.md): expected and observed results, the event log, calibration.
 - [Reference](reference.md): every class and function.
 
-The package has the [MIT license](https://github.com/SimuLancer/simulancer/blob/main/python/LICENSE).
+The package has the [MIT license](https://github.com/castle-suite/SimuLancer/blob/main/python/LICENSE).

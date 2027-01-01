@@ -1,6 +1,6 @@
 # Quick start
 
-A model is a SimuLancer YAML file. This one is a two-machine line with a buffer between them (it's the package's test model, [`tests/models/line.yaml`](https://github.com/SimuLancer/simulancer/blob/main/python/tests/models/line.yaml)):
+A model is a SimuLancer YAML file. This one is a two-machine line with a buffer between them (it's the package's test model, [`tests/models/line.yaml`](https://github.com/castle-suite/SimuLancer/blob/main/python/tests/models/line.yaml)):
 
 ```yaml
 format: simulancer/1

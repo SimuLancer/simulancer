@@ -50,7 +50,7 @@ A typical team: three engineers who build models, and fifteen managers and analy
 What the worksheet leaves out:
 
 - **People's time**, the largest cost with either tool. Building and validating a model takes the same thinking in both. Rebuilding existing FlexSim models in SimuLancer is a one-time cost on top, covered at the [end of this page](#moving-a-model-over).
-- **Support and consultants.** FlexSim comes with the vendor's or a reseller's support while you pay. SimuLancer has no paid support: you get the source, the docs and the [issue tracker](https://github.com/SimuLancer/simulancer/issues).
+- **Support and consultants.** FlexSim comes with the vendor's or a reseller's support while you pay. SimuLancer has no paid support: you get the source, the docs and the [issue tracker](https://github.com/castle-suite/SimuLancer/issues).
 
 The training figure is AnyLogic's published price for a public course, used as a reference. The workstation range is our estimate for a Windows machine that meets FlexSim's recommended processor, memory and graphics. The server range assumes a small machine is enough, which the [benchmarks](../performance.md) support.
 
@@ -80,7 +80,7 @@ The training figure is AnyLogic's published price for a public course, used as a
 ## What you give up
 
 - **3D** and its realism: racks, robots, cranes, elevators and people walking a floor plan. SimuLancer animates in 2D.
-- **Process Flow** and **FlexScript**. SimuLancer's logic is attributes, variables, formulas, routing rules, signals and held queues; there's no process language, and the model language grows a step at a time as real models need it ([#103](https://github.com/SimuLancer/simulancer/issues/103)).
+- **Process Flow** and **FlexScript**. SimuLancer's logic is attributes, variables, formulas, routing rules, signals and held queues; there's no process language, and the model language grows a step at a time as real models need it ([#103](https://github.com/castle-suite/SimuLancer/issues/103)).
 - **Task executers with task sequences**: operators that carry and do several jobs in order, robots, cranes and elevators. Resources in SimuLancer can [walk](../definitions/resources.md#units-that-walk) to the servers that need them, but don't carry, and a vehicle's trip goes from one place to one other.
 - **Conveyor details**: decision points, photo eyes, merges and transfers. SimuLancer's conveyors have a length, a speed and a spacing, and accumulate or not.
 - **Warehousing**: racks with slots and storage rules. A queue with a capacity and restocking stands in for a store of goods.
@@ -188,7 +188,7 @@ Rebuild the model object by object with the tables above, starting from the temp
 
 ## Sources
 
-Checked on 2026-12-04. Prices change: if one here is out of date, [open an issue](https://github.com/SimuLancer/simulancer/issues).
+Checked on 2026-12-04. Prices change: if one here is out of date, [open an issue](https://github.com/castle-suite/SimuLancer/issues).
 
 - FlexSim license types and their limits (Express 30 objects and 35 Process Flow activities, Student 100 and 250, Runtime, Educational, Enterprise): [FlexSim Feature Limitations by License Type](https://forums.autodesk.com/t5/flexsim-knowledge-base/flexsim-feature-limitations-by-license-type/ta-p/13530769) and [License models](https://forums.autodesk.com/t5/flexsim-knowledge-base/license-models/ta-p/13503097), FlexSim's knowledge base. Licensing through Autodesk from version 2027 is from the same knowledge base.
 - System requirements (64-bit Windows, no Windows on ARM, processor and memory): [Autodesk's FlexSim product details](https://www.autodesk.com/products/flexsim/product-details) and [Recommended system requirements](https://forums.autodesk.com/t5/flexsim-knowledge-base/recommended-system-requirements/ta-p/13480429). On a Mac: a FlexSim community answer (Windows only; Boot Camp or a virtual machine).

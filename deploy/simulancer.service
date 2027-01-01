@@ -13,7 +13,7 @@
 
 [Unit]
 Description=SimuLancer simulation server
-Documentation=https://github.com/SimuLancer/simulancer/blob/main/docs/deploy.md
+Documentation=https://github.com/castle-suite/SimuLancer/blob/main/docs/deploy.md
 After=network-online.target
 Wants=network-online.target
 

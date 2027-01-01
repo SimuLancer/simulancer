@@ -46,7 +46,7 @@ What the worksheet leaves out:
 
 - **People's time**, the largest cost with either tool. Building and validating a model takes the same thinking in both. Rebuilding existing AnyLogic models in SimuLancer is a one-time cost on top, covered at the [end of this page](#moving-a-model-over).
 - **OptQuest, standalone export and Private Cloud**, priced on the quote.
-- **Support.** AnyLogic comes with the vendor's support while maintenance is paid. SimuLancer has no paid support: you get the source, the docs and the [issue tracker](https://github.com/SimuLancer/simulancer/issues).
+- **Support.** AnyLogic comes with the vendor's support while maintenance is paid. SimuLancer has no paid support: you get the source, the docs and the [issue tracker](https://github.com/castle-suite/SimuLancer/issues).
 
 The training figure is AnyLogic's published price for a public course. The workstation range is our estimate. The server range assumes a small machine is enough, which the [benchmarks](../performance.md) support.
 
@@ -74,7 +74,7 @@ The training figure is AnyLogic's published price for a public course. The works
 ## What you give up
 
 - **Agent-based and system dynamics modeling**, and mixing them with discrete events. SimuLancer is discrete events only.
-- **Java.** SimuLancer's logic is attributes, variables, formulas, routing rules, signals and held queues; there's no process language, and the model language grows a step at a time as real models need it ([#103](https://github.com/SimuLancer/simulancer/issues/103)).
+- **Java.** SimuLancer's logic is attributes, variables, formulas, routing rules, signals and held queues; there's no process language, and the model language grows a step at a time as real models need it ([#103](https://github.com/castle-suite/SimuLancer/issues/103)).
 - **Statecharts, events and dynamic events.**
 - **The libraries:** pedestrians, rail, road traffic, fluids, and the Material Handling Library's conveyor networks, cranes, robots and free-space AGVs.
 - **3D and GIS maps.** SimuLancer animates in 2D, on its own drawing.
@@ -166,7 +166,7 @@ Rebuild the process model block by block with the tables above, merging Queue â†
 
 ## Sources
 
-Checked on 2026-12-12, except where noted. Prices change: if one here is out of date, [open an issue](https://github.com/SimuLancer/simulancer/issues).
+Checked on 2026-12-12, except where noted. Prices change: if one here is out of date, [open an issue](https://github.com/castle-suite/SimuLancer/issues).
 
 - Editions and the quote's options (Personal Learning Edition, University Researcher, Professional; OptQuest, standalone export, Private Cloud): [AnyLogic's purchase page](https://www.anylogic.com/purchase/).
 - PLE limits, Git integration and supported systems: [AnyLogic's downloads page](https://www.anylogic.com/downloads/). Model formats and the Git add-on, checked on 2026-11-25: [editions](https://anylogic.help/anylogic/ui/editions.html), [system requirements](https://anylogic.help/anylogic/ui/system-requirements.html), [model formats](https://anylogic.help/anylogic/ui/model-formats.html), [Git add-on](https://anylogic.help/advanced/teamwork/git/about.html).

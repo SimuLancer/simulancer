@@ -2,7 +2,7 @@
 
 ## In the complete templates
 
-- **[Distribution warehouse](https://github.com/SimuLancer/simulancer/tree/main/examples/templates/warehouse):** three forklifts carry pallets 60 m from the dock doors to the racks, one at a time, and drive back empty. The fleet size is a decision there too, next to pickers and packing stations, and the *wait for a forklift* is one of its results. It's the same fleet as here, inside a system where the forklifts are one bottleneck among several.
+- **[Distribution warehouse](https://github.com/castle-suite/SimuLancer/tree/main/examples/templates/warehouse):** three forklifts carry pallets 60 m from the dock doors to the racks, one at a time, and drive back empty. The fleet size is a decision there too, next to pickers and packing stations, and the *wait for a forklift* is one of its results. It's the same fleet as here, inside a system where the forklifts are one bottleneck among several.
 
 ## In real systems
 
