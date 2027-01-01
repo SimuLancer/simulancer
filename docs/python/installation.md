@@ -1,5 +1,8 @@
 # Installation
 
+!!! note "These pages describe 1.0, now a release candidate"
+    `pip install --pre simulancer` installs it. Without `--pre`, pip installs v0.11.0, which reads the earlier file format, without the names used here.
+
 ```sh
 pip install simulancer            # or: uv add simulancer
 pip install "simulancer[plot]"    # with matplotlib, to draw a line's V-graph

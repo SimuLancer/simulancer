@@ -33,7 +33,7 @@ The service:
 ```sh
 docker run -d --name simulancer --restart unless-stopped \
   -p 127.0.0.1:8080:8080 -v simulancer-data:/data \
-  ghcr.io/simulancer/simulancer:v1.0.0-rc.1
+  ghcr.io/castle-suite/simulancer:v1.0.0-rc.2
 ```
 
 - **Image:** about 70 MB: the binary, its documentation and git on Alpine. It runs as an unprivileged user (uid 65532).
