@@ -63,7 +63,7 @@ jobs:
         working-directory: python
         run: |
           binary="$(cd .. && pwd)/target/debug/simulancer"
-          if [ "$RUNNER_OS" = Windows ]; then binary="$(cygpath -w "$binary").exe"; fi
+          if [ "$RUNNER_OS" = Windows ]; then binary="$(cygpath -w "$binary.exe")"; fi
           SIMULANCER_BIN="$binary" uv run --frozen --python 3.12 pytest
 
   # The documentation as the app serves it, with its fonts downloaded, built
