@@ -99,7 +99,13 @@ nav:
   - Reference:
       - Command line: cli.md
       - HTTP API: api.md
-      - Python package: https://simulancer.github.io/simulancer-python/
+      - Python package:
+          - python/index.md
+          - Installation: python/installation.md
+          - Quick start: python/quickstart.md
+          - Building models: python/building.md
+          - Checking a model: python/validation.md
+          - Reference: python/reference.md
       - Format specification: format.md
       - Architecture: architecture.md
   - Why SimuLancer:
@@ -118,6 +124,19 @@ validation:
 
 plugins:
   - search
+  # The Python package's reference, from its docstrings.
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [python/src]
+          options:
+            docstring_style: numpy
+            show_source: false
+            show_root_heading: true
+            show_root_full_path: false
+            merge_init_into_class: true
+            separate_signature: true
+            show_signature_annotations: true
   # The copy that ships with the app downloads the fonts and outside images at build time, so the
   # help works on a network without internet: SIMULANCER_OFFLINE_DOCS=true mkdocs build.
   - privacy:

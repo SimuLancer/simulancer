@@ -2,3 +2,5 @@
 target
 results
 **/__pycache__
+python/.venv
+python/dist

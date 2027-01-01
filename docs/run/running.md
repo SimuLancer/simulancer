@@ -42,7 +42,7 @@ A run plays the model's experiment: its replications, each for the run length af
     results.measures                        # one row per object and measure
     ```
 
-    The [Python package](https://simulancer.github.io/simulancer-python/) runs the `simulancer` binary and reads its files back as DataFrames. `seed=`, `replications=`, `threads=` and `output_dir=` work as on the command line.
+    The [Python package](../python/index.md) runs the `simulancer` binary and reads its files back as DataFrames. `seed=`, `replications=`, `threads=` and `output_dir=` work as on the command line.
 
 === "HTTP API"
 

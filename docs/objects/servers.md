@@ -28,7 +28,7 @@ Machines, stations, desks and people that work on parts: a mill, a packing stati
 
 === "Python"
 
-    With the [Python package](https://simulancer.github.io/simulancer-python/), change a server the model has, or add one (`add`, from the package's 0.2.0):
+    With the [Python package](../python/index.md), change a server the model has, or add one (`add`, from the package's 0.2.0):
 
     ```python
     from simulancer import Model

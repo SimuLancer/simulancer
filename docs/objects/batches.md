@@ -28,7 +28,7 @@ Two kinds of [server](servers.md) that don't take parts one by one. A **batch** 
 
 === "Python"
 
-    With the [Python package](https://simulancer.github.io/simulancer-python/):
+    With the [Python package](../python/index.md):
 
     ```python
     from simulancer import Model

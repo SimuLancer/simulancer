@@ -24,7 +24,7 @@ Where parts come into the model: orders, raw material, trucks at a dock, custome
 
 === "Python"
 
-    With the [Python package](https://simulancer.github.io/simulancer-python/), change a source the model has, or add one (`add`, from the package's 0.2.0):
+    With the [Python package](../python/index.md), change a source the model has, or add one (`add`, from the package's 0.2.0):
 
     ```python
     from simulancer import Model

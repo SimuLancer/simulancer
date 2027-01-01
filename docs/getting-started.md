@@ -70,7 +70,7 @@ SimuLancer is one program, `simulancer`, for Linux, Windows and macOS. Its comma
 
 === "Python"
 
-    The [Python package](https://simulancer.github.io/simulancer-python/) runs models, scenarios and comparisons from a script or a notebook, and reads the results as DataFrames:
+    The [Python package](python/index.md) runs models, scenarios and comparisons from a script or a notebook, and reads the results as DataFrames:
 
     ```sh
     pip install simulancer            # or: uv add simulancer
@@ -85,7 +85,7 @@ SimuLancer is one program, `simulancer`, for Linux, Windows and macOS. Its comma
     print(simulancer.Model("conveyor-line.yaml").run().measures)
     ```
 
-    See [Installation](https://simulancer.github.io/simulancer-python/installation/) in the package's documentation.
+    See [Installation](python/installation.md) in the package's documentation.
 
 Running it as a service (systemd, HTTPS, accounts) is in [Deploying](deploy.md).
 

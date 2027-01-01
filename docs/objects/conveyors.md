@@ -29,7 +29,7 @@ A belt, roller or chain conveyor between two objects: parts travel along it at i
 
 === "Python"
 
-    With the [Python package](https://simulancer.github.io/simulancer-python/):
+    With the [Python package](../python/index.md):
 
     ```python
     from simulancer import Model

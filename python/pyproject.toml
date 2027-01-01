@@ -1,0 +1,61 @@
+[project]
+name = "simulancer"
+# The same as SimuLancer's, in ../Cargo.toml (1.0.0-rc.1 there is 1.0.0rc1 here):
+# packaging/check_versions.py checks it. install() downloads that release.
+version = "1.0.0rc1"
+description = "SimuLancer from Python: run and compare discrete event simulation models, with results as pandas DataFrames."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Gustavo Furtado" }]
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=2.0",
+    "pyarrow>=14",
+    "ruamel.yaml>=0.18",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Manufacturing",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering",
+]
+
+[project.optional-dependencies]
+plot = ["matplotlib>=3.7"]
+
+[project.urls]
+Homepage = "https://simulancer.github.io/simulancer/"
+Repository = "https://github.com/SimuLancer/simulancer"
+Documentation = "https://simulancer.github.io/simulancer/docs/python/"
+Issues = "https://github.com/SimuLancer/simulancer/issues"
+
+[dependency-groups]
+dev = [
+    "matplotlib>=3.7",
+    "pytest>=8",
+    "pytest-cov>=6",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/simulancer"]
+
+# Only what's needed to build and test: never local notes.
+[tool.hatch.build.targets.sdist]
+only-include = ["src/simulancer", "tests", "README.md", "LICENSE", "pyproject.toml"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]

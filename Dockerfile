@@ -25,6 +25,8 @@ WORKDIR /src
 COPY requirements-docs.txt mkdocs.yml ./
 COPY docs docs
 COPY mkdocs_hooks mkdocs_hooks
+# The Python package's reference comes from its docstrings.
+COPY python/src python/src
 RUN pip install --no-cache-dir -r requirements-docs.txt \
  && SIMULANCER_OFFLINE_DOCS=true DISABLE_MKDOCS_2_WARNING=true mkdocs build --strict -d /site
 

@@ -56,6 +56,9 @@ def _licenses():
         f"Material for MkDocs {theme.version} (MIT), https://squidfunk.github.io/mkdocs-material/\n"
         "Its scripts include clipboard.js, escape-html, Lunr and lunr-languages (MIT), RxJS (Apache-2.0),\n"
         "focus-visible (W3C) and tslib (0BSD).\n\n" + own.read_text().strip(),
+        "mkdocstrings (ISC), https://mkdocstrings.github.io/\n"
+        "Its stylesheet, for the Python package's reference.\n\n"
+        + metadata.distribution("mkdocstrings-python").read_text("licenses/LICENSE").strip(),
         *(f"An icon set that comes with the theme\n\n{text}" for text in icons),
         "Roboto. Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)\n"
         "Roboto Mono. Copyright 2015 The Roboto Mono Project Authors (https://github.com/googlefonts/robotomono)\n\n"

@@ -37,7 +37,7 @@ A scenario is a model with a few changes: a second packer, a longer buffer, fast
     print(first_available.scenario("first available"))  # as a scenario file
     ```
 
-    `with_changes` returns a copy with the changes; `set` changes the model itself. Both use the paths a scenario file does. The [Python package](https://simulancer.github.io/simulancer-python/) can also build a model from nothing.
+    `with_changes` returns a copy with the changes; `set` changes the model itself. Both use the paths a scenario file does. The [Python package](python/index.md) can also build a model from nothing.
 
 === "HTTP API"
 

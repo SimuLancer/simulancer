@@ -14,6 +14,14 @@ cargo clippy --workspace --all-targets
 tests/ui/run.sh                   # browser tests: the animation's replay, then the web pages
 ```
 
+The Python package is in `python/`, and its pages in `docs/python/`. With [uv](https://docs.astral.sh/uv/), test it against the binary you just built:
+
+```sh
+cd python
+SIMULANCER_BIN=../target/debug/simulancer uv run pytest    # the examples in its pages run too
+uv run ruff check . && uv run ruff format --check .
+```
+
 CI runs all of these, plus `simulancer validate` on every example. Run fmt and clippy before you push.
 
 ### Tests you should know about
@@ -52,6 +60,10 @@ The format is versioned (`simulancer/1`). From 1.0 on, no 1.x release breaks a f
 
 A template is a folder in `examples/templates/<id>/`, built into the program and copied whole into a new project: `project.yaml`, `model.yaml`, `model.layout.yaml`, `README.md` (the documentation's home page), and optionally more pages in `docs/*.md`, pictures in `docs/images/` and files the model reads in `data/` (paths relative to the folder, so `simulancer run examples/templates/<id>/model.yaml` works as is). Its `template.yaml` (not copied into the project) gives its `kind`, `concept` (the smallest model that explains one idea) or `complete` (a system as real as we can make it), and its tags; the gallery shows concepts, then complete projects, each by name. Tests check that its pages link only to pages, model objects and images that exist, and its model is pinned as `tests/pinned/template-<id>.summary.json`. Pages follow the kind's outline. A concept: the home page (the idea, the diagram, what to try first), *The concept*, *In SimuLancer*, *Experiments*, *Where it shows up*. A complete project: the home page (the system and the question), *How it's modeled*, *Data and assumptions*, *Results and how to read them*, *Try this*, *Not modeled*.
 
+## Versions and releases
+
+SimuLancer and its Python package have one version and are released together, by one tag: the binaries, the Docker image, then the package on PyPI. A release changes `version` in `Cargo.toml` and in `python/pyproject.toml` (1.0.0-rc.1 in the first is 1.0.0rc1 in the second), then runs `cargo check` and, in `python/`, `uv lock`. `packaging/check_versions.py` compares them, in CI and before anything is published.
+
 ## Issues
 
 - **Bugs:** what you ran (the model file, or the smallest one that shows it), what you expected and what happened. `simulancer --version` helps.
@@ -60,4 +72,4 @@ A template is a folder in `examples/templates/<id>/`, built into the program and
 
 ## License
 
-SimuLancer is dual-licensed under MIT or Apache 2.0, at your option. Unless you say otherwise, any contribution you submit is licensed the same way, without additional terms or conditions.
+SimuLancer is dual-licensed under MIT or Apache 2.0, at your option; the Python package is MIT only. Unless you say otherwise, any contribution you submit is licensed the same way as what it changes, without additional terms or conditions.

@@ -20,7 +20,7 @@ Where parts leave the model: shipping, the exit door, scrap. Sinks are where the
 
 === "Python"
 
-    With the [Python package](https://simulancer.github.io/simulancer-python/), add one (`add`, from the package's 0.2.0) and read its results:
+    With the [Python package](../python/index.md), add one (`add`, from the package's 0.2.0) and read its results:
 
     ```python
     from simulancer import Model

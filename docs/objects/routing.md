@@ -24,7 +24,7 @@ How parts choose a way out of an object with several, and how a server chooses a
 
 === "Python"
 
-    With the [Python package](https://simulancer.github.io/simulancer-python/):
+    With the [Python package](../python/index.md):
 
     ```python
     from simulancer import Model
