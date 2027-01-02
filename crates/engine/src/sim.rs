@@ -3905,13 +3905,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             OnFailure::Scrap => unreachable!("validated: `on_preempt` doesn't scrap"),
         });
         if holds {
-            for (r, unit) in self.take_walkers(server, slot) {
-                self.resources[r].units[unit].free = true;
-            }
-            for &(r, units) in &spec.servers[server].needs {
-                self.dirty.resources.mark(r);
-                self.resources[r].in_use -= units;
-            }
+            self.return_needs(server, slot, part.id);
         }
         let st = &mut self.servers[server];
         st.slots.set(slot, Slot::Idle);
@@ -4482,6 +4476,27 @@ impl<'a, O: Observer> Sim<'a, O> {
         }
     }
 
+    /// The units `server` holds for the part in `slot` go back, walking ones
+    /// too. Waiting servers don't try again yet: that's the caller's.
+    fn return_needs(&mut self, server: usize, slot: usize, part: PartId) {
+        for (r, unit) in self.take_walkers(server, slot) {
+            self.resources[r].units[unit].free = true;
+        }
+        for &(r, units) in &self.spec.servers[server].needs {
+            self.dirty.resources.mark(r);
+            self.resources[r].in_use -= units;
+            self.observer.record(
+                self.now,
+                TraceEvent::ResourceReturned {
+                    resource: r,
+                    units,
+                    server,
+                    part,
+                },
+            );
+        }
+    }
+
     fn any_input_waiting(&self, server: usize) -> bool {
         let spec = self.spec;
         spec.servers[server]
@@ -4701,22 +4716,7 @@ impl<'a, O: Observer> Sim<'a, O> {
             self.charged += cost;
         }
         if holds {
-            for (r, unit) in self.take_walkers(server, slot) {
-                self.resources[r].units[unit].free = true;
-            }
-            for &(r, units) in &spec.needs {
-                self.dirty.resources.mark(r);
-                self.resources[r].in_use -= units;
-                self.observer.record(
-                    self.now,
-                    TraceEvent::ResourceReturned {
-                        resource: r,
-                        units,
-                        server,
-                        part: part.id,
-                    },
-                );
-            }
+            self.return_needs(server, slot, part.id);
         }
         self.observer.record(
             self.now,
@@ -5022,23 +5022,8 @@ impl<'a, O: Observer> Sim<'a, O> {
                 _ => continue,
             };
             if holds {
-                for (r, unit) in self.take_walkers(server, slot) {
-                    self.resources[r].units[unit].free = true;
-                }
-                for &(r, units) in &spec.needs {
-                    self.dirty.resources.mark(r);
-                    self.resources[r].in_use -= units;
-                    self.observer.record(
-                        self.now,
-                        TraceEvent::ResourceReturned {
-                            resource: r,
-                            units,
-                            server,
-                            part: part.id,
-                        },
-                    );
-                    freed = true;
-                }
+                self.return_needs(server, slot, part.id);
+                freed |= !spec.needs.is_empty();
             }
             let st = &mut self.servers[server];
             st.slots.set(slot, Slot::Idle);
