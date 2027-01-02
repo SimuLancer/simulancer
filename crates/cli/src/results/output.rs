@@ -12,12 +12,12 @@ use simulancer_engine::stats::Summary;
 use simulancer_engine::{Observer, SimTime, TraceEvent};
 use simulancer_model::{DrawnAs, Layout, Model};
 
+use crate::checks::expect::Outcome;
+use crate::checks::observed;
+use crate::checks::precision::PrecisionCheck;
+use crate::checks::warmup::WarmupCheck;
 use crate::compare::Comparison;
-use crate::expect::Outcome;
-use crate::measures::Measure;
-use crate::observed;
-use crate::precision::PrecisionCheck;
-use crate::warmup::WarmupCheck;
+use crate::results::measures::Measure;
 
 pub const CONFIDENCE: f64 = 0.95;
 
@@ -80,13 +80,13 @@ pub struct Checks<'a> {
     pub expectations: &'a [Outcome],
     pub observations: &'a [observed::Outcome],
     /// The V-graph, when the model is a serial line.
-    pub line: Option<&'a crate::line::LineCheck>,
+    pub line: Option<&'a crate::results::line::LineCheck>,
     /// How much the observed data adds to the uncertainty (`input_uncertainty`).
-    pub uncertainty: Option<&'a crate::uncertainty::InputUncertainty>,
+    pub uncertainty: Option<&'a crate::checks::uncertainty::InputUncertainty>,
     /// Mistakes in the model the results show, as sentences.
     pub warnings: &'a [String],
     /// Variables and `track` measures over the run, for the report's chart.
-    pub over_time: Option<&'a crate::over_time::OverTime>,
+    pub over_time: Option<&'a crate::results::over_time::OverTime>,
 }
 
 /// A self-contained HTML report: the template with the results embedded as
@@ -161,7 +161,7 @@ pub fn write_report(
         "sinks": spec.sinks.iter().map(|s| &s.name).collect::<Vec<_>>(),
         "own_measures": spec.measures.iter().map(|m| json!({
             "name": m.name,
-            "about": crate::measures::describe(spec, m, &model.words.many),
+            "about": crate::results::measures::describe(spec, m, &model.words.many),
         })).collect::<Vec<_>>(),
         "measures": measures.iter().map(|(m, s)| json!({
             "object_type": m.object_type,
@@ -213,10 +213,10 @@ struct SummaryFile<'a> {
     observations: &'a [observed::Outcome],
     /// The V-graph, when the model is a serial line.
     #[serde(skip_serializing_if = "Option::is_none")]
-    line: Option<&'a crate::line::LineCheck>,
+    line: Option<&'a crate::results::line::LineCheck>,
     /// How much the observed data adds to the uncertainty.
     #[serde(skip_serializing_if = "Option::is_none")]
-    input_uncertainty: Option<&'a crate::uncertainty::InputUncertainty>,
+    input_uncertainty: Option<&'a crate::checks::uncertainty::InputUncertainty>,
     /// Mistakes in the model the results show, as sentences.
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
     warnings: &'a [String],
@@ -308,7 +308,10 @@ fn transport(spec: &Spec, c: &Conveyor) -> Option<Value> {
 
 /// `over_time.json`: each variable's and `track` measure's mean per bin,
 /// averaged across replications, as the report's *Over time* chart draws it.
-pub fn write_over_time(path: &Path, over_time: &crate::over_time::OverTime) -> io::Result<()> {
+pub fn write_over_time(
+    path: &Path,
+    over_time: &crate::results::over_time::OverTime,
+) -> io::Result<()> {
     let mut text = serde_json::to_string_pretty(&json!({
         "format": "simulancer-over-time/1",
         "bin": over_time.bin,

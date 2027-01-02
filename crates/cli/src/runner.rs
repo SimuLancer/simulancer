@@ -15,14 +15,14 @@ use simulancer_engine::{
 };
 use simulancer_model::{Layout, Model};
 
-use crate::columnar;
-use crate::expect::{self, Outcome};
-use crate::measures::{self, Measure};
-use crate::observed;
-use crate::output;
-use crate::precision::{self, KeyResult, PrecisionCheck};
-use crate::uncertainty::InputUncertainty;
-use crate::warmup::{self, Both, PartsInSystem, WarmupCheck};
+use crate::checks::expect::{self, Outcome};
+use crate::checks::observed;
+use crate::checks::precision::{self, KeyResult, PrecisionCheck};
+use crate::checks::uncertainty::InputUncertainty;
+use crate::checks::warmup::{self, Both, PartsInSystem, WarmupCheck};
+use crate::results::columnar;
+use crate::results::measures::{self, Measure};
+use crate::results::output;
 
 pub struct RunOptions<'a> {
     pub replications: Option<u32>,
@@ -145,7 +145,7 @@ pub struct RunOutcome {
     pub logged_replication: Option<u32>,
     /// How much the observed data adds to the uncertainty, when asked for.
     pub uncertainty: Option<InputUncertainty>,
-    /// Mistakes in the model the results show ([`crate::after_run`]).
+    /// Mistakes in the model the results show ([`crate::checks::after_run`]).
     pub warnings: Vec<String>,
 }
 
@@ -218,8 +218,8 @@ pub fn execute(model: &Model, options: &RunOptions, out_dir: &Path) -> Result<Ru
     }
     let (results, series): (Vec<_>, Vec<_>) = results.into_iter().unzip();
     let warmup = warmup::check(&spec, &series);
-    let warnings = crate::after_run::warnings(&spec, &results, crate::duration);
-    let over_time = crate::over_time::collect(&spec, &results);
+    let warnings = crate::checks::after_run::warnings(&spec, &results, crate::duration);
+    let over_time = crate::results::over_time::collect(&spec, &results);
     let elapsed = started.elapsed();
 
     let measures: Vec<_> = measures::collect(&spec, &model.outputs, &results)
@@ -232,9 +232,9 @@ pub fn execute(model: &Model, options: &RunOptions, out_dir: &Path) -> Result<Ru
     let precision = precision::check(&spec, &measures, options.key_results);
     let expectations = expect::check(&expected, &measures);
     let observations = observed::compare(&observed, &measures);
-    let line = crate::line::check(&spec, &measures);
+    let line = crate::results::line::check(&spec, &measures);
     let uncertainty = match (spec.experiment.input_resamples, options.resampled) {
-        (Some(b), Some(resampled)) => Some(crate::uncertainty::assess(
+        (Some(b), Some(resampled)) => Some(crate::checks::uncertainty::assess(
             model,
             &spec,
             &measures,

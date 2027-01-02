@@ -6,8 +6,8 @@ use rust_xlsxwriter::{Format, Workbook};
 use serde_json::Value;
 use simulancer_engine::stats::Summary;
 
-use crate::measures::{Measure, Unit};
-use crate::report;
+use crate::results::measures::{Measure, Unit};
+use crate::results::report;
 
 /// One sheet: its name, the column titles, and the rows.
 pub struct Sheet {

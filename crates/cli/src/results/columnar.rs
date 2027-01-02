@@ -19,7 +19,7 @@ use simulancer_engine::spec::{Node, Spec};
 use simulancer_engine::stats::Summary;
 use simulancer_engine::{Observer, SimTime, TraceEvent};
 
-use crate::measures::Measure;
+use crate::results::measures::Measure;
 
 /// Rows per row group: about 30 MB of buffered event log.
 const ROW_GROUP: usize = 1 << 18;

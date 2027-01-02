@@ -28,7 +28,7 @@ use blake2::{Blake2s256, Digest};
 use clap::Args;
 use serde::{Deserialize, Serialize};
 
-use crate::access::May;
+use crate::server::access::May;
 
 const FORMAT: &str = "simulancer-accounts/1";
 /// How long a sign-in lasts.

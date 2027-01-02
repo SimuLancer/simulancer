@@ -18,7 +18,7 @@ use simulancer_engine::stats::{Summary, t_quantile};
 use simulancer_engine::{ReplicationResult, Spec};
 use simulancer_model::Model;
 
-use crate::measures::{self, Measure};
+use crate::results::measures::{self, Measure};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Row {

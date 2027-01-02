@@ -12,7 +12,7 @@ use serde::Serialize;
 use simulancer_engine::spec::{Arrivals, ConnectionKind, Node, PerType, ServerKind, Spec, Uptime};
 use simulancer_engine::stats::Summary;
 
-use crate::measures::{Measure, Unit};
+use crate::results::measures::{Measure, Unit};
 
 #[derive(Debug, Serialize)]
 pub struct LineCheck {

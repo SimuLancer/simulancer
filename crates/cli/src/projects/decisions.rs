@@ -25,7 +25,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::measures::{Measure, Unit};
+use crate::results::measures::{Measure, Unit};
 use simulancer_model::Words;
 
 /// Model sections decisions can't touch: comparisons pair replications by

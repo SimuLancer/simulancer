@@ -11,8 +11,8 @@
 use serde_json::{Value, json};
 use simulancer_engine::stats::t_quantile;
 
-use crate::decisions::{Better, ResultSpec};
-use crate::measures::Unit;
+use crate::projects::decisions::{Better, ResultSpec};
+use crate::results::measures::Unit;
 
 /// Differences smaller than these don't matter (as in `plain`).
 const SMALL_RELATIVE: f64 = 0.01;

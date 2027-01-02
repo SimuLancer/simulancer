@@ -8,10 +8,13 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/castle-suite/SimuLancer"
 
-# Release builds are what ship: no debug symbols, cross-crate optimization.
+# Release builds are what ship: no debug symbols, cross-crate optimization. One
+# codegen unit per crate, so how the code is split into modules doesn't change
+# what the compiler inlines: the engine ran 3 to 6% slower without it.
 [profile.release]
 strip = true
 lto = "thin"
+codegen-units = 1
 
 # The engine's statistical tests simulate millions of parts; optimize it even
 # in debug builds so `cargo test` stays fast.

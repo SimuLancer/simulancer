@@ -34,7 +34,7 @@ CI runs all of these, plus `simulancer validate` on every example. Run fmt and c
   ```
 
   If it isn't meant to, the failure is a bug.
-- **Server** tests live in `crates/cli/src/server.rs` and drive the HTTP API in-process.
+- **Server** tests live in `crates/cli/src/server/tests/` and drive the HTTP API in-process.
 - **Browser** tests (`tests/ui/`) drive a headless Firefox through the Modeling and Simulation pages; screenshots land in `target/ui-test/shots`.
 
 ## Pull requests
