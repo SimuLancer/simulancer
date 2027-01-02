@@ -280,6 +280,7 @@ fn read_run(dir: &Path) -> Result<Job, String> {
         files: stored.files,
         queued_at: stored.queued_at,
         measures,
+        simulancer_version: stored.simulancer_version,
     })
 }
 
@@ -738,8 +739,12 @@ struct Job {
     queued_at: u64,
     /// Once done: every measure, one value per replication (for comparisons).
     measures: Option<Arc<Vec<Measure>>>,
+    /// The SimuLancer version that ran it (None: before runs kept it).
+    simulancer_version: Option<String>,
 }
 
+/// This SimuLancer's version, which each run keeps.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// A finished run's file that brings it back after a restart.
 const RUN_RECORD: &str = "run.json";
 /// Where comparisons are kept, inside the runs folder.
@@ -759,6 +764,8 @@ struct StoredRun {
     error: Option<String>,
     files: Vec<String>,
     queued_at: u64,
+    #[serde(default)]
+    simulancer_version: Option<String>,
 }
 
 impl Job {
@@ -779,6 +786,7 @@ impl Job {
             error: self.error.clone(),
             files: self.files.clone(),
             queued_at: self.queued_at,
+            simulancer_version: self.simulancer_version.clone(),
         }
     }
 
@@ -1694,7 +1702,7 @@ async fn health(State(state): State<Arc<AppState>>) -> Response {
     let count = |s: Status| jobs.iter().filter(|j| j.status == s).count();
     Json(json!({
         "status": "ok",
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": VERSION,
         "runs": { "queued": count(Status::Queued), "running": count(Status::Running) },
     }))
     .into_response()
@@ -2937,6 +2945,7 @@ fn enqueue(
         files: Vec::new(),
         queued_at: secs,
         measures: None,
+        simulancer_version: Some(VERSION.into()),
     };
     state.jobs.lock().expect("jobs lock").push(job);
     state
@@ -2946,7 +2955,10 @@ fn enqueue(
     Ok(id)
 }
 
-/// A queued, running or finished run of exactly this model, to reuse.
+/// A queued, running or finished run of exactly this model, to reuse. Not
+/// one with its data resampled, whose total counts every resample's
+/// replications, nor one of another SimuLancer version, whose results may
+/// differ for reasons that aren't the scenario's.
 fn same_run(
     state: &AppState,
     project: &str,
@@ -2954,7 +2966,7 @@ fn same_run(
     loaded: &Loaded,
     replications: Option<u32>,
 ) -> Option<String> {
-    let total = replications.unwrap_or(loaded.model.spec.experiment.replications);
+    let wanted = replications.unwrap_or(loaded.model.spec.experiment.replications);
     state
         .jobs
         .lock()
@@ -2964,7 +2976,11 @@ fn same_run(
         .find(|j| {
             j.project == project
                 && j.version == version
-                && j.total == total
+                && j.total == wanted
+                && j.replications
+                    .unwrap_or(j.model.spec.experiment.replications)
+                    == wanted
+                && j.simulancer_version.as_deref() == Some(VERSION)
                 && j.status != Status::Failed
                 && j.model_text == loaded.text
         })
@@ -4787,6 +4803,79 @@ mod tests {
         let (_, reused) = call(&app, "POST", "/api/v1/comparisons", Some(request)).await;
         assert_ne!(reused["id"], json!(id));
         assert_eq!(reused["current"]["run"], started["current"]["run"]);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A comparison runs again what another version of SimuLancer ran, or
+    /// one that didn't say: releases can change results.
+    #[tokio::test]
+    async fn runs_of_another_version_are_not_reused() {
+        let (app, root) = app("other-version");
+        let request = json!({
+            "project": "two-cells",
+            "scenarios": [{ "name": "Two inspectors", "decisions": { "inspectors": 2 } }],
+            "replications": 2,
+        });
+        let (_, first) = call(&app, "POST", "/api/v1/comparisons", Some(request.clone())).await;
+        let runs = [&first["current"]["run"], &first["scenarios"][0]["run"]]
+            .map(|r| r.as_str().unwrap().to_string());
+        for (run, version) in runs.iter().zip([json!("0.0.1"), Value::Null]) {
+            wait_for(&app, run).await;
+            let file = root.join("runs").join(run).join(RUN_RECORD);
+            let mut record: Value =
+                serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+            assert_eq!(record["simulancer_version"], VERSION);
+            if version.is_null() {
+                record.as_object_mut().unwrap().remove("simulancer_version");
+            } else {
+                record["simulancer_version"] = version;
+            }
+            fs::write(&file, record.to_string()).unwrap();
+        }
+        let app = reopen(&root);
+        let (_, list) = call(&app, "GET", "/api/v1/runs", None).await;
+        assert_eq!(list["runs"].as_array().unwrap().len(), 2, "still listed");
+        let (_, second) = call(&app, "POST", "/api/v1/comparisons", Some(request)).await;
+        let again = [&second["current"]["run"], &second["scenarios"][0]["run"]]
+            .map(|r| r.as_str().unwrap().to_string());
+        assert!(again.iter().all(|r| !runs.contains(r)), "{second}");
+        for run in &again {
+            wait_for(&app, run).await;
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// 3 replications with the data resampled 4 times run 15 in all, which
+    /// aren't the 15 a comparison asks for.
+    #[tokio::test]
+    async fn a_resampled_run_is_not_taken_for_a_longer_one() {
+        let (app, root) = app("resampled");
+        let base = "/api/v1/projects/logged";
+        let body = json!({ "id": "logged", "template": "data-to-model" });
+        call(&app, "POST", "/api/v1/projects", Some(body)).await;
+        let body = json!({ "changes": { "experiment.input_uncertainty": { "resamples": 4 } } });
+        let (status, saved) = call(&app, "POST", &format!("{base}/save"), Some(body)).await;
+        assert_eq!(status, StatusCode::OK, "{saved}");
+        call(&app, "POST", &format!("{base}/publish"), Some(json!({}))).await;
+        let body = json!({ "project": "logged", "version": "latest", "replications": 3 });
+        let (_, run) = call(&app, "POST", "/api/v1/runs", Some(body)).await;
+        assert_eq!(run["progress"]["total"], 15, "{run}");
+        wait_for(&app, run["id"].as_str().unwrap()).await;
+
+        let request = json!({
+            "project": "logged",
+            "scenarios": [{ "name": "Fitted", "decisions": { "service_time": "logged_fitted" } }],
+            "replications": 15,
+        });
+        let (status, c) = call(&app, "POST", "/api/v1/comparisons", Some(request.clone())).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{c}");
+        assert_ne!(c["current"]["run"], run["id"]);
+        for run in [&c["current"]["run"], &c["scenarios"][0]["run"]] {
+            wait_for(&app, run.as_str().unwrap()).await;
+        }
+        // The comparison's own runs are the ones to reuse.
+        let (_, again) = call(&app, "POST", "/api/v1/comparisons", Some(request)).await;
+        assert_eq!(again["current"]["run"], c["current"]["run"]);
         fs::remove_dir_all(root).unwrap();
     }
 
