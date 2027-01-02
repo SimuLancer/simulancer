@@ -1954,6 +1954,18 @@ async fn create_project(
                 files.push((file, bytes));
             }
         }
+        // And its model reads the same data.
+        let data = match state.projects.data_paths(from) {
+            Ok(paths) => paths,
+            Err(e) => return not_found_or_bad(e),
+        };
+        for file in data {
+            match state.projects.read_bytes(from, None, &file) {
+                Ok(Some(bytes)) => files.push((file, bytes)),
+                Ok(None) => {}
+                Err(e) => return not_found_or_bad(e),
+            }
+        }
     }
     match state.projects.create(&body.id, &files, &message) {
         Ok(()) => created(&state, &body.id, &viewer),
@@ -5796,6 +5808,28 @@ mod tests {
         );
         let (status, _) = call(&app, "POST", "/api/v1/projects", Some(body)).await;
         assert_eq!(status, StatusCode::CONFLICT);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A copy's model reads its data files: CSV files and workbooks, also
+    /// those only a decision's choice names.
+    #[tokio::test]
+    async fn a_copy_keeps_the_data_files() {
+        let (app, root) = app("copy-data");
+        for body in [
+            json!({ "id": "logged", "template": "data-to-model" }),
+            json!({ "id": "logged-2", "from": "logged" }),
+        ] {
+            let (status, body) = call(&app, "POST", "/api/v1/projects", Some(body)).await;
+            assert_eq!(status, StatusCode::CREATED, "{body}");
+        }
+        let (_, copy) = call(&app, "GET", "/api/v1/projects/logged-2", None).await;
+        assert_eq!(copy["valid"], true, "{}", copy["errors"]);
+        assert_eq!(copy["decision_problems"], json!([]));
+        for file in ["data/service-times.csv", "data/time-study.xlsx"] {
+            let of = |id: &str| fs::read(root.join("projects").join(id).join(file)).unwrap();
+            assert!(of("logged") == of("logged-2"), "{file} is copied as it is");
+        }
         fs::remove_dir_all(root).unwrap();
     }
 

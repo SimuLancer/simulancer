@@ -401,8 +401,26 @@ impl Projects {
         }
     }
 
-    /// The data files in the working copy's `data/` folder: (path, contents),
-    /// by name.
+    /// The files of the working copy a model can read as data, wherever they
+    /// are: their paths, as they are on disk (a workbook whole, not by sheet).
+    pub fn data_paths(&self, id: &str) -> Result<Vec<String>, String> {
+        let listed = git(
+            &self.dir(id)?,
+            &[
+                "ls-files",
+                "-z",
+                "--cached",
+                "--others",
+                "--exclude-standard",
+            ],
+        )?;
+        Ok(listed
+            .split('\0')
+            .filter(|path| simulancer_model::check_data_path(path).is_ok())
+            .map(str::to_string)
+            .collect())
+    }
+
     /// A file of the working folder or of a published version, as bytes.
     pub fn read_optional_bytes(
         &self,
@@ -424,6 +442,8 @@ impl Projects {
         }
     }
 
+    /// The data files in the working copy's `data/` folder: (path, contents),
+    /// by name.
     pub fn data_files(&self, id: &str) -> Result<Vec<(String, String)>, String> {
         let dir = self.dir(id)?.join(DATA_DIR);
         let Ok(entries) = fs::read_dir(&dir) else {

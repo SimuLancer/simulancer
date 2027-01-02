@@ -149,7 +149,7 @@ Whoever asks. With `login`, they signed in with the account `name`, an `admin`'s
 { "id": "line-2", "name": "Second line", "from": "conveyor-line" }
 ```
 
-Creates a project from another one's working copy, with a fresh history. With `"template": "bank-branch"` instead of `from`, it starts from a template, saved and published as v1 so it can be simulated right away; the template itself never changes. With neither, the project starts blank: a simple line (arrivals, one machine, exit) with a layout.
+Creates a project from another one's working copy (its model, layout, documentation and data files), with a fresh history. With `"template": "bank-branch"` instead of `from`, it starts from a template, saved and published as v1 so it can be simulated right away; the template itself never changes. With neither, the project starts blank: a simple line (arrivals, one machine, exit) with a layout.
 
 | Status | When |
 |---|---|
