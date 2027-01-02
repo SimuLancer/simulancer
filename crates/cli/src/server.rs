@@ -3025,10 +3025,7 @@ fn workbook_response(sheets: &[crate::excel::Sheet], file: &str) -> Response {
         Ok(bytes) => (
             [
                 (header::CONTENT_TYPE, XLSX.to_string()),
-                (
-                    header::CONTENT_DISPOSITION,
-                    format!("attachment; filename=\"{file}\""),
-                ),
+                (header::CONTENT_DISPOSITION, attachment(file)),
             ],
             bytes,
         )
@@ -3041,6 +3038,25 @@ fn workbook_response(sheets: &[crate::excel::Sheet], file: &str) -> Response {
 }
 
 const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+/// The header that downloads a file under a name. Headers are ASCII: a name
+/// with accents goes percent-encoded (RFC 6266), after a plain one for
+/// whatever doesn't read that.
+fn attachment(file: &str) -> String {
+    let plain = file.replace(|c: char| !c.is_ascii(), "_");
+    if plain == file {
+        return format!("attachment; filename=\"{file}\"");
+    }
+    let mut encoded = String::new();
+    for b in file.bytes() {
+        if b.is_ascii_alphanumeric() || b"-._".contains(&b) {
+            encoded.push(char::from(b));
+        } else {
+            encoded += &format!("%{b:02X}");
+        }
+    }
+    format!("attachment; filename=\"{plain}\"; filename*=UTF-8''{encoded}")
+}
 
 /// A file name from what people see: letters, digits and dashes.
 fn file_slug(text: &str) -> String {
@@ -5559,6 +5575,45 @@ mod tests {
             "{}",
             sheets[0].1
         );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A run is named after its project, and headers take only ASCII.
+    #[tokio::test]
+    async fn a_workbook_of_a_project_with_accents_downloads() {
+        let (app, root) = app("xlsx-accents");
+        let (status, _) = call(
+            &app,
+            "PATCH",
+            "/api/v1/projects/conveyor-line",
+            Some(json!({ "name": "Linha de produção" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let (_, run) = call(
+            &app,
+            "POST",
+            "/api/v1/runs",
+            Some(json!({ "project": "conveyor-line", "replications": 2 })),
+        )
+        .await;
+        assert_eq!(run["label"], "Linha de produção working");
+        let id = run["id"].as_str().unwrap().to_string();
+        wait_for(&app, &id).await;
+        let (status, headers, bytes) = call_bytes(
+            &app,
+            "GET",
+            &format!("/api/v1/runs/{id}/files/results.xlsx"),
+            Vec::new(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            headers[header::CONTENT_DISPOSITION],
+            "attachment; filename=\"Linha-de-produ__o-working.xlsx\"; \
+             filename*=UTF-8''Linha-de-produ%C3%A7%C3%A3o-working.xlsx"
+        );
+        assert!(crate::workbook::sheets(&bytes).is_ok());
         fs::remove_dir_all(root).unwrap();
     }
 
