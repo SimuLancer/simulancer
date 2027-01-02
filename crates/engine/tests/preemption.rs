@@ -92,6 +92,40 @@ fn preemptions_are_counted_and_nothing_is_lost() {
     );
 }
 
+/// What the log says is held never passes what there is: a part taken out of
+/// service gives back what the machine held for it.
+#[test]
+fn the_log_has_the_resources_a_preempted_part_gives_back() {
+    let yaml = clinic(", preempts: true")
+        .replace("  machine:\n", "  machine:\n    needs: { operator: 1 }\n")
+        .replace(
+            "queues:\n",
+            "resources:\n  operator: { capacity: 1 }\nqueues:\n",
+        );
+    let mut trace: Vec<(SimTime, TraceEvent)> = Vec::new();
+    let r = simulate(&spec(&yaml), 1, &mut trace);
+    assert_eq!(r.servers[1].preempted, 20);
+    let mut holder = None;
+    let mut given_back = 0;
+    for (at, e) in &trace {
+        match e {
+            TraceEvent::ResourceTaken { part, .. } => {
+                assert_eq!(holder, None, "one operator, taken twice at {at:?}");
+                holder = Some(*part);
+            }
+            TraceEvent::ResourceReturned { part, .. } => {
+                assert_eq!(holder.take(), Some(*part), "at {at:?}");
+            }
+            TraceEvent::Preempted { .. } => {
+                assert_eq!(holder, None, "still held at {at:?}");
+                given_back += 1;
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(given_back, 20);
+}
+
 #[test]
 fn preemption_errors() {
     let errors = |yaml: &str| match simulancer_model::load_str(yaml) {
