@@ -21,11 +21,13 @@ The simulation core. It knows nothing about files, YAML or units: time is intege
 | Module | What it does |
 |---|---|
 | `spec` | The validated model the engine runs: sources, servers, conveyors (and queues and transports, which are kinds of connection), sinks, resources, schedules, vehicles, lines, the experiment. Objects refer to each other by index. |
-| `sim` | One replication: the event loop, and the rules of every object (blocking after service, accumulating conveyors, failures, shifts, resources, routing). Its header lists the rules. |
+| `sim` | One replication. `sim.rs` has the state of every object and the event loop, and its header lists the rules (blocking after service, accumulating conveyors, failures, shifts, resources, routing). What each kind of object does is a file in `sim/`: `sources`, `servers`, `connections`, `resources`, `vehicles`, `failures`, `schedules`..., with the setup in `start` and what's measured in `statistics`. |
+| `time` | `SimTime`, the clock's integer microseconds. |
 | `events` | The future event list. Events at the same time run in the order they were scheduled. |
 | `rng` | Random numbers (xoshiro256++) and every distribution, implemented here so a seed gives the same results whatever the dependency versions. |
 | `stats` | Means with Student-t intervals, with the t quantile computed here. |
 | `experiment` | Replications in parallel, with results independent of the thread count. |
+| `limits` | What stops a replication before its end: parts piling up without limit, a clock that stops moving, or whoever started the run. |
 | `results`, `trace` | What a replication measures, and the events an observer (the event log, the animation) can follow. |
 | `measuring` | The model's own measures (`measures:`): clocks and counts as parts enter and leave the objects they name. |
 
