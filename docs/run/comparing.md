@@ -71,5 +71,5 @@ Is the change better than what there is now, and by how much? A comparison runs 
 ## Notes
 
 - **Same settings:** a paired comparison needs the same seed, replications, warm-up and run length on both sides; the command line refuses two models whose settings differ.
-- **Runs are reused:** on the web app and HTTP API, a run of an identical model with the same replications isn't run again.
+- **Runs are reused:** on the web app and HTTP API, a run of an identical model with the same replications, by the same version of SimuLancer, isn't run again.
 - **To pick the best of many values,** rather than compare a few scenarios, see [Finding the best values](best-values.md).

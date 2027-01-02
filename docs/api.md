@@ -332,7 +332,7 @@ Oldest first. `summary` is what the scenario changes, in words. `?version=` keep
 - **`replications`:** optional; defaults to the model's.
 - **Runs:**
   - The current setup and each scenario run as ordinary runs (see `run` fields below), all with the same random numbers.
-  - A run of an identical model with the same replications is reused.
+  - A run of an identical model with the same replications, by the same version of SimuLancer, is reused.
   - Returns `202` with the comparison, or `422`/`404` like scenarios do.
 
 ### `GET /api/v1/comparisons` and `GET /api/v1/comparisons/{id}`
