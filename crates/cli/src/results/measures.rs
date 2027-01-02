@@ -1271,8 +1271,8 @@ experiment: { replications: 1, warmup: "1 h", run_length: "10 h", seed: 1 }
         );
 
         // Without rates, no cost measures.
-        let plain =
-            simulancer_model::load_str(include_str!("../../../examples/two-cells.yaml")).unwrap();
+        let plain = simulancer_model::load_str(include_str!("../../../../examples/two-cells.yaml"))
+            .unwrap();
         assert!(!plain.outputs.costs.any());
         let names = collect(&plain.spec, &plain.outputs, &[]);
         assert!(names.iter().all(|m| !m.name.contains("cost")));

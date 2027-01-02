@@ -12,7 +12,7 @@ use serde::Serialize;
 use simulancer_engine::spec::Spec;
 use simulancer_engine::stats::Summary;
 
-use crate::measures::{Measure, Unit};
+use crate::results::measures::{Measure, Unit};
 
 /// The precision when the model doesn't set one: ±5% of the mean.
 pub const DEFAULT: f64 = 0.05;

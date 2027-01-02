@@ -9,11 +9,11 @@
 
 use serde_json::{Value, json};
 
+use crate::checks::precision;
 use crate::compare::{Comparison, Verdict};
-use crate::decisions::{Better, ResultSpec};
-use crate::measures::Unit;
-use crate::precision;
-use crate::report::Format;
+use crate::projects::decisions::{Better, ResultSpec};
+use crate::results::measures::Unit;
+use crate::results::report::Format;
 
 /// Clear changes smaller than these are reported as too small to matter.
 const SMALL_RELATIVE: f64 = 0.01;
@@ -214,7 +214,7 @@ fn finite(v: f64) -> Value {
 mod tests {
     use super::*;
     use crate::compare::compare_pair;
-    use crate::measures::Measure;
+    use crate::results::measures::Measure;
 
     fn spec(unit: Unit, better: Better) -> ResultSpec {
         ResultSpec {

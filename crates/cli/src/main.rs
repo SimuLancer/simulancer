@@ -1,36 +1,12 @@
-mod access;
-mod accounts;
-mod after_run;
 mod calibrate;
-mod columnar;
+mod checks;
 mod compare;
-mod decisions;
-mod docs_site;
-mod excel;
-mod expect;
 mod files;
 mod fit;
-mod guard;
-mod kn;
-mod line;
-mod login;
-mod markdown;
-mod measures;
-mod observed;
-mod output;
-mod over_time;
-mod overload;
-mod plain;
-mod precision;
 mod projects;
-mod rank;
-mod report;
-mod roles;
+mod results;
 mod runner;
-mod scenarios;
 mod server;
-mod uncertainty;
-mod warmup;
 mod workbook;
 
 use std::fs;
@@ -47,6 +23,10 @@ use simulancer_engine::spec::{
 };
 use simulancer_engine::{Limits, MOST_PARTS, SimTime};
 use simulancer_model::Model;
+
+use checks::{expect, observed, overload, precision};
+use results::{excel, measures, output, report};
+use server::accounts;
 
 // The static Linux build links musl, whose allocator serializes threads, so
 // replications ran no faster in parallel (#150). mimalloc gives each thread

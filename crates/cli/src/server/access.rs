@@ -15,7 +15,7 @@
 use axum::http::Method;
 use serde::Serialize;
 
-use crate::accounts::Person;
+use crate::server::accounts::Person;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct May {

@@ -15,9 +15,9 @@ use serde::Serialize;
 use simulancer_engine::stats::{Summary, t_quantile};
 use simulancer_model::{Model, Observation};
 
-use crate::expect::read_value;
-use crate::measures::{self, Measure, Unit};
-use crate::report::Format;
+use crate::checks::expect::read_value;
+use crate::results::measures::{self, Measure, Unit};
+use crate::results::report::Format;
 
 /// How far from the model's mean still counts as close, when the model
 /// doesn't say: 10%.

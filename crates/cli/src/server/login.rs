@@ -19,9 +19,11 @@ use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::Semaphore;
 
-use crate::access::Viewer;
-use crate::accounts::{Accounts, Person, Refused, Role, SESSION_DAYS, Sharing, Welcome};
-use crate::server::{AppState, error, is_asset};
+use crate::server::AppState;
+use crate::server::access::Viewer;
+use crate::server::accounts::{Accounts, Person, Refused, Role, SESSION_DAYS, Sharing, Welcome};
+use crate::server::errors::error;
+use crate::server::pages::is_asset;
 
 /// `serve --login`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -407,7 +409,7 @@ fn known(state: &AppState, project: &str) -> Result<(), Refused> {
 mod tests {
     use super::*;
     use crate::projects::Projects;
-    use crate::scenarios::Scenarios;
+    use crate::projects::scenarios::Scenarios;
     use crate::server::router;
     use axum::body::Body;
     use axum::http::Request;

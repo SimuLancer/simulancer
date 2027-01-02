@@ -13,9 +13,9 @@ use simulancer_engine::Limits;
 use simulancer_engine::stats::Summary;
 use simulancer_model::DataFiles;
 
-use crate::measures;
-use crate::observed;
-use crate::output::CONFIDENCE;
+use crate::checks::observed;
+use crate::results::measures;
+use crate::results::output::CONFIDENCE;
 
 /// A number to calibrate: where it is in the model, its limits, and the
 /// unit it's written in (`"4 min"`), if any.

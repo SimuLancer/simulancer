@@ -7,8 +7,8 @@ use serde::Serialize;
 use simulancer_engine::stats::Summary;
 use simulancer_model::{Bound, Expectation, Model};
 
-use crate::measures::{self, Measure, Unit};
-use crate::report::Format;
+use crate::results::measures::{self, Measure, Unit};
+use crate::results::report::Format;
 
 /// An expectation with its limits in the measure's standard units.
 #[derive(Debug, Clone)]

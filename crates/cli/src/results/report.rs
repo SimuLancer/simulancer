@@ -3,7 +3,7 @@
 use simulancer_engine::stats::Summary;
 
 use crate::compare::{Comparison, Verdict};
-use crate::measures::{Measure, Unit};
+use crate::results::measures::{Measure, Unit};
 
 pub fn table(measures: &[(Measure, Summary)]) -> String {
     let mut rows = Vec::new();

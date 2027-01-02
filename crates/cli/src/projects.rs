@@ -20,6 +20,10 @@
 //! at their tag, so later edits never change what they're looking at.
 //! Git is run as a command; the engineer never sees it.
 
+pub mod decisions;
+pub mod markdown;
+pub mod scenarios;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -1017,11 +1021,12 @@ mod tests {
             for from in &pages {
                 let text = t.text(from).unwrap();
                 assert!(
-                    crate::markdown::title(text).is_some(),
+                    crate::projects::markdown::title(text).is_some(),
                     "{}/{from} starts with a title",
                     t.id
                 );
-                let rendered = crate::markdown::render(text, from, Some(&|n: &str| n.to_string()));
+                let rendered =
+                    crate::projects::markdown::render(text, from, Some(&|n: &str| n.to_string()));
                 for page in rendered.links {
                     assert!(
                         t.text(&page_file(&page)).is_some(),
@@ -1041,7 +1046,8 @@ mod tests {
                 }
                 for event in Parser::new(text) {
                     if let Event::Start(Tag::Link { dest_url, .. }) = event
-                        && let Some((section, name)) = crate::markdown::model_link(&dest_url)
+                        && let Some((section, name)) =
+                            crate::projects::markdown::model_link(&dest_url)
                     {
                         let found = if section == "decisions" {
                             t.project_file().decisions.contains_key(name)

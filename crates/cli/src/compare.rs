@@ -6,10 +6,14 @@
 //! difference is then measured per replication (paired), which removes most of
 //! the run-to-run noise from the comparison.
 
+pub mod kn;
+pub mod plain;
+pub mod rank;
+
 use simulancer_engine::stats::{Summary, t_quantile};
 
-use crate::measures::Measure;
-use crate::output::CONFIDENCE;
+use crate::results::measures::Measure;
+use crate::results::output::CONFIDENCE;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
@@ -122,7 +126,7 @@ pub fn median_precision_gain(comparisons: &[Comparison]) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::measures::Unit;
+    use crate::results::measures::Unit;
 
     fn measure(values: &[f64]) -> Measure {
         Measure {

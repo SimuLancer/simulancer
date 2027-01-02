@@ -207,7 +207,7 @@ mod tests {
                     .collect()
             })
             .collect();
-        let spec = spec(include_str!("../../../examples/two-cells.yaml"));
+        let spec = spec(include_str!("../../../../examples/two-cells.yaml"));
         let check = check(&spec, &series).unwrap();
         let cut = (check.suggested.unwrap() / check.bin).round() as usize;
         assert!((18..=22).contains(&cut), "cut at bin {cut}");
@@ -219,7 +219,7 @@ mod tests {
     #[test]
     fn a_growing_count_never_settles() {
         let series = vec![(0..120).map(|i| i as f64).collect::<Vec<_>>(); 3];
-        let spec = spec(include_str!("../../../examples/two-cells.yaml"));
+        let spec = spec(include_str!("../../../../examples/two-cells.yaml"));
         assert_eq!(check(&spec, &series).unwrap().settles, Some(false));
     }
 
